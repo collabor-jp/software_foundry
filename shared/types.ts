@@ -1,0 +1,95 @@
+// ===== 保存するデータの 1 件に対応する型（キーは docs/design-data-model.md 4.2. の「キー」） =====
+export type Role = 'member' | 'admin';
+export type Step = 1 | 2 | 3 | 4 | 5 | 6;
+export type Density = 'min' | 'std' | 'full';
+export type DesignSystem = 'apple' | 'material' | 'digital' | 'spindle';
+export type FileKind = 'draft' | 'data';
+export type ReviewKind = 'specs' | 'plan';
+export type FindingKind = 'review' | 'test';
+export type FindingAction = 'fix' | 'skip';
+export type JobStatus = 'running' | 'done' | 'failed';
+export type AiTarget = 'factory' | 'app';
+export type AiProvider = 'aoai' | 'anthropic';
+export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
+export type ImprovementNext = 'review' | 'another';
+export type NoticeKind = 'error' | 'warning' | 'success' | 'info';
+
+export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; }
+export interface Project {
+  id: number; folder: string; appName: string; ownerId: number; startedOn: string;
+  step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
+  protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
+  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string;
+}
+export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
+export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
+export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
+export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
+export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
+export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
+export interface ProposalChange { where: string; before: string; after: string; }
+export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
+export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; }
+export interface JobResult { message?: string; notice?: NoticeKind; proposal?: ProposalView; [key: string]: unknown; }
+export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; }
+export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
+export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
+export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
+export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; deployment: string | null; apiVersion: string | null; model: string | null; updatedBy: number; updatedAt: string; }
+
+// ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
+export type Phase = '0→1' | '1→10' | '10→100';
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; }
+export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedOn: string; }
+export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
+export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }
+export interface ImprovementView extends Improvement { canChooseNext: boolean; }
+export interface ProjectView extends Project {
+  ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
+  canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
+  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null;
+  reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[];
+}
+export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
+export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
+export interface InterviewView { density: Density | null; densityCounts: Record<Density, number>; questions: QuestionView[]; answered: number; total: number; left: number; }
+export interface ReviewItemView extends ReviewItem { full: string; locked: boolean; }
+export interface ProposalView extends Proposal { title: string; }
+export interface JobView extends Job {}
+export interface JobRef { jobId: number; }
+export interface PreviewView { url: string; }
+export interface FindingView extends Finding { editable: boolean; }
+export interface BacklogItem { no: string; text: string; }
+export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
+export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }
+export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
+export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
+export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
+export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
+export interface UserCreated { user: UserView; temporaryPassword: string; }
+export interface AiTestResult { ok: boolean; message: string; }
+export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
+
+// ===== 画面から送る型（〇〇Input） =====
+export interface LoginInput { loginId: string; password: string; }
+export interface PasswordInput { currentPassword: string; newPassword: string; }
+export interface ProjectNameInput { folder: string; appName: string; }
+export interface StageInput { next: 'review' | 'test' | 'release'; }
+export interface DensityInput { density: Density | null; }
+export interface AnswerInput { questionId: number; answer: string; }
+export interface DesignSystemInput { designSystem: DesignSystem; }
+export interface FixInput { text: string; layout?: string; }
+export interface FullTextInput { full: string; }
+export interface CheckInput { checked: boolean; }
+export interface TestSelectionInput { tests: string[]; limited: boolean; }
+export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
+export interface ReleaseInput { target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; }
+export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
+export interface BacklogInput { text: string; }
+export interface ImprovementInput { backlogNo: string; }
+export interface ImprovementNextInput { next: string; }
+export interface AiSettingInput { provider: AiProvider; endpoint?: string; apiKey?: string; deployment?: string; apiVersion?: string; model?: string; }
+export interface UserInput { loginId: string; name: string; role: Role; }
+
+// ===== 共通（エラーの本文） =====
+export interface ApiErrorBody { error: string; details?: string[]; }

@@ -1,0 +1,144 @@
+import { createContext, useContext, type ReactNode } from 'react';
+import type { JobView, Me, NoticeKind, Phase } from '../../../shared/types';
+import { PHASE_CLASS } from '../format';
+
+// ===== アプリ全体で使う状態（ログインしている人・知らせ・AI の処理） =====
+export interface AppCtx {
+  me: Me;
+  notify: (kind: NoticeKind, text: string) => void;
+  fail: (e: unknown) => void;
+  // 操作を送り、202 なら処理中のモーダルを出して終わるまで待つ。失敗したら null
+  run: <T>(title: string, call: () => Promise<T>) => Promise<T | JobView | null>;
+  navigate: (path: string) => void;
+}
+export const Ctx = createContext<AppCtx | null>(null);
+export const useApp = () => useContext(Ctx) as AppCtx;
+
+type Variant = 'primary' | 'secondary' | 'gray' | 'danger';
+const VARIANT: Record<Variant, string> = {
+  primary: 'bg-primary text-white',
+  secondary: 'bg-selected text-green',
+  gray: 'bg-divider text-sub',
+  danger: 'bg-error text-white',
+};
+
+export function Button({ children, onClick, variant = 'primary', disabled, type = 'button', title, className = '' }: {
+  children: ReactNode; onClick?: () => void; variant?: Variant; disabled?: boolean; type?: 'button' | 'submit'; title?: string; className?: string;
+}) {
+  return (
+    <button type={type} title={title} onClick={onClick} disabled={disabled}
+      className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-5 text-[14px] font-bold ${VARIANT[variant]} ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+export function PhaseLabel({ phase, label }: { phase: Phase; label?: string }) {
+  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold ${PHASE_CLASS[phase]}`}>{label ?? phase}</span>;
+}
+
+export function Dialog({ title, children, actions, width = 480 }: { title: string; children: ReactNode; actions?: ReactNode; width?: number }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="max-h-[90vh] overflow-hidden rounded-2xl bg-white shadow-xl" style={{ width }}>
+        <div className="bg-bg px-6 py-3 text-[16px] font-bold">{title}</div>
+        <div className="max-h-[calc(90vh-130px)] overflow-auto px-6 py-4">{children}</div>
+        {actions && <div className="flex justify-end gap-2 px-6 pb-5">{actions}</div>}
+      </div>
+    </div>
+  );
+}
+
+// 処理中のモーダル（円の進み具合と、いまの作業を 1 行ずつ）
+export function JobModal({ job, title }: { job: JobView | null; title: string }) {
+  const pct = job?.percent ?? 0;
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  return (
+    <Dialog title={job?.title ?? title} width={420}>
+      <div className="flex items-center gap-5" data-testid="job-modal">
+        <svg width="84" height="84" viewBox="0 0 84 84" aria-label={`${pct}%`}>
+          <circle cx="42" cy="42" r={r} fill="none" stroke="#EBECED" strokeWidth="8" />
+          <circle cx="42" cy="42" r={r} fill="none" stroke="#298737" strokeWidth="8" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 42 42)" strokeLinecap="round" />
+          <text x="42" y="47" textAnchor="middle" fontSize="15" fontWeight="700" fill="#08121A">{pct}%</text>
+        </svg>
+        <ul className="m-0 list-none p-0 text-[13px]">
+          {(job?.lines ?? []).map((l) => (
+            <li key={l.text} className={l.state === 'todo' ? 'text-faint' : l.state === 'now' ? 'font-bold' : 'text-sub'}>
+              <span className="mr-1.5 inline-block w-3 text-primary">{l.state === 'done' ? '✓' : l.state === 'now' ? '▶' : ''}</span>{l.text}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Dialog>
+  );
+}
+
+const ICON: Record<NoticeKind, { mark: string; color: string }> = {
+  error: { mark: '×', color: '#D91C0B' }, warning: { mark: '!', color: '#B25E00' }, success: { mark: '✓', color: '#298737' }, info: { mark: 'i', color: '#0067C0' },
+};
+export function Footer({ notice }: { notice: { kind: NoticeKind; text: string } | null }) {
+  return (
+    <footer className="fixed inset-x-0 bottom-0 z-40 flex h-8 items-center justify-center gap-2 border-t border-line bg-white" role="status" data-testid="notice">
+      {notice && (
+        <>
+          <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[12px] font-bold text-white" style={{ background: ICON[notice.kind].color }}>{ICON[notice.kind].mark}</span>
+          <span className={`text-[13px] font-bold ${notice.kind === 'error' ? 'text-error' : ''}`} data-kind={notice.kind}>{notice.text}</span>
+        </>
+      )}
+    </footer>
+  );
+}
+
+// 番号の丸と名前を横に線でつなぐ。状態は丸の色と ✓ で示す
+export function Stepper({ names, current, done, small }: { names: string[]; current: number; done?: (i: number) => boolean; small?: boolean }) {
+  return (
+    <ol className={`m-0 flex list-none items-center p-0 ${small ? 'gap-2' : 'gap-3'}`} aria-label="段階" data-testid={small ? 'mini-stepper' : 'stepper'}>
+      {names.map((n, i) => {
+        const isDone = done ? done(i) : i < current;
+        const isNow = i === current;
+        return (
+          <li key={n} className="flex items-center gap-2" aria-current={isNow ? 'step' : undefined}>
+            {i > 0 && <span className={`h-0.5 ${small ? 'w-4' : 'w-6'} ${isDone || isNow ? 'bg-primary' : 'bg-line'}`} />}
+            <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-bold ${isNow ? 'bg-primary text-white' : isDone ? 'bg-selected text-green' : 'bg-divider text-faint'}`}>{isDone && !isNow ? '✓' : i + 1}</span>
+            <span className={`text-[13px] ${isNow ? 'font-bold' : isDone ? '' : 'text-faint'}`}>{n}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { key: T; label: ReactNode }[]; value: T; onChange: (k: T) => void; label: string }) {
+  return (
+    <div role="tablist" aria-label={label} className="flex gap-1 border-b border-line">
+      {tabs.map((t) => (
+        <button key={t.key} role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)} type="button"
+          className={`-mb-px cursor-pointer border-b-2 bg-transparent px-4 py-2 text-[14px] ${value === t.key ? 'border-primary font-bold text-green' : 'border-transparent text-sub'}`}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Req({ optional }: { optional?: boolean }) {
+  return <span className={`ml-1.5 rounded px-1.5 py-px text-[11px] font-bold ${optional ? 'bg-divider text-sub' : 'bg-error text-white'}`}>{optional ? '任意' : '必須'}</span>;
+}
+
+export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-xl border border-line bg-white p-5 ${className}`}>{children}</div>;
+}
+
+export function Check({ label, checked, onChange, disabled, hint }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; hint?: string }) {
+  return (
+    <label className={`inline-flex items-center gap-2 ${disabled ? 'opacity-40' : 'cursor-pointer'}`} title={hint}>
+      <input type="checkbox" className="h-4 w-4 accent-primary" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="text-faint">{children}</p>;
+}

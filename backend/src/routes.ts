@@ -1,0 +1,172 @@
+import fs from 'node:fs';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import multer from 'multer';
+import type { Density, FileKind, ReviewKind, User } from '../../shared/types.js';
+import { AI_PROVIDER, INFRA_MODE, MAX_FILE_BYTES } from './config.js';
+import * as auth from './auth.js';
+import * as aws from './aws.js';
+import { AppError, tooLarge, bad } from './errors.js';
+import { getJob } from './jobs.js';
+import { log } from './log.js';
+import { MSG } from './messages.js';
+import * as store from './store.js';
+import { fakeCalls, fakeOptions } from './ai/fake.js';
+
+export const api = express.Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_BYTES, files: 20 } });
+
+type Handler = (user: User, req: Request, res: Response) => unknown;
+const id = (req: Request, k = 'id') => {
+  const n = Number(req.params[k]);
+  if (!Number.isInteger(n) || n < 1) throw bad(MSG.E10, [`${k} は 1 以上の整数です`]);
+  return n;
+};
+// 時間がかかる処理は 202 で処理の番号を返す。それ以外は 200 で結果を返す
+function h(fn: Handler, opts: { admin?: boolean; allowMustChange?: boolean; status?: number } = {}) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const user = res.locals.user as User;
+      if (!opts.allowMustChange) auth.requirePasswordChanged(user);
+      if (opts.admin) auth.requireAdmin(user);
+      const out = await fn(user, req, res);
+      if (res.headersSent) return;
+      if (typeof out === 'number') res.status(202).json({ jobId: out });
+      else if (out === undefined) res.status(204).end();
+      else res.status(opts.status ?? 200).json(out);
+    } catch (e) {
+      next(e);
+    }
+  };
+}
+
+// ===== ログイン（FR-01〜FR-04） =====
+api.get('/health', (_req, res) => res.json({ ok: true }));
+api.post('/auth/login', (req, res, next) => {
+  try {
+    const { token, me } = auth.login(req.body?.loginId, req.body?.password);
+    res.cookie(auth.COOKIE, token, { httpOnly: true, secure: INFRA_MODE === 'aws', sameSite: 'lax', maxAge: 8 * 3_600_000, path: '/' });
+    res.json(me);
+  } catch (e) {
+    next(e);
+  }
+});
+
+if (AI_PROVIDER === 'fake') {
+  // テスト用（偽の AI のときだけ）：偽の AI の応答を変え、届いた問い合わせを見る
+  api.post('/test/fake', express.json(), (req, res) => { Object.assign(fakeOptions, req.body ?? {}); res.json(fakeOptions); });
+  api.get('/test/fake/calls', (_req, res) => res.json(fakeCalls));
+  api.delete('/test/fake/calls', (_req, res) => { fakeCalls.length = 0; res.json({ ok: true }); });
+  // AC-21 のために、いまのステップに入った時刻を N 分前にずらす
+  api.post('/test/shift-step', express.json(), (req, res) => { store.shiftOpenStep(Number(req.body?.projectId), Number(req.body?.minutes)); res.json({ ok: true }); });
+}
+
+api.use(auth.requireLogin);
+api.post('/auth/logout', (req, res) => { auth.logout(auth.tokenOf(req)); res.clearCookie(auth.COOKIE, { path: '/' }); res.status(204).end(); });
+api.get('/auth/me', h((u) => auth.toMe(u), { allowMustChange: true }));
+api.post('/auth/password', h((u, req) => { auth.changePassword(u, req.body?.currentPassword, req.body?.newPassword); }, { allowMustChange: true }));
+
+// ===== プロジェクト =====
+api.get('/projects', h((u) => store.listProjects(u)));
+api.post('/projects', h((u) => store.createProject(u), { status: 201 }));
+api.get('/projects/:id', h((u, req) => store.getProjectView(u, id(req))));
+api.patch('/projects/:id', h((u, req) => store.updateNames(u, id(req), req.body?.folder, req.body?.appName)));
+api.post('/projects/:id/files', (req, res, next) => {
+  upload.array('files')(req, res, (err: unknown) => {
+    if (err) {
+      next((err as { code?: string }).code === 'LIMIT_FILE_SIZE' ? tooLarge(MSG.E12) : bad(MSG.E10, [(err as Error).message]));
+      return;
+    }
+    next();
+  });
+}, h((u, req) => store.addFiles(u, id(req), req.body?.kind as FileKind, (req.files as Express.Multer.File[]) ?? []), { status: 201 }));
+api.post('/projects/:id/check', h((u, req) => store.check(u, id(req))));
+api.post('/projects/:id/advance', h((u, req) => store.advance(u, id(req))));
+api.post('/projects/:id/stage', h((u, req) => store.stage(u, id(req), req.body?.next)));
+api.get('/jobs/:jobId', h((u, req) => {
+  const j = getJob(id(req, 'jobId'));
+  if (!j) throw new AppError(404, MSG.E06);
+  store.getProjectView(u, j.projectId); // 見られるプロジェクトの処理だけ
+  return j;
+}));
+api.get('/projects/:id/history', h((u, req) => store.historyList(u, id(req))));
+api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'))));
+
+// ===== 2. 企画インタビュー =====
+api.get('/projects/:id/interview', h((u, req) => store.interview(u, id(req))));
+api.post('/projects/:id/interview/density', h((u, req) => store.setDensity(u, id(req), (req.body?.density ?? null) as Density | null)));
+api.post('/projects/:id/interview/start', h((u, req) => store.startInterview(u, id(req))));
+api.post('/projects/:id/interview/answers', h((u, req) => store.answer(u, id(req), Number(req.body?.questionId), req.body?.answer)));
+
+// ===== 3. プロトタイピング =====
+api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req), req.body?.designSystem)));
+api.post('/projects/:id/prototype/fixes', h((u, req) => store.fixPrototype(u, id(req), req.body?.text, req.body?.layout)));
+api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesignSystem(u, id(req), req.body?.designSystem)));
+
+// ===== 4. 要件定義・設計と 5. の実装計画 =====
+api.post('/projects/:id/specs', h((u, req) => store.generateSpecs(u, id(req))));
+api.get('/projects/:id/specs/questions', h((u, req) => store.specsInterview(u, id(req))));
+api.post('/projects/:id/specs/answers', h((u, req) => store.answerSpecs(u, id(req), Number(req.body?.questionId), req.body?.answer)));
+const kindOf = (req: Request): ReviewKind => {
+  const k = req.params.kind;
+  if (k !== 'specs' && k !== 'plan') throw new AppError(404, MSG.E06);
+  return k;
+};
+api.get('/projects/:id/reviews/:kind', h((u, req) => store.reviewItems(u, id(req), kindOf(req))));
+api.put('/projects/:id/reviews/:kind/:index', h((u, req) => store.saveFull(u, id(req), kindOf(req), Number(req.params.index), req.body?.full)));
+api.put('/projects/:id/reviews/:kind/:index/check', h((u, req) => store.setReviewCheck(u, id(req), kindOf(req), Number(req.params.index), !!req.body?.checked)));
+api.post('/projects/:id/reviews/specs/:index/proposals', h((u, req) => store.propose(u, id(req), Number(req.params.index), req.body?.text)));
+api.post('/projects/:id/reviews/specs/:index/proposals/:proposalId/apply', h((u, req) => store.applyProposal(u, id(req), Number(req.params.index), id(req, 'proposalId'))));
+api.post('/projects/:id/reviews/plan/:index/fixes', h((u, req) => store.fixPlanItem(u, id(req), Number(req.params.index), req.body?.text)));
+
+// ===== 5. アプリ作成・レビュー・テスト・リリース =====
+api.post('/projects/:id/plan', h((u, req) => store.makePlan(u, id(req))));
+api.post('/projects/:id/build', h((u, req) => store.build(u, id(req))));
+api.post('/projects/:id/preview/opened', h((u, req) => store.openPreview(u, id(req))));
+api.post('/projects/:id/preview/fixes', h((u, req) => store.fixPreview(u, id(req), req.body?.text)));
+api.post('/projects/:id/review', h((u, req) => store.startReview(u, id(req))));
+api.post('/projects/:id/tests', h((u, req) => store.startTests(u, id(req), req.body?.tests, !!req.body?.limited)));
+api.get('/projects/:id/findings', h((u, req) => store.findingsOf(u, id(req))));
+api.post('/projects/:id/findings/apply', h((u, req) => store.applyFindings(u, id(req), req.body?.kind, req.body?.actions)));
+api.get('/projects/:id/releases', h((u, req) => store.releasesOf(u, id(req))));
+api.post('/projects/:id/releases', h((u, req) => store.createRelease(u, id(req), req.body)));
+api.get('/projects/:id/releases/:releaseId/download', h(async (u, req, res) => {
+  const r = store.markDownloaded(u, id(req), id(req, 'releaseId'));
+  const key = r.s3Key as string;
+  if (INFRA_MODE === 'aws') { res.redirect(await aws.downloadUrl(r.bucket, key)); return; }
+  const file = aws.localReleaseFile(key);
+  if (!fs.existsSync(file)) throw new AppError(404, MSG.E06);
+  await new Promise<void>((resolve, reject) => res.download(file, key.split('/').pop() ?? 'app.exe', (err) => (err ? reject(err) : resolve())));
+}));
+api.put('/projects/:id/releases/:releaseId/check', h((u, req) => store.checkRelease(u, id(req), id(req, 'releaseId'), req.body ?? {})));
+
+// ===== 6. アプリ改善 =====
+api.get('/projects/:id/backlog', h((u, req) => store.backlogOf(u, id(req))));
+api.post('/projects/:id/backlog', h((u, req) => store.addBacklogItem(u, id(req), req.body?.text), { status: 201 }));
+api.post('/projects/:id/improvements', h((u, req) => store.startImprovement(u, id(req), req.body?.backlogNo)));
+api.put('/projects/:id/improvements/:impId/plan', h((u, req) => store.saveImprovementPlan(u, id(req), id(req, 'impId'), req.body?.full)));
+api.post('/projects/:id/improvements/:impId/plan/fixes', h((u, req) => store.fixImprovementPlan(u, id(req), id(req, 'impId'), req.body?.text)));
+api.post('/projects/:id/improvements/:impId/approve', h((u, req) => store.approveImprovement(u, id(req), id(req, 'impId'))));
+api.put('/projects/:id/improvements/:impId/check', h((u, req) => store.checkImprovement(u, id(req), id(req, 'impId'), !!req.body?.checked)));
+api.post('/projects/:id/improvements/:impId/next', h((u, req) => store.nextImprovement(u, id(req), id(req, 'impId'), req.body?.next)));
+
+// ===== 管理画面（BR-20 管理者だけ） =====
+api.get('/admin/usage', h(() => store.usage(), { admin: true }));
+api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
+api.put('/admin/ai-settings/:target', h((u, req) => store.saveAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
+api.post('/admin/ai-settings/:target/test', h((_u, req) => store.testAiSetting(String(req.params.target), req.body ?? {}), { admin: true }));
+api.get('/admin/users', h(() => store.users(), { admin: true }));
+api.post('/admin/users', h((_u, req) => store.createUser(req.body ?? {}), { admin: true, status: 201 }));
+
+api.use((_req, res) => res.status(404).json({ error: MSG.E06 }));
+
+// エラーは { error, details } の形で返す。予期しないエラーは中身を返さず、ログに種類だけを出す
+api.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof AppError) {
+    res.status(err.status).json({ error: err.message, details: err.details });
+    return;
+  }
+  if ((err as { type?: string }).type === 'entity.too.large') { res.status(413).json({ error: MSG.E12 }); return; }
+  if ((err as { type?: string }).type === 'entity.parse.failed') { res.status(400).json({ error: MSG.E10 }); return; }
+  log(`error ${req.method} ${req.path} ${(err as Error).name}: ${(err as Error).message?.slice(0, 200)}`);
+  res.status(500).json({ error: MSG.E09 });
+});

@@ -1,0 +1,48 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import express from 'express';
+import { BACKUP_DAYS, BACKUP_DIR, HOST, INFRA_MODE, PORT, RELEASE_BUCKET } from './config.js';
+import { backupTo, deleteExpiredSessions } from './db.js';
+import { nowIso, today } from './dates.js';
+import { failRunningJobs } from './jobs.js';
+import { log } from './log.js';
+import { servePreview } from './preview.js';
+import { api } from './routes.js';
+import { uploadBackup } from './aws.js';
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+app.use(express.json({ limit: '1mb' }));
+app.use('/api', api);
+app.get('/preview/:id/:kind', servePreview);
+app.get('/preview/:id/:kind/', servePreview);
+
+// 本番では、ビルドした画面（frontend/dist）も同じサーバーから返す
+const dist = path.resolve('../frontend/dist');
+if (INFRA_MODE === 'aws' && fs.existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get(/^(?!\/api|\/preview).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
+
+failRunningJobs();
+
+// 1 日に 1 回、期限が切れたログインを消し、データベースのバックアップを作る（docs/design-data-model.md）
+async function daily(): Promise<void> {
+  deleteExpiredSessions(nowIso());
+  if (INFRA_MODE !== 'aws') return;
+  const file = path.join(BACKUP_DIR, `app-${today()}.db`);
+  await backupTo(file);
+  await uploadBackup(file, RELEASE_BUCKET);
+  for (const f of fs.readdirSync(BACKUP_DIR)) {
+    if (fs.statSync(path.join(BACKUP_DIR, f)).mtimeMs < Date.now() - BACKUP_DAYS * 86_400_000) fs.rmSync(path.join(BACKUP_DIR, f));
+  }
+}
+setInterval(() => { daily().catch((e) => log(`backup failed ${(e as Error).message}`)); }, 86_400_000).unref();
+
+app.listen(PORT, HOST, () => log(`factory backend http://${HOST}:${PORT}`));

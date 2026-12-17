@@ -1,0 +1,965 @@
+import type {
+  AiSettingInput, AiSettingView, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobResult, Phase, Project, ProjectCard, ProjectFile,
+  ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
+  ReviewKind, Role, Step, StepTime, UsageView, User, UserCreated, UserView, AiSetting, FileKind, FixNeedsLayout,
+} from '../../shared/types.js';
+import { ACCEPTANCE_TEST, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
+import * as data from './db.js';
+import { display, hoursBetween, nowIso, today } from './dates.js';
+import { bad, conflict, forbidden, notFound, rule } from './errors.js';
+import { checkDraft, readSheets, safeName, validate, type Upload } from './files.js';
+import { startJob } from './jobs.js';
+import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
+import * as ws from './workspace.js';
+import { runAi, settingOf, testConnection } from './ai/provider.js';
+import { putSecret, getSecret } from './aws.js';
+import { hashPassword, temporaryPassword } from './auth.js';
+import type { AiProject } from './ai/types.js';
+
+// ===== 名前と固定の文 =====
+export const STEP_NAMES = ['情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
+const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', '未決事項・【推測】'];
+const STAGES: string[][] = [[], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える'], ['作るアプリのデザインシステム', 'プロトタイプの修正'], SPEC_TITLES,
+  ['実装計画', 'アプリ作成', '動作確認', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
+const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
+const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
+const TEST_GUIDE = '全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
+const RELEASE_GUIDE = 'リリースする先のタブで必要な情報を入れ、「配布版を作る」を押します。できたらダウンロードして起動して確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
+const GUIDES: string[][] = [[''],
+  ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
+  ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
+  SPEC_TITLES.map((t, i) => `${t}を読み、業務に合っていれば「内容を確認」に ✓ を付けます。${i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。'}`),
+  ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画のサマリを確かめます。直したいことがあれば「直接内容を修正」か「生成 AI に依頼」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
+const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ステップ型', '分岐フロー', 'ガントチャート', 'スイムレーン', '2軸マトリクス', '折れ線グラフ', '横棒ランキング', '階層ツリー', '課題→対策型', 'ダッシュボード', '検索＋テーブル', 'カンバン', 'ステップフォーム', '一覧＋詳細', 'カレンダー', '承認ワークフロー', 'ステータス表示'];
+const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
+const DS_NAME: Record<DesignSystem, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
+const FOLDER_RE = /^[A-Za-z0-9_-]+$/;
+const APPNAME_BAD = /[\\/:*?"<>|]/;
+const BUCKET_RE = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+
+export const phaseOf = (step: number): Phase => (step <= 3 ? '0→1' : step <= 5 ? '1→10' : '10→100');
+const aiProject = (p: Project): AiProject => ({ id: p.id, folder: p.folder, appName: p.appName, designSystem: p.designSystem, protoVersion: p.protoVersion });
+const userName = (id: number) => data.findOne<User>('users', { id })?.name ?? '';
+
+// ===== 開く・権限（BR-02） =====
+function getProject(user: User, id: number, write: boolean): Project {
+  const p = data.findOne<Project>('projects', { id });
+  if (!p) throw notFound(MSG.E06);
+  if (p.ownerId !== user.id) {
+    if (user.role !== 'admin') throw notFound(MSG.E06);
+    if (write) throw forbidden(MSG.E03);
+  }
+  return p;
+}
+const own = (user: User, id: number) => getProject(user, id, true);
+
+// BR-01 いまのステップ（と段階）の操作だけを受け付ける
+function at(p: Project, step: Step, stages?: number[]): void {
+  if (p.step !== step || (stages && !stages.includes(p.stage))) throw rule(MSG.E23);
+}
+
+function patch(p: Project, change: Partial<Project>): Project {
+  data.update('projects', { id: p.id }, { ...change, updatedAt: nowIso() });
+  return data.findOne<Project>('projects', { id: p.id }) as Project;
+}
+
+// FR-16 直すたびに履歴を残す（リポジトリにコミットして push する）
+function record(projectId: number, text: string): void {
+  const p = data.findOne<Project>('projects', { id: projectId }) as Project;
+  const sha = ws.commit(projectId, text);
+  const snapshot = { step: p.step, stage: p.stage, checked: p.checked, density: p.density, designSystem: p.designSystem, protoVersion: p.protoVersion,
+    previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, testRound: p.testRound };
+  data.insert('history', { projectId, at: nowIso(), step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
+  ws.push(projectId);
+}
+
+// ===== ステップの時間（BR-23・BR-25） =====
+function startTime(projectId: number, step: number, improvementId: number | null = null): void {
+  data.insert('step_times', { projectId, step, improvementId, startedAt: nowIso() });
+}
+function endTime(projectId: number, where: Partial<StepTime> = {}): void {
+  for (const t of data.find<StepTime>('step_times', { projectId, endedAt: null, ...where })) {
+    const end = new Date(Math.max(Date.now(), new Date(t.startedAt).getTime() + 1000));
+    data.update('step_times', { id: t.id }, { endedAt: nowIso(end) });
+  }
+}
+
+// ===== 計算で求める値 =====
+function currentRelease(p: Project): Release | undefined {
+  return data.find<Release>('releases', { projectId: p.id, releasedAt: null }, 'id DESC')[0];
+}
+export function nextVersion(projectId: number): string {
+  const last = data.find<Release>('releases', { projectId }, 'id DESC').find((r) => r.releasedAt);
+  if (!last) return 'v1.0.0';
+  const [maj, min] = last.version.slice(1).split('.').map(Number);
+  return `v${maj}.${min + 1}.0`; // BR-16 改善は 2 けた目を上げる【推測】
+}
+function roundFindings(p: Project, kind: 'review' | 'test'): Finding[] {
+  const round = kind === 'review' ? p.reviewRound : p.testRound;
+  return round ? data.find<Finding>('findings', { projectId: p.id, kind, round }) : [];
+}
+function roundDone(p: Project, kind: 'review' | 'test'): boolean {
+  const f = roundFindings(p, kind);
+  return (kind === 'review' ? p.reviewRound : p.testRound) > 0 && f.every((x) => x.result !== null);
+}
+function currentImprovement(p: Project): Improvement | undefined {
+  return data.find<Improvement>('improvements', { projectId: p.id }, 'id DESC').find((i) => i.status === 'plan' || i.status === 'built');
+}
+function checkErrors(p: Project): string[] {
+  const e: string[] = [];
+  if (!p.folder) e.push('プロジェクト名を入れてください');
+  else if (!FOLDER_RE.test(p.folder)) e.push(FOLDER_RULE);
+  if (!p.appName.trim()) e.push('アプリ名を入れてください');
+  else if (APPNAME_BAD.test(p.appName)) e.push(APPNAME_RULE);
+  return e;
+}
+
+// BR-05・BR-06 各ステップの終わりの条件
+function canAdvance(p: Project): boolean {
+  switch (p.step) {
+    case 1: return p.checked && checkErrors(p).length === 0;
+    case 2: { const q = data.find<Question>('questions', { projectId: p.id, scene: 'interview' }); return q.length > 0 && q.every((x) => x.answer !== null); }
+    case 3: return p.protoVersion >= 1 && p.stage === 1;
+    case 4: { const r = data.find<ReviewItem>('review_items', { projectId: p.id, kind: 'specs' }); return r.length === 4 && r.every((x) => x.checked); }
+    default: {
+      const rel = currentRelease(p);
+      return p.stage === 5 && !!rel && !!rel.s3Key && rel.checked && (p.failingAcceptance === 0 || rel.acceptanceAck);
+    }
+  }
+}
+
+function releaseView(p: Project, r: Release): ReleaseView {
+  const first = !data.find<Release>('releases', { projectId: p.id }).some((x) => x.releasedAt);
+  const failing = roundFindings(p, 'test').filter((f) => f.isAcceptance && f.result === '直せませんでした').map((f) => ({ ...f, editable: false }));
+  return { ...r, locked: true, failingAcceptance: failing, fileName: r.s3Key ? r.s3Key.split('/').pop() ?? '' : '',
+    checkLabel: first ? '配布版を起動して確かめた' : '起動して、前の版のデータが残っていることを確かめた' };
+}
+
+function improvementView(i: Improvement): ImprovementView {
+  return { ...i, canChooseNext: i.checked };
+}
+
+export function projectView(user: User, p: Project): ProjectView {
+  const files = data.find<ProjectFile>('project_files', { projectId: p.id }).map<ProjectFileView>((f) => ({ ...f, sheets: data.find<DataSheet>('data_sheets', { fileId: f.id }) }));
+  const running = data.find<{ id: number }>('jobs', { projectId: p.id, status: 'running' })[0];
+  const rel = currentRelease(p);
+  const imp = currentImprovement(p);
+  const guides = GUIDES[p.step - 1];
+  const guideIdx = p.step === 2 && p.stage === 2 && canAdvance(p) ? 3 : p.stage;
+  return {
+    ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: STAGES[p.step - 1],
+    readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[guideIdx] ?? guides[0] ?? '',
+    previewUrl: p.step >= 5 ? `/preview/${p.id}/app/` : null, prototypeUrl: p.protoVersion > 0 ? `/preview/${p.id}/prototype/` : null,
+    nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
+    currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null,
+    reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
+    pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? checkErrors(p) : [],
+  };
+}
+
+export function getProjectView(user: User, id: number): ProjectView {
+  return projectView(user, getProject(user, id, false));
+}
+
+// ===== プロジェクト（FR-11〜FR-13） =====
+export function listProjects(user: User): ProjectCard[] {
+  return data.find<Project>('projects', { ownerId: user.id }, 'updated_at DESC').map((p) => {
+    const phase = phaseOf(p.step);
+    const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${STAGES[p.step - 1][Math.min(p.stage, STAGES[p.step - 1].length - 1)]}` : 'これから始めます';
+    return { id: p.id, folder: p.folder, appName: p.appName || '（アプリ名はまだありません）', phase, phaseLabel: PHASE_LABEL[phase], step: p.step, stepName: STEP_NAMES[p.step - 1],
+      stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedOn: p.startedOn };
+  });
+}
+
+export function createProject(user: User): ProjectView {
+  const id = data.tx(() => {
+    const pid = data.insert('projects', { ownerId: user.id, startedOn: today(), updatedAt: nowIso() });
+    startTime(pid, 1);
+    return pid;
+  });
+  ws.init(id);
+  record(id, 'プロジェクトを始めました');
+  return getProjectView(user, id);
+}
+
+export function updateNames(user: User, id: number, folder: string, appName: string): ProjectView {
+  const p = own(user, id);
+  at(p, 1);
+  const f = (folder ?? '').trim();
+  const a = (appName ?? '').trim();
+  const details: string[] = [];
+  if (f && !FOLDER_RE.test(f)) details.push(FOLDER_RULE); // BR-03
+  if (APPNAME_BAD.test(a)) details.push(APPNAME_RULE); // BR-04
+  if (details.length) throw bad(MSG.E10, details);
+  if (p.repoUrl && f !== p.folder) throw rule(MSG.E25, ['リポジトリを作った後は、プロジェクト名を変えられません']);
+  patch(p, { folder: f, appName: a, checked: false }); // BR-05 変えたらもう一度チェックする
+  return getProjectView(user, id);
+}
+
+export async function addFiles(user: User, id: number, kind: FileKind, files: Upload[]): Promise<ProjectFileView[]> {
+  const p = own(user, id);
+  at(p, 1);
+  if (kind !== 'draft' && kind !== 'data') throw bad(MSG.E10, ['種類は draft か data です']);
+  if (!files.length) throw bad(MSG.E10, ['ファイルを選んでください']);
+  validate(kind, files);
+  const read: { name: string; file: Upload; sheets: Awaited<ReturnType<typeof readSheets>> }[] = [];
+  const errors: string[] = [];
+  for (const file of files) {
+    const name = safeName(file.originalname);
+    try {
+      if (kind === 'data') read.push({ name, file, sheets: await readSheets(name, file.buffer) });
+      else { await checkDraft(name, file.buffer); read.push({ name, file, sheets: [] }); }
+    } catch (e) {
+      errors.push(...((e as { details?: string[] }).details ?? [name]));
+    }
+  }
+  if (errors.length) throw bad(MSG.E13, errors); // 1 件でもあれば何も置かない
+  const folder = kind === 'draft' ? 'docs/アプリ原案' : 'data/業務データ';
+  for (const r of read) ws.write(id, `${folder}/${r.name}`, r.file.buffer);
+  data.tx(() => {
+    for (const r of read) {
+      data.remove('project_files', { projectId: id, kind, fileName: r.name });
+      const fid = data.insert('project_files', { projectId: id, kind, fileName: r.name, size: r.file.size, uploadedAt: nowIso() });
+      for (const s of r.sheets) data.insert('data_sheets', { fileId: fid, sheet: s.sheet, columns: s.columns, rowCount: s.rowCount });
+    }
+    patch(p, { checked: false });
+  });
+  record(id, `${kind === 'draft' ? 'アプリ原案' : '業務データ'}を置きました（${read.map((r) => r.name).join('・')}）`);
+  return getProjectView(user, id).files;
+}
+
+// FR-24 内容をチェックする
+export function check(user: User, id: number): number {
+  const p = own(user, id);
+  at(p, 1);
+  const errors = checkErrors(p);
+  if (errors.length) throw rule(MSG.E21, errors);
+  if (data.find<Project>('projects', { folder: p.folder }).some((x) => x.id !== p.id)) throw rule(MSG.E22); // BR-03
+  return startJob({ projectId: id, kind: 'check', title: '内容をチェックしています', lines: ['アプリ原案を読んでいます', '業務データのシート・列・行の数を確かめています', '分からないことを洗い出しています', '密度ごとの質問の数を見積もっています'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'estimate' }, progress);
+      ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns ?? 7 }));
+      const repoUrl = p.repoUrl ?? await ws.createRemote(id, p.folder);
+      patch(p, { checked: true, repoUrl });
+      record(id, '内容をチェックしました');
+      return { message: '内容をチェックしました。次のステップへ進めます', notice: 'success' };
+    } });
+}
+
+// FR-25 次のステップへ進む（5.・6. ではリリースする）
+export function advance(user: User, id: number): ProjectView {
+  const p = own(user, id);
+  if (!canAdvance(p)) throw rule(p.step === 1 ? MSG.E21 : MSG.E23, p.step === 1 ? checkErrors(p) : undefined);
+  if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
+  let text = `${p.step}. ${STEP_NAMES[p.step - 1]}を終えました`;
+  data.tx(() => {
+    if (p.step >= 5) {
+      const rel = currentRelease(p) as Release;
+      data.update('releases', { id: rel.id }, { releasedAt: nowIso() });
+      text = `版 ${rel.version} をリリースしました`;
+      if (p.step === 6) {
+        for (const i of data.find<Improvement>('improvements', { projectId: id }).filter((x) => x.status === 'built' || x.status === 'pending')) {
+          data.update('improvements', { id: i.id }, { status: 'released', releaseId: rel.id });
+          ws.removeBacklog(id, i.backlogNo); // FR-97
+        }
+        endTime(id);
+      } else endTime(id);
+      startTime(id, 6);
+      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, reviewRound: 0, testRound: 0, previewOpened: false });
+    } else {
+      endTime(id);
+      startTime(id, p.step + 1);
+      patch(p, { step: (p.step + 1) as Step, stage: 0, previewOpened: false });
+    }
+  });
+  record(id, text);
+  return getProjectView(user, id);
+}
+
+// 段階を進める（レビュー・テスト・リリースへ）
+export function stage(user: User, id: number, next: string): ProjectView {
+  const p = own(user, id);
+  if (p.step !== 5 && p.step !== 6) throw rule(MSG.E23);
+  if (next === 'review') {
+    at(p, 5, [2]);
+    if (!p.previewOpened) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-09
+    patch(p, { stage: 3, reviewRound: 0, testRound: 0 });
+  } else if (next === 'test') {
+    if (p.stage !== 3 || !roundDone(p, 'review')) throw rule(MSG.E23); // BR-10
+    patch(p, { stage: 4 });
+  } else if (next === 'release') {
+    if (p.stage !== 4 || !roundDone(p, 'test')) throw rule(MSG.E23);
+    patch(p, { stage: 5 });
+  } else throw bad(MSG.E10, ['next は review・test・release のどれかです']);
+  record(id, `段階「${STAGES[p.step - 1][next === 'review' ? 3 : next === 'test' ? 4 : 5]}」に進みました`);
+  return getProjectView(user, id);
+}
+
+// ===== 履歴（FR-17・BR-18） =====
+export function historyList(user: User, id: number): HistoryView[] {
+  getProject(user, id, false);
+  const rows = data.find<HistoryEntry>('history', { projectId: id }, 'at DESC, id DESC');
+  return rows.map((h, i) => ({ ...h, phase: phaseOf(h.step), stepName: `${h.step}. ${STEP_NAMES[h.step - 1]}`, isLatest: i === 0 }));
+}
+
+export function restore(user: User, id: number, historyId: number): ProjectView {
+  const p = own(user, id);
+  if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
+  const h = data.findOne<HistoryEntry & { snapshot: Partial<Project> }>('history', { id: historyId, projectId: id });
+  if (!h) throw notFound(MSG.E06);
+  ws.restore(id, h.commitSha);
+  data.tx(() => {
+    endTime(id);
+    startTime(id, h.snapshot.step ?? h.step);
+    patch(p, h.snapshot);
+  });
+  record(id, `${display(h.at)} の状態に戻しました`);
+  return getProjectView(user, id);
+}
+
+// ===== 2. 企画インタビュー（FR-31〜FR-35） =====
+function estimate(id: number): number {
+  try { return JSON.parse(ws.read(id, '.factory/estimate.json')).unknowns as number; } catch { return 7; }
+}
+function densityCounts(id: number): Record<Density, number> {
+  const n = Math.max(estimate(id), 3);
+  return { min: Math.max(Math.ceil(n * 0.4), 1), std: Math.max(Math.ceil(n * 0.7), 2), full: n };
+}
+function questionView(q: Question): QuestionView {
+  return { ...q, choices: [...q.options, UNDECIDED] };
+}
+function interviewOf(id: number, scene: 'interview' | 'specs', density: Density | null): InterviewView {
+  const qs = data.find<Question>('questions', { projectId: id, scene }, 'no').map(questionView);
+  const answered = qs.filter((q) => q.answer !== null).length;
+  return { density, densityCounts: densityCounts(id), questions: qs, answered, total: qs.length, left: qs.length - answered };
+}
+export function interview(user: User, id: number): InterviewView {
+  const p = getProject(user, id, false);
+  return interviewOf(id, 'interview', p.density);
+}
+export function specsInterview(user: User, id: number): InterviewView {
+  getProject(user, id, false);
+  return interviewOf(id, 'specs', null);
+}
+
+export function setDensity(user: User, id: number, density: Density | null): number | InterviewView {
+  const p = own(user, id);
+  at(p, 2, [0, 1]);
+  if (density === null) {
+    data.tx(() => { data.remove('questions', { projectId: id, scene: 'interview' }); patch(p, { density: null, stage: 0 }); });
+    return interviewOf(id, 'interview', null);
+  }
+  if (!['min', 'std', 'full'].includes(density)) throw bad(MSG.E10, ['密度は min・std・full のどれかです']);
+  const count = densityCounts(id)[density];
+  return startJob({ projectId: id, kind: 'questions', title: '質問を作っています', lines: ['アプリ原案と業務データを読んでいます', '分からないことを質問にしています', '質問の順番を決めています', '質問ができました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'questions', count }, progress);
+      data.tx(() => {
+        data.remove('questions', { projectId: id, scene: 'interview' });
+        (out.questions ?? []).slice(0, count).forEach((q, i) => data.insert('questions', { projectId: id, scene: 'interview', no: i + 1, category: q.category, text: q.text, options: q.options }));
+        patch(p, { density, stage: 1 });
+      });
+      record(id, `密度「${{ min: '最小', std: '標準', full: 'しっかり' }[density]}」を選びました`);
+      return {};
+    } });
+}
+
+export function startInterview(user: User, id: number): InterviewView {
+  const p = own(user, id);
+  at(p, 2, [1]);
+  patch(p, { stage: 2 });
+  return interviewOf(id, 'interview', p.density);
+}
+
+function saveAnswer(p: Project, scene: 'interview' | 'specs', questionId: number, answer: string): Question[] {
+  const a = (answer ?? '').trim();
+  if (!a) throw bad(MSG.E10, ['答えを入れてください']);
+  const q = data.findOne<Question>('questions', { id: questionId, projectId: p.id, scene });
+  if (!q) throw notFound(MSG.E06);
+  if (q.answer !== null) throw rule(MSG.E23, ['この質問にはもう答えています']);
+  data.update('questions', { id: q.id }, { answer: a, answeredAt: nowIso() });
+  return data.find<Question>('questions', { projectId: p.id, scene }, 'no');
+}
+
+export function answer(user: User, id: number, questionId: number, ans: string): number | InterviewView {
+  const p = own(user, id);
+  at(p, 2, [2]);
+  const qs = saveAnswer(p, 'interview', questionId, ans);
+  if (qs.some((q) => q.answer === null)) return interviewOf(id, 'interview', p.density);
+  return startJob({ projectId: id, kind: 'planningDocs', title: '企画書を作っています', lines: ['答えを読んでいます', '企画書の初期版を書いています', 'インタビュー記録を書いています', '企画書ができました'],
+    run: async (progress) => {
+      await runAi(aiProject(p), { kind: 'planningDocs', answers: qs.map((q) => ({ q: q.text, a: q.answer ?? '' })) }, progress);
+      record(id, `企画インタビューに答えました（${qs.length} 問）。企画書の初期版とインタビュー記録を作りました`);
+      return {};
+    } });
+}
+
+// ===== 3. プロトタイピング（FR-41〜FR-47） =====
+function protoJob(p: Project, ds: DesignSystem, text: string, fix?: string, layout?: string): number {
+  const version = p.protoVersion + 1;
+  return startJob({ projectId: p.id, kind: 'prototype', title: p.protoVersion ? 'AI がプロトタイプを直しています' : 'AI がプロトタイプを作っています',
+    lines: ['企画書を読んでいます', 'デザインシステムを当てています', '画面を作っています', `プロトタイプの版 ${version} ができました`],
+    run: async (progress) => {
+      await runAi(aiProject(p), { kind: 'prototype', designSystem: ds, version, fix, layout }, progress);
+      patch(p, { protoVersion: version, designSystem: ds, stage: 1 });
+      record(p.id, `プロトタイプの版 ${version}（${text}）`);
+      return { message: fix ? `プロトタイプを直しました（版 ${version}）` : `プロトタイプを作りました（版 ${version}）`, notice: 'success' };
+    } });
+}
+function checkDs(ds: string): DesignSystem {
+  if (!(ds in DS_NAME)) throw bad(MSG.E10, ['デザインシステムを選んでください']);
+  return ds as DesignSystem;
+}
+export function createPrototype(user: User, id: number, ds: string): number {
+  const p = own(user, id);
+  at(p, 3, [0]);
+  if (p.protoVersion > 0) throw rule(MSG.E23);
+  const d = checkDs(ds);
+  return protoJob(p, d, DS_NAME[d]);
+}
+export function fixPrototype(user: User, id: number, text: string, layout?: string): number | FixNeedsLayout {
+  const p = own(user, id);
+  at(p, 3, [1]);
+  const t = (text ?? '').trim();
+  if (!t) throw bad(MSG.E10, ['直したいことを入れてください']);
+  if (t.length > 4000) throw bad(MSG.E10, ['4,000 文字までにしてください']);
+  if (layout !== undefined && !LAYOUTS.includes(layout)) throw bad(MSG.E10, ['画面構成を選び直してください']);
+  if (!layout && LAYOUT_RE.test(t)) {
+    // FR-45 画面の要素が変わるときだけ、合う型を 3 つ勧める
+    const scored = LAYOUTS.map((l, i) => ({ i, s: [...l].filter((c) => t.includes(c)).length })).sort((a, b) => b.s - a.s);
+    return { needsLayout: true, suggested: [scored[0].i, scored[1].i, scored[2].i] };
+  }
+  return protoJob(p, p.designSystem ?? 'spindle', t, t, layout);
+}
+export function changeDesignSystem(user: User, id: number, ds: string): number {
+  const p = own(user, id);
+  at(p, 3);
+  if (p.protoVersion === 0) throw rule(MSG.E23);
+  const d = checkDs(ds);
+  return protoJob(p, d, `デザインシステムを ${DS_NAME[d]} に変えました`, `デザインシステムを ${DS_NAME[d]} に変える（直した内容は残す）`);
+}
+
+// ===== 4. 要件定義・設計と、5. の実装計画（FR-51〜FR-54・FR-61・FR-62） =====
+function writeItems(p: Project, kind: ReviewKind, items: { title: string; path: string; heading: string; summary: string; points: string[] }[]): void {
+  data.remove('review_items', { projectId: p.id, kind });
+  items.forEach((it, idx) => data.insert('review_items', { projectId: p.id, kind, idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points, checked: false }));
+}
+function specsDocsJob(p: Project): number {
+  return startJob({ projectId: p.id, kind: 'specs', title: 'AI が要件定義書・設計書を作っています',
+    lines: ['企画書・プロトタイプ・業務データを読んでいます', 'テンプレートに流し込んでいます', 'サマリを書いています', '要件定義書・設計書ができました'],
+    run: async (progress) => {
+      const answers = data.find<Question>('questions', { projectId: p.id, scene: 'specs' }, 'no').map((q) => ({ q: q.text, a: q.answer ?? '' }));
+      if (answers.length) ws.write(p.id, 'docs/質疑の記録.md', `# 質疑の記録\n\n| 質問 | 答え |\n|---|---|\n${answers.map((a) => `| ${a.q} | ${a.a} |`).join('\n')}\n`);
+      const out = await runAi(aiProject(p), { kind: 'specs', answers }, progress);
+      data.tx(() => writeItems(p, 'specs', out.items ?? []));
+      record(p.id, '要件定義書・設計書を作りました');
+      return {};
+    } });
+}
+export function generateSpecs(user: User, id: number): number {
+  const p = own(user, id);
+  at(p, 4);
+  if (data.count('review_items', { projectId: id, kind: 'specs' })) throw rule(MSG.E23, ['要件定義書・設計書はもうできています']);
+  if (data.count('questions', { projectId: id, scene: 'specs' })) return specsDocsJob(p);
+  return startJob({ projectId: id, kind: 'specsQuestions', title: 'AI が足りない業務の判断を洗い出しています', lines: ['企画書とプロトタイプを読んでいます', 'テンプレートと突き合わせています', '聞くことを選んでいます', '洗い出しました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'specsQuestions' }, progress);
+      const qs = (out.questions ?? []).slice(0, MAX_SPEC_QUESTIONS); // 10 問まで
+      if (!qs.length) {
+        const docs = await runAi(aiProject(p), { kind: 'specs', answers: [] }, async () => undefined);
+        data.tx(() => writeItems(p, 'specs', docs.items ?? []));
+        record(id, '要件定義書・設計書を作りました');
+        return {};
+      }
+      data.tx(() => qs.forEach((q, i) => data.insert('questions', { projectId: id, scene: 'specs', no: i + 1, category: q.category, text: q.text, options: q.options })));
+      return { message: `足りない業務の判断が ${qs.length} 問あります。答えてください`, notice: 'info' };
+    } });
+}
+export function answerSpecs(user: User, id: number, questionId: number, ans: string): number | InterviewView {
+  const p = own(user, id);
+  at(p, 4);
+  const qs = saveAnswer(p, 'specs', questionId, ans);
+  if (qs.some((q) => q.answer === null)) return interviewOf(id, 'specs', null);
+  return specsDocsJob(p);
+}
+
+function itemFull(projectId: number, item: ReviewItem): string {
+  const [file, heading] = item.path.split('#');
+  return ws.readSection(projectId, file, heading);
+}
+function itemOf(p: Project, kind: ReviewKind, idx: number): ReviewItem {
+  const it = data.findOne<ReviewItem>('review_items', { projectId: p.id, kind, idx });
+  if (!it) throw notFound(MSG.E06);
+  return it;
+}
+function atReview(p: Project, kind: ReviewKind): void {
+  if (kind === 'specs') at(p, 4); else at(p, 5, [0]);
+}
+export function reviewItems(user: User, id: number, kind: ReviewKind): ReviewItemView[] {
+  getProject(user, id, false);
+  return data.find<ReviewItem>('review_items', { projectId: id, kind }, 'idx').map((it) => ({ ...it, full: itemFull(id, it), locked: it.checked }));
+}
+export function saveFull(user: User, id: number, kind: ReviewKind, idx: number, full: string): ReviewItemView {
+  const p = own(user, id);
+  atReview(p, kind);
+  const it = itemOf(p, kind, idx);
+  if (it.checked) throw rule(MSG.E24); // BR-07
+  if (!(full ?? '').trim()) throw bad(MSG.E10, ['全文を空にはできません']);
+  const [file, heading] = it.path.split('#');
+  ws.writeSection(id, file, heading, full);
+  data.update('review_items', { id: it.id }, { checked: false });
+  record(id, `${it.title}を直しました（直接内容を修正）`);
+  return reviewItems(user, id, kind)[idx];
+}
+export function setReviewCheck(user: User, id: number, kind: ReviewKind, idx: number, checked: boolean): ReviewItemView {
+  const p = own(user, id);
+  atReview(p, kind);
+  const it = itemOf(p, kind, idx);
+  if (checked && idx > 0 && !itemOf(p, kind, idx - 1).checked) throw rule(MSG.E23, ['前の内容を先に確かめてください']);
+  data.update('review_items', { id: it.id }, { checked: !!checked });
+  if (kind === 'specs') patch(p, { stage: Math.min(checked ? idx + 1 : idx, 3) });
+  return reviewItems(user, id, kind)[idx];
+}
+export function propose(user: User, id: number, idx: number, ask: string): number {
+  const p = own(user, id);
+  at(p, 4);
+  const it = itemOf(p, 'specs', idx);
+  if (it.checked) throw rule(MSG.E24);
+  const a = (ask ?? '').trim();
+  if (!a) throw bad(MSG.E10, ['業務に合わないところを入れてください']);
+  return startJob({ projectId: id, kind: 'proposal', title: 'AI が修正内容を考えています', lines: [`${it.title}を読んでいます`, '直す箇所を探しています', 'Before / After を作っています', '修正内容の提案ができました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'proposal', title: it.title, section: itemFull(id, it), ask: a }, progress);
+      const pid = data.insert('proposals', { reviewItemId: it.id, ask: a, changes: out.changes ?? [], status: 'proposed' });
+      ws.write(id, `.factory/proposals/${pid}.md`, out.full ?? itemFull(id, it));
+      const proposal = data.findOne<Proposal>('proposals', { id: pid }) as Proposal;
+      return { proposal: { ...proposal, title: it.title } };
+    } });
+}
+export function applyProposal(user: User, id: number, idx: number, proposalId: number): ReviewItemView {
+  const p = own(user, id);
+  at(p, 4);
+  const it = itemOf(p, 'specs', idx);
+  const pr = data.findOne<Proposal>('proposals', { id: proposalId, reviewItemId: it.id });
+  if (!pr || pr.status !== 'proposed') throw notFound(MSG.E06);
+  if (it.checked) throw rule(MSG.E24);
+  const [file, heading] = it.path.split('#');
+  ws.writeSection(id, file, heading, ws.read(id, `.factory/proposals/${proposalId}.md`));
+  data.tx(() => {
+    data.update('proposals', { id: proposalId }, { status: 'applied' });
+    data.update('review_items', { id: it.id }, { checked: false }); // BR-07 反映したら ✓ を外す
+  });
+  record(id, `${it.title}を直しました（生成 AI に依頼: ${pr.ask}）`);
+  return reviewItems(user, id, 'specs')[idx];
+}
+export function makePlan(user: User, id: number): number {
+  const p = own(user, id);
+  at(p, 5, [0]);
+  if (data.count('review_items', { projectId: id, kind: 'plan' })) throw rule(MSG.E23, ['実装計画はもうできています']);
+  return startJob({ projectId: id, kind: 'plan', title: 'AI が実装計画を立てています', lines: ['企画書・要件定義書・設計書を読んでいます', '機能要件ごとに、画面・API・テストを割り当てています', '業務ルールを守る場所を決めています', '実装計画ができました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'plan' }, progress);
+      data.tx(() => writeItems(p, 'plan', out.items ?? []));
+      record(id, '実装計画を立てました');
+      return {};
+    } });
+}
+export function fixPlanItem(user: User, id: number, idx: number, ask: string): number {
+  const p = own(user, id);
+  at(p, 5, [0]);
+  const it = itemOf(p, 'plan', idx);
+  if (it.checked) throw rule(MSG.E24);
+  const a = (ask ?? '').trim();
+  if (!a) throw bad(MSG.E10, ['直したいことを入れてください']);
+  return startJob({ projectId: id, kind: 'planFix', title: 'AI が実装計画を直しています', lines: ['実装計画を読んでいます', '直す箇所を探しています', '直しています', '実装計画を直しました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'sectionFix', title: it.title, section: itemFull(id, it), ask: a }, progress);
+      const [file, heading] = it.path.split('#');
+      ws.writeSection(id, file, heading, out.full ?? itemFull(id, it));
+      data.update('review_items', { id: it.id }, { checked: false });
+      record(id, `実装計画の${it.title}を直しました（生成 AI に依頼: ${a}）`);
+      return { message: '実装計画を直しました', notice: 'success' };
+    } });
+}
+
+// ===== 5. アプリ作成（FR-63〜FR-66） =====
+export function build(user: User, id: number): number {
+  const p = own(user, id);
+  at(p, 5, [0]);
+  const items = data.find<ReviewItem>('review_items', { projectId: id, kind: 'plan' });
+  if (items.length !== 3 || !items.every((i) => i.checked)) throw rule(MSG.E23, ['3 つすべてに ✓ を付けてください']); // BR-08
+  patch(p, { stage: 1 });
+  return startJob({ projectId: id, kind: 'build', title: 'AI がアプリを作っています',
+    lines: ['作業の環境を用意しました', 'データの取り込みを作っています', '画面を作っています', '業務ルールを作っています', '受け入れ条件のテストを作っています', 'プレビューを起動しました'],
+    run: async (progress) => {
+      try {
+        await runAi(aiProject(p), { kind: 'build', note: '初版' }, progress);
+      } catch (e) {
+        patch(p, { stage: 0 });
+        throw e;
+      }
+      patch(p, { stage: 2, previewOpened: false });
+      record(id, '初版を作りました');
+      return { message: '初版ができました。プレビューで触って確かめてください', notice: 'success' };
+    } });
+}
+
+export function openPreview(user: User, id: number): { url: string } {
+  const p = own(user, id);
+  if (p.step === 5) at(p, 5, [2]);
+  else if (p.step === 6) at(p, 6, [2]);
+  else throw rule(MSG.E23);
+  patch(p, { previewOpened: true });
+  return { url: `/preview/${id}/app/` };
+}
+
+export function fixPreview(user: User, id: number, text: string): number {
+  const p = own(user, id);
+  at(p, 5, [2]);
+  const t = (text ?? '').trim();
+  if (!t) throw bad(MSG.E10, ['直したいことを入れてください']);
+  return startJob({ projectId: id, kind: 'previewFix', title: 'AI がプレビューを直しています', lines: ['直したいことを読んでいます', '直しています', 'テストを流しています', 'プレビューを起動し直しました'],
+    run: async (progress) => {
+      await runAi(aiProject(p), { kind: 'build', note: `直したこと: ${t}` }, progress);
+      patch(p, { previewOpened: false }); // BR-09 直した後は、もう一度開くまで押せない
+      record(id, `プレビューを直しました（${t}）`);
+      return { message: 'プレビューを直しました。もう一度開いて確かめてください', notice: 'success' };
+    } });
+}
+
+// ===== レビューとテスト（FR-71〜FR-76） =====
+export function findingsOf(user: User, id: number): FindingView[] {
+  const p = getProject(user, id, false);
+  return [...roundFindings(p, 'review'), ...roundFindings(p, 'test')].map((f) => ({ ...f, editable: f.result === null && !f.isAcceptance }));
+}
+function atStage(p: Project, s: number): void {
+  if ((p.step !== 5 && p.step !== 6) || p.stage !== s) throw rule(MSG.E23);
+}
+export function startReview(user: User, id: number): number {
+  const p = own(user, id);
+  atStage(p, 3);
+  if (p.reviewRound && !roundDone(p, 'review')) throw rule(MSG.E23, ['いまのレビューの指摘を先に対処してください']);
+  const round = data.maxOf('findings', 'round', { projectId: id, kind: 'review' }) + 1;
+  return startJob({ projectId: id, kind: 'review', title: 'AI がレビューしています', lines: ['コードを読んでいます', 'コードのレビューをしています', 'セキュリティのレビューをしています', 'レビューが終わりました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'review' }, progress);
+      data.tx(() => {
+        for (const f of out.findings ?? []) data.insert('findings', { projectId: id, round, kind: 'review', code: f.code, text: f.text, why: f.why, isAcceptance: false, action: 'fix' });
+        patch(p, { reviewRound: round });
+      });
+      record(id, `レビューをしました（指摘 ${(out.findings ?? []).length} 件）`);
+      return {};
+    } });
+}
+export function startTests(user: User, id: number, tests: string[], limited: boolean): number {
+  const p = own(user, id);
+  atStage(p, 4);
+  const chosen = [...new Set(tests ?? [])].sort();
+  // BR-10 受け入れテストとスモークテストはいつも含める。ほかは選べない（B-006）
+  if (limited || chosen.length !== 2 || !chosen.includes(ACCEPTANCE_TEST) || !chosen.includes(SMOKE_TEST)) throw rule(MSG.E23, ['受け入れテストとスモークテストは外せません。ほかのテストを選べるのは 10→100 で対応します']);
+  if (p.testRound && !roundDone(p, 'test')) throw rule(MSG.E23, ['いまのテストの結果を先に対処してください']);
+  const round = data.maxOf('findings', 'round', { projectId: id, kind: 'test' }) + 1;
+  return startJob({ projectId: id, kind: 'test', title: 'AI がテストしています', lines: ['テストを作っています', 'スモークテストを流しています', '受け入れテストを流しています', 'テストが終わりました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress);
+      data.tx(() => {
+        for (const f of out.findings ?? []) data.insert('findings', { projectId: id, round, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: f.isAcceptance, action: 'fix' });
+        patch(p, { testRound: round });
+      });
+      record(id, `テストをしました（指摘 ${(out.findings ?? []).length} 件）`);
+      return {};
+    } });
+}
+function nextBacklogNo(projectId: number): string {
+  const nums = [...ws.allBacklogNumbers(projectId),
+    ...data.find<Finding>('findings', { projectId }).map((f) => Number(f.backlogNo?.slice(2) ?? 0)),
+    ...data.find<Improvement>('improvements', { projectId }).map((i) => Number(i.backlogNo.slice(2)))];
+  return `B-${String(Math.max(0, ...nums) + 1).padStart(3, '0')}`; // BR-17
+}
+export function applyFindings(user: User, id: number, kind: 'review' | 'test', actions: { id: number; action: FindingAction }[]): number {
+  const p = own(user, id);
+  atStage(p, kind === 'review' ? 3 : 4);
+  const open = roundFindings(p, kind).filter((f) => f.result === null);
+  if (!open.length) throw rule(MSG.E23, ['対処する指摘がありません']);
+  const chosen = new Map<number, FindingAction>(open.map((f) => [f.id, 'fix']));
+  for (const a of actions ?? []) {
+    const f = open.find((x) => x.id === a.id);
+    if (!f) throw notFound(MSG.E06);
+    if (a.action !== 'fix' && a.action !== 'skip') throw bad(MSG.E10, ['対処は fix か skip です']);
+    if (f.isAcceptance && a.action === 'skip') throw rule(MSG.E23, ['通らなかった受け入れ条件の対処は「修正」のまま変えられません']); // BR-11
+    chosen.set(f.id, a.action);
+  }
+  return startJob({ projectId: id, kind: 'fix', title: kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています',
+    lines: ['対処を確かめています', '「修正」を直しています', '受け入れテストを流し直しています', '直しました'],
+    run: async (progress) => {
+      const fixes = open.filter((f) => chosen.get(f.id) === 'fix');
+      const out = await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress);
+      const failing = new Set(out.failing ?? []);
+      for (const f of open) {
+        if (chosen.get(f.id) === 'skip') {
+          const no = nextBacklogNo(id);
+          ws.addBacklog(id, no, `${f.code} ${f.text}（${kind === 'review' ? 'レビュー' : 'テスト'}で修正しないことにした）`);
+          data.update('findings', { id: f.id }, { action: 'skip', result: '修正しないことにしました（バックログに記録しました）', backlogNo: no });
+        } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(f.code) ? '直せませんでした' : '直しました' });
+      }
+      if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(f.code)).length }); // BR-13
+      record(id, `${kind === 'review' ? 'レビューの指摘' : 'テストの結果'}を対処しました`);
+      return failing.size
+        ? { message: `通らない受け入れ条件が ${failing.size} 件あります。リリースの前に確かめてください`, notice: 'warning' }
+        : { message: '指摘を直しました', notice: 'success' };
+    } });
+}
+
+// ===== リリース（FR-81〜FR-84・BR-15・BR-16） =====
+export function createRelease(user: User, id: number, input: ReleaseInput): number {
+  const p = own(user, id);
+  atStage(p, 5);
+  if (currentRelease(p)) throw rule(MSG.E25);
+  if (input?.target !== 'windows') throw rule(MSG.E23, ['初版で作れるのは Windows の配布版だけです（AWS へのデプロイは 10→100）']);
+  const details: string[] = [];
+  const name = (input.displayName ?? '').trim();
+  if (!name) details.push('アプリの表示名を入れてください');
+  else if (APPNAME_BAD.test(name)) details.push(APPNAME_RULE);
+  if (!BUCKET_RE.test(input.bucket ?? '')) details.push('S3 のバケットの名前の形にしてください');
+  if (!(input.installDir ?? '').trim()) details.push('インストール先を入れてください');
+  if (details.length) throw bad(MSG.E10, details);
+  const version = nextVersion(id);
+  const rid = data.insert('releases', { projectId: id, version, target: 'windows', displayName: name, bucket: input.bucket, certificate: input.certificate || null, installDir: input.installDir.trim() });
+  try {
+    return startJob({ projectId: id, kind: 'release', title: '配布版を作っています', lines: ['アプリをまとめています', 'Windows の配布版（.exe）を作っています', 'S3 に置いています', '配布版ができました'],
+      run: async (progress) => {
+        try {
+          for (let i = 0; i < 3; i++) await progress(i);
+          const { buildRelease } = await import('./aws.js');
+          const key = await buildRelease(id, p.folder, version, input.bucket, ws.dir(id));
+          data.update('releases', { id: rid }, { s3Key: key });
+        } catch (e) {
+          data.remove('releases', { id: rid });
+          throw e;
+        }
+        record(id, `配布版 ${version} を作りました`);
+        return { message: '配布版ができました。ダウンロードして確かめてください', notice: 'success' };
+      } });
+  } catch (e) {
+    data.remove('releases', { id: rid });
+    throw e;
+  }
+}
+export function releasesOf(user: User, id: number): ReleaseView[] {
+  const p = getProject(user, id, false);
+  return data.find<Release>('releases', { projectId: id }, 'id DESC').map((r) => releaseView(p, r));
+}
+export function markDownloaded(user: User, id: number, rid: number): Release {
+  const p = getProject(user, id, false);
+  const r = data.findOne<Release>('releases', { id: rid, projectId: id });
+  if (!r || !r.s3Key) throw notFound(MSG.E06);
+  if (p.ownerId === user.id) data.update('releases', { id: rid }, { downloaded: true });
+  return r;
+}
+export function checkRelease(user: User, id: number, rid: number, input: { checked?: boolean; acceptanceAck?: boolean }): ReleaseView {
+  const p = own(user, id);
+  atStage(p, 5);
+  const r = data.findOne<Release>('releases', { id: rid, projectId: id });
+  if (!r || r.releasedAt) throw notFound(MSG.E06);
+  if (input.checked && !r.downloaded) throw rule(MSG.E23, ['配布版をダウンロードしてから確かめてください']); // BR-15
+  data.update('releases', { id: rid }, { checked: input.checked ?? r.checked, acceptanceAck: input.acceptanceAck ?? r.acceptanceAck });
+  return releaseView(p, data.findOne<Release>('releases', { id: rid }) as Release);
+}
+
+// ===== 6. アプリ改善（FR-91〜FR-97） =====
+export function backlogOf(user: User, id: number): BacklogView {
+  getProject(user, id, false);
+  const imps = data.find<Improvement>('improvements', { projectId: id });
+  return { items: ws.readBacklog(id), pending: imps.filter((i) => i.status === 'pending') };
+}
+export function addBacklogItem(user: User, id: number, text: string): BacklogView {
+  const p = own(user, id);
+  at(p, 6);
+  const t = (text ?? '').trim();
+  if (!t) throw bad(MSG.E10, ['新しい要望を入れてください']);
+  if (t.length > 1000) throw bad(MSG.E10, ['1,000 文字までにしてください']);
+  const no = nextBacklogNo(id);
+  ws.addBacklog(id, no, t);
+  record(id, `バックログに ${no} を足しました`);
+  return backlogOf(user, id);
+}
+function improveJob(p: Project, imp: Improvement, fix?: string): number {
+  return startJob({ projectId: p.id, kind: 'improvePlan', title: fix ? 'AI が計画を直しています' : 'AI が計画を立てています', lines: ['バックログの項目を読んでいます', '要件定義書・設計書を先に直す箇所を探しています', '計画を書いています', '計画ができました'],
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind: 'improvePlan', backlogNo: imp.backlogNo, text: imp.text, fix }, progress);
+      data.update('improvements', { id: imp.id }, { planFull: out.planFull ?? '', planFixes: fix ? imp.planFixes + 1 : imp.planFixes });
+      if (!fix) patch(p, { stage: 1 });
+      record(p.id, fix ? `${imp.backlogNo} の計画を直しました（${fix}）` : `${imp.backlogNo} に取り組みます（計画を立てました）`);
+      return fix ? { message: '計画を直しました', notice: 'success' } : {};
+    } });
+}
+export function startImprovement(user: User, id: number, backlogNo: string): number {
+  const p = own(user, id);
+  at(p, 6, [0]);
+  const item = ws.readBacklog(id).find((b) => b.no === backlogNo);
+  if (!item) throw notFound(MSG.E06);
+  if (data.find<Improvement>('improvements', { projectId: id, backlogNo }).some((i) => i.status !== 'released')) throw rule(MSG.E23, ['この項目にはもう取り組んでいます']);
+  const impId = data.tx(() => {
+    const iid = data.insert('improvements', { projectId: id, backlogNo, text: item.text, status: 'plan' });
+    endTime(id, { step: 6 });
+    startTime(id, 6, iid);
+    return iid;
+  });
+  return improveJob(p, data.findOne<Improvement>('improvements', { id: impId }) as Improvement);
+}
+function impOf(p: Project, impId: number): Improvement {
+  const i = data.findOne<Improvement>('improvements', { id: impId, projectId: p.id });
+  if (!i) throw notFound(MSG.E06);
+  return i;
+}
+export function saveImprovementPlan(user: User, id: number, impId: number, full: string): ImprovementView {
+  const p = own(user, id);
+  at(p, 6, [1]);
+  const i = impOf(p, impId);
+  if (!(full ?? '').trim()) throw bad(MSG.E10, ['全文を空にはできません']);
+  data.update('improvements', { id: i.id }, { planFull: full, planFixes: i.planFixes + 1 });
+  ws.write(id, `.factory/plans/${i.backlogNo}.md`, full);
+  record(id, `${i.backlogNo} の計画を直しました（直接内容を修正）`);
+  return improvementView(impOf(p, impId));
+}
+export function fixImprovementPlan(user: User, id: number, impId: number, ask: string): number {
+  const p = own(user, id);
+  at(p, 6, [1]);
+  const i = impOf(p, impId);
+  const a = (ask ?? '').trim();
+  if (!a) throw bad(MSG.E10, ['直したいことを入れてください']);
+  return improveJob(p, i, a);
+}
+export function approveImprovement(user: User, id: number, impId: number): number {
+  const p = own(user, id);
+  at(p, 6, [1]);
+  const i = impOf(p, impId);
+  if (i.status !== 'plan') throw rule(MSG.E23);
+  return startJob({ projectId: id, kind: 'improveBuild', title: 'AI が改善を作っています', lines: ['要件定義書・設計書を直しています', 'アプリを直しています', '受け入れ条件のテストを足しています', 'プレビューを起動し直しました'],
+    run: async (progress) => {
+      ws.write(id, `.factory/plans/${i.backlogNo}.md`, i.planFull);
+      await runAi(aiProject(p), { kind: 'build', note: `${i.backlogNo} ${i.text}` }, progress);
+      data.update('improvements', { id: i.id }, { status: 'built', checked: false, next: null });
+      patch(p, { stage: 2, previewOpened: false });
+      record(id, `${i.backlogNo} を作りました`);
+      return { message: `${i.backlogNo} を作りました。プレビューで確かめてください`, notice: 'success' };
+    } });
+}
+export function checkImprovement(user: User, id: number, impId: number, checked: boolean): ImprovementView {
+  const p = own(user, id);
+  at(p, 6, [2]);
+  const i = impOf(p, impId);
+  if (checked && !p.previewOpened) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
+  data.update('improvements', { id: i.id }, checked ? { checked: true } : { checked: false, next: null });
+  return improvementView(impOf(p, impId));
+}
+export function nextImprovement(user: User, id: number, impId: number, next: string): ProjectView {
+  const p = own(user, id);
+  at(p, 6, [2]);
+  const i = impOf(p, impId);
+  if (next !== 'review' && next !== 'another') throw rule(MSG.E23, ['6. アプリ改善でも、レビューとテストは省けません']); // BR-12 リリースへ飛ばせない
+  if (!i.checked) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
+  data.tx(() => {
+    data.update('improvements', { id: i.id }, { next });
+    if (next === 'review') patch(p, { stage: 3, reviewRound: 0, testRound: 0 });
+    else {
+      data.update('improvements', { id: i.id }, { status: 'pending' });
+      endTime(id, { step: 6 });
+      startTime(id, 6);
+      patch(p, { stage: 0, previewOpened: false });
+    }
+  });
+  record(id, next === 'review' ? `${i.backlogNo} のレビューとテストに進みました` : `${i.backlogNo} を終え、次の修正に取り組みます（リリース待ち）`);
+  return getProjectView(user, id);
+}
+
+// ===== 管理画面（FR-03・FR-05〜FR-08） =====
+export function usage(): UsageView {
+  const projects = data.find<Project>('projects', {}, 'started_on DESC, id DESC');
+  const totals = Array(6).fill(0) as number[];
+  const releasedHours: number[] = [];
+  const rows = projects.map((p) => {
+    const times = data.find<StepTime>('step_times', { projectId: p.id });
+    const cells = [1, 2, 3, 4, 5, 6].map((s) => {
+      const ts = times.filter((t) => t.step === s);
+      const closed = ts.filter((t) => t.endedAt);
+      const h = closed.reduce((a, t) => a + hoursBetween(t.startedAt, t.endedAt as string), 0);
+      totals[s - 1] += h;
+      const inProgress = s === p.step;
+      return { hours: closed.length ? Math.round(h * 10) / 10 : null, inProgress, slow: h >= SLOW_HOURS };
+    });
+    if (data.find<Release>('releases', { projectId: p.id }).some((r) => r.releasedAt)) releasedHours.push(cells.slice(0, 5).reduce((a, c) => a + (c.hours ?? 0), 0));
+    return { projectId: p.id, appName: p.appName || '（アプリ名はまだありません）', ownerName: userName(p.ownerId), cells };
+  });
+  const max = Math.max(...totals);
+  return {
+    releasedCount: releasedHours.length, projectCount: projects.length,
+    avgReleaseHours: releasedHours.length ? Math.round((releasedHours.reduce((a, b) => a + b, 0) / releasedHours.length) * 10) / 10 : null,
+    slowestStep: max > 0 ? `${totals.indexOf(max) + 1}. ${STEP_NAMES[totals.indexOf(max)]}` : null, rows,
+  };
+}
+
+export function aiSettings(): AiSettingView[] {
+  return (['factory', 'app'] as AiTarget[]).map((target) => {
+    const s = data.findOne<AiSetting & { secretRef?: string }>('ai_settings', { target });
+    const { secretRef: _ref, ...rest } = s ?? { target, provider: 'anthropic' as const, endpoint: null, deployment: null, apiVersion: null, model: 'claude-opus-5-5', updatedBy: 0, updatedAt: '' };
+    return { ...rest, hasKey: !!s };
+  });
+}
+function checkAiInput(target: string, input: AiSettingInput, needKey: boolean): void {
+  if (target !== 'factory' && target !== 'app') throw notFound(MSG.E06);
+  const d: string[] = [];
+  if (input.provider === 'aoai') {
+    if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
+    if (!input.deployment?.trim()) d.push('デプロイ名を入れてください');
+    if (!input.apiVersion?.trim()) d.push('API バージョンを入れてください');
+  } else if (input.provider === 'anthropic') {
+    if (!input.model?.trim()) d.push('モデルを選んでください');
+  } else d.push('生成 AI を選んでください');
+  if (needKey && !input.apiKey) d.push('API キーを入れてください');
+  if (d.length) throw bad(MSG.E10, d);
+}
+export async function saveAiSetting(user: User, target: string, input: AiSettingInput): Promise<AiSettingView> {
+  const existing = data.findOne<AiSetting>('ai_settings', { target });
+  checkAiInput(target, input, !existing);
+  const secretRef = `factory/ai/${target}`;
+  if (input.apiKey) await putSecret(secretRef, input.apiKey);
+  data.upsertAiSetting({ target, provider: input.provider, endpoint: input.provider === 'aoai' ? input.endpoint : null, deployment: input.provider === 'aoai' ? input.deployment : null,
+    apiVersion: input.provider === 'aoai' ? input.apiVersion : null, model: input.provider === 'anthropic' ? input.model : null, secretRef, updatedBy: user.id, updatedAt: nowIso() });
+  return aiSettings().find((s) => s.target === target) as AiSettingView;
+}
+export async function testAiSetting(target: string, input: AiSettingInput): Promise<{ ok: boolean; message: string }> {
+  const existing = data.findOne<AiSetting>('ai_settings', { target });
+  checkAiInput(target, input, !existing);
+  const key = input.apiKey || (existing ? await getSecret(settingOf(target as AiTarget).secretRef) : '');
+  const s: AiSetting = { target: target as AiTarget, provider: input.provider, endpoint: input.endpoint ?? null, deployment: input.deployment ?? null, apiVersion: input.apiVersion ?? null, model: input.model ?? null, updatedBy: 0, updatedAt: '' };
+  const r = await testConnection(s, key);
+  return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
+}
+
+export function users(): UserView[] {
+  return data.find<User>('users', {}, 'id').map((u) => ({ id: u.id, loginId: u.loginId, name: u.name, role: u.role, createdOn: u.createdOn, status: u.mustChangePassword ? '仮のパスワード' : '使用中' }));
+}
+export function createUser(input: { loginId: string; name: string; role: Role }): UserCreated {
+  const d: string[] = [];
+  const loginId = (input.loginId ?? '').trim();
+  const name = (input.name ?? '').trim();
+  if (!/^[A-Za-z0-9_.@-]{3,64}$/.test(loginId)) d.push('半角英数字と _ - . @ で 3〜64 文字にしてください');
+  if (!name || name.length > 50) d.push('氏名を入れてください（50 文字まで）');
+  if (input.role !== 'member' && input.role !== 'admin') d.push('役割を選んでください');
+  if (d.length) throw bad(MSG.E10, d);
+  if (data.findOne<User>('users', { loginId })) throw rule(MSG.E26); // BR-21
+  const pw = temporaryPassword();
+  const id = data.insert('users', { loginId, name, role: input.role, passwordHash: hashPassword(pw), mustChangePassword: true, createdOn: today() });
+  return { user: users().find((u) => u.id === id) as UserView, temporaryPassword: pw };
+}
+
+export function shiftOpenStep(projectId: number, minutes: number): void {
+  for (const t of data.find<StepTime>('step_times', { projectId, endedAt: null })) {
+    data.update('step_times', { id: t.id }, { startedAt: nowIso(new Date(new Date(t.startedAt).getTime() - minutes * 60_000)) });
+  }
+}
+
+export type { JobResult };

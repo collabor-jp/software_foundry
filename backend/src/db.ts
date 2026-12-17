@@ -1,0 +1,287 @@
+import Database from 'better-sqlite3';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DB_PATH } from './config.js';
+
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+export const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  login_id TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+  role TEXT NOT NULL CHECK (role IN ('member', 'admin')),
+  password_hash TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0, 1)),
+  created_on TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY,
+  folder TEXT NOT NULL DEFAULT '' CHECK (folder NOT GLOB '*[^A-Za-z0-9_-]*'),
+  app_name TEXT NOT NULL DEFAULT '',
+  owner_id INTEGER NOT NULL REFERENCES users(id),
+  started_on TEXT NOT NULL,
+  step INTEGER NOT NULL DEFAULT 1 CHECK (step BETWEEN 1 AND 6),
+  stage INTEGER NOT NULL DEFAULT 0 CHECK (stage >= 0),
+  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+  density TEXT CHECK (density IN ('min', 'std', 'full')),
+  design_system TEXT CHECK (design_system IN ('apple', 'material', 'digital', 'spindle')),
+  proto_version INTEGER NOT NULL DEFAULT 0 CHECK (proto_version >= 0),
+  preview_opened INTEGER NOT NULL DEFAULT 0 CHECK (preview_opened IN (0, 1)),
+  failing_acceptance INTEGER NOT NULL DEFAULT 0 CHECK (failing_acceptance >= 0),
+  released_version TEXT,
+  review_round INTEGER NOT NULL DEFAULT 0,
+  test_round INTEGER NOT NULL DEFAULT 0,
+  repo_url TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS projects_folder ON projects(folder) WHERE folder <> '';
+CREATE TABLE IF NOT EXISTS project_files (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  kind TEXT NOT NULL CHECK (kind IN ('draft', 'data')),
+  file_name TEXT NOT NULL,
+  size INTEGER NOT NULL CHECK (size BETWEEN 1 AND 20971520),
+  uploaded_at TEXT NOT NULL,
+  UNIQUE (project_id, kind, file_name)
+);
+CREATE TABLE IF NOT EXISTS data_sheets (
+  id INTEGER PRIMARY KEY,
+  file_id INTEGER NOT NULL REFERENCES project_files(id) ON DELETE CASCADE,
+  sheet TEXT NOT NULL,
+  columns TEXT NOT NULL,
+  row_count INTEGER NOT NULL CHECK (row_count >= 0)
+);
+CREATE TABLE IF NOT EXISTS questions (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  scene TEXT NOT NULL CHECK (scene IN ('interview', 'specs')),
+  no INTEGER NOT NULL CHECK (no >= 1),
+  category TEXT NOT NULL,
+  text TEXT NOT NULL,
+  options TEXT NOT NULL,
+  answer TEXT,
+  answered_at TEXT,
+  UNIQUE (project_id, scene, no)
+);
+CREATE TABLE IF NOT EXISTS history (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  at TEXT NOT NULL,
+  step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 6),
+  stage INTEGER NOT NULL CHECK (stage >= 0),
+  text TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  snapshot TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_project_at ON history(project_id, at DESC);
+CREATE TABLE IF NOT EXISTS releases (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  version TEXT NOT NULL CHECK (version GLOB 'v[0-9]*.[0-9]*.[0-9]*'),
+  target TEXT NOT NULL CHECK (target IN ('windows')),
+  display_name TEXT NOT NULL,
+  bucket TEXT NOT NULL,
+  certificate TEXT,
+  install_dir TEXT NOT NULL,
+  s3_key TEXT,
+  downloaded INTEGER NOT NULL DEFAULT 0 CHECK (downloaded IN (0, 1)),
+  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+  acceptance_ack INTEGER NOT NULL DEFAULT 0 CHECK (acceptance_ack IN (0, 1)),
+  released_at TEXT,
+  UNIQUE (project_id, version),
+  CHECK (checked = 0 OR downloaded = 1)
+);
+CREATE TABLE IF NOT EXISTS improvements (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  backlog_no TEXT NOT NULL CHECK (backlog_no GLOB 'B-[0-9][0-9][0-9]*'),
+  text TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('plan', 'built', 'pending', 'released')),
+  plan_full TEXT NOT NULL DEFAULT '',
+  plan_fixes INTEGER NOT NULL DEFAULT 0 CHECK (plan_fixes >= 0),
+  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+  next TEXT CHECK (next IN ('review', 'another')),
+  release_id INTEGER REFERENCES releases(id),
+  CHECK (checked = 1 OR next IS NULL)
+);
+CREATE TABLE IF NOT EXISTS step_times (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  step INTEGER NOT NULL CHECK (step BETWEEN 1 AND 6),
+  improvement_id INTEGER REFERENCES improvements(id),
+  started_at TEXT NOT NULL,
+  ended_at TEXT CHECK (ended_at IS NULL OR ended_at > started_at)
+);
+CREATE TABLE IF NOT EXISTS review_items (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  kind TEXT NOT NULL CHECK (kind IN ('specs', 'plan')),
+  idx INTEGER NOT NULL CHECK (idx >= 0),
+  title TEXT NOT NULL,
+  path TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  points TEXT NOT NULL,
+  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+  UNIQUE (project_id, kind, idx)
+);
+CREATE TABLE IF NOT EXISTS proposals (
+  id INTEGER PRIMARY KEY,
+  review_item_id INTEGER NOT NULL REFERENCES review_items(id),
+  ask TEXT NOT NULL,
+  changes TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('proposed', 'applied', 'rejected'))
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+  percent INTEGER NOT NULL DEFAULT 0 CHECK (percent BETWEEN 0 AND 100),
+  lines TEXT NOT NULL DEFAULT '[]',
+  result TEXT,
+  error TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_running ON jobs(project_id) WHERE status = 'running';
+CREATE TABLE IF NOT EXISTS findings (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  round INTEGER NOT NULL CHECK (round >= 1),
+  kind TEXT NOT NULL CHECK (kind IN ('review', 'test')),
+  code TEXT NOT NULL,
+  text TEXT NOT NULL,
+  why TEXT NOT NULL,
+  is_acceptance INTEGER NOT NULL DEFAULT 0 CHECK (is_acceptance IN (0, 1)),
+  action TEXT NOT NULL DEFAULT 'fix' CHECK (action IN ('fix', 'skip')),
+  result TEXT,
+  backlog_no TEXT,
+  CHECK (is_acceptance = 0 OR action = 'fix')
+);
+CREATE TABLE IF NOT EXISTS ai_settings (
+  target TEXT PRIMARY KEY CHECK (target IN ('factory', 'app')),
+  provider TEXT NOT NULL CHECK (provider IN ('aoai', 'anthropic')),
+  endpoint TEXT,
+  deployment TEXT,
+  api_version TEXT,
+  model TEXT,
+  secret_ref TEXT NOT NULL,
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  CHECK (provider <> 'aoai' OR (endpoint LIKE 'https://%' AND deployment IS NOT NULL AND api_version IS NOT NULL)),
+  CHECK (provider <> 'anthropic' OR model IS NOT NULL)
+);
+`;
+db.exec(SCHEMA);
+
+// JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
+const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'downloaded', 'acceptanceAck', 'isAcceptance']);
+const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+
+type Row = Record<string, unknown>;
+export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
+  | 'review_items' | 'proposals' | 'jobs' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
+
+function fromDb<T>(row: Row | undefined): T | undefined {
+  if (!row) return undefined;
+  const out: Row = {};
+  for (const [k, v] of Object.entries(row)) {
+    const key = camel(k);
+    if (JSON_KEYS.has(key) && typeof v === 'string') out[key] = JSON.parse(v);
+    else if (BOOL_KEYS.has(key)) out[key] = v === 1;
+    else out[key] = v;
+  }
+  return out as T;
+}
+
+function toDb(obj: Row): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined) continue;
+    if (JSON_KEYS.has(k) && v !== null) out[snake(k)] = JSON.stringify(v);
+    else if (typeof v === 'boolean') out[snake(k)] = v ? 1 : 0;
+    else out[snake(k)] = v;
+  }
+  return out;
+}
+
+function whereClause(where: Row): { sql: string; params: unknown[] } {
+  const w = toDb(where);
+  const keys = Object.keys(w);
+  if (!keys.length) return { sql: '', params: [] };
+  return {
+    sql: ' WHERE ' + keys.map((k) => (w[k] === null ? `${k} IS NULL` : `${k} = ?`)).join(' AND '),
+    params: keys.filter((k) => w[k] !== null).map((k) => w[k]),
+  };
+}
+
+export const tx = <T>(fn: () => T): T => db.transaction(fn)();
+
+export function find<T>(table: Table, where: Row = {}, order = 'rowid'): T[] {
+  const w = whereClause(where);
+  return db.prepare(`SELECT * FROM ${table}${w.sql} ORDER BY ${order}`).all(...w.params).map((r) => fromDb<T>(r as Row) as T);
+}
+
+export function findOne<T>(table: Table, where: Row): T | undefined {
+  return find<T>(table, where)[0];
+}
+
+export function count(table: Table, where: Row = {}): number {
+  const w = whereClause(where);
+  return (db.prepare(`SELECT COUNT(*) AS n FROM ${table}${w.sql}`).get(...w.params) as { n: number }).n;
+}
+
+export function maxOf(table: Table, column: string, where: Row = {}): number {
+  const w = whereClause(where);
+  return (db.prepare(`SELECT COALESCE(MAX(${column}), 0) AS n FROM ${table}${w.sql}`).get(...w.params) as { n: number }).n;
+}
+
+// 新しい ID は既存の最大値 + 1（BR-21）
+export function insert(table: Table, obj: Row): number {
+  const row = toDb(obj);
+  if (table !== 'sessions' && table !== 'ai_settings' && row.id === undefined) row.id = maxOf(table, 'id') + 1;
+  const keys = Object.keys(row);
+  db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => row[k]));
+  return Number(row.id ?? 0);
+}
+
+export function update(table: Table, where: Row, patch: Row): number {
+  const p = toDb(patch);
+  const keys = Object.keys(p);
+  if (!keys.length) return 0;
+  const w = whereClause(where);
+  return db.prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')}${w.sql}`).run(...keys.map((k) => p[k]), ...w.params).changes;
+}
+
+export function remove(table: Table, where: Row): number {
+  const w = whereClause(where);
+  return db.prepare(`DELETE FROM ${table}${w.sql}`).run(...w.params).changes;
+}
+
+export function upsertAiSetting(row: Row): void {
+  const r = toDb(row);
+  const keys = Object.keys(r);
+  db.prepare(`INSERT INTO ai_settings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})
+    ON CONFLICT(target) DO UPDATE SET ${keys.filter((k) => k !== 'target').map((k) => `${k} = excluded.${k}`).join(', ')}`).run(...keys.map((k) => r[k]));
+}
+
+export function deleteExpiredSessions(now: string): void {
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
+}
+
+export async function backupTo(file: string): Promise<void> {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await db.backup(file);
+}

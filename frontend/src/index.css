@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "M PLUS 1p", system-ui, sans-serif;
+  --color-primary: #298737;
+  --color-green: #237B31;
+  --color-green-hover: #0F5C1F;
+  --color-selected: #E7F5E9;
+  --color-row-selected: #F3FAF4;
+  --color-progress: #7BC583;
+  --color-ink: #08121A;
+  --color-sub: #464D53;
+  --color-faint: #686E73;
+  --color-line: #D8D9DA;
+  --color-input: #B5B8BA;
+  --color-divider: #EBECED;
+  --color-bg: #F5F6F6;
+  --color-error: #D91C0B;
+  --color-warn: #B25E00;
+  --color-warn-text: #8C4A00;
+  --color-info: #0067C0;
+  --color-focus: #0091FF;
+  --color-p1-bg: #E7F5E9;
+  --color-p1: #237B31;
+  --color-p2-bg: #F0F7E6;
+  --color-p2: #477D00;
+  --color-p3-bg: #EBECED;
+  --color-p3: #394148;
+}
+
+html, body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.6; }
+*:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+a { color: var(--color-green); }
+a:hover { color: var(--color-green-hover); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { background: var(--color-bg); font-weight: 700; color: var(--color-sub); text-align: left; position: sticky; top: 0; z-index: 1; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--color-divider); vertical-align: top; }
+input[type=text], input[type=password], textarea, select { border: 1px solid var(--color-input); border-radius: 8px; padding: 8px 12px; font: inherit; background: #fff; color: var(--color-ink); box-sizing: border-box; }
+input[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--color-error); }
+textarea { resize: vertical; width: 100%; }

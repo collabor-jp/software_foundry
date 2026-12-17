@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { FindingAction, FindingKind, FindingView, JobView } from '../../../shared/types';
+import { api } from '../api';
+import { Button, Check, Empty, useApp } from '../components/ui';
+import type { StepProps } from '../projects/ProjectFrame';
+
+function useFindings(p: StepProps['p'], kind: FindingKind) {
+  const { fail } = useApp();
+  const [list, setList] = useState<FindingView[]>([]);
+  const load = useCallback(async () => {
+    try { setList((await api.get<FindingView[]>(`/projects/${p.id}/findings`)).filter((f) => f.kind === kind)); } catch (e) { fail(e); }
+  }, [p.id, kind, fail]);
+  useEffect(() => { void load(); }, [load, p.updatedAt]);
+  return { list, load };
+}
+
+// 指摘の表（番号・内容・理由・対処）。レビューとテストで共通
+function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }: StepProps & { kind: FindingKind; list: FindingView[]; load: () => Promise<void>; done: boolean; nextLabel: string; onNext: () => void }) {
+  const { run, notify } = useApp();
+  const [actions, setActions] = useState<Record<number, FindingAction>>({});
+  const [busy, setBusy] = useState(false);
+  const choose = (f: FindingView) => actions[f.id] ?? f.action;
+
+  async function apply() {
+    setBusy(true);
+    const r = await run(kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています',
+      () => api.post(`/projects/${p.id}/findings/apply`, { kind, actions: list.filter((f) => f.editable).map((f) => ({ id: f.id, action: choose(f) })) }));
+    setBusy(false);
+    if (r) {
+      const res = (r as JobView).result;
+      if (res?.notice === 'warning' && res.message) notify('warning', res.message);
+      else notify('success', '指摘を直しました');
+    }
+    setActions({});
+    await load();
+    await reload();
+  }
+
+  return (
+    <div>
+      {list.length === 0 ? <Empty>指摘はありませんでした。</Empty> : (
+        <table data-testid={`findings-${kind}`}>
+          <thead><tr><th className="w-20">番号</th><th>内容</th><th>理由</th><th className="w-64">対処</th></tr></thead>
+          <tbody>
+            {list.map((f) => (
+              <tr key={f.id} data-code={f.code}>
+                <td className="font-bold">{f.code}</td>
+                <td>{f.text}</td>
+                <td className="text-sub">{f.why}</td>
+                <td>
+                  {f.result ? <span>{f.result}</span> : (
+                    <div className="flex gap-1" role="radiogroup" aria-label={`${f.code} の対処`}>
+                      {(['fix', 'skip'] as const).map((a) => (
+                        <button key={a} type="button" role="radio" aria-checked={choose(f) === a} disabled={!f.editable || p.readOnly}
+                          onClick={() => setActions({ ...actions, [f.id]: a })}
+                          className={`h-8 cursor-pointer rounded-full px-3 text-[13px] font-bold disabled:cursor-not-allowed ${choose(f) === a ? 'bg-primary text-white' : 'bg-divider text-sub'} ${!f.editable ? 'opacity-60' : ''}`}>
+                          {a === 'fix' ? '修正' : '修正しない'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {f.isAcceptance && !f.result && <div className="mt-1 text-[12px] text-sub">受け入れ条件は「修正」のまま変えられません</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="mt-4 flex justify-end">
+        {done ? <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button> : <Button onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
+      </div>
+    </div>
+  );
+}
+
+// SC-08 段階「レビュー」
+export function ReviewStage({ p, reload }: StepProps) {
+  const { run, fail } = useApp();
+  const { list, load } = useFindings(p, 'review');
+  const [busy, setBusy] = useState(false);
+  const started = p.reviewRound > 0;
+
+  async function start() {
+    setBusy(true);
+    await run('AI がレビューしています', () => api.post(`/projects/${p.id}/review`));
+    setBusy(false);
+    await load();
+    await reload();
+  }
+  async function next() {
+    try { await api.post(`/projects/${p.id}/stage`, { next: 'test' }); } catch (e) { fail(e); }
+    await reload();
+  }
+
+  return (
+    <div>
+      {!started && (
+        <div className="flex items-start justify-between rounded-xl border border-line p-5">
+          <div>
+            <div className="mb-2 font-bold">レビューの対象</div>
+            <div className="flex flex-col gap-1">
+              <Check label="コードのレビュー" checked onChange={() => undefined} disabled />
+              <Check label="セキュリティのレビュー" checked onChange={() => undefined} disabled />
+            </div>
+            <p className="mb-0 mt-2 text-[13px] text-sub">いまは、すべての対象をいつもレビューします（選べるようにするのは 10→100 で対応します）。</p>
+          </div>
+          <Button onClick={start} disabled={busy || p.readOnly}>レビューを始める</Button>
+        </div>
+      )}
+      {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} />}
+    </div>
+  );
+}
+
+const QUADRANTS = [
+  { q: 'Q1', title: '小さなコードが正しく動くか', how: '自動', tests: ['コンポーネントテスト', 'コンポーネント統合テスト', 'API テスト'] },
+  { q: 'Q2', title: 'ビジネスの期待どおりに動くか', how: '自動＋手動', tests: ['機能テスト', '実例', 'ユーザーストーリーテスト', 'UX テスト', 'シミュレーション'] },
+  { q: 'Q3', title: 'ユーザーにとって使いものになるか', how: '手動', tests: ['探索的テスト', 'ユーザビリティテスト', '受け入れテスト（いつも含める）'] },
+  { q: 'Q4', title: '製品の品質特性を満たすか', how: 'ツール', tests: ['スモークテスト', '非機能テスト（ユーザビリティを除く）'] },
+];
+const FIXED = ['受け入れテスト（いつも含める）', 'スモークテスト'];
+
+// SC-09 段階「テスト」
+export function TestStage({ p, reload }: StepProps) {
+  const { run, fail } = useApp();
+  const { list, load } = useFindings(p, 'test');
+  const [busy, setBusy] = useState(false);
+  const started = p.testRound > 0;
+
+  async function start() {
+    setBusy(true);
+    await run('AI がテストしています', () => api.post(`/projects/${p.id}/tests`, { tests: FIXED, limited: false }));
+    setBusy(false);
+    await load();
+    await reload();
+  }
+  async function next() {
+    try { await api.post(`/projects/${p.id}/stage`, { next: 'release' }); } catch (e) { fail(e); }
+    await reload();
+  }
+
+  if (started) return <FindingsTable p={p} reload={reload} kind="test" list={list} load={load} done={p.testDone} nextLabel="次へ" onNext={next} />;
+  return (
+    <div>
+      {p.step === 6 && <div className="mb-3"><Check label="今回の修正が影響する範囲に限ったテストだけにする（10→100）" checked={false} onChange={() => undefined} disabled /></div>}
+      <p className="mt-0 text-[13px] text-sub">いまは、受け入れテスト（いつも含める）のほかのテストは選べません。スモークテストも含めます（ほかのテストを選べるようにするのは 10→100 で対応します）。</p>
+      <div className="grid grid-cols-2 gap-3" data-testid="quadrants">
+        {QUADRANTS.map((q) => (
+          <div key={q.q} className="rounded-xl border border-line p-4">
+            <div className="font-bold">{q.q} {q.title}<span className="ml-2 text-[12px] font-normal text-sub">（{q.how}）</span></div>
+            <div className="mt-2 flex flex-col gap-1">
+              {q.tests.map((t) => <Check key={t} label={t} checked={FIXED.includes(t)} onChange={() => undefined} disabled />)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex justify-end"><Button onClick={start} disabled={busy || p.readOnly}>選んだテストを始める（{FIXED.length} 種）</Button></div>
+    </div>
+  );
+}

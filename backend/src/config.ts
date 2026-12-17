@@ -1,0 +1,33 @@
+import path from 'node:path';
+
+// 【推測】の値は docs/PRD.md 1.10. 未決事項。決まったらここだけを直す
+export const DB_PATH = path.resolve(process.env.DB_PATH ?? '../data/app.db');
+export const WORK_DIR = path.resolve(process.env.WORK_DIR ?? '../data');
+export const WORKSPACES = path.join(WORK_DIR, 'workspaces');
+export const REMOTES = path.join(WORK_DIR, 'remotes');
+export const RELEASES = path.join(WORK_DIR, 'releases');
+export const BACKUP_DIR = path.join(WORK_DIR, 'backup');
+export const LOG_FILE = path.join(WORK_DIR, 'backend.log');
+export const AI_PROVIDER = process.env.AI_PROVIDER ?? 'fake';
+export const INFRA_MODE = process.env.INFRA_MODE ?? 'local';
+export const HOST = process.env.HOST ?? '127.0.0.1';
+export const PORT = Number(process.env.PORT ?? 3001);
+export const FAKE_DELAY_MS = Number(process.env.FAKE_DELAY_MS ?? 300);
+export const GITHUB_ORG = process.env.GITHUB_ORG ?? '';
+export const RELEASE_BUCKET = process.env.RELEASE_BUCKET ?? 'factory-release';
+export const CODEBUILD_PROJECT = process.env.CODEBUILD_PROJECT ?? 'factory-windows-build';
+
+export const MAX_FILE_BYTES = 20 * 1024 * 1024; // BR-22【推測】
+export const SESSION_HOURS = 8; // 【推測】
+export const PASSWORD_MIN = 12; // FR-04【推測】
+export const LOGIN_MAX_FAIL = 5; // 【推測】
+export const LOCK_MINUTES = 15; // 【推測】
+export const SLOW_HOURS = 2;
+export const MAX_SPEC_QUESTIONS = 10;
+export const BACKUP_DAYS = 30; // 【推測】
+
+export const DRAFT_EXT = ['.docx', '.pdf', '.md'];
+export const DATA_EXT = ['.xlsx', '.csv'];
+export const UNDECIDED = '未決事項にする';
+export const ACCEPTANCE_TEST = '受け入れテスト（いつも含める）';
+export const SMOKE_TEST = 'スモークテスト';

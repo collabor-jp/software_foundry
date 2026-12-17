@@ -1,0 +1,136 @@
+import type { AiSetting } from '../../../shared/types.js';
+import { FAKE_DELAY_MS } from '../config.js';
+import * as ws from '../workspace.js';
+import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft } from './types.js';
+
+// テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; }
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null };
+export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string }[] = [];
+
+const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
+const QBANK = [
+  { category: '業務の流れ', text: '貸し出しの期限を過ぎたとき、誰に知らせますか？', options: ['借りた人', '総務課の担当者', '両方'] },
+  { category: '初版の範囲', text: '備品の「廃棄」を初版に入れますか？', options: ['初版に入れる', '10→100 のバックログ', '作らない'] },
+  { category: '業務ルール', text: '在庫がいくつを下回ったら知らせますか？', options: ['1 個', '3 個', 'カテゴリごとに決める'] },
+  { category: '業務ルール', text: '貸し出しの期間は、標準で何日にしますか？', options: ['7 日', '14 日', '備品ごとに決める'] },
+  { category: '業務ルール', text: '同じ人が同時に借りられる数に上限はありますか？', options: ['上限なし', '3 個まで', 'カテゴリごとに決める'] },
+  { category: '業務の流れ', text: '保管場所を移したとき、記録を残しますか？', options: ['残す', '残さない', '10→100 のバックログ'] },
+  { category: '使う人と場面', text: 'このアプリを使う人は何人くらいですか？', options: ['1〜2 人', '3〜10 人', '10 人より多い'] },
+];
+
+const wait = () => new Promise((r) => setTimeout(r, FAKE_DELAY_MS));
+
+function proto(p: AiProject, ds: string, version: number, note: string): string {
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${p.appName} プロトタイプ</title></head>
+<body style="font-family:sans-serif;margin:24px"><h1>${p.appName}</h1><p>デザインシステム: ${DS_NAME[ds] ?? ds}・版 ${version}</p>
+<table border="1" cellpadding="6"><thead><tr><th>備品名</th><th>借りた人</th><th>返却予定日</th></tr></thead>
+<tbody><tr><td>ノート PC 01</td><td>佐藤 美咲</td><td>2026-12-24</td></tr></tbody></table><p>${note}</p></body></html>\n`;
+}
+
+function app(p: AiProject, note: string): string {
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${p.appName}</title></head>
+<body style="font-family:sans-serif;margin:24px"><h1>${p.appName}</h1><p>作ったアプリのプレビュー</p><p id="note">${note}</p></body></html>\n`;
+}
+
+function specsDocs(p: AiProject): void {
+  const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール |\n|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない |\n| BR-02 | 返却日は、貸出日より前にできない |\n| BR-03 | 在庫の数は 0 より少なくならない |\n\n## 1.6. 機能要件\n\n| ID | 機能 |\n|---|---|\n| FR-01 | 備品を貸し出す |\n| FR-02 | 返却を受ける |\n| FR-03 | 期限を過ぎた貸し出しを一覧する |\n| FR-04 | Excel を取り込む |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
+  ws.write(p.id, 'docs/PRD.md', prd);
+  for (const f of ['design-features', 'design-architecture', 'design-data-model', 'implementation', 'coding-conventions', 'security']) {
+    ws.write(p.id, `docs/${f}.md`, `# ${f}\n\n${p.appName}の${f}。\n`);
+  }
+  ws.write(p.id, 'docs/backlog.md', '# バックログ\n\n## 機能の拡張\n\n- **B-001** 備品の写真を登録する — 未着手\n- **B-002** 備品の廃棄 — 未着手\n- **B-003** 貸出の期限を延長する — 未着手\n\n## 要件の確認\n\n- **B-004** 返却予定日の初期値を確かめる — 未着手\n');
+  ws.write(p.id, 'CLAUDE.md', `# 1. プロジェクト概要\n\n${p.appName}を作る。\n`);
+}
+
+function edit(section: string, ask: string): string {
+  const lines = section.split('\n');
+  const idx = Math.max(lines.findIndex((l, i) => i > 0 && l.trim() !== ''), 1);
+  lines.splice(idx + 1, 0, `- ${ask}（業務担当者の頼みで直した）`);
+  return lines.join('\n');
+}
+
+export const fake: AiRunner = {
+  async test(setting: AiSetting, apiKey: string) {
+    if (!apiKey || apiKey.startsWith('bad')) return { ok: false, message: 'API キーが正しくありません' };
+    return { ok: true, message: `${setting.provider === 'aoai' ? 'AOAI' : 'Anthropic'} に接続できました` };
+  },
+
+  async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {
+    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model ?? setting.deployment ?? '', prompt });
+    for (let i = 0; i < 3; i++) { await wait(); await progress(i); }
+    if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
+    switch (task.kind) {
+      case 'estimate': return { unknowns: fakeOptions.unknowns };
+      case 'questions': return { questions: Array.from({ length: task.count }, (_, i) => QBANK[i % QBANK.length]) };
+      case 'planningDocs': {
+        ws.write(p.id, `docs/プロトタイプ_企画書（${p.appName}）.md`, `# プロトタイプ_企画書（${p.appName}）\n\n## 1. 目的\n\n${p.appName}で業務を楽にする。\n\n## 7. 初版の範囲\n\n${task.answers.map((a) => `- ${a.q}: ${a.a}`).join('\n')}\n`);
+        ws.write(p.id, 'docs/プロトタイプ_インタビュー記録.md', `# プロトタイプ_インタビュー記録\n\n| 質問 | 答え |\n|---|---|\n${task.answers.map((a) => `| ${a.q} | ${a.a} |`).join('\n')}\n`);
+        return {};
+      }
+      case 'prototype': {
+        const note = task.fix ? `直したこと: ${task.fix}${task.layout ? `（画面構成: ${task.layout}）` : ''}` : '最初の版';
+        ws.write(p.id, 'docs/プロトタイプ_画面イメージ/index.html', proto(p, task.designSystem, task.version, note));
+        if (task.fix) {
+          const plan = `docs/プロトタイプ_企画書（${p.appName}）.md`;
+          ws.write(p.id, plan, `${ws.read(p.id, plan)}\n- 決まったこと（版 ${task.version}）: ${task.fix}\n`);
+          const log = 'docs/プロトタイプ_インタビュー記録.md';
+          ws.write(p.id, log, `${ws.read(p.id, log)}| （修正の依頼）${task.fix} | 依頼のとおりにする |\n`);
+        }
+        return {};
+      }
+      case 'specsQuestions':
+        return { questions: QBANK.slice(0, Math.min(fakeOptions.specsQuestions, 10)).map((q) => ({ ...q, category: '業務ルール' })) };
+      case 'specs': {
+        specsDocs(p);
+        return { items: [
+          { title: '業務ルール', path: 'docs/PRD.md', heading: '## 1.5. 業務ルール（ガードレール）', summary: '備品の貸し出しと在庫について、守る決まりは 3 つです。貸出中のものは重ねて貸さず、日付と在庫の数がおかしくならないようにします。', points: ['貸出中の備品は、ほかの人に貸し出せない', '返却日は、貸出日より前にできない', '在庫の数は 0 より少なくならない'] },
+          { title: '機能要件', path: 'docs/PRD.md', heading: '## 1.6. 機能要件', summary: '初版で作る機能は 4 つです。貸し出しと返却の記録、期限を過ぎた貸し出しの一覧、いまの Excel の取り込みです。', points: ['備品を貸し出す', '返却を受ける', '期限を過ぎた貸し出しを一覧する', 'Excel を取り込む'] },
+          { title: '受け入れ条件', path: 'docs/PRD.md', heading: '## 1.8. 受け入れ条件（完成の条件）', summary: '初版ができたと言える条件は 3 つです。', points: ['貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない', '返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る', 'Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない'] },
+          { title: '未決事項・【推測】', path: 'docs/PRD.md', heading: '## 1.10. 未決事項', summary: 'まだ決めていないことが 2 つあります。', points: ['返却予定日の初期値は、貸出日の 14 日後【推測】', '備品の廃棄は 10→100 のバックログ'] },
+        ] };
+      }
+      case 'proposal': {
+        const after = edit(task.section, task.ask);
+        const before = task.section.split('\n').find((l, i) => i > 0 && l.trim() !== '') ?? '';
+        return { changes: [{ where: task.title, before, after: after.split('\n').slice(1).filter((l) => l.trim() !== '').slice(0, 3).join('\n') }], full: after };
+      }
+      case 'sectionFix': return { full: edit(task.section, task.ask) };
+      case 'plan': {
+        ws.write(p.id, 'docs/実装計画.md', '# 実装計画\n\n## 作る機能\n\n1. 作るファイルと順番: データの取り込み → 一覧の画面 → 貸し出し・返却 → 期限を過ぎた貸し出し\n2. 機能要件ごとの画面・API・テスト\n\n## 作らないもの\n\n- B-001 備品の写真を登録する\n- B-002 備品の廃棄\n\n## 未決事項の扱い\n\n1. 【推測】と未決事項は、書いてあるとおりに作る\n');
+        return { items: [
+          { title: '作る機能', path: 'docs/実装計画.md', heading: '## 作る機能', summary: '初版では、要件定義書の機能要件をすべて作ります。作る順番と、機能ごとの画面・テストを決めました。', points: ['貸し出す・返却を受ける', '期限を過ぎた貸し出しを一覧する', 'Excel を取り込む'] },
+          { title: '作らないもの', path: 'docs/実装計画.md', heading: '## 作らないもの', summary: 'バックログの項目は、初版では作りません。リリースした後、6. アプリ改善 で 1 件ずつ足します。', points: ['備品の写真を登録する（B-001）', '備品の廃棄（B-002）'] },
+          { title: '未決事項の扱い', path: 'docs/実装計画.md', heading: '## 未決事項の扱い', summary: 'まだ決めていないことは、【推測】のとおりに作り、後で直せるようにします。', points: ['返却予定日の初期値は、【推測】のとおり 14 日後で作る'] },
+        ] };
+      }
+      case 'build': {
+        ws.write(p.id, 'app/index.html', app(p, task.note));
+        ws.write(p.id, 'e2e/acceptance.spec.ts', '// 受け入れ条件のテスト\n');
+        return {};
+      }
+      case 'review': return { findings: [
+        { code: 'SR-1', text: '取り込むファイルの大きさに上限がない', why: 'データが壊れるおそれ', isAcceptance: false },
+        { code: 'CR-2', text: '同じ日付の計算が 2 か所にある', why: '動きは正しい', isAcceptance: false },
+        { code: 'CR-5', text: '一覧を担当者で並べ替えたい', why: 'PRD の範囲の外', isAcceptance: false },
+      ] };
+      case 'test': {
+        const f: FindingDraft[] = [
+          { code: 'AC-1', text: '返却日が貸出日より前でも登録できてしまう', why: '受け入れ条件が通らない', isAcceptance: true },
+          { code: 'ST-1', text: '在庫が 0 の備品を選ぶと、画面が固まる', why: '使えなくなるおそれ', isAcceptance: false },
+          { code: 'UT-3', text: '期限切れの一覧の文字が小さく読みにくい', why: '動きは正しい', isAcceptance: false },
+        ];
+        return { findings: f };
+      }
+      case 'fix': {
+        const acc = task.findings.filter((f) => f.isAcceptance).map((f) => f.code);
+        ws.write(p.id, 'app/fixes.md', task.findings.map((f) => `- ${f.code} ${f.text}`).join('\n') + '\n');
+        return { failing: task.scope === 'test' ? acc.slice(0, fakeOptions.failingAfterFix) : [] };
+      }
+      case 'improvePlan': {
+        const base = `${task.backlogNo} の計画（全文）\n1. 先に直す文書: docs/PRD.md の機能要件と受け入れ条件\n2. 足す受け入れ条件: 1 件（${task.text}）\n3. 直す画面と API: 該当する画面`;
+        return { planFull: task.fix ? `${base}\n4. ${task.fix}（業務担当者の頼みで直した）` : base };
+      }
+    }
+  },
+};

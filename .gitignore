@@ -1,1 +1,11 @@
 .work/
+node_modules/
+dist/
+data/app.db*
+data/backup/
+data/workspaces/
+data/remotes/
+data/releases/
+data/test/
+test-results/
+playwright-report/

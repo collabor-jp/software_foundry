@@ -106,6 +106,8 @@ erDiagram
 | プロトタイプの版 | `protoVersion` | 整数 | 必須 | 0 以上（0 はまだない） | 3 |
 | プレビューを開いた | `previewOpened` | 真偽 | 必須 | 作ったり直したりすると 0 に戻す（BR-09） | 0 |
 | 通らない受け入れ条件の数 | `failingAcceptance` | 整数 | 必須 | 0 以上（BR-13） | 0 |
+| いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
+| いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
@@ -154,7 +156,7 @@ erDiagram
 | 段階 | `stage` | 整数 | 必須 | 0 から | 1 |
 | 内容 | `text` | 文字列 | 必須 | — | プロトタイプの版 3（期限切れを借りる人ごとに並べる） |
 | コミット | `commitSha` | 文字列 | 必須 | リポジトリのコミット。戻すときに使う | 9f2c1ab |
-| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion。BR-18） | — |
+| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・testRound。BR-18） | — |
 
 ### ステップの時間（step_times）
 
@@ -299,6 +301,8 @@ CREATE TABLE projects (
   preview_opened INTEGER NOT NULL DEFAULT 0 CHECK (preview_opened IN (0, 1)),
   failing_acceptance INTEGER NOT NULL DEFAULT 0 CHECK (failing_acceptance >= 0),
   released_version TEXT,
+  review_round INTEGER NOT NULL DEFAULT 0,
+  test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
   updated_at TEXT NOT NULL
 );
@@ -543,6 +547,147 @@ export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean;
 export interface BacklogInput { text: string; }
 export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: ImprovementNext; }
+export interface AiSettingInput { provider: AiProvider; endpoint?: string; apiKey?: string; deployment?: string; apiVersion?: string; model?: string; }
+export interface UserInput { loginId: string; name: string; role: Role; }
+
+// ===== 共通（エラーの本文） =====
+export interface ApiErrorBody { error: string; details?: string[]; }
+```
+
+## 4.4. 取り込みと書き出しの規則
+
+このファクトリーは、いまの業務のデータを取り込まない。業務担当者が置くファイルは、次の順に確かめ、問題はまとめて返し、1 件でもあれば何も置かない。
+
+1. 形式: 拡張子（アプリ原案は .docx・.pdf・.md、業務データは .xlsx・.csv）と大きさ（20 MB まで）。違えば 400（MSG-E11）・413（MSG-E12）
+2. 読めるか: Excel はシートごとに 1 行目を列の名前、2 行目からを行として数える。CSV は UTF-8（BOM 付きでもよい）か Shift_JIS として読む。読めなければ 400（MSG-E13）。アプリ原案は、AI に渡す文字を取り出せるか（.docx・.pdf）を確かめる
+3. 名前の重複: 同じ種類で同じファイル名なら置き換える（前のファイルは履歴から戻せる）
+
+書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、配布版（S3）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
+
+データベースのバックアップと戻し方・引き継ぎ:
+
+- 毎日 1 回、`better-sqlite3` の `backup()` で `data/backup/app-YYYY-MM-DD.db` を作り、S3 に送る。S3 には 30 日分残す【推測】（PRD 1.10.）。アプリからバックアップを削除しない（S3 のライフサイクルで消す）
+- 戻すときは、ファクトリーを止めて、S3 のバックアップを `data/app.db` に置き換えてから起動する。プロジェクトのファイルは GitHub にあるので、作業場所は起動のときにリポジトリから複製し直す
+- 業務担当者が異動・退職したときは、プロジェクトのリポジトリを引き継ぐ（企画書 6.）。ファクトリーの中で作った人を変える機能は作らない（B-002 の利用者の管理で扱う）
+- 採らなかった方法: プロジェクトのファイルをデータベースに入れる … 引き継ぎとローカルでの開発に GitHub を使う（企画書 6.）ので、ファイルは 1 か所（リポジトリ）にする
+
+### 日付の扱い
+
+- アプリの中とデータベースでは、日付を `YYYY-MM-DD` の文字列で扱う
+- `Date` の `toISOString()` で日付の文字列を作らない。日本時間の日付が UTC に直されて 1 日前になる。年・月・日（`getFullYear()` / `getMonth()` / `getDate()`）から作る
+- 「今日」は、バックエンドの PC の日付（日本時間）から同じ方法で求める。期限などの判定もバックエンドで行う。サーバーのタイムゾーンは `Asia/Tokyo` にする
+- 日時は、同じく日本時間の `YYYY-MM-DDTHH:mm:ss+09:00` で持ち、画面には `YYYY-MM-DD HH:mm` で出す
+
+### 計算で求める値（データには持たない）
+
+| 値 | 求め方 | 使う場所 |
+|---|---|---|
+| フェーズ（`phase`） | `step` が 1〜3 なら 0→1、4・5 なら 1→10、6 なら 10→100 | SC-01・SC-02・SC-12・SC-13 |
+| フェーズのラベル（`phaseLabel`） | 「0→1 プロトタイピング」「1→10 初版を作る」「10→100 改善を続ける」 | SC-01 |
+| 終えたステップ（`stepsDone`） | `step` より小さいステップは完了 | SC-01・SC-02 |
+| 密度ごとの質問の数（`densityCounts`） | 1. のチェックで AI が見積もった、分からない項目の数から求める（最小 ≤ 標準 ≤ しっかり） | SC-04 |
+| 残りの質問の数（`left`） | 質問の数 − 答えた数 | SC-04 |
+| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. はチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は 4 つすべて ✓、5.・6. はリリースの段階で `checked` の配布版があり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
+| 読むだけ（`readOnly`） | 開いた人が作った人でなく、管理者のとき | SC-02 |
+| 次の版の番号（`nextVersion`） | 初めては v1.0.0。それ以降は、最後の版の 2 けた目を 1 つ上げ、3 けた目を 0 にする（BR-16） | SC-10 |
+| ステップの時間（`hours`） | プロジェクト・ステップごとの `endedAt − startedAt` の合計（時間、小数 1 けた）。`endedAt` が空の行があれば進行中 | SC-13 |
+| 2 時間以上（`slow`） | ステップの時間 ≥ 2.0 | SC-13 |
+| 初版をリリースしたプロジェクト（`releasedCount`） | `releases` に `releasedAt` のある行があるプロジェクトの数 | SC-13 |
+| リリースまでの時間（平均）（`avgReleaseHours`） | 初版をリリースしたプロジェクトの、ステップ 1.〜5. の時間の合計の平均 | SC-13 |
+| いちばん時間がかかっているステップ（`slowestStep`） | 全プロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
+| 確かめる文（`checkLabel`） | 初めてのリリースは「配布版を起動して確かめた」、2 回目からは「起動して、前の版のデータが残っていることを確かめた」 | SC-10 |
+| 次の B 番号 | プロジェクトの `docs/backlog.md` と `findings.backlogNo`・`improvements.backlogNo` の最大番号 + 1（BR-17） | SC-11・SC-08・SC-09 |
+| ガイド（`guide`） | ステップと段階ごとに決まった文（`docs/design-features.md` の各画面） | SC-02 |```ts
+// ===== 保存するデータの 1 件に対応する型（キーは docs/design-data-model.md 4.2. の「キー」） =====
+export type Role = 'member' | 'admin';
+export type Step = 1 | 2 | 3 | 4 | 5 | 6;
+export type Density = 'min' | 'std' | 'full';
+export type DesignSystem = 'apple' | 'material' | 'digital' | 'spindle';
+export type FileKind = 'draft' | 'data';
+export type ReviewKind = 'specs' | 'plan';
+export type FindingKind = 'review' | 'test';
+export type FindingAction = 'fix' | 'skip';
+export type JobStatus = 'running' | 'done' | 'failed';
+export type AiTarget = 'factory' | 'app';
+export type AiProvider = 'aoai' | 'anthropic';
+export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
+export type ImprovementNext = 'review' | 'another';
+export type NoticeKind = 'error' | 'warning' | 'success' | 'info';
+
+export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; }
+export interface Project {
+  id: number; folder: string; appName: string; ownerId: number; startedOn: string;
+  step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
+  protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
+  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string;
+}
+export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
+export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
+export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
+export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
+export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
+export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
+export interface ProposalChange { where: string; before: string; after: string; }
+export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
+export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; }
+export interface JobResult { message?: string; notice?: NoticeKind; proposal?: ProposalView; [key: string]: unknown; }
+export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; }
+export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
+export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
+export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
+export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; deployment: string | null; apiVersion: string | null; model: string | null; updatedBy: number; updatedAt: string; }
+
+// ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
+export type Phase = '0→1' | '1→10' | '10→100';
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; }
+export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedOn: string; }
+export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
+export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }
+export interface ImprovementView extends Improvement { canChooseNext: boolean; }
+export interface ProjectView extends Project {
+  ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
+  canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
+  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null;
+  reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[];
+}
+export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
+export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
+export interface InterviewView { density: Density | null; densityCounts: Record<Density, number>; questions: QuestionView[]; answered: number; total: number; left: number; }
+export interface ReviewItemView extends ReviewItem { full: string; locked: boolean; }
+export interface ProposalView extends Proposal { title: string; }
+export interface JobView extends Job {}
+export interface JobRef { jobId: number; }
+export interface PreviewView { url: string; }
+export interface FindingView extends Finding { editable: boolean; }
+export interface BacklogItem { no: string; text: string; }
+export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
+export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }
+export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
+export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
+export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
+export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
+export interface UserCreated { user: UserView; temporaryPassword: string; }
+export interface AiTestResult { ok: boolean; message: string; }
+export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
+
+// ===== 画面から送る型（〇〇Input） =====
+export interface LoginInput { loginId: string; password: string; }
+export interface PasswordInput { currentPassword: string; newPassword: string; }
+export interface ProjectNameInput { folder: string; appName: string; }
+export interface StageInput { next: 'review' | 'test' | 'release'; }
+export interface DensityInput { density: Density | null; }
+export interface AnswerInput { questionId: number; answer: string; }
+export interface DesignSystemInput { designSystem: DesignSystem; }
+export interface FixInput { text: string; layout?: string; }
+export interface FullTextInput { full: string; }
+export interface CheckInput { checked: boolean; }
+export interface TestSelectionInput { tests: string[]; limited: boolean; }
+export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
+export interface ReleaseInput { target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; }
+export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
+export interface BacklogInput { text: string; }
+export interface ImprovementInput { backlogNo: string; }
+export interface ImprovementNextInput { next: string; }
 export interface AiSettingInput { provider: AiProvider; endpoint?: string; apiKey?: string; deployment?: string; apiVersion?: string; model?: string; }
 export interface UserInput { loginId: string; name: string; role: Role; }
 

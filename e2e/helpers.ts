@@ -1,0 +1,148 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
+import type { FindingView, JobView, ProjectView, ReviewItemView, InterviewView, BacklogView, ReleaseView } from '../shared/types';
+
+export const BASE = 'http://localhost:5173';
+export const PASSWORD = 'sample-pass-1234';
+export const SAMPLE = path.resolve('data/sample');
+export const TEST_DIR = path.resolve('data/test');
+
+let seq = 0;
+export const uniq = (prefix: string) => `${prefix}_${Date.now().toString(36)}${seq++}`;
+
+export async function login(loginId: string, password = PASSWORD): Promise<APIRequestContext> {
+  const ctx = await request.newContext({ baseURL: BASE });
+  const res = await ctx.post('/api/auth/login', { data: { loginId, password } });
+  expect(res.status(), await res.text()).toBe(200);
+  return ctx;
+}
+
+export async function loginPage(page: Page, loginId: string, password = PASSWORD): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('ログイン ID').fill(loginId);
+  await page.getByLabel('パスワード', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'ログイン' }).click();
+  await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+}
+
+export async function json<T>(res: Awaited<ReturnType<APIRequestContext['get']>>, status = 200): Promise<T> {
+  const body = await res.text();
+  expect(res.status(), body).toBe(status);
+  return (body ? JSON.parse(body) : undefined) as T;
+}
+
+// 202 の処理が終わるまで待つ
+export async function waitJob(api: APIRequestContext, res: Awaited<ReturnType<APIRequestContext['post']>>): Promise<JobView> {
+  const { jobId } = await json<{ jobId: number }>(res, 202);
+  for (let i = 0; i < 200; i++) {
+    const j = await json<JobView>(await api.get(`/api/jobs/${jobId}`));
+    if (j.status !== 'running') return j;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('job timeout');
+}
+export async function done(api: APIRequestContext, res: Awaited<ReturnType<APIRequestContext['post']>>): Promise<JobView> {
+  const j = await waitJob(api, res);
+  expect(j.status, j.error ?? '').toBe('done');
+  return j;
+}
+
+export const project = (api: APIRequestContext, id: number) => api.get(`/api/projects/${id}`).then((r) => json<ProjectView>(r));
+
+export async function upload(api: APIRequestContext, id: number, kind: 'draft' | 'data', files: { name: string; buffer: Buffer; mimeType?: string }[]) {
+  const form = new FormData();
+  form.append('kind', kind);
+  for (const f of files) form.append('files', new File([new Uint8Array(f.buffer)], f.name, { type: f.mimeType ?? 'application/octet-stream' }));
+  return api.post(`/api/projects/${id}/files`, { multipart: form });
+}
+export const sample = (name: string) => ({ name, buffer: fs.readFileSync(path.join(SAMPLE, name)) });
+
+// テストの中で Excel を作る（exceljs は Playwright の読み込みと合わないので、別のプロセスで作る）
+export function makeXlsx(rows: string[][], sheet = 'Sheet1'): Buffer {
+  const script = `const E=require('exceljs');const wb=new E.Workbook();const ws=wb.addWorksheet(process.argv[1]);for(const r of JSON.parse(process.argv[2]))ws.addRow(r);wb.xlsx.writeBuffer().then(b=>process.stdout.write(Buffer.from(b).toString('base64')))`;
+  return Buffer.from(execFileSync('node', ['-e', script, sheet, JSON.stringify(rows)], { encoding: 'utf8' }), 'base64');
+}
+
+export type Target = 1 | 2 | 3 | 4 | 5 | 'review' | 'test' | 'release' | 6;
+
+// API でプロジェクトを目的のステップ・段階まで進める
+export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number } = {}): Promise<number> {
+  const p = await json<ProjectView>(await api.post('/api/projects'), 201);
+  const id = p.id;
+  await json(await api.patch(`/api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
+  await json(await upload(api, id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
+  await json(await upload(api, id, 'data', [sample('備品台帳.csv'), sample('貸出記録.xlsx')]), 201);
+  if (target === 1) return id;
+  await done(api, await api.post(`/api/projects/${id}/check`));
+  await json(await api.post(`/api/projects/${id}/advance`));
+  if (target === 2) return id;
+  await done(api, await api.post(`/api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`/api/projects/${id}/interview/start`));
+  for (;;) {
+    const iv = await json<InterviewView>(await api.get(`/api/projects/${id}/interview`));
+    const q = iv.questions.find((x) => x.answer === null);
+    if (!q) break;
+    const res = await api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: q.id, answer: q.options[0] } });
+    if (res.status() === 202) await done(api, res);
+    else await json(res);
+  }
+  await json(await api.post(`/api/projects/${id}/advance`));
+  if (target === 3) return id;
+  await done(api, await api.post(`/api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+  await json(await api.post(`/api/projects/${id}/advance`));
+  if (target === 4) return id;
+  await done(api, await api.post(`/api/projects/${id}/specs`));
+  for (let i = 0; i < 4; i++) await json(await api.put(`/api/projects/${id}/reviews/specs/${i}/check`, { data: { checked: true } }));
+  await json(await api.post(`/api/projects/${id}/advance`));
+  if (target === 5) return id;
+  await done(api, await api.post(`/api/projects/${id}/plan`));
+  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
+  await done(api, await api.post(`/api/projects/${id}/build`));
+  await json(await api.post(`/api/projects/${id}/preview/opened`));
+  await json(await api.post(`/api/projects/${id}/stage`, { data: { next: 'review' } }));
+  if (target === 'review') return id;
+  await reviewAndTest(api, id, opts.failing ?? 0, 'test');
+  if (target === 'test') return id;
+  await reviewAndTest(api, id, opts.failing ?? 0, 'release');
+  if (target === 'release') return id;
+  await release(api, id);
+  return id;
+}
+
+export async function reviewAndTest(api: APIRequestContext, id: number, failing: number, until: 'test' | 'release') {
+  const p = await project(api, id);
+  if (p.stage === 3) {
+    await done(api, await api.post(`/api/projects/${id}/review`));
+    await done(api, await api.post(`/api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } }));
+    await json(await api.post(`/api/projects/${id}/stage`, { data: { next: 'test' } }));
+  }
+  if (until === 'test') return;
+  await json(await api.post('/api/test/fake', { data: { failingAfterFix: failing } }));
+  await done(api, await api.post(`/api/projects/${id}/tests`, { data: { tests: ['受け入れテスト（いつも含める）', 'スモークテスト'], limited: false } }));
+  await done(api, await api.post(`/api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }));
+  await json(await api.post('/api/test/fake', { data: { failingAfterFix: 0 } }));
+  await json(await api.post(`/api/projects/${id}/stage`, { data: { next: 'release' } }));
+}
+
+export async function release(api: APIRequestContext, id: number): Promise<ProjectView> {
+  await done(api, await api.post(`/api/projects/${id}/releases`, { data: { target: 'windows', displayName: '備品管理アプリ', bucket: 'factory-release', certificate: null, installDir: '%LOCALAPPDATA%\\Programs' } }));
+  const rel = (await json<ReleaseView[]>(await api.get(`/api/projects/${id}/releases`)))[0];
+  expect((await api.get(`/api/projects/${id}/releases/${rel.id}/download`)).status()).toBe(200);
+  await json(await api.put(`/api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true, acceptanceAck: true } }));
+  return json<ProjectView>(await api.post(`/api/projects/${id}/advance`));
+}
+
+// 6. で、バックログの 1 件を選んで作り、確かめるところまで進める
+export async function improve(api: APIRequestContext, id: number, no: string) {
+  await done(api, await api.post(`/api/projects/${id}/improvements`, { data: { backlogNo: no } }));
+  const imp = (await project(api, id)).currentImprovement;
+  if (!imp) throw new Error('no improvement');
+  await done(api, await api.post(`/api/projects/${id}/improvements/${imp.id}/approve`));
+  await json(await api.post(`/api/projects/${id}/preview/opened`));
+  await json(await api.put(`/api/projects/${id}/improvements/${imp.id}/check`, { data: { checked: true } }));
+  return imp.id;
+}
+
+export type { FindingView, ReviewItemView, BacklogView, ReleaseView };
