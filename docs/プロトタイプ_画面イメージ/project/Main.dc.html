@@ -581,11 +581,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 </sc-if>
 </div>
-<sc-if value="{{historyClosed}}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{showActionBar}}" hint-placeholder-val="{{ true }}">
 <div style="flex-shrink:0;background:#FFFFFF;border-top:1px solid #D8D9DA;padding:12px 24px;display:flex;align-items:center;gap:12px">
 <div style="flex-grow:1;display:flex"><sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px;white-space:nowrap">内容をチェックする ✓</button></sc-if></div>
-<button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:12px 26px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px;white-space:nowrap">次のステップへ進む →</button>
+<sc-if value="{{showNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:12px 26px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px;white-space:nowrap">次のステップへ進む →</button></sc-if>
 </div>
+</sc-if>
+<sc-if value="{{historyClosed}}" hint-placeholder-val="{{ true }}">
 <footer style="position:fixed;left:0;right:0;bottom:0;z-index:28;background:#FFFFFF;border-top:1px solid #D8D9DA">
 <div role="status" aria-live="polite" style="max-width:1440px;margin:0 auto;padding:6px 24px;box-sizing:border-box;height:32px;display:flex;align-items:center;justify-content:center;gap:8px">
 <span aria-label="{{footKindLabel}}" style="width:18px;height:18px;border-radius:999px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:{{footIconBg}};color:#FFFFFF;font-size:11px;font-weight:bold">{{footIcon}}</span>
@@ -951,6 +953,7 @@ class Component extends DCLogic {
     const pct = tk ? Math.round(Math.max(ti, 0.3) / tn * 100) : 0;
 
     const ivLogOn = st.ivLogOpen == null ? P.iv === 'done' : st.ivLogOpen;
+    const showNext = SUBS[vs].length === 0 || subActive >= SUBS[vs].length - 1;
     const inBuild = (vs === 4 || vs === 5);
     const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています。下の作業の記録に、いまの作業が流れます'
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています。下の作業の記録に、いまの作業が流れます'
@@ -1121,6 +1124,7 @@ class Component extends DCLogic {
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
       needCheck: vs === 0,
+      showNext: showNext, showActionBar: !st.historyOpen && (vs === 0 || showNext),
       nextDisabled: !!blockMsg || (vs === 0 && !P.checked),
       footMsg: footSt.text, footMsgFg: FOOT[footSt.kind].fg, footIcon: FOOT[footSt.kind].icon, footIconBg: FOOT[footSt.kind].bg, footKindLabel: FOOT[footSt.kind].label,
       checkStep: () => {
