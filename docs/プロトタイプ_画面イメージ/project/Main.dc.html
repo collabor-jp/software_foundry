@@ -256,19 +256,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 <sc-if value="{{ivAsking}}" hint-placeholder-val="{{ false }}">
-<div style="border:1px solid #C6E5C9;background:#F3FAF4;border-radius:12px;padding:20px">
+<div style="border:1px solid #C6E5C9;background:#F3FAF4;border-radius:12px;padding:12px 16px">
 <div style="font-size:12px;color:#237B31;font-weight:bold">質問 {{qNo}} / {{qTotal}}・{{qCat}}</div>
-<div style="font-size:16px;font-weight:bold;margin:6px 0 14px">{{qText}}</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
+<div style="font-size:15px;font-weight:bold;margin:2px 0 10px">{{qText}}</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px">
 <sc-for list="{{qOpts}}" as="o" hint-placeholder-count="4">
-<button onClick="{{o.pick}}" style="text-align:left;background:#FFFFFF;border:1px solid {{o.border}};border-radius:8px;padding:12px;font-size:14px;cursor:pointer;min-height:48px;color:{{o.fg}}">{{o.label}}</button>
+<button onClick="{{o.pick}}" style="text-align:left;background:#FFFFFF;border:1px solid {{o.border}};border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px;color:{{o.fg}}">{{o.label}}</button>
 </sc-for>
 </div>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;margin-top:14px">自由に書いて答える
-<textarea rows="2" placeholder="例: 1 と 2。加えて、期限が過ぎたら担当者にも知らせたい" style="padding:10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"></textarea>
-</label>
-<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;justify-content:flex-end">
-<button onClick="{{answerFree}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold">書いた内容で答える</button>
+<div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+<input aria-label="自由に書いて答える" placeholder="自由に書いて答える（例: 1 と 2。加えて、期限が過ぎたら担当者にも知らせたい）" style="flex:1 1 auto;min-width:0;padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;min-height:40px;box-sizing:border-box">
+<button onClick="{{answerFree}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap">自由記述で回答</button>
 </div>
 </div>
 </sc-if>
@@ -276,8 +274,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="background:#E7F5E9;color:#186B27;border-radius:8px;padding:12px 14px;font-size:13px">企画インタビューを終えました。企画書の初期版とインタビュー記録ができています。</div>
 </sc-if>
 <sc-if value="{{hasAnswers}}" hint-placeholder-val="{{ false }}">
-<h3 style="font-size:15px;margin:20px 0 8px">インタビュー記録</h3>
-<div style="border:1px solid #D8D9DA;border-radius:8px">
+<button onClick="{{toggleIvLog}}" aria-expanded="{{ivLogExpanded}}" style="margin-top:16px;display:flex;align-items:center;gap:8px;width:100%;background:#F5F6F6;border:1px solid #D8D9DA;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:14px;font-weight:bold;color:#08121A;min-height:40px;text-align:left">
+<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate({{ivLogRotate}}deg);transition:transform .2s"><path d="M6 3l5 5-5 5" stroke="#08121A" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+インタビュー記録（{{answerCount}} 件）
+</button>
+<sc-if value="{{ivLogOpen}}" hint-placeholder-val="{{ false }}">
+<div style="border:1px solid #D8D9DA;border-radius:8px;margin-top:8px">
 <table class="t">
 <thead><tr><th scope="col" style="width:60%">質問</th><th scope="col" style="width:40%">答え</th></tr></thead>
 <tbody>
@@ -285,6 +287,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
+</sc-if>
 </sc-if>
 </sc-if>
 
@@ -525,7 +528,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 </sc-if>
 
-<div style="border-top:1px solid #D8D9DA;margin-top:24px;padding-top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+<div style="position:sticky;bottom:0;z-index:6;background:#FFFFFF;border-top:1px solid #D8D9DA;margin:24px -24px -24px;padding:12px 24px;border-radius:0 0 12px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">
 <sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px">内容をチェックする ✓</button></sc-if>
 <span role="status" style="font-size:13px;color:{{footMsgFg}};font-weight:bold;flex-grow:1;text-align:right">{{footMsg}}</span>
 <button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:12px 26px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px">次のステップへ進む →</button>
@@ -565,6 +568,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 
 </main>
+
+<!-- 確認のダイアログ -->
+<sc-if value="{{confirmOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
+<div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" style="background:#FFFFFF;border-radius:16px;padding:24px;width:480px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:12px">
+<div id="confirm-title" style="font-size:17px;font-weight:bold">{{confirmTitle}}</div>
+<div style="font-size:14px;color:#464D53">{{confirmBody}}</div>
+<ul style="margin:0;padding:12px 14px 12px 32px;background:#F5F6F6;border-radius:8px;font-size:13px;display:flex;flex-direction:column;gap:4px">
+<sc-for list="{{confirmItems}}" as="ci" hint-placeholder-count="3"><li>{{ci}}</li></sc-for>
+</ul>
+<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:4px">
+<button onClick="{{confirmCancel}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{confirmCancelLabel}}</button>
+<button onClick="{{confirmOk}}" style="background:{{confirmOkBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{confirmOkLabel}}</button>
+</div>
+</div>
+</div>
+</sc-if>
 
 <!-- 進み具合（モーダル） -->
 <sc-if value="{{taskOpen}}" hint-placeholder-val="{{ false }}">
@@ -668,7 +688,7 @@ class Component extends DCLogic {
     const tests = {}; QUADS.forEach(q => q.items.forEach(n => { tests[n] = (n === '機能テスト' || n === 'スモークテスト'); }));
     const t = () => Object.assign({}, tests);
     this.state = {
-      view:'projects', pid:'p1', footErr:false, navOpen:true, historyOpen:false, fullOpen:false, chatOpen:false, toast:'', seq:20,
+      view:'projects', pid:'p1', footErr:false, confirm:null, ivLogOpen:false, navOpen:true, historyOpen:false, fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null,
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
@@ -802,6 +822,20 @@ class Component extends DCLogic {
     const tk = st.task, tn = tk ? tk.lines.length : 1, ti = tk ? tk.i : 0;
     const pct = tk ? Math.round(Math.max(ti, 0.3) / tn * 100) : 0;
 
+    const doNext = () => {
+      const cur = P.cur;
+          this.upd(p => {
+            p.hours = p.hours.slice(); if (p.hours[cur] == null) p.hours[cur] = 0.6;
+            this.addHist(p, STEPS[cur].name + 'を終えた');
+            if (cur === 6) { p.released = true; p.version = relVer; p.cur = 7; p.loop = true; p.rel = {win:p.rel.win, mac:p.rel.mac, built:false, checked:false}; p.imp = null; p.impId = ''; p.hours[7] = null; }
+            else if (cur === 7) { p.backlog = p.backlog.filter(b => b.id !== p.impId); p.cur = p.dest; p.review = 'select'; p.rel = {win:p.rel.win, mac:p.rel.mac, built:false, checked:false}; p.hours[5] = null; p.hours[6] = null; p.impChecked = false; p.dest = -1; }
+            else { p.cur = cur + 1; }
+            if (p.cur === 4 && p.build !== 'done') { p.build = 'drafting'; p.buildLog = []; }
+            return p;
+          }, {fullOpen:false, pickLayout:false, footErr:false});
+          if (cur === 3) this.stream(DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
+          this.say(cur === 6 ? 'リリースしました。ここからは 10→100 で改善を続けます' : '「' + STEPS[cur].name + '」を終えました');
+    };
     return {
       me, today:'2026-12-17', toast: st.toast,
       isProjects: st.view === 'projects', isProject: st.view === 'project', isAdmin: st.view === 'admin',
@@ -822,8 +856,10 @@ class Component extends DCLogic {
       historyClosed: !st.historyOpen,
       history: P.history.slice().reverse().map((h, k) => { const ph = h.ph != null ? h.ph : STEPS[h.step].phase; return { at:h.at, phase: PHASES[ph].label + ' ' + PHASES[ph].title, phBg: phaseColors[ph].bg, phFg: phaseColors[ph].fg,
         step:(h.step + 1) + '. ' + STEPS[h.step].name, text:h.text, canRestore: k > 0, isLatest: k === 0,
-        restore: () => this.run('前の状態に戻しています', ['履歴から「' + h.text + '」の状態を取り出しています','ファイルを戻しています','企画書と画面を戻しています'],
-          () => this.upd(p => { p.cur = h.step; p.hours = p.hours.map((x, i) => i >= h.step ? null : x); if (h.step < 5) p.loop = false; return this.addHist(p, '履歴から「' + h.text + '」の状態に戻した'); }, {historyOpen:false})) }; }),
+        restore: () => this.setState({confirm:{title:'この状態に戻しますか？', body:'次の時点の状態に戻します。この後に作った文書・画面・アプリは、この時点の内容に置き換わります（戻したことも履歴に残ります）。',
+          items:['日時: ' + h.at, 'フェーズ・ステップ: ' + PHASES[ph].label + ' ' + PHASES[ph].title + ' › ' + (h.step + 1) + '. ' + STEPS[h.step].name, '内容: ' + h.text],
+          ok:'この状態に戻す', cancel:'やめる', danger:true, run: () => this.run('前の状態に戻しています', ['履歴から「' + h.text + '」の状態を取り出しています','ファイルを戻しています','企画書と画面を戻しています'],
+          () => this.upd(p => { p.cur = h.step; p.hours = p.hours.map((x, i) => i >= h.step ? null : x); if (h.step < 5) p.loop = false; return this.addHist(p, '履歴から「' + h.text + '」の状態に戻した'); }, {historyOpen:false}))}}) }; }),
       navOpen: st.navOpen, navClosed: !st.navOpen, navWidth: st.navOpen ? '280px' : '64px', toggleNav: () => this.setState({navOpen: !st.navOpen}),
       phases, railSteps,
       curPhaseLabel: PHASES[curPhase].label + ' ' + PHASES[curPhase].title, curStepNum: vs + 1, curStepLabel: STEPS[vs].name, stepLead: STEPS[vs].lead,
@@ -923,20 +959,21 @@ class Component extends DCLogic {
         .map(d => ({label:d.label, desc:d.desc, on: P.dest === d.v, pick: () => this.upd(p => { p.dest = d.v; return p; })})),
       completeStep: () => {
         const cur = P.cur;
-        {
-          this.upd(p => {
-            p.hours = p.hours.slice(); if (p.hours[cur] == null) p.hours[cur] = 0.6;
-            this.addHist(p, STEPS[cur].name + 'を終えた');
-            if (cur === 6) { p.released = true; p.version = relVer; p.cur = 7; p.loop = true; p.rel = {win:p.rel.win, mac:p.rel.mac, built:false, checked:false}; p.imp = null; p.impId = ''; p.hours[7] = null; }
-            else if (cur === 7) { p.backlog = p.backlog.filter(b => b.id !== p.impId); p.cur = p.dest; p.review = 'select'; p.rel = {win:p.rel.win, mac:p.rel.mac, built:false, checked:false}; p.hours[5] = null; p.hours[6] = null; p.impChecked = false; p.dest = -1; }
-            else { p.cur = cur + 1; }
-            if (p.cur === 4 && p.build !== 'done') { p.build = 'drafting'; p.buildLog = []; }
-            return p;
-          }, {fullOpen:false, pickLayout:false, footErr:false});
-          if (cur === 3) this.stream(DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
-          this.say(cur === 6 ? 'リリースしました。ここからは 10→100 で改善を続けます' : '「' + STEPS[cur].name + '」を終えました');
+        if (cur === 2) {
+          const fixes = P.history.filter(h => h.step === 2 && /^プロトタイプを直した|^デザインシステムを/.test(h.text)).length;
+          this.setState({confirm:{title:'プロトタイプは十分にできましたか？', body:'次へ進むと、このプロトタイプと企画書をもとに要件定義書・設計書を作ります。終えたステップには戻れません（戻すときは履歴から）。',
+            items:['プロトタイプの版: ' + P.protoVer, 'デザインシステム: ' + DS[P.dsApplied].by + ' ' + DS[P.dsApplied].name, '直した回数（デザインシステムの変更を含む）: ' + fixes + ' 回', '別のタブでプロトタイプを触り、業務の流れどおりに動くかを確かめましたか'],
+            ok:'十分にできた。次のステップへ進む', cancel:'まだ直す', danger:false, run: doNext}});
+          return;
         }
+        doNext();
       },
+      confirmOpen: !!st.confirm, confirmTitle: st.confirm ? st.confirm.title : '', confirmBody: st.confirm ? st.confirm.body : '', confirmItems: st.confirm ? st.confirm.items : [],
+      confirmOkLabel: st.confirm ? st.confirm.ok : '', confirmCancelLabel: st.confirm ? st.confirm.cancel : '', confirmOkBg: st.confirm && st.confirm.danger ? '#D91C0B' : '#298737',
+      confirmCancel: () => this.setState({confirm:null}),
+      confirmOk: () => { const c = st.confirm; this.setState({confirm:null}); if (c) c.run(); },
+      ivLogOpen: st.ivLogOpen, ivLogExpanded: st.ivLogOpen ? 'true' : 'false', ivLogRotate: st.ivLogOpen ? 90 : 0, answerCount: P.answers.length,
+      toggleIvLog: () => this.setState({ivLogOpen: !st.ivLogOpen}),
       taskOpen: !!tk, taskTitle: tk ? tk.title : '', taskPct: pct, taskOffset: (314.16 * (1 - pct / 100)).toFixed(1),
       taskNow: tk ? (ti >= tn ? '終わりました' : tk.lines[ti] + '…') : '',
       taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73')})) : [],
