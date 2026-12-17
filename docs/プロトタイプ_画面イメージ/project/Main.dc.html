@@ -961,7 +961,7 @@ class Component extends DCLogic {
       : '';
     const footSt = vs === 0
       ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : (P.checked && !blockMsg ? {kind:'success', text:'チェックが済みました。次のステップへ進めます'} : {kind:'info', text:'「内容をチェックする」を押してから進みます'}))
-      : (notice ? {kind: /できました|作りました/.test(notice) ? 'success' : 'info', text:notice} : (blockMsg ? ((vs === 1 || vs === 3) ? {kind:'none', text:''} : {kind:'warning', text:blockMsg}) : {kind:'success', text:'次のステップへ進めます'}));
+      : (notice ? {kind: /できました|作りました/.test(notice) ? 'success' : 'info', text:notice} : (blockMsg ? {kind:'none', text:''} : {kind:'success', text:'次のステップへ進めます'}));
     const FOOT = {error:{icon:'×', bg:'#D91C0B', fg:'#D91C0B', label:'誤り'}, warning:{icon:'!', bg:'#B25E00', fg:'#8C4A00', label:'注意'}, success:{icon:'✓', bg:'#298737', fg:'#237B31', label:'完了'}, info:{icon:'i', bg:'#0067C0', fg:'#08121A', label:'お知らせ'}, none:{icon:'', bg:'transparent', fg:'#08121A', label:''}};
     const doNext = () => {
       const cur = P.cur;
