@@ -437,6 +437,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 6. アプリ改善 -->
 <sc-if value="{{s6}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{showImp}}" hint-placeholder-val="{{ true }}">
+<sc-if value="{{impSelecting}}" hint-placeholder-val="{{ true }}">
 <h3 style="font-size:15px;margin:0 0 8px">バックログ</h3>
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
@@ -448,10 +449,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
-<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-<input placeholder="バックログにない新しい要望（例: 貸出の期限を延長できるようにしたい）" aria-label="新しい要望" style="flex:1 1 320px;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px">
-<button onClick="{{addBacklog}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">バックログに足す</button>
-</div>
+<div style="display:flex;justify-content:flex-end;margin-top:10px"><button onClick="{{openBlDlg}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">＋ バックログの追加</button></div>
+</sc-if>
 <sc-if value="{{impPlan}}" hint-placeholder-val="{{ false }}">
 <div style="margin-top:16px;border:1px solid #C6E5C9;background:#F3FAF4;border-radius:12px;padding:16px">
 <div style="font-weight:bold;margin-bottom:6px">{{impId}} の計画</div>
@@ -469,6 +468,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 2. 足す受け入れ条件: …
 3. 直すコードとテスト: …</pre>
 </sc-if>
+<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+<textarea rows="3" value="{{P.impFixDraft}}" onChange="{{setImpFixDraft}}" aria-label="計画で直したいこと" placeholder="計画で直したいことを書きます&#10;例: 受け入れ条件に「延長は 1 回まで」を足す" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;resize:vertical;background:#FFFFFF"></textarea>
+<button onClick="{{sendImpFix}}" disabled="{{impFixEmpty}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">計画の修正</button>
+</div>
+<sc-if value="{{impFixed}}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#464D53;margin-top:6px">計画を {{P.impFixes}} 回直しました（履歴に残っています）</div></sc-if>
 <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end">
 <button onClick="{{approveImp}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この計画で進める</button>
 </div>
@@ -607,22 +611,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{relIsDist}}" hint-placeholder-val="{{ true }}">
 <div style="padding:14px;background:#F5F6F6;border-radius:10px;display:flex;flex-direction:column;gap:8px">
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{relFile}}</button></div>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" disabled="{{relChkLocked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
-</div>
-<div style="margin-top:12px;padding:14px;border:1px solid #D8D9DA;border-radius:10px;display:flex;flex-direction:column;gap:8px">
-<div style="font-size:14px;font-weight:bold">リリース</div>
-<ul style="margin:0;padding-left:20px;font-size:13px;line-height:1.8"><li>版の番号: {{nextVersion}}</li><li>リリースする先: {{relTarget}}</li><li>確かめたこと: {{relCheckLabel}}</li></ul>
-<sc-if value="{{relNotReleased}}" hint-placeholder-val="{{ true }}"><div style="font-size:12px;color:#464D53">同僚が使える状態にします。配った版は取り消せません。直したいことが出たら、10→100 の改善で次の版として出せます。</div>
-<div style="display:flex;justify-content:flex-end"><button onClick="{{releaseTab}}" disabled="{{relCannot}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースする</button></div></sc-if>
-<sc-if value="{{relReleased}}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;color:#237B31;font-weight:bold">✓ リリースしました（{{nextVersion}}）</div></sc-if>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
 </div>
 </sc-if>
 <sc-if value="{{relIsAws}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-direction:column;gap:12px">
-<sc-if value="{{relNotReleased}}" hint-placeholder-val="{{ true }}"><div><button onClick="{{releaseTab}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースする</button></div></sc-if>
-<sc-if value="{{relReleased}}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;color:#237B31;font-weight:bold">✓ リリースしました（{{nextVersion}}）</div></sc-if>
 <div style="padding:14px;background:#F5F6F6;border-radius:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="font-size:13px">URL: <b>{{relUrl}}</b></span><button onClick="{{openRelUrl}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">開く ↗</button></div>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" disabled="{{relChkLocked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
 </div>
 </sc-if>
 </sc-if>
@@ -723,6 +718,24 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 
 </main>
+
+<!-- バックログの追加のダイアログ -->
+<sc-if value="{{blDlgOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
+<div role="dialog" aria-modal="true" aria-labelledby="bl-title" style="background:#FFFFFF;border-radius:16px;width:480px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
+<div id="bl-title" style="padding:14px 20px;border-bottom:1px solid #D8D9DA;background:#F5F6F6;font-size:16px;font-weight:bold">バックログの追加</div>
+<div style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:12px">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:bold">新しい要望
+<textarea rows="4" value="{{blDraft}}" onChange="{{setBlDraft}}" placeholder="バックログにない新しい要望を書きます&#10;例: 貸出の期限を延長できるようにしたい" style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit;resize:vertical"></textarea>
+</label>
+<div style="display:flex;gap:8px;justify-content:flex-end">
+<button onClick="{{closeBlDlg}}" style="background:#FFFFFF;border:1px solid #B5B8BA;color:#08121A;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">やめる</button>
+<button onClick="{{addBacklog}}" disabled="{{blEmpty}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">追加する</button>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
 
 <!-- 確認のダイアログ -->
 <sc-if value="{{confirmOpen}}" hint-placeholder-val="{{ false }}">
@@ -836,13 +849,13 @@ const QUADS = [
 ];
 const REVIEW_ITEMS = [
   {id:'SR-1', text:'取り込むファイルの大きさに上限がない', ai:0, why:'データが壊れるおそれ'},
-  {id:'CR-2', text:'同じ日付の計算が 2 か所にある', ai:1, why:'動きは正しい'},
-  {id:'CR-5', text:'一覧を担当者で並べ替えたい', ai:2, why:'PRD の範囲の外'}
+  {id:'CR-2', text:'同じ日付の計算が 2 か所にある', ai:0, why:'動きは正しい'},
+  {id:'CR-5', text:'一覧を担当者で並べ替えたい', ai:0, why:'PRD の範囲の外'}
 ];
 const TRIAGE = [
   {id:'AC-1', text:'返却日が貸出日より前でも登録できてしまう', ai:0, why:'受け入れ条件が通らない', locked:true},
   {id:'ST-1', text:'在庫が 0 の備品を選ぶと、画面が固まる', ai:0, why:'使えなくなるおそれ'},
-  {id:'UT-3', text:'期限切れの一覧の文字が小さく読みにくい', ai:1, why:'動きは正しい'}
+  {id:'UT-3', text:'期限切れの一覧の文字が小さく読みにくい', ai:0, why:'動きは正しい'}
 ];
 const PLAN_ITEMS = [
   {title:'作る機能', summary:'初版では、要件定義書の機能要件をすべて作ります。作る順番と、機能ごとの画面・テストを決めました。', items:['貸し出す・返却を受ける','期限を過ぎた貸し出しを一覧する','在庫を確かめる・備品を登録する','Excel を取り込む'], full:'作る機能（全文）\n1. 作るファイルと順番: データの取り込み → 一覧の画面 → 貸し出し・返却 → 期限を過ぎた貸し出し\n2. 機能要件ごとの画面・API・テスト: …'},
@@ -850,7 +863,7 @@ const PLAN_ITEMS = [
   {title:'未決事項の扱い', summary:'まだ決めていないことは、【推測】のとおりに作り、後で直せるようにします。', items:['返却予定日の初期値は、【推測】のとおり 14 日後で作る'], full:'未決事項の扱い（全文）\n1. 【推測】と未決事項の扱い: …\n2. 業務ルールと非機能要件を守る場所: …'}
 ];
 const ACCEPT = '受け入れテスト（いつも含める）';
-const CHOICES = ['すぐ修正する','後回し','修正しない'];
+const CHOICES = ['修正','修正しない'];
 const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました'];
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
 const SUBS = [[],
@@ -863,11 +876,11 @@ const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けて「リリースする」を押します。1 つ以上リリースすると、次のステップへ進めます。','リリースしました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
-  ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けて「リリースする」を押します。1 つ以上リリースすると、次のステップへ進めます。','リリースしました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けます。1 つ以上確かめると、次のステップへ進めます。「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画のサマリを確かめます。直したいことがあれば書いて「計画の修正」を押します。よければ「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けます。1 つ以上確かめると、次のステップへ進めます。「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
-function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}, done:{win:false, mac:false, aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, docChk:[false,false,false,false], hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -976,7 +989,7 @@ class Component extends DCLogic {
     const relVer = P.released ? 'v1.' + (parseInt((P.version || 'v1.0.0').split('.')[1], 10) + 1) + '.0' : 'v1.0.0';
 
     const RELK = ['win','mac','aws'];
-    const relDone = P.stage === 'release' && RELK.some(k => P.rel.done && P.rel.done[k] && (k !== 'aws' || P.rel.checked[k]));
+    const relDone = P.stage === 'release' && RELK.some(k => P.rel.built[k] && P.rel.checked[k]);
     const lateSub = P.stage === 'review' ? 3 : (P.stage === 'test' ? 4 : (P.stage === 'release' ? (relDone ? 6 : 5) : null));
     const subActive = [0,
       {density:0, list:1, asking:2, done:3}[P.iv],
@@ -984,8 +997,8 @@ class Component extends DCLogic {
       P.docIdx,
       lateSub != null ? lateSub : ({none:0, drafting:0, plan:0, building:1, done:2}[P.build]),
       lateSub != null ? lateSub : (!P.imp ? 0 : (P.imp === 'plan' ? 1 : 2))][vs];
-    const BUILD_MSG = [['実装計画を承認していません','初版ができていません','プレビューで確かめていません','レビューが終わっていません','テストが終わっていません','リリースしていません'],
-      ['取り組む 1 件を選んでいません','計画を承認していません','作って確かめていません','レビューが終わっていません','テストが終わっていません','リリースしていません']];
+    const BUILD_MSG = [['実装計画を承認していません','初版ができていません','プレビューで確かめていません','レビューが終わっていません','テストが終わっていません','リリースする先を確かめていません'],
+      ['取り組む 1 件を選んでいません','計画を承認していません','作って確かめていません','レビューが終わっていません','テストが終わっていません','リリースする先を確かめていません']];
     const blockMsg = [
       folderErr || nameErr ? '必須項目（プロジェクト名・アプリ名）を正しく入れると進めます' : '',
       P.iv !== 'done' ? 'まだ進めません: 企画インタビューが終わっていません' : '',
@@ -1019,9 +1032,6 @@ class Component extends DCLogic {
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています'
       : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
       : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
-      : inBuild && P.stage === 'release' && P.rel.tab === 'aws' && P.rel.built.aws && !(P.rel.done && P.rel.done.aws) ? 'AWS にデプロイしました（' + relVer + '）。「リリースする」を押して本番の URL に切り替えます'
-      : inBuild && P.stage === 'release' && P.rel.tab === 'aws' && P.rel.done && P.rel.done.aws && !P.rel.checked.aws ? 'リリースしました。URL を開いて確かめ、✓ を付けます'
-      : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && P.rel.checked[P.rel.tab] && !(P.rel.done && P.rel.done[P.rel.tab]) ? '確かめました。「リリースする」を押すと、同僚が使える状態になります'
       : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && !P.rel.checked[P.rel.tab] ? (P.rel.tab === 'aws' ? 'AWS にデプロイしました（' + relVer + '）。URL を開いて確かめます' : '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます')
       : '';
     const footSt = vs === 0
@@ -1036,7 +1046,7 @@ class Component extends DCLogic {
           if (p.hours[cur] == null) p.hours[cur] = 0.6;
           if (cur === 4) { p.hours[5] = null; p.cur = 5; } else { p.backlog = p.backlog.filter(b => b.id !== p.impId); }
           p.released = true; p.version = relVer; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null;
-          p.rel = {tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}, done:{win:false, mac:false, aws:false}}; p.imp = null; p.impId = ''; p.impChecked = false; p.dest = -1;
+          p.rel = {tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}, done:{win:false, mac:false, aws:false}}; p.imp = null; p.impId = ''; p.impChecked = false; p.impFixDraft = ''; p.impFixes = 0; p.dest = -1;
           return p;
         }
         if (p.hours[cur] == null) p.hours[cur] = 0.6;
@@ -1062,9 +1072,9 @@ class Component extends DCLogic {
       historyBtnBg: st.historyOpen ? '#298737' : '#FFFFFF', historyBtnFg: st.historyOpen ? '#FFFFFF' : '#237B31',
       hasStepper: SUBS[vs].length > 0, stepper: stepperView,
       subDesc: (vs === 2 && subActive === 0 && P.protoVer > 0) ? 'デザインシステムを選び直します。直した内容はそのまま残り、デザインシステムだけが変わります（作り直しにはなりません）。'
-        : ((vs === 4 || vs === 5) && P.stage === 'review' && P.rv === 'fixed') ? 'レビューの指摘を直しました。「後回し」「修正しない」はバックログに足しました。表で結果を確かめ、「次へ」を押します。'
-        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'triage') ? 'テストの結果の対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。'
-        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'fixed') ? '「すぐ修正する」をすべて直し、受け入れ条件がすべて通りました。「後回し」「修正しない」はバックログに足しました。表で結果を確かめ、「次へ」を押します。'
+        : ((vs === 4 || vs === 5) && P.stage === 'review' && P.rv === 'fixed') ? 'レビューの指摘を直しました。「修正しない」はバックログに記録しました。表で結果を確かめ、「次へ」を押します。'
+        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'triage') ? 'テストの結果の対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。'
+        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'fixed') ? '「修正」をすべて直し、受け入れ条件がすべて通りました。「修正しない」はバックログに記録しました。表で結果を確かめ、「次へ」を押します。'
         : (SUBDESC[vs].length ? (SUBDESC[vs][Math.min(subActive, SUBDESC[vs].length - 1)]) : ''),
       densityLabel: P.density >= 0 ? DENS[P.density].label : '',
       ivBack: () => this.upd(p => { p.iv = 'density'; return p; }),
@@ -1166,25 +1176,25 @@ class Component extends DCLogic {
       toTest: () => this.upd(p => { p.stage = 'test'; p.review = 'select'; return p; }),
       startReview: () => this.run('レビューをしています', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
         () => this.upd(p => { p.rv = 'triage'; p.rvTriage = REVIEW_ITEMS.map(t => t.ai); return this.addHist(p, 'コードとセキュリティをレビューした'); })),
-      rvRows: REVIEW_ITEMS.map((t, ri) => { const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, text:t.text, why:t.why, editable: P.rv === 'triage', done: P.rv === 'fixed', doneLabel: CHOICES[cur], result: ['直しました','バックログに足しました','修正しないことにしました'][cur],
+      rvRows: REVIEW_ITEMS.map((t, ri) => { const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, text:t.text, why:t.why, editable: P.rv === 'triage', done: P.rv === 'fixed', doneLabel: CHOICES[cur], result: ['直しました','修正しないことにしました（バックログに記録しました）'][cur],
         choices: CHOICES.map((c, ci) => { const on = cur === ci; return {label:c, on: on ? 'true' : 'false', disabled:false,
           bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
           pick: () => this.upd(p => { p.rvTriage = (p.rvTriage || REVIEW_ITEMS.map(x => x.ai)).slice(); p.rvTriage[ri] = ci; return p; })}; })}; }),
-      confirmReview: () => this.run('レビューの指摘を直しています', ['「すぐ修正する」を直しています','「後回し」「修正しない」をバックログに足しています'],
+      confirmReview: () => this.run('レビューの指摘を直しています', ['「修正」を直しています','「修正しない」をバックログに記録しています'],
         () => this.upd(p => { const later = (p.rvTriage || []).map((v, i) => v > 0 ? {id:'B-0' + (30 + i), text:REVIEW_ITEMS[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); p.rv = 'fixed'; return this.addHist(p, 'レビューの指摘を直した'); })),
       quadrants: QUADS.map(q => ({key:q.key, title:q.title, how:q.how,
         items: q.items.map(n => ({name:n, locked: true, on: n === ACCEPT || !!P.tests[n], toggle: () => {}}))})),
       testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
       startTests: () => this.run('テストをしています', ['選んだテストを作っています','テストを流しています','結果の対処の案を作っています'],
         () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストをした'); })),
-      triage: TRIAGE.map((t, ri) => ({id:t.id, text:t.text, why:t.why, editable: P.review === 'triage', done: P.review === 'fixed', doneLabel: CHOICES[triageRows[ri]], result: ['直しました','バックログに足しました','修正しないことにしました'][triageRows[ri]],
+      triage: TRIAGE.map((t, ri) => ({id:t.id, text:t.text, why:t.why, editable: P.review === 'triage', done: P.review === 'fixed', doneLabel: CHOICES[triageRows[ri]], result: ['直しました','修正しないことにしました（バックログに記録しました）'][triageRows[ri]],
         choices: CHOICES.map((c, ci) => { const on = triageRows[ri] === ci; return {label:c, on: on ? 'true' : 'false', disabled: !!t.locked && ci !== 0,
           bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
           pick: () => this.upd(p => { p.triage = (p.triage || TRIAGE.map(x => x.ai)).slice(); p.triage[ri] = ci; return p; })}; })})),
-      confirmTriage: () => this.run('指摘を直しています', ['「すぐ修正する」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「後回し」「修正しない」をバックログに足しています'],
+      confirmTriage: () => this.run('指摘を直しています', ['「修正」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「修正しない」をバックログに記録しています'],
         () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
       nextVersion: relVer,
-      relTabs: RELK.map(k => { const on = P.rel.tab === k; return {key:k, label:({win:'Windows（配布版）', mac:'Mac（配布版）', aws:'AWS（デプロイ）'})[k], mark: P.rel.done && P.rel.done[k] && (k !== 'aws' || P.rel.checked[k]) ? '✓ ' : '',
+      relTabs: RELK.map(k => { const on = P.rel.tab === k; return {key:k, label:({win:'Windows（配布版）', mac:'Mac（配布版）', aws:'AWS（デプロイ）'})[k], mark: P.rel.built[k] && P.rel.checked[k] ? '✓ ' : '',
         on: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#237B31' : '#464D53', bd: on ? '#298737' : 'transparent',
         pick: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {tab:k}); return p; })}; }),
       relWin: P.rel.tab === 'win', relMac: P.rel.tab === 'mac', relAws: P.rel.tab === 'aws',
@@ -1193,11 +1203,7 @@ class Component extends DCLogic {
       relCheckLabel: P.rel.tab === 'aws' ? 'URL を開いて確かめた（前の版のデータが残っていることも）' : '配布版を起動して確かめた（前の版のデータが残っていることも）',
       relFile: P.rel.tab === 'mac' ? 'Mac 版（.app）をダウンロード' : 'Windows 版（.exe）をダウンロード',
       relUrl: 'https://apps.example.internal/' + P.id + '/',
-      relChkLocked: P.rel.tab !== 'aws' && !!(P.rel.done && P.rel.done[P.rel.tab]), relCannot: !P.rel.checked[P.rel.tab], relCanRelease: !!P.rel.checked[P.rel.tab] && !(P.rel.done && P.rel.done[P.rel.tab]), relReleased: !!(P.rel.done && P.rel.done[P.rel.tab]), relNotReleased: !(P.rel.done && P.rel.done[P.rel.tab]),
-      relTarget: ({win:'Windows の配布版（.exe）', mac:'Mac の配布版（.app）', aws:'AWS'})[P.rel.tab],
-      releaseTab: () => { const k = P.rel.tab; if (k !== 'aws' && !P.rel.checked[k]) return; this.run('リリースしています', k === 'aws' ? ['本番の URL に切り替えています','前の版を残しています'] : ['配布版を配れる場所に置いています','前の版を残しています'],
-        () => this.upd(p => { p.rel = Object.assign({}, p.rel, {done:Object.assign({}, p.rel.done || {}, {[k]: true})}); return this.addHist(p, ({win:'Windows', mac:'Mac', aws:'AWS'})[k] + ' に ' + relVer + ' をリリースした'); })); },
-      toggleChecked: () => this.upd(p => { const k = p.rel.tab; if (k !== 'aws' && p.rel.done && p.rel.done[k]) return p; p.rel = Object.assign({}, p.rel, {checked:Object.assign({}, p.rel.checked, {[k]: !p.rel.checked[k]})}); return p; }),
+      toggleChecked: () => this.upd(p => { const k = p.rel.tab; p.rel = Object.assign({}, p.rel, {checked:Object.assign({}, p.rel.checked, {[k]: !p.rel.checked[k]})}); return p; }),
       buildRelease: () => { const k = P.rel.tab; this.run(k === 'aws' ? 'AWS にデプロイしています' : '配布版を作っています', ({win:['アプリをまとめています','Windows 版（.exe）を作っています','前の版のデータが使えるか確かめています','S3 に置いています'], mac:['アプリをまとめています','Mac 版（.app）を作っています','署名と公証をしています','前の版のデータが使えるか確かめています','S3 に置いています'], aws:['アプリをまとめています','AWS の環境を用意しています','アプリをデプロイしています','前の版のデータを移しています','URL で開けるか確かめています']})[k],
         () => this.upd(p => { p.rel = Object.assign({}, p.rel, {built:Object.assign({}, p.rel.built, {[k]: true})}); return this.addHist(p, (k === 'aws' ? 'AWS に ' + relVer + ' をデプロイした' : ({win:'Windows', mac:'Mac'})[k] + ' の配布版 ' + relVer + ' を作った')); })); },
       openRelUrl: () => this.say('デプロイしたアプリを別のタブで開きます（画面イメージでは開きません）'),
@@ -1205,7 +1211,15 @@ class Component extends DCLogic {
       backlog: P.backlog.map(b => { const on = P.impId === b.id; return {id:b.id, text:b.text, bg: on ? '#F3FAF4' : '#FFFFFF',
         btnBg: on ? '#298737' : '#E7F5E9', btnFg: on ? '#FFFFFF' : '#237B31', btnLabel: on ? '選んでいます' : 'これに取り組む',
         pick: () => this.upd(p => { p.impId = b.id; p.imp = 'plan'; return p; })}; }),
-      addBacklog: () => this.upd(p => { const id = 'B-0' + (20 + p.backlog.length); p.backlog = p.backlog.concat([{id, text:'（書いた新しい要望）'}]); return this.addHist(p, id + ' をバックログに足した'); }),
+      impSelecting: !P.imp, blDlgOpen: !!st.blDlg, blDraft: st.blDraft || '', blEmpty: !(st.blDraft || '').trim(),
+      openBlDlg: () => this.setState({blDlg:true, blDraft:''}),
+      closeBlDlg: () => this.setState({blDlg:false, blDraft:''}),
+      setBlDraft: (e) => this.setState({blDraft: e.target.value}),
+      addBacklog: () => { const txt = (st.blDraft || '').trim(); if (!txt) return; this.setState({blDlg:false, blDraft:''}); this.upd(p => { const id = 'B-0' + (20 + p.backlog.length); p.backlog = p.backlog.concat([{id, text:txt}]); return this.addHist(p, id + ' をバックログに追加した'); }); },
+      setImpFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.impFixDraft = v; return p; }); },
+      impFixEmpty: !(P.impFixDraft || '').trim(), impFixed: (P.impFixes || 0) > 0,
+      sendImpFix: () => { const txt = (P.impFixDraft || '').trim(); if (!txt) return; this.run('計画を直しています', ['直したいことを読んでいます','計画を直しています','直した計画を履歴に残しています'],
+        () => this.upd(p => { p.impFixDraft = ''; p.impFixes = (p.impFixes || 0) + 1; return this.addHist(p, '計画を直した: ' + txt); })); },
       impPlan: P.imp === 'plan', impBuilt: P.imp === 'built', impId: P.impId,
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
