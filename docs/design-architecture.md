@@ -12,7 +12,7 @@ flowchart LR
       db[("data/app.db<br/>SQLite3")]
       ws[("作業場所<br/>data/workspaces/プロジェクト名/")]
       sandbox["AI の作業の隔離環境<br/>（Docker のコンテナ）"]
-      pv["プレビュー<br/>（プロジェクトごとのプロセス）"]
+      pv["プレビュー<br/>（プロジェクトごとの Docker のコンテナ）"]
     end
     s3[("S3<br/>配布版・DB のバックアップ")]
     cb["CodeBuild（Windows）<br/>配布版を作る"]
@@ -40,12 +40,21 @@ flowchart LR
 - 業務データ（Excel・CSV）は、ファクトリーにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ファクトリーが読むのは、一覧に出すシート・列の名前・行の数だけ
 - AI サービス: 管理画面で選んだ AOAI か Anthropic の API を、バックエンドの `ai/` から呼ぶ。ファクトリーが使う AI が Anthropic のときは Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす【推測】。AOAI のときは、同じ道具（ファイルの読み書き・コマンド）を持つ自前のエージェントの仕組みを `openai` のライブラリで動かす【推測】（PRD 1.10.）。Claude Code（CLI）は使わない
 - AI が作業するときのコマンド（`npm install`・テストなど）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
-- プレビュー: 初版や改善を作ったら、作ったアプリ（バックエンドとビルドした画面）を、ファクトリーのサーバーの上でプロジェクトごとのプロセスとして起動する【推測】。`プロジェクト名.preview.ドメイン` への接続を、バックエンドがログインを確かめてから、そのプロセスに中継する。1 時間使われないプレビューは止め、次に開いたときに起動し直す
+- プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `factory-preview-p{id}` で起動する（動いていればそのまま）
+  - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
+  - `プロジェクト名.preview.ドメイン` への接続は、バックエンドが受け、プレビュー専用のクッキーを確かめてから、そのコンテナに中継する（node:http。WebSocket は中継しない）
+  - ログインの確かめ: `POST /api/projects/:id/preview/opened` が、1 回だけ・60 秒だけ使える合言葉を付けた URL（`http://プロジェクト名.preview.ドメイン/__factory/enter?token=…`）を返す。プレビューのドメインがそれをプレビュー専用のクッキー（HttpOnly・そのドメインだけ・8 時間）に替えて `/` に移す。合言葉とクッキーは、作った人と管理者に、そのプロジェクトのためだけに出す（BR-02）
+  - 止めるとき: 60 分（`PREVIEW_IDLE_MINUTES`）中継がなかったら止める。同時に 10 を超えたら、いちばん長く使われていないものを止める【推測】。AI がアプリを直したら止める（次に開くと直したアプリで起動する）。バックエンドを起動したときは、残っているプレビューのコンテナをすべて止める
+  - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
+  - テスト（AI がアプリを直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す
+  - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
 - 配布版: AWS CodeBuild の Windows の環境で、作ったアプリを Electron の実行ファイル（.exe）にまとめ、S3 に置く【推測】。ダウンロードは、期限付きの URL で行う
 - 採らなかった案:
   - Claude Code（CLI）を裏で動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
   - 複数の企業で 1 つの環境を共有する … 質疑の記録 #5 で企業ごとに分けると決めた
-  - プレビューをプロジェクトごとに ECS（Fargate）で起動する … 数十件のプロジェクトでは、同じサーバーのプロセスで足り、構成が簡単なため。足りなくなったら 10→100 で考える
+  - プレビューをプロジェクトごとに ECS（Fargate）で起動する … 数十件のプロジェクトでは、同じサーバーの Docker のコンテナで足り、構成が簡単なため。足りなくなったら 10→100 で考える
+  - プレビューをファクトリーのサーバーのプロセスとして直接動かす … AI が作ったコードがデータベース・秘密の情報・ほかのプロジェクトに届いてしまうため（B-026）
+  - プレビューを `/preview/:id/app/` のパスで分ける … 作ったアプリが `/api/...` のように先頭からのパスを使うと動かないため、ドメインで分ける
   - データベースを RDS（PostgreSQL）にする … 1 つの環境は数十人で、サーバー 1 台の SQLite で足りるため（`docs/implementation.md` の「採らなかった技術」）
   - Mac の配布版（.app） … 作らない（質疑の記録 #8）
 
@@ -67,7 +76,7 @@ flowchart LR
 | AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Anthropic（`anthropic.ts`。Claude Agent SDK）、AOAI（`aoai.ts`）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
-| プレビュー | `backend/src/preview.ts` | プレビューのプロセスの起動・停止、`プロジェクト名.preview.ドメイン` の中継、プロトタイプの配信 | 業務ルールの判定 |
+| プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、合言葉とクッキー、`プロジェクト名.preview.ドメイン` の中継、プロトタイプの配信 | 業務ルールの判定 |
 | AWS | `backend/src/aws.ts` | S3（配布版・バックアップ・期限付きの URL）、CodeBuild（配布版を作る）、Secrets Manager（API キー） | 業務ルールの判定 |
 | メッセージ | `backend/src/messages.ts` | エラーの文言 | — |
 
@@ -191,7 +200,8 @@ sequenceDiagram
 | 31 | `POST /api/projects/:id/reviews/plan/:index/fixes` | 計画の修正（実装計画） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 32 | `POST /api/projects/:id/plan` | 実装計画を立てる | — | 202 `JobRef` | 403・409・422 |
 | 33 | `POST /api/projects/:id/build` | この実装計画で作る | — | 202 `JobRef` | 403・409・422 |
-| 34 | `POST /api/projects/:id/preview/opened` | プレビューを開いたことを記録し、URL を返す | — | 200 `PreviewView` | 403・409 |
+| 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、1 回だけの合言葉を付けた URL を返す | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
+| 60 | `GET http://プロジェクト名.preview.ドメイン/__factory/enter?token=…` | 合言葉をプレビュー専用のクッキーに替えて `/` に移す（B-026） | — | 302 | 404 |
 | 35 | `POST /api/projects/:id/preview/fixes` | プレビューの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める | — | 202 `JobRef` | 403・409・422 |
 | 37 | `POST /api/projects/:id/tests` | 選んだテストを始める | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |

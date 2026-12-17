@@ -336,7 +336,7 @@ flowchart LR
 | 保存する・計画の修正 | 全文を保存する・AI が計画を直す | `PUT /api/projects/:id/reviews/plan/:index`・`POST /api/projects/:id/reviews/plan/:index/fixes` | ✓ が外れる。履歴に残る |
 | 内容を確認 | ✓ を付ける・外す | `PUT /api/projects/:id/reviews/plan/:index/check` | — |
 | この実装計画で作る | AI が初版を作り、プレビューを起動する（処理中のモーダル「AI がアプリを作っています」） | `POST /api/projects/:id/build` | 段階「動作確認」。MSG-31 |
-| プレビューを開く ↗ | 別のタブでプレビューを開き、開いたことを記録する | `POST /api/projects/:id/preview/opened` の後に、プレビューの URL を別のタブで開く | 「プレビューの動作確認（OK）」が押せる |
+| プレビューを開く ↗ | プレビューのコンテナを起動し（起動を待つあいだは処理中のモーダル「プレビューを起動しています」）、開いたことを記録して、返った URL を別のタブで開く | `POST /api/projects/:id/preview/opened` | 「プレビューの動作確認（OK）」が押せる。起動できないときは MSG-E44 |
 | プレビューの修正 | AI が直してプレビューを起動し直す（処理中のモーダル） | `POST /api/projects/:id/preview/fixes` | もう一度開くまで「プレビューの動作確認（OK）」は押せない |
 | プレビューの動作確認（OK） | 段階「レビュー」へ | `POST /api/projects/:id/stage`（`next: review`） | SC-08 |
 
@@ -450,7 +450,7 @@ flowchart LR
 | これに取り組む | AI が計画を立てる（処理中のモーダル） | `POST /api/projects/:id/improvements` | 2 段目 |
 | 保存する・計画の修正 | 計画を直す | `PUT /api/projects/:id/improvements/:impId/plan`・`POST /api/projects/:id/improvements/:impId/plan/fixes` | 直した回数が増える。履歴に残る |
 | この計画で進める | AI が要件定義書・設計書を直し、アプリを作り、プレビューを起動し直す（処理中のモーダル） | `POST /api/projects/:id/improvements/:impId/approve` | 3 段目 |
-| プレビューを開く ↗ | 開いたことを記録して別のタブで開く | `POST /api/projects/:id/preview/opened` | ✓ を付けられる |
+| プレビューを開く ↗ | プレビューのコンテナを起動し（処理中のモーダル）、開いたことを記録して別のタブで開く | `POST /api/projects/:id/preview/opened` | ✓ を付けられる。起動できないときは MSG-E44 |
 | プレビューで動きを確かめた | ✓ を付ける・外す（外すと選んだ段階も外す） | `PUT /api/projects/:id/improvements/:impId/check` | — |
 | 選んだ段階へ進む | 「レビューとテストへ進む」なら SC-08、「次の修正に取り組む」なら 1 段目（リリース待ちに入れる） | `POST /api/projects/:id/improvements/:impId/next` | SC-08 か 1 段目 |
 
@@ -611,6 +611,7 @@ flowchart LR
 | MSG-E26 | エラー | このログイン ID はすでに使われています | ログイン ID の重複（422。BR-21） |
 | MSG-E31 | エラー | AI の処理が途中で止まりました。もう一度お試しください。（理由） | AI の処理の失敗・バックエンドの再起動 |
 | MSG-E41 | エラー | 接続できませんでした。（理由） | 生成 AI の接続の確かめの失敗 |
+| MSG-E44 | エラー | プレビューを起動できませんでした（理由） | プレビューのコンテナが起動しない・作ったアプリが決めた形になっていない（409。FR-64） |
 | MSG-E43 | エラー | 生成 AI の接続が確認できていません。管理者に設定を頼んでください | 接続が確認できていないときに、AI を使う操作をした（409。BR-26）。業務担当者がログインしたときにも出す（FR-09） |
 | MSG-E42 | エラー | 生成 AI の設定がありません。管理者に設定を頼んでください | 生成 AI の設定の前に AI の処理を始めた（409） |
 
