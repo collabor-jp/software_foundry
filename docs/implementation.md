@@ -102,7 +102,7 @@ software_foundry/
 
 | 場所 | スクリプト | 中身 |
 |---|---|---|
-| backend/ | `npm run dev` | `tsx watch src/index.ts`（`http://127.0.0.1:3001`）。データベースは環境変数 `DB_PATH`（既定は `../data/app.db`）。開発の既定は `AI_PROVIDER=fake`・`INFRA_MODE=local` |
+| backend/ | `npm run dev` | `tsx watch src/index.ts`（`http://127.0.0.1:3001`）。データベースは環境変数 `DB_PATH`（既定は `../data/app.db`）。開発の既定は `AI_PROVIDER=real`（本物の AI。管理画面で API キーを入れて接続を確かめる）・`INFRA_MODE=local` |
 | backend/ | `npm run build` | `tsc` |
 | backend/ | `npm run seed` | `data/sample/seed.json` のサンプルデータを `DB_PATH` のデータベースに入れる（入っていれば消して入れ直す。`data/app.db` に入れるときは確かめてから） |
 | frontend/ | `npm run dev` | `vite`（`http://localhost:5173`、`strictPort: true`） |
@@ -112,7 +112,7 @@ software_foundry/
 | 環境変数 | 意味 | 既定 |
 |---|---|---|
 | `DB_PATH` | データベースのファイル | `../data/app.db` |
-| `AI_PROVIDER` | `real`（管理画面の設定で呼ぶ）・`fake`（偽の AI） | 開発は `fake`、AWS の環境は `real` |
+| `AI_PROVIDER` | `real`（管理画面の設定で呼ぶ）・`fake`（偽の AI） | 開発と AWS の環境は `real`（既定）。`fake` はテスト（`npx playwright test`）だけで使う |
 | `INFRA_MODE` | `aws`（GitHub・S3・CodeBuild・Secrets Manager を使う）・`local`（ローカルのフォルダ・素の git のリポジトリで代わりをする） | 開発は `local`、AWS の環境は `aws` |
 | `HOST` | 待ち受けるアドレス | 開発は `127.0.0.1`、AWS の環境は ALB からだけ届くサーバーのアドレス |
 | `PREVIEW_DOMAIN` | プレビューの URL のドメイン | 開発は `localhost` |
@@ -143,7 +143,7 @@ software_foundry/
 
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74 |
-| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75 |
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77 |
+| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78 |
 | `e2e/perf.spec.ts` | AC-68 |
 | `tsc --noEmit` / `npm run build` | AC-72 |

@@ -149,7 +149,7 @@ sequenceDiagram
 | 401 | ログインしていない、ログインの期限切れ、ID かパスワードの誤り |
 | 403 | 権限がない（作った人でない・管理者でない・読むだけで開いている） |
 | 404 | 指定した ID のデータがない（ほかの人のプロジェクトで、管理者でないときも 404） |
-| 409 | 準備ができていない状態での操作、同じプロジェクトで AI の処理が動いている、生成 AI の設定がない |
+| 409 | 準備ができていない状態での操作、同じプロジェクトで AI の処理が動いている、生成 AI の設定がない、生成 AI の接続が確認できていない（BR-26） |
 | 413 | ファイルが上限のサイズを超える |
 | 422 | 業務ルールの違反 |
 | 500 | 保存の失敗、その他の想定外のエラー |
@@ -217,7 +217,9 @@ sequenceDiagram
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput` | 201 `UserCreated` | 400・403・422 |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
 
-テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）を置く。本番（`AI_PROVIDER=real`）では置かない。
+テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
+
+バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` の 2 つの設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、2 つとも接続できているかを `aiReady` で返し、`ProjectView` も同じ値を返す。
 
 ### 主な API の例
 
