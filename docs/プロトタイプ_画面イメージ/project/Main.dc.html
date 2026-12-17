@@ -49,7 +49,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <nav aria-label="パンくずリスト" style="flex-grow:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;overflow:hidden">
 <button onClick="{{goProjects}}" style="border:none;background:none;color:#237B31;padding:0;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
 <span aria-hidden="true" style="color:#686E73">›</span>
-<h1 style="margin:0;font-size:16px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
+<h1 style="margin:0;font-size:14px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
 <span aria-hidden="true" style="color:#686E73">›</span><span style="color:#464D53">{{curPhaseLabel}}</span>
 <span aria-hidden="true" style="color:#686E73">›</span><b>{{curStepNum}}. {{curStepLabel}}</b>
 </nav>
@@ -104,7 +104,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <nav aria-label="フェーズとステップ" style="flex:0 0 {{navWidth}};position:sticky;top:137px;max-height:calc(100vh - 153px);overflow-y:auto;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;box-sizing:border-box;padding:8px">
 <sc-if value="{{navOpen}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex;align-items:center;padding:4px 4px 8px 8px">
-<div style="font-size:13px;font-weight:bold;color:#464D53;flex-grow:1">フェーズとステップ</div>
+<div style="font-size:14px;font-weight:bold;color:#464D53;flex-grow:1">フェーズとステップ</div>
 <button onClick="{{toggleNav}}" aria-label="メニューを畳む" aria-expanded="true" style="border:none;background:#EBECED;border-radius:999px;width:40px;height:40px;cursor:pointer;display:flex;align-items:center;justify-content:center">
 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" stroke="#08121A" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 </button>
@@ -112,14 +112,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-for list="{{phases}}" as="ph" hint-placeholder-count="3">
 <div style="border-top:1px solid #EBECED;padding:8px 4px">
 <div style="display:flex;align-items:center;gap:8px;padding:0 4px 6px">
-<span style="font-weight:bold;font-size:15px;color:{{ph.fg}}">{{ph.label}}</span>
-<span style="font-size:13px;color:#464D53;flex-grow:1">{{ph.title}}</span>
+<span style="font-weight:bold;font-size:14px;color:{{ph.fg}}">{{ph.label}}</span>
+<span style="font-size:14px;font-weight:bold;color:#464D53;flex-grow:1">{{ph.title}}</span>
 </div>
 <ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px">
 <sc-for list="{{ph.steps}}" as="st" hint-placeholder-count="3">
 <li aria-current="{{st.ariaCurrent}}" style="display:flex;align-items:center;gap:8px;border-radius:8px;padding:5px 8px;background:{{st.bg}};color:{{st.fg}}">
 <span style="width:20px;height:20px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;flex-shrink:0;background:{{st.numBg}};color:{{st.numFg}}">{{st.mark}}</span>
-<span style="font-size:13px;font-weight:bold;flex-grow:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.num}}. {{st.name}}</span>
+<span style="font-size:13px;font-weight:bold;flex-grow:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.name}}</span>
 </li>
 </sc-for>
 </ol>
@@ -185,7 +185,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#F3FAF4;border-left:4px solid #298737;border-radius:4px;padding:10px 14px">{{subDesc}}</p>
 </sc-if>
 
-<!-- 1. 始める -->
+<!-- 1. 情報入力 -->
 <sc-if value="{{s1}}" hint-placeholder-val="{{ false }}">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">
@@ -586,7 +586,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <table class="t">
 <thead><tr>
 <th scope="col" style="width:16%">プロジェクト</th><th scope="col" style="width:10%">業務担当者</th>
-<th scope="col" style="width:12%">1. 始める</th><th scope="col" style="width:12%">2. 企画インタビュー</th><th scope="col" style="width:12%">3. プロトタイピング</th>
+<th scope="col" style="width:12%">1. 情報入力</th><th scope="col" style="width:12%">2. 企画インタビュー</th><th scope="col" style="width:12%">3. プロトタイピング</th>
 <th scope="col" style="width:12%">4. 要件定義書・設計書</th><th scope="col" style="width:12%">5. 初版を作る</th><th scope="col" style="width:12%">6. バックログから改善</th>
 </tr></thead>
 <tbody>
@@ -676,7 +676,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
 const STEPS = [
-  {name:'始める', phase:0, work:['アプリ原案を読んでいます','業務データのシート・列・行の数を確かめています','分からないことを洗い出しています','密度ごとの質問の数を見積もっています']},
+  {name:'情報入力', phase:0, work:['アプリ原案を読んでいます','業務データのシート・列・行の数を確かめています','分からないことを洗い出しています','密度ごとの質問の数を見積もっています']},
   {name:'企画インタビュー', phase:0},
   {name:'プロトタイピング', phase:0},
   {name:'要件定義書・設計書', phase:1},
