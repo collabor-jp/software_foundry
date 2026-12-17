@@ -565,25 +565,49 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <!-- 段階: リリース（5. と 6. で共通） -->
 <sc-if value="{{showRelease}}" hint-placeholder-val="{{ false }}">
-<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-bottom:12px">
-<span style="font-size:13px;font-weight:bold">配布版</span>
-<label style="display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{P.rel.win}}" onChange="{{toggleWin}}" style="width:18px;height:18px;accent-color:#298737">Windows（.exe）</label>
-<label style="display:flex;gap:6px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{P.rel.mac}}" onChange="{{toggleMac}}" style="width:18px;height:18px;accent-color:#298737">Mac（.app）</label>
-<span style="font-size:13px;color:#464D53">版の番号 <b style="color:#08121A">{{nextVersion}}</b></span>
+<div role="tablist" aria-label="リリースする先" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:14px">
+<sc-for list="{{relTabs}}" as="t" hint-placeholder-count="3"><button role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="background:{{t.bg}};color:{{t.fg}};border:none;border-bottom:3px solid {{t.bd}};padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;font-family:inherit">{{t.mark}}{{t.label}}</button></sc-for>
 </div>
+<div style="font-size:13px;color:#464D53;margin-bottom:12px">版の番号 <b style="color:#08121A">{{nextVersion}}</b></div>
+<sc-if value="{{relWin}}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">アプリの表示名<input type="text" defaultValue="{{P.name}}" placeholder="" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">置き場（S3 のバケット）<input type="text" defaultValue="factory-release" placeholder="例: factory-release" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">コード署名の証明書（任意）<input type="text" defaultValue="" placeholder="証明書のファイル名" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">インストール先<input type="text" defaultValue="%LOCALAPPDATA%\\Programs" placeholder="" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+</div>
+</sc-if>
+<sc-if value="{{relMac}}" hint-placeholder-val="{{ false }}">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">アプリの表示名<input type="text" defaultValue="{{P.name}}" placeholder="" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">置き場（S3 のバケット）<input type="text" defaultValue="factory-release" placeholder="例: factory-release" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">Apple Developer ID（署名）<input type="text" defaultValue="" placeholder="Developer ID Application: …" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">公証に使う Apple ID（任意）<input type="email" defaultValue="" placeholder="name@example.com" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+</div>
+</sc-if>
+<sc-if value="{{relAws}}" hint-placeholder-val="{{ false }}">
+<div style="font-size:12px;color:#464D53;margin-bottom:8px">AWS へのデプロイは 10→100 で作ります（初版のファクトリーでは、Windows・Mac の配布版を作ります）。</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">AWS アカウント ID<input type="text" defaultValue="" placeholder="12 桁の数字" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">リージョン<select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit;background:#FFFFFF"><option>ap-northeast-1（東京）</option><option>ap-northeast-3（大阪）</option></select></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">環境<select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit;background:#FFFFFF"><option>本番</option><option>検証</option></select></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">公開する URL の名前<input type="text" defaultValue="{{P.id}}" placeholder="例: bihin" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">アクセスできる人<select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit;background:#FFFFFF"><option>社内のネットワークからだけ</option><option>ログインした人だけ</option></select></label>
+</div>
+</sc-if>
 <sc-if value="{{relNotBuilt}}" hint-placeholder-val="{{ true }}">
-<div style="display:flex;justify-content:flex-end"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">配布版を作る</button></div>
+<div style="display:flex;justify-content:flex-end"><sc-if value="{{relIsDist}}" hint-placeholder-val="{{ true }}"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">配布版を作る</button></sc-if><sc-if value="{{relIsAws}}" hint-placeholder-val="{{ false }}"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">デプロイする</button></sc-if></div>
 </sc-if>
 <sc-if value="{{relBuilt}}" hint-placeholder-val="{{ false }}">
 <div style="padding:14px;background:#F5F6F6;border-radius:10px;display:flex;flex-direction:column;gap:8px">
-<div style="display:flex;flex-wrap:wrap;gap:8px">
-<sc-if value="{{P.rel.win}}" hint-placeholder-val="{{ true }}"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:13px;font-weight:bold;min-height:40px">Windows 版をダウンロード</button></sc-if>
-<sc-if value="{{P.rel.mac}}" hint-placeholder-val="{{ false }}"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:13px;font-weight:bold;min-height:40px">Mac 版をダウンロード</button></sc-if>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+<sc-if value="{{relIsDist}}" hint-placeholder-val="{{ true }}"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{relFile}}</button></sc-if>
+<sc-if value="{{relIsAws}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px">URL: <b>{{relUrl}}</b></span><button onClick="{{openRelUrl}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">開く ↗</button></sc-if>
 </div>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{P.rel.checked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">配布版を起動して確かめた（前の版のデータが残っていることも）<span style="color:#D91C0B;font-size:12px;font-weight:bold">必須</span></label>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
 </div>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold;margin-top:14px">同僚に送る文面
-<textarea rows="3" defaultValue="{{P.name}}の {{nextVersion}} を配ります。下のリンクからダウンロードし、古い版と置き換えてください。データはそのまま残ります。" style="padding:10px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-weight:normal"></textarea>
+<textarea rows="3" defaultValue="{{P.name}}の {{nextVersion}} を配ります。下のリンクからダウンロードし、古い版と置き換えてください（Web で使う人は、いつもの URL を開くと新しい版になります）。データはそのまま残ります。" style="padding:10px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-weight:normal"></textarea>
 </label>
 </sc-if>
 </sc-if>
@@ -815,18 +839,18 @@ const SUBS = [[],
   ['密度を選ぶ','質問を確かめて更新する','質問に答える'],
   ['作るアプリのデザインシステム','プロトタイプの修正'],
   DOCS.map(d => d.title),
-  ['実装計画','アプリ作成','動作確認','レビュー','テストの選択','テスト結果の対処','リリース'],
-  ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビュー','テストの選択','テスト結果の対処','リリース']];
+  ['実装計画','アプリ作成','動作確認','レビュー','テスト','リリース'],
+  ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビュー','テスト','リリース']];
 const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。「選んだテストを始める」を押します。','テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
-  ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。「選んだテストを始める」を押します。','テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けます。1 つ以上確かめると、次のステップへ進めます。','リリースする先を確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けます。1 つ以上確かめると、次のステップへ進めます。','リリースする先を確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
 function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
-  rel:{win:true, mac:false, built:false, checked:false}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, docChk:[false,false,false,false], hasData:false}, o); }
+  rel:{tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, docChk:[false,false,false,false], hasData:false}, o); }
 
 class Component extends DCLogic {
   constructor(props){
@@ -933,23 +957,24 @@ class Component extends DCLogic {
     const triageRows = (P.triage || TRIAGE.map(t => t.ai));
     const relVer = P.released ? 'v1.' + (parseInt((P.version || 'v1.0.0').split('.')[1], 10) + 1) + '.0' : 'v1.0.0';
 
-    const relDone = P.stage === 'release' && P.rel.built && P.rel.checked;
-    const lateSub = P.stage === 'review' ? 3 : (P.stage === 'test' ? (P.review === 'select' ? 4 : 5) : (P.stage === 'release' ? (relDone ? 7 : 6) : null));
+    const RELK = ['win','mac','aws'];
+    const relDone = P.stage === 'release' && RELK.some(k => P.rel.built[k] && P.rel.checked[k]);
+    const lateSub = P.stage === 'review' ? 3 : (P.stage === 'test' ? 4 : (P.stage === 'release' ? (relDone ? 6 : 5) : null));
     const subActive = [0,
       {density:0, list:1, asking:2, done:3}[P.iv],
       P.protoSub,
       P.docIdx,
       lateSub != null ? lateSub : ({none:0, drafting:0, plan:0, building:1, done:2}[P.build]),
       lateSub != null ? lateSub : (!P.imp ? 0 : (P.imp === 'plan' ? 1 : 2))][vs];
-    const BUILD_MSG = [['実装計画を承認していません','初版ができていません','プレビューで確かめていません','レビューが終わっていません','テストを選んでいません','テストの結果を直していません','配布版を確かめていません'],
-      ['取り組む 1 件を選んでいません','計画を承認していません','作って確かめていません','レビューが終わっていません','テストを選んでいません','テストの結果を直していません','配布版を確かめていません']];
+    const BUILD_MSG = [['実装計画を承認していません','初版ができていません','プレビューで確かめていません','レビューが終わっていません','テストが終わっていません','リリースする先を確かめていません'],
+      ['取り組む 1 件を選んでいません','計画を承認していません','作って確かめていません','レビューが終わっていません','テストが終わっていません','リリースする先を確かめていません']];
     const blockMsg = [
       folderErr || nameErr ? '必須項目（プロジェクト名・アプリ名）を正しく入れると進めます' : '',
       P.iv !== 'done' ? 'まだ進めません: 企画インタビューが終わっていません' : '',
       P.protoSub !== 1 ? 'まだ進めません: プロトタイプができていません' : '',
       P.docChk.every(Boolean) ? '' : 'まだ進めません: 確かめていない内容があります',
-      subActive < 7 ? 'まだ進めません: ' + BUILD_MSG[0][subActive] : '',
-      subActive < 7 ? 'まだ進めません: ' + BUILD_MSG[1][subActive] : ''
+      subActive < 6 ? 'まだ進めません: ' + BUILD_MSG[0][subActive] : '',
+      subActive < 6 ? 'まだ進めません: ' + BUILD_MSG[1][subActive] : ''
     ][vs];
 
     const stepperView = SUBS[vs].map((label, i) => {
@@ -976,7 +1001,7 @@ class Component extends DCLogic {
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています'
       : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
       : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
-      : inBuild && P.stage === 'release' && P.rel.built && !P.rel.checked ? '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます'
+      : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && !P.rel.checked[P.rel.tab] ? (P.rel.tab === 'aws' ? 'AWS にデプロイしました（' + relVer + '）。URL を開いて確かめます' : '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます')
       : '';
     const footSt = vs === 0
       ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : (P.checked && !blockMsg ? {kind:'success', text:'チェックが済みました。次のステップへ進めます'} : {kind:'info', text:'「内容をチェックする」を押してから進みます'}))
@@ -991,7 +1016,7 @@ class Component extends DCLogic {
           this.addHist(p, relVer + ' をリリースした');
           if (cur === 4) { p.hours[5] = null; p.cur = 5; } else { p.backlog = p.backlog.filter(b => b.id !== p.impId); }
           p.released = true; p.version = relVer; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null;
-          p.rel = {win:p.rel.win, mac:p.rel.mac, built:false, checked:false}; p.imp = null; p.impId = ''; p.impChecked = false; p.dest = -1;
+          p.rel = {tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}}; p.imp = null; p.impId = ''; p.impChecked = false; p.dest = -1;
           return p;
         }
         if (p.hours[cur] == null) p.hours[cur] = 0.6;
@@ -1137,12 +1162,20 @@ class Component extends DCLogic {
           pick: () => this.upd(p => { p.triage = (p.triage || TRIAGE.map(x => x.ai)).slice(); p.triage[ri] = ci; return p; })}; })})),
       confirmTriage: () => this.run('指摘を直しています', ['「すぐ修正する」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「後回し」「修正しない」をバックログに足しています'],
         () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
-      nextVersion: relVer, relNotBuilt: !P.rel.built, relBuilt: P.rel.built,
-      toggleWin: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {win: !p.rel.win}); return p; }),
-      toggleMac: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {mac: !p.rel.mac}); return p; }),
-      toggleChecked: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {checked: !p.rel.checked}); return p; }),
-      buildRelease: () => this.run('配布版を作っています', ['アプリをまとめています'].concat(P.rel.win ? ['Windows 版（.exe）を作っています'] : [], P.rel.mac ? ['Mac 版（.app）を作っています'] : [], ['前の版のデータが使えるか確かめています','S3 に置いています']),
-        () => this.upd(p => { p.rel = Object.assign({}, p.rel, {built:true}); return this.addHist(p, '配布版 ' + relVer + ' を作った'); })),
+      nextVersion: relVer,
+      relTabs: RELK.map(k => { const on = P.rel.tab === k; return {key:k, label:({win:'Windows（配布版）', mac:'Mac（配布版）', aws:'AWS（デプロイ）'})[k], mark: P.rel.built[k] && P.rel.checked[k] ? '✓ ' : '',
+        on: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#237B31' : '#464D53', bd: on ? '#298737' : 'transparent',
+        pick: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {tab:k}); return p; })}; }),
+      relWin: P.rel.tab === 'win', relMac: P.rel.tab === 'mac', relAws: P.rel.tab === 'aws',
+      relNotBuilt: !P.rel.built[P.rel.tab], relBuilt: !!P.rel.built[P.rel.tab], relChecked: !!P.rel.checked[P.rel.tab],
+      relIsDist: P.rel.tab !== 'aws', relIsAws: P.rel.tab === 'aws',
+      relCheckLabel: P.rel.tab === 'aws' ? 'URL を開いて確かめた（前の版のデータが残っていることも）' : '配布版を起動して確かめた（前の版のデータが残っていることも）',
+      relFile: P.rel.tab === 'mac' ? 'Mac 版（.app）をダウンロード' : 'Windows 版（.exe）をダウンロード',
+      relUrl: 'https://apps.example.internal/' + P.id + '/',
+      toggleChecked: () => this.upd(p => { const k = p.rel.tab; p.rel = Object.assign({}, p.rel, {checked:Object.assign({}, p.rel.checked, {[k]: !p.rel.checked[k]})}); return p; }),
+      buildRelease: () => { const k = P.rel.tab; this.run(k === 'aws' ? 'AWS にデプロイしています' : '配布版を作っています', ({win:['アプリをまとめています','Windows 版（.exe）を作っています','前の版のデータが使えるか確かめています','S3 に置いています'], mac:['アプリをまとめています','Mac 版（.app）を作っています','署名と公証をしています','前の版のデータが使えるか確かめています','S3 に置いています'], aws:['アプリをまとめています','AWS の環境を用意しています','アプリをデプロイしています','前の版のデータを移しています','URL で開けるか確かめています']})[k],
+        () => this.upd(p => { p.rel = Object.assign({}, p.rel, {built:Object.assign({}, p.rel.built, {[k]: true})}); return this.addHist(p, (k === 'aws' ? 'AWS に ' + relVer + ' をデプロイした' : ({win:'Windows', mac:'Mac'})[k] + ' の配布版 ' + relVer + ' を作った')); })); },
+      openRelUrl: () => this.say('デプロイしたアプリを別のタブで開きます（画面イメージでは開きません）'),
       download: () => this.say('S3 から配布版をダウンロードします（画面イメージではダウンロードしません）'),
       backlog: P.backlog.map(b => { const on = P.impId === b.id; return {id:b.id, text:b.text, bg: on ? '#F3FAF4' : '#FFFFFF',
         btnBg: on ? '#298737' : '#E7F5E9', btnFg: on ? '#FFFFFF' : '#237B31', btnLabel: on ? '選んでいます' : 'これに取り組む',
@@ -1187,8 +1220,8 @@ class Component extends DCLogic {
         }
         if (cur === 4 || cur === 5) {
           this.setState({confirm:{title:'リリースしますか？',
-            body:'配布版を同僚に配れる状態にします。配った版は取り消せません。直したいことが出たら、10→100 の改善で次の版として出せます。',
-            items:['版の番号: ' + relVer, '配布版: ' + [P.rel.win ? 'Windows（.exe）' : '', P.rel.mac ? 'Mac（.app）' : ''].filter(Boolean).join('・'), '配布版を起動して確かめた（前の版のデータが残っていることも）'],
+            body:'確かめた配布版とデプロイ先を、同僚が使える状態にします。配った版は取り消せません。直したいことが出たら、10→100 の改善で次の版として出せます。',
+            items:['版の番号: ' + relVer, 'リリースする先: ' + RELK.filter(k => P.rel.built[k] && P.rel.checked[k]).map(k => ({win:'Windows（.exe）', mac:'Mac（.app）', aws:'AWS'})[k]).join('・'), '確かめた（前の版のデータが残っていることも）'],
             ok:'リリースする', cancel:'やめる', danger:false, run: doNext}});
           return;
         }
