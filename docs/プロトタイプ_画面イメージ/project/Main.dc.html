@@ -419,6 +419,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{planShowFull}}" hint-placeholder-val="{{ false }}">
 <pre role="tabpanel" style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;white-space:pre-wrap">{{planCard.full}}</pre>
 </sc-if>
+<div role="tablist" aria-label="直し方" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin:16px 0 10px">
+<sc-for list="{{planFixTabs}}" as="fm" hint-placeholder-count="2"><button role="tab" aria-selected="{{fm.selected}}" onClick="{{fm.pick}}" style="background:none;border:none;border-bottom:3px solid {{fm.line}};color:{{fm.fg}};padding:8px 16px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{fm.label}}</button></sc-for>
+</div>
+<sc-if value="{{planFixDirect}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+<textarea rows="6" value="{{planFullDraft}}" disabled="{{planChecked}}" onChange="{{setPlanFullDraft}}" aria-label="全文" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea>
+<button onClick="{{savePlanFull}}" disabled="{{planFullOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">保存する</button>
+</div>
+</sc-if>
+<sc-if value="{{planFixAi}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+<textarea rows="3" value="{{P.planFixDraft}}" disabled="{{planChecked}}" onChange="{{setPlanFixDraft}}" aria-label="実装計画で直したいこと" placeholder="実装計画で直したいことを書きます&#10;例: Excel の取り込みを最初に作る" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea>
+<button onClick="{{sendPlanFix}}" disabled="{{planFixOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">計画の修正</button>
+</div>
+</sc-if>
 <div style="border-top:1px solid #EBECED;margin-top:16px;padding-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold;cursor:pointer;flex-grow:1">
 <input type="checkbox" checked="{{planChecked}}" onChange="{{togglePlanCheck}}" style="width:20px;height:20px;accent-color:#298737">内容を確認
@@ -901,7 +916,7 @@ const SUBDESC = [[],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画のサマリを確かめます。直したいことがあれば書いて「計画の修正」を押します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けます。1 つ以上確かめると、次のステップへ進めます。「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
-function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}, opened:{win:false, mac:false, aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, docChk:[false,false,false,false], hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -1123,7 +1138,7 @@ class Component extends DCLogic {
       impGoDisabled: !P.impChecked || P.dest < 0,
       impGo: () => this.upd(p => { if (p.dest === 7) { const id = p.impId; p.backlog = p.backlog.filter(b => b.id !== id); p.pendingFixes = (p.pendingFixes || []).concat([id]); p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1; return this.addHist(p, id + ' を作った。リリースせずに次の修正に取り組む'); }
         p.stage = p.dest === 5 ? 'review' : 'release'; p.rv = 'start'; p.review = 'select'; return this.addHist(p, p.dest === 5 ? 'レビューとテストへ進んだ' : 'レビューとテストを飛ばしてリリースへ進んだ'); }),
-      planViewTabs: [['sum','サマリ'],['full','全文']].map(t => ({label:t[1], selected: (st.planTab || 'sum') === t[0] ? 'true' : 'false', line: (st.planTab || 'sum') === t[0] ? '#298737' : 'transparent', fg: (st.planTab || 'sum') === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({planTab:t[0]})})),
+      planViewTabs: [['full','全文'],['sum','サマリ']].map(t => ({label:t[1], selected: (st.planTab || 'sum') === t[0] ? 'true' : 'false', line: (st.planTab || 'sum') === t[0] ? '#298737' : 'transparent', fg: (st.planTab || 'sum') === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({planTab:t[0]})})),
       planShowSum: (st.planTab || 'sum') === 'sum', planShowFull: st.planTab === 'full',
       logOpen: st.logOpen !== false, logExpanded: st.logOpen !== false ? 'true' : 'false', logRotate: st.logOpen !== false ? 90 : 0, toggleLog: () => this.setState({logOpen: st.logOpen === false}),
       setFolder: (e) => { const v = e.target.value; this.upd(p => { p.folder = v; return p; }); },
@@ -1158,7 +1173,7 @@ class Component extends DCLogic {
       toggleDocCheck: () => this.upd(p => { p.docChk = p.docChk.slice(); p.docChk[di] = !p.docChk[di]; if (p.docChk[di]) this.addHist(p, DOCS[di].title + 'を確かめた'); return p; }),
       docPrev: () => this.upd(p => { p.docIdx = Math.max(0, di - 1); p.docFixDraft = ''; return p; }, {docTab:'sum'}),
       docNext: () => this.upd(p => { p.docIdx = Math.min(DOCS.length - 1, di + 1); p.docFixDraft = ''; return p; }, {docTab:'sum'}),
-      docViewTabs: [['sum','サマリ'],['full','全文']].map(t => ({label:t[1], selected: st.docTab === t[0] ? 'true' : 'false', line: st.docTab === t[0] ? '#298737' : 'transparent', fg: st.docTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({docTab:t[0]})})),
+      docViewTabs: [['full','全文'],['sum','サマリ']].map(t => ({label:t[1], selected: st.docTab === t[0] ? 'true' : 'false', line: st.docTab === t[0] ? '#298737' : 'transparent', fg: st.docTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({docTab:t[0]})})),
       docShowSum: st.docTab === 'sum', docShowFull: st.docTab === 'full',
       setDocFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.docFixDraft = v; return p; }); },
       docFixEmpty: !P.docFixDraft.trim(),
@@ -1188,7 +1203,17 @@ class Component extends DCLogic {
       buildPlan: P.build === 'plan', buildDone: P.build === 'done', logRunning: P.build === 'drafting' || P.build === 'building',
       buildLogNewest: (P.buildLog.length ? P.buildLog : (P.build === 'done' ? [{t:'—', text:'初版を作りました'}] : [])).slice().reverse(),
       buildLogCount: P.buildLog.length,
-      planCard: PLAN_ITEMS[P.planIdx], planIdxLabel: (P.planIdx + 1) + ' / ' + PLAN_ITEMS.length, planChecked: P.planChk[P.planIdx], planIsFirst: P.planIdx === 0, planIsLast: P.planIdx === PLAN_ITEMS.length - 1, planNotLast: P.planIdx !== PLAN_ITEMS.length - 1,
+      planCard: (P.planEdits || [])[P.planIdx] || PLAN_ITEMS[P.planIdx],
+      planFixTabs: [['direct','直接内容を修正'],['ai','生成 AI に依頼']].map(t => { const on = (st.planFixMode || 'ai') === t[0]; return {label:t[1], selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.setState({planFixMode:t[0]})}; }),
+      planFixDirect: st.planFixMode === 'direct', planFixAi: (st.planFixMode || 'ai') === 'ai',
+      planFullDraft: (st.planFullDraft && st.planFullDraft.i === P.planIdx) ? st.planFullDraft.text : ((P.planEdits || [])[P.planIdx] || PLAN_ITEMS[P.planIdx]).full,
+      planFullOff: !!P.planChk[P.planIdx] || !(st.planFullDraft && st.planFullDraft.i === P.planIdx && st.planFullDraft.text !== ((P.planEdits || [])[P.planIdx] || PLAN_ITEMS[P.planIdx]).full),
+      setPlanFullDraft: (e) => this.setState({planFullDraft:{i:P.planIdx, text:e.target.value}}),
+      savePlanFull: () => { const d = st.planFullDraft, i = P.planIdx; if (!d || d.i !== i) return; this.setState({planFullDraft:null}); this.upd(p => { const cur = (p.planEdits || [])[i] || PLAN_ITEMS[i]; p.planEdits = (p.planEdits || []).slice(); p.planEdits[i] = Object.assign({}, cur, {full: d.text}); return this.addHist(p, '実装計画の「' + PLAN_ITEMS[i].title + '」の全文を直接直した'); }); },
+      setPlanFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.planFixDraft = v; return p; }); },
+      planFixOff: !(P.planFixDraft || '').trim() || !!P.planChk[P.planIdx],
+      sendPlanFix: () => { const txt = (P.planFixDraft || '').trim(), i = P.planIdx; if (!txt) return; this.run('実装計画を直しています', ['直したいことを読んでいます','実装計画を直しています','直した計画を履歴に残しています'],
+        () => this.upd(p => { const cur = (p.planEdits || [])[i] || PLAN_ITEMS[i]; p.planEdits = (p.planEdits || []).slice(); p.planEdits[i] = Object.assign({}, cur, {full: cur.full + '\n（AI が直した: ' + txt + '）'}); p.planFixDraft = ''; return this.addHist(p, '実装計画の「' + PLAN_ITEMS[i].title + '」を直した: ' + txt); })); }, planIdxLabel: (P.planIdx + 1) + ' / ' + PLAN_ITEMS.length, planChecked: P.planChk[P.planIdx], planIsFirst: P.planIdx === 0, planIsLast: P.planIdx === PLAN_ITEMS.length - 1, planNotLast: P.planIdx !== PLAN_ITEMS.length - 1,
       planNextDisabled: !P.planChk[P.planIdx] || P.planIdx === PLAN_ITEMS.length - 1,
       planNotAll: !P.planChk.every(Boolean), planBtnBg: P.planChk.every(Boolean) ? '#298737' : '#B5B8BA',
       togglePlanCheck: () => this.upd(p => { p.planChk = p.planChk.slice(); p.planChk[p.planIdx] = !p.planChk[p.planIdx]; return p; }),
