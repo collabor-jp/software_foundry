@@ -5,6 +5,7 @@ import { conflict } from './errors.js';
 import { log } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
+import { requireAiReady, verifyAll } from './ai/provider.js';
 
 export interface JobSpec {
   projectId: number;
@@ -12,6 +13,7 @@ export interface JobSpec {
   title: string;
   lines: string[];
   run: (progress: (i: number) => Promise<void>) => Promise<JobResult>;
+  noAi?: boolean; // AI を使わない処理（配布版を作る）
 }
 
 function linesAt(lines: string[], i: number): JobLine[] {
@@ -20,6 +22,7 @@ function linesAt(lines: string[], i: number): JobLine[] {
 
 // BR-19 1 つのプロジェクトで、AI の時間がかかる処理は同時に 1 つだけ
 export function startJob(spec: JobSpec): number {
+  if (!spec.noAi) requireAiReady(); // BR-26
   if (data.count('jobs', { projectId: spec.projectId, status: 'running' })) throw conflict(MSG.E07);
   let id: number;
   try {
@@ -43,6 +46,7 @@ export function startJob(spec: JobSpec): number {
       const reason = (e as { message?: string }).message ?? '';
       data.update('jobs', { id }, { status: 'failed', error: `${MSG.E31}（${reason}）`, finishedAt: nowIso() });
       log(`job failed id=${id} kind=${spec.kind}`);
+      if (!spec.noAi) void verifyAll().catch(() => undefined); // FR-09 接続できなくなっていないか確かめ直す
     }
   })();
   return id;

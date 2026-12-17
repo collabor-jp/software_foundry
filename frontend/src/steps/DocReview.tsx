@@ -102,7 +102,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
           <div>
             <textarea rows={kind === 'specs' ? 2 : 3} value={ask} onChange={(e) => setAsk(e.target.value)} disabled={it.locked} aria-label={kind === 'specs' ? '業務に合わないところ' : '実装計画で直したいこと'}
               placeholder={kind === 'specs' ? '業務に合わないところを書きます' : '実装計画で直したいことを書きます'} />
-            <div className="mt-2 flex justify-end"><Button variant="secondary" disabled={it.locked || busy || !ask.trim()} onClick={askAi}>{kind === 'specs' ? '修正内容を提案' : '計画の修正'}</Button></div>
+            <div className="mt-2 flex justify-end"><Button ai variant="secondary" disabled={it.locked || busy || !ask.trim()} onClick={askAi}>{kind === 'specs' ? '修正内容を提案' : '計画の修正'}</Button></div>
           </div>
         )}
         {it.locked && <p className="mb-0 mt-1 text-[12px] text-sub">直すときは「内容を確認」の ✓ を外します。</p>}

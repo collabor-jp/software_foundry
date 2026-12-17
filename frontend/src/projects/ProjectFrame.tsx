@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, Stepper, useApp } from '../components/ui';
+import { Button, Dialog, Stepper, useApp, AiBlocked } from '../components/ui';
 import { PHASE_LABEL } from '../format';
 import { History } from './History';
 import { Step1 } from '../steps/Step1';
@@ -107,11 +107,14 @@ export function ProjectFrame({ id }: { id: number }) {
               {p.readOnly && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="readonly">読むだけで開いています（作った人: {p.ownerName}）</div>}
               {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, 3) : p.stage} /></div>}
               {p.guide && <div className="mb-5 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]" data-testid="guide"><b>ガイド：</b>{p.guide}</div>}
-              <fieldset disabled={p.readOnly} className="m-0 min-w-0 border-0 p-0">{body}</fieldset>
+              {!p.aiReady && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>}
+              <AiBlocked.Provider value={!p.aiReady}>
+                <fieldset disabled={p.readOnly} className="m-0 min-w-0 border-0 p-0">{body}</fieldset>
+              </AiBlocked.Provider>
             </div>
             {showBar && (
               <div className="flex items-center justify-between border-t border-line px-6 py-3">
-                <div>{p.step === 1 && <CheckButton p={p} reload={reload} />}</div>
+                <div><AiBlocked.Provider value={!p.aiReady}>{p.step === 1 && <CheckButton p={p} reload={reload} />}</AiBlocked.Provider></div>
                 <Button onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>
               </div>
             )}
@@ -136,5 +139,5 @@ export function ProjectFrame({ id }: { id: number }) {
 export const DS: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 
 function CheckButton({ p }: StepProps) {
-  return <Button variant="secondary" disabled={p.readOnly} onClick={() => window.dispatchEvent(new CustomEvent('factory:check'))}>内容をチェックする ✓</Button>;
+  return <Button ai variant="secondary" disabled={p.readOnly} onClick={() => window.dispatchEvent(new CustomEvent('factory:check'))}>内容をチェックする ✓</Button>;
 }

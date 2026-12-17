@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ProjectView, UserCreated } from '../shared/types';
-import { PASSWORD, done, driveTo, improve, json, loginPage, makeXlsx, project, upload, uniq, type Target } from './helpers';
+import { PASSWORD, SAMPLE_AI, saveAi, login, done, driveTo, improve, json, loginPage, makeXlsx, project, upload, uniq, type Target } from './helpers';
 
 // 画面と同じブラウザのログインで API を呼び、目的の段階まで進めてから開く
 async function as(page: Page, loginId: string) {
@@ -152,6 +152,7 @@ test.describe('ログインと管理画面', () => {
     await card.locator('input[name=app-apiKey]').fill('ui-secret-key');
     await card.getByRole('button', { name: '保存する' }).click();
     await expect(notice(page)).toContainText('生成 AI の設定を保存しました');
+    await expect(page.getByTestId('ai-status-app')).toContainText('接続できました（'); // 保存した後に続けて確かめる（BR-26）
     await page.reload();
     const again = page.getByTestId('ai-card-app');
     await expect(again.getByLabel('AOAI（Azure OpenAI）')).toBeChecked();
@@ -532,4 +533,29 @@ test('読むだけで開いたときは、操作のボタンを押せない（FR
   await expect(page.locator('input[name=folder]')).toBeDisabled();
   const created = await json<UserCreated | ProjectView>(await sato.get(`/api/projects/${id}`));
   void created;
+});
+
+test('AC-78 接続が確認できていないと、管理者は「生成 AI の設定」が開いて「プロジェクト」を押せず、業務担当者は知らせだけ', async ({ page, browser }) => {
+  const admin = await login('yamamoto');
+  await json(await admin.put('/api/admin/ai-settings/app', { data: SAMPLE_AI.app }));
+  try {
+    await loginPage(page, 'yamamoto', undefined, false);
+    await expect(page).toHaveURL(/\/admin\/ai$/);
+    await expect(page.getByTestId('ai-setup')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクト' })).toBeDisabled();
+    await expect(page.getByTestId('ai-status-app')).toHaveText('未確認');
+
+    const other = await browser.newPage();
+    await loginPage(other, 'sato', undefined, false);
+    await expect(other.getByTestId('ai-not-ready')).toHaveText('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
+    await expect(other.getByText('開いて続ける')).toHaveCount(0);
+    await other.close();
+
+    await page.getByTestId('ai-card-app').getByRole('button', { name: '接続を確かめる' }).click();
+    await expect(page.getByTestId('ai-status-app')).toContainText('接続できました（');
+    await expect(page.getByTestId('ai-setup')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
+  } finally {
+    await saveAi(admin, 'app', SAMPLE_AI.app);
+  }
 });

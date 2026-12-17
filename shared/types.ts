@@ -35,11 +35,11 @@ export interface Job { id: number; projectId: number; kind: string; title: strin
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
-export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; deployment: string | null; apiVersion: string | null; model: string | null; updatedBy: number; updatedAt: string; }
+export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; deployment: string | null; apiVersion: string | null; model: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; }
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; aiReady: boolean; } // aiReady: 2 つの生成 AI の接続を確かめてある（BR-26）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedOn: string; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }
@@ -48,7 +48,7 @@ export interface ProjectView extends Project {
   ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null;
-  reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[];
+  reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
 }
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの

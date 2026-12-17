@@ -12,7 +12,7 @@ import { checkDraft, readSheets, safeName, validate, type Upload } from './files
 import { startJob } from './jobs.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
-import { runAi, settingOf, testConnection } from './ai/provider.js';
+import { aiReady, recordVerify, runAi, settingOf, testConnection } from './ai/provider.js';
 import { putSecret, getSecret } from './aws.js';
 import { hashPassword, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
@@ -155,7 +155,7 @@ export function projectView(user: User, p: Project): ProjectView {
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null,
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
-    pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? checkErrors(p) : [],
+    pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? checkErrors(p) : [], aiReady: aiReady(),
   };
 }
 
@@ -734,7 +734,7 @@ export function createRelease(user: User, id: number, input: ReleaseInput): numb
   const version = nextVersion(id);
   const rid = data.insert('releases', { projectId: id, version, target: 'windows', displayName: name, bucket: input.bucket, certificate: input.certificate || null, installDir: input.installDir.trim() });
   try {
-    return startJob({ projectId: id, kind: 'release', title: '配布版を作っています', lines: ['アプリをまとめています', 'Windows の配布版（.exe）を作っています', 'S3 に置いています', '配布版ができました'],
+    return startJob({ projectId: id, kind: 'release', noAi: true, title: '配布版を作っています', lines: ['アプリをまとめています', 'Windows の配布版（.exe）を作っています', 'S3 に置いています', '配布版ができました'],
       run: async (progress) => {
         try {
           for (let i = 0; i < 3; i++) await progress(i);
@@ -910,7 +910,7 @@ export function usage(): UsageView {
 export function aiSettings(): AiSettingView[] {
   return (['factory', 'app'] as AiTarget[]).map((target) => {
     const s = data.findOne<AiSetting & { secretRef?: string }>('ai_settings', { target });
-    const { secretRef: _ref, ...rest } = s ?? { target, provider: 'anthropic' as const, endpoint: null, deployment: null, apiVersion: null, model: 'claude-opus-5-5', updatedBy: 0, updatedAt: '' };
+    const { secretRef: _ref, ...rest } = s ?? { target, provider: 'anthropic' as const, endpoint: null, deployment: null, apiVersion: null, model: 'claude-opus-5-5', updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
     return { ...rest, hasKey: !!s };
   });
 }
@@ -933,16 +933,22 @@ export async function saveAiSetting(user: User, target: string, input: AiSetting
   const secretRef = `factory/ai/${target}`;
   if (input.apiKey) await putSecret(secretRef, input.apiKey);
   data.upsertAiSetting({ target, provider: input.provider, endpoint: input.provider === 'aoai' ? input.endpoint : null, deployment: input.provider === 'aoai' ? input.deployment : null,
-    apiVersion: input.provider === 'aoai' ? input.apiVersion : null, model: input.provider === 'anthropic' ? input.model : null, secretRef, updatedBy: user.id, updatedAt: nowIso() });
+    apiVersion: input.provider === 'aoai' ? input.apiVersion : null, model: input.provider === 'anthropic' ? input.model : null, secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）
   return aiSettings().find((s) => s.target === target) as AiSettingView;
 }
 export async function testAiSetting(target: string, input: AiSettingInput): Promise<{ ok: boolean; message: string }> {
-  const existing = data.findOne<AiSetting>('ai_settings', { target });
+  const existing = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target });
   checkAiInput(target, input, !existing);
-  const key = input.apiKey || (existing ? await getSecret(settingOf(target as AiTarget).secretRef) : '');
-  const s: AiSetting = { target: target as AiTarget, provider: input.provider, endpoint: input.endpoint ?? null, deployment: input.deployment ?? null, apiVersion: input.apiVersion ?? null, model: input.model ?? null, updatedBy: 0, updatedAt: '' };
+  const savedKey = existing ? await getSecret(existing.secretRef) : '';
+  const key = input.apiKey || savedKey;
+  const s: AiSetting = { target: target as AiTarget, provider: input.provider, endpoint: input.endpoint ?? null, deployment: input.deployment ?? null, apiVersion: input.apiVersion ?? null, model: input.model ?? null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
   const r = await testConnection(s, key);
-  return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
+  const out = r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
+  // 保存してある設定と同じ情報で確かめたときだけ、結果を記録する（BR-26）
+  const same = existing && key === savedKey && existing.provider === s.provider
+    && (s.provider === 'aoai' ? existing.endpoint === s.endpoint && existing.deployment === s.deployment && existing.apiVersion === s.apiVersion : existing.model === s.model);
+  if (same) recordVerify(target as AiTarget, r);
+  return out;
 }
 
 export function users(): UserView[] {

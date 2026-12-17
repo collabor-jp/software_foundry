@@ -9,6 +9,7 @@ import { log } from './log.js';
 import { servePreview } from './preview.js';
 import { api } from './routes.js';
 import { uploadBackup } from './aws.js';
+import { verifyAll } from './ai/provider.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -31,6 +32,8 @@ if (INFRA_MODE === 'aws' && fs.existsSync(dist)) {
 }
 
 failRunningJobs();
+// FR-09 起動したときに、生成 AI の接続を確かめ直す
+void verifyAll().catch((e) => log(`ai verify failed ${(e as Error).message}`));
 
 // 1 日に 1 回、期限が切れたログインを消し、データベースのバックアップを作る（docs/design-data-model.md）
 async function daily(): Promise<void> {

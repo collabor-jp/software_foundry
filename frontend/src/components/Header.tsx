@@ -13,12 +13,12 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
   }, []);
   const inProject = path.startsWith('/projects/');
   const name = appName ?? crumb;
-  const menu = (label: string, to: string, active: boolean) => (
-    <button type="button" onClick={() => navigate(to)} className={`h-9 cursor-pointer rounded-full px-4 text-[14px] font-bold ${active ? 'bg-selected text-green' : 'bg-transparent text-sub'}`}>{label}</button>
+  const menu = (label: string, to: string, active: boolean, off = false) => (
+    <button type="button" onClick={() => navigate(to)} disabled={off} title={off ? '生成 AI の接続を確かめると使えます' : undefined} className={`h-9 rounded-full px-4 text-[14px] font-bold ${active ? 'bg-selected text-green' : 'bg-transparent text-sub'} ${off ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>{label}</button>
   );
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-line bg-white px-6">
-      <button type="button" onClick={() => me && navigate('/')} className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0">
+      <button type="button" onClick={() => me && me.aiReady && navigate('/')} className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0">
         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-[16px] font-bold text-white">業</span>
         <span className="text-[15px] font-bold text-ink">業務アプリ作成ソフトウェアファクトリー</span>
       </button>
@@ -31,7 +31,7 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
       {me && (
         <>
           <nav className="flex gap-1" aria-label="メニュー">
-            {menu('プロジェクト', '/', !path.startsWith('/admin'))}
+            {menu('プロジェクト', '/', !path.startsWith('/admin'), !me.aiReady)}
             {me.role === 'admin' && menu('管理画面', '/admin', path.startsWith('/admin'))}
           </nav>
           <div className="relative">

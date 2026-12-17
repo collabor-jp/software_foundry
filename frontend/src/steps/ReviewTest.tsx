@@ -67,7 +67,7 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }:
         </table>
       )}
       <div className="mt-4 flex justify-end">
-        {done ? <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button> : <Button onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
+        {done ? <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button> : <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
       </div>
     </div>
   );
@@ -104,7 +104,7 @@ export function ReviewStage({ p, reload }: StepProps) {
             </div>
             <p className="mb-0 mt-2 text-[13px] text-sub">いまは、すべての対象をいつもレビューします（選べるようにするのは 10→100 で対応します）。</p>
           </div>
-          <Button onClick={start} disabled={busy || p.readOnly}>レビューを始める</Button>
+          <Button ai onClick={start} disabled={busy || p.readOnly}>レビューを始める</Button>
         </div>
       )}
       {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} />}
@@ -154,7 +154,7 @@ export function TestStage({ p, reload }: StepProps) {
           </div>
         ))}
       </div>
-      <div className="mt-4 flex justify-end"><Button onClick={start} disabled={busy || p.readOnly}>選んだテストを始める（{FIXED.length} 種）</Button></div>
+      <div className="mt-4 flex justify-end"><Button ai onClick={start} disabled={busy || p.readOnly}>選んだテストを始める（{FIXED.length} 種）</Button></div>
     </div>
   );
 }

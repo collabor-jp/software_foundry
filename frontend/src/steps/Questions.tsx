@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { InterviewView, QuestionView } from '../../../shared/types';
-import { Button } from '../components/ui';
+import { AiBlocked, Button } from '../components/ui';
 
 // 1 問ずつ答えるカード（2. 企画インタビューと、4. の足りない業務の判断で共通）
 export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; onAnswer: (q: QuestionView, a: string) => void; disabled?: boolean }) {
   const [free, setFree] = useState('');
+  const blocked = useContext(AiBlocked);
   const q = iv.questions.find((x) => x.answer === null);
   if (!q) return null;
   const pct = iv.total ? Math.round((iv.answered / iv.total) * 100) : 0;
@@ -18,13 +19,13 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
       <p className="my-2 text-[16px] font-bold">{q.text}</p>
       <div className="mb-3 grid grid-cols-2 gap-2">
         {q.choices.map((c) => (
-          <button key={c} type="button" disabled={disabled} onClick={() => { onAnswer(q, c); setFree(''); }}
+          <button key={c} type="button" disabled={disabled || blocked} onClick={() => { onAnswer(q, c); setFree(''); }}
             className="cursor-pointer rounded-xl border border-line bg-white px-4 py-2 text-left hover:border-primary hover:bg-selected disabled:opacity-40">{c}</button>
         ))}
       </div>
       <div className="flex gap-2">
         <input type="text" className="flex-1" placeholder="選択肢にないときは、ここに書きます" value={free} onChange={(e) => setFree(e.target.value)} aria-label="自由記述" />
-        <Button variant="secondary" disabled={disabled || !free.trim()} onClick={() => { onAnswer(q, free.trim()); setFree(''); }}>自由記述で回答</Button>
+        <Button ai variant="secondary" disabled={disabled || !free.trim()} onClick={() => { onAnswer(q, free.trim()); setFree(''); }}>自由記述で回答</Button>
       </div>
     </div>
   );

@@ -6,10 +6,6 @@
     { "loginId": "sato", "name": "佐藤 美咲", "role": "member" },
     { "loginId": "tanaka", "name": "田中 健", "role": "member" }
   ],
-  "aiSettings": [
-    { "target": "factory", "provider": "anthropic", "model": "claude-opus-5-5", "apiKey": "sample-key" },
-    { "target": "app", "provider": "aoai", "endpoint": "https://sample.openai.azure.com", "deployment": "gpt-sample", "apiVersion": "2025-04-01-preview", "apiKey": "sample-key" }
-  ],
   "projects": [
     { "folder": "bihin_kanri", "appName": "備品管理アプリ", "owner": "sato", "startedOn": "2026-12-08", "upTo": "prototype",
       "draft": ["アプリ原案_備品管理.md"], "data": ["備品台帳.csv", "貸出記録.xlsx"], "density": "min",

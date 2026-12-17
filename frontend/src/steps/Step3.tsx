@@ -60,7 +60,7 @@ export function Step3({ p, reload }: StepProps) {
         </div>
         <div className="mt-4 flex justify-between">
           {p.protoVersion > 0 ? <Button variant="gray" onClick={() => setChoosing(false)}>← 変えずに戻る</Button> : <span />}
-          <Button disabled={!ds || busy || (p.protoVersion > 0 && ds === p.designSystem)} onClick={make}>{p.protoVersion > 0 ? 'デザインシステムを変える' : 'このデザインシステムでプロトタイプを作る'}</Button>
+          <Button ai disabled={!ds || busy || (p.protoVersion > 0 && ds === p.designSystem)} onClick={make}>{p.protoVersion > 0 ? 'デザインシステムを変える' : 'このデザインシステムでプロトタイプを作る'}</Button>
         </div>
       </div>
     );
@@ -77,7 +77,7 @@ export function Step3({ p, reload }: StepProps) {
           {tooLong && <span className="text-[13px] text-error">4,000 文字までにしてください</span>}
         </label>
         <div className="flex w-56 flex-col gap-2 pt-7">
-          <Button disabled={!text.trim() || tooLong || busy || !!layouts} onClick={() => fix()}>プロトタイプの修正</Button>
+          <Button ai disabled={!text.trim() || tooLong || busy || !!layouts} onClick={() => fix()}>プロトタイプの修正</Button>
           {p.prototypeUrl && <a href={p.prototypeUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-full bg-selected font-bold text-green no-underline">プロトタイプを開く ↗</a>}
         </div>
       </div>

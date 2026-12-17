@@ -9,3 +9,5 @@ data/releases/
 data/test/
 test-results/
 playwright-report/
+data/backend.log
+data/secrets.local.json

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Card, Dialog, Req, Tabs, useApp } from '../components/ui';
-import { hours } from '../format';
+import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
@@ -59,16 +59,18 @@ function Usage() {
 }
 
 function AiSettings() {
-  const { fail } = useApp();
+  const { fail, refreshMe } = useApp();
   const [list, setList] = useState<AiSettingView[] | null>(null);
-  const load = useCallback(() => { api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail); }, [fail]);
+  const load = useCallback(() => { api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail); refreshMe(); }, [fail, refreshMe]);
   useEffect(load, [load]);
   if (!list) return null;
+  const ready = list.every((s) => s.verifiedAt);
   return (
     <div>
+      {!ready && <div className="mb-3 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">2 つの生成 AI の接続を確かめると、プロジェクトを使えるようになります。</div>}
       <p className="mt-0 text-sub">ファクトリーが使う AI と、作ったアプリの中で使う AI を選び、接続の情報を入れます。</p>
       <div className="grid grid-cols-2 gap-4">
-        {list.map((s) => <AiCard key={s.target} s={s} onSaved={load} />)}
+        {list.map((s) => <AiCard key={`${s.target}-${s.updatedAt}-${s.verifiedAt}-${s.verifyError}`} s={s} onSaved={load} />)}
       </div>
       <p className="text-[12px] text-sub">API キーは保存すると伏せ字で表示し、画面には出しません。設定は、この企業のすべてのプロジェクトに使います。</p>
     </div>
@@ -98,11 +100,15 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
     setBusy(true);
     try {
       const body = { ...f, apiKey: f.apiKey || undefined };
-      if (kind === 'test') setStatus(await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, body));
-      else {
+      if (kind === 'test') {
+        setStatus(await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, body));
+        onSaved();
+      } else {
+        // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（BR-26）
         await api.put(`/admin/ai-settings/${s.target}`, body);
         notify('success', '生成 AI の設定を保存しました');
-        setF({ ...f, apiKey: '' });
+        await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
+        setStatus(null);
         onSaved();
       }
     } catch (e) { fail(e); }
@@ -146,7 +152,8 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
         </>
       )}
       <div className="flex items-center justify-between">
-        <span className={`text-[13px] font-bold ${status ? (status.ok ? 'text-green' : 'text-error') : 'text-sub'}`} data-testid={`ai-status-${s.target}`}>{status ? (status.ok ? '接続できました' : status.message) : s.hasKey ? '設定済み' : '未設定'}</span>
+        <span className={`text-[13px] font-bold ${(status ? status.ok : s.verifiedAt) ? 'text-green' : (status || s.verifyError) ? 'text-error' : 'text-sub'}`} data-testid={`ai-status-${s.target}`}>{status ? (status.ok ? (s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : '接続できました（保存すると使えるようになります）') : status.message)
+          : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => send('test')} disabled={busy}>接続を確かめる</Button>
           <Button onClick={() => send('save')} disabled={busy}>保存する</Button>

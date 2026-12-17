@@ -11,6 +11,7 @@ import { log } from './log.js';
 import { MSG } from './messages.js';
 import * as store from './store.js';
 import { fakeCalls, fakeOptions } from './ai/fake.js';
+import { verifyAll } from './ai/provider.js';
 
 export const api = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_BYTES, files: 20 } });
@@ -58,6 +59,8 @@ if (AI_PROVIDER === 'fake') {
   api.delete('/test/fake/calls', (_req, res) => { fakeCalls.length = 0; res.json({ ok: true }); });
   // AC-21 のために、いまのステップに入った時刻を N 分前にずらす
   api.post('/test/shift-step', express.json(), (req, res) => { store.shiftOpenStep(Number(req.body?.projectId), Number(req.body?.minutes)); res.json({ ok: true }); });
+  // AC-77 のために、起動したときと同じ、生成 AI の接続の確かめ直しを動かす
+  api.post('/test/verify-all', (_req, res, next) => { verifyAll().then(() => res.json({ ok: true }), next); });
 }
 
 api.use(auth.requireLogin);

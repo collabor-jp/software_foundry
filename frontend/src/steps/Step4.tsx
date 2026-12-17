@@ -58,7 +58,7 @@ export function Step4({ p, reload }: StepProps) {
     return (
       <div className="flex items-center justify-between rounded-xl border border-line p-5">
         <span>企画書・プロトタイプ・業務データ・インタビュー記録から、AI が要件定義書・設計書を作ります。</span>
-        <Button onClick={generate} disabled={busy || p.readOnly}>要件定義書・設計書を作る</Button>
+        <Button ai onClick={generate} disabled={busy || p.readOnly}>要件定義書・設計書を作る</Button>
       </div>
     );
   }

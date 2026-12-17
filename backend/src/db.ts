@@ -178,11 +178,17 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
+  verified_at TEXT,
+  verify_error TEXT,
   CHECK (provider <> 'aoai' OR (endpoint LIKE 'https://%' AND deployment IS NOT NULL AND api_version IS NOT NULL)),
   CHECK (provider <> 'anthropic' OR model IS NOT NULL)
 );
 `;
 db.exec(SCHEMA);
+// 列を足す前に作ったデータベースにも、生成 AI の接続を確かめた結果の列を足す（BR-26）
+for (const c of ['verified_at', 'verify_error']) {
+  if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === c)) db.exec(`ALTER TABLE ai_settings ADD COLUMN ${c} TEXT`);
+}
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result']);

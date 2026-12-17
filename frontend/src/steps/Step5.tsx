@@ -50,7 +50,7 @@ export function Step5({ p, reload }: StepProps) {
     return (
       <div className="flex items-center justify-between rounded-xl border border-line p-5">
         <span>要件定義書・設計書から、AI が実装計画を立てます。</span>
-        <Button onClick={plan} disabled={busy || p.readOnly}>実装計画を立てる</Button>
+        <Button ai onClick={plan} disabled={busy || p.readOnly}>実装計画を立てる</Button>
       </div>
     );
   }
@@ -81,7 +81,7 @@ function PreviewCheck({ p, reload, text, setText, onFix, onOk, busy }: StepProps
           <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="例: 一覧を返却予定日の順に並べる" />
         </label>
         <div className="flex w-56 flex-col gap-2 pt-7">
-          <Button disabled={!text.trim() || busy} onClick={onFix}>プレビューの修正</Button>
+          <Button ai disabled={!text.trim() || busy} onClick={onFix}>プレビューの修正</Button>
           <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, fail, reload)}>プレビューを開く ↗</Button>
         </div>
       </div>

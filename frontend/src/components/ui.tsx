@@ -10,8 +10,11 @@ export interface AppCtx {
   // 操作を送り、202 なら処理中のモーダルを出して終わるまで待つ。失敗したら null
   run: <T>(title: string, call: () => Promise<T>) => Promise<T | JobView | null>;
   navigate: (path: string) => void;
+  refreshMe: () => void; // 生成 AI の接続を確かめた後などに、ログインしている人の情報（aiReady）を取り直す
 }
 export const Ctx = createContext<AppCtx | null>(null);
+// 生成 AI の接続が確認できていないあいだは、AI を使う操作のボタン（ai）を押せなくする（FR-09）
+export const AiBlocked = createContext(false);
 export const useApp = () => useContext(Ctx) as AppCtx;
 
 type Variant = 'primary' | 'secondary' | 'gray' | 'danger';
@@ -22,9 +25,11 @@ const VARIANT: Record<Variant, string> = {
   danger: 'bg-error text-white',
 };
 
-export function Button({ children, onClick, variant = 'primary', disabled, type = 'button', title, className = '' }: {
-  children: ReactNode; onClick?: () => void; variant?: Variant; disabled?: boolean; type?: 'button' | 'submit'; title?: string; className?: string;
+export function Button({ children, onClick, variant = 'primary', disabled: off, type = 'button', title, className = '', ai = false }: {
+  children: ReactNode; onClick?: () => void; variant?: Variant; disabled?: boolean; type?: 'button' | 'submit'; title?: string; className?: string; ai?: boolean;
 }) {
+  const blocked = useContext(AiBlocked);
+  const disabled = off || (ai && blocked);
   return (
     <button type={type} title={title} onClick={onClick} disabled={disabled}
       className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-5 text-[14px] font-bold ${VARIANT[variant]} ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'} ${className}`}>

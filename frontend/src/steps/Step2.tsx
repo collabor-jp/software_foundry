@@ -67,7 +67,7 @@ export function Step2({ p, reload }: StepProps) {
         </table>
         <div className="mt-4 flex justify-between">
           <Button variant="gray" disabled={busy} onClick={() => choose(null)}>← 密度を選び直す</Button>
-          <Button disabled={busy} onClick={start}>質問を開始する</Button>
+          <Button ai disabled={busy} onClick={start}>質問を開始する</Button>
         </div>
       </div>
     );

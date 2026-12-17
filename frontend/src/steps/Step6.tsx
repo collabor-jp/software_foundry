@@ -52,7 +52,7 @@ export function Step6({ p, reload }: StepProps) {
           {bl.items.map((b) => (
             <tr key={b.no}>
               <td className="font-bold">{b.no}</td><td>{b.text}</td>
-              <td className="text-right"><Button variant="secondary" className="h-8 px-3 text-[13px]" disabled={busy || p.readOnly} onClick={() => pick(b.no)}>これに取り組む</Button></td>
+              <td className="text-right"><Button variant="secondary" ai className="h-8 px-3 text-[13px]" disabled={busy || p.readOnly} onClick={() => pick(b.no)}>これに取り組む</Button></td>
             </tr>
           ))}
         </tbody>
@@ -119,12 +119,12 @@ function PlanStage({ p, reload }: StepProps) {
             <div className="mt-2 flex justify-end"><Button variant="secondary" onClick={save} disabled={busy || !full.trim() || full === imp.planFull}>保存する</Button></div></>
         ) : (
           <><textarea rows={3} value={ask} onChange={(e) => setAsk(e.target.value)} aria-label="計画で直したいこと" />
-            <div className="mt-2 flex justify-end"><Button variant="secondary" onClick={fix} disabled={busy || !ask.trim()}>計画の修正</Button></div></>
+            <div className="mt-2 flex justify-end"><Button ai variant="secondary" onClick={fix} disabled={busy || !ask.trim()}>計画の修正</Button></div></>
         )}
       </div>
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
         <span className="text-[13px] text-sub">計画を {imp.planFixes} 回直しました（履歴に残っています）</span>
-        <Button onClick={approve} disabled={busy || p.readOnly}>この計画で進める</Button>
+        <Button ai onClick={approve} disabled={busy || p.readOnly}>この計画で進める</Button>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
 import type { AiSettingView, BacklogView, FindingView, HistoryView, InterviewView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
-import { BASE, TEST_DIR, makeXlsx, done, driveTo, improve, json, login, project, release, reviewAndTest, sample, upload, uniq, waitJob } from './helpers';
+import { BASE, TEST_DIR, makeXlsx, done, driveTo, improve, json, login, project, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -203,7 +203,7 @@ test('AC-19 業務担当者の管理画面の API は 403。設定の応答に A
   for (const url of ['/api/admin/usage', '/api/admin/ai-settings', '/api/admin/users']) expect((await sato.get(url)).status()).toBe(403);
   expect((await sato.put('/api/admin/ai-settings/factory', { data: { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
   const admin = await login('yamamoto');
-  await json(await admin.put('/api/admin/ai-settings/app', { data: { provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'secret-key-value-123' } }));
+  await saveAi(admin, 'app', { provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'secret-key-value-123' });
   const text = await (await admin.get('/api/admin/ai-settings')).text();
   expect(text).not.toContain('secret-key-value-123');
   expect(text).not.toContain('sample-key');
@@ -233,7 +233,7 @@ test('AC-21 1. に入って 30 分後に 2. へ進むと、利用状況の 1. �
 test('AC-74 AI への問い合わせは設定した接続先にだけ送られ、業務データの中身が入る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
-  await json(await admin.put('/api/admin/ai-settings/factory', { data: { provider: 'aoai', endpoint: 'https://contoso-ai.openai.azure.com', deployment: 'gpt-factory', apiVersion: '2025-04-01-preview', apiKey: 'k-74' } }));
+  await saveAi(admin, 'factory', { provider: 'aoai', endpoint: 'https://contoso-ai.openai.azure.com', deployment: 'gpt-factory', apiVersion: '2025-04-01-preview', apiKey: 'k-74' });
   try {
     await api.delete('/api/test/fake/calls');
     const id = await driveTo(api, 2);
@@ -248,7 +248,7 @@ test('AC-74 AI への問い合わせは設定した接続先にだけ送られ�
     expect(q?.prompt).toContain('プロジェクター 01,AV 機器,会議室 3,在庫');
     expect(q?.prompt).toContain('L-002,E-005,田中 健');
   } finally {
-    await json(await admin.put('/api/admin/ai-settings/factory', { data: { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'sample-key' } }));
+    await saveAi(admin, 'factory', SAMPLE_AI.factory);
   }
 });
 
@@ -364,7 +364,7 @@ test('AC-70 .exe は 400、21 MB の Excel は 413。何も置かれない', asy
 test('AC-71 ログにパスワード・API キー・業務データのセルの値が出ない', async () => {
   const logFile = path.join(TEST_DIR, 'backend.log');
   const admin = await login('yamamoto');
-  await json(await admin.put('/api/admin/ai-settings/app', { data: { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'log-check-key-987' } }));
+  await saveAi(admin, 'app', { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'log-check-key-987' });
   const api = await login('sato');
   const id = await driveTo(api, 1);
   await json(await upload(api, id, 'data', [{ name: '秘密.xlsx', buffer: makeXlsx([['氏名'], ['ログに出ない値-XYZ']]) }]), 201);
@@ -395,4 +395,41 @@ test('UserCreated の仮のパスワードで登録した人は、変えるま�
   expect((await ctx.get('/api/projects')).status()).toBe(403);
   await json(await ctx.post('/api/auth/password', { data: { currentPassword: c.temporaryPassword, newPassword: 'new-password-123456' } }), 204);
   expect((await ctx.get('/api/projects')).status()).toBe(200);
+});
+
+test('AC-76 保存し直して接続を確かめる前は AI を使う操作が 409、確かめると通る', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 1);
+  try {
+    await json(await admin.put('/api/admin/ai-settings/factory', { data: SAMPLE_AI.factory }));
+    const blocked = await api.post(`/api/projects/${id}/check`);
+    expect(blocked.status()).toBe(409);
+    expect((await blocked.json()).error).toBe('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
+    expect((await project(api, id)).aiReady).toBe(false);
+    const r = await json<{ ok: boolean }>(await admin.post('/api/admin/ai-settings/factory/test', { data: { ...SAMPLE_AI.factory, apiKey: undefined } }));
+    expect(r.ok).toBe(true);
+    await done(api, await api.post(`/api/projects/${id}/check`));
+    expect((await project(api, id)).checked).toBe(true);
+  } finally {
+    await saveAi(admin, 'factory', SAMPLE_AI.factory);
+  }
+});
+
+test('AC-77 接続できない API キーが保存されていると、起動時の確かめで「接続できませんでした」になり、AI の操作は 409', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 1);
+  try {
+    await json(await admin.put('/api/admin/ai-settings/app', { data: { ...SAMPLE_AI.app, apiKey: 'bad-key-77' } }));
+    await json(await api.post('/api/test/verify-all'));
+    const app = (await json<AiSettingView[]>(await admin.get('/api/admin/ai-settings'))).find((s) => s.target === 'app');
+    expect(app?.verifiedAt).toBeNull();
+    expect(app?.verifyError).toContain('API キーが正しくありません');
+    expect((await api.post(`/api/projects/${id}/check`)).status()).toBe(409);
+    expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(false);
+  } finally {
+    await saveAi(admin, 'app', SAMPLE_AI.app);
+  }
+  expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(true);
 });

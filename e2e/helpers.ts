@@ -19,12 +19,12 @@ export async function login(loginId: string, password = PASSWORD): Promise<APIRe
   return ctx;
 }
 
-export async function loginPage(page: Page, loginId: string, password = PASSWORD): Promise<void> {
+export async function loginPage(page: Page, loginId: string, password = PASSWORD, toList = true): Promise<void> {
   await page.goto('/');
   await page.getByLabel('ログイン ID').fill(loginId);
   await page.getByLabel('パスワード', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'ログイン' }).click();
-  await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+  if (toList) await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
 }
 
 export async function json<T>(res: Awaited<ReturnType<APIRequestContext['get']>>, status = 200): Promise<T> {
@@ -48,6 +48,17 @@ export async function done(api: APIRequestContext, res: Awaited<ReturnType<APIRe
   expect(j.status, j.error ?? '').toBe('done');
   return j;
 }
+
+// 生成 AI の設定を保存し、続けて接続を確かめる（保存すると「未確認」に戻るため。BR-26）
+export async function saveAi(admin: APIRequestContext, target: 'factory' | 'app', data: Record<string, string>): Promise<void> {
+  await json(await admin.put(`/api/admin/ai-settings/${target}`, { data }));
+  const r = await json<{ ok: boolean }>(await admin.post(`/api/admin/ai-settings/${target}/test`, { data: { ...data, apiKey: undefined } }));
+  if (!r.ok) throw new Error('接続を確かめられませんでした');
+}
+export const SAMPLE_AI = {
+  factory: { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'sample-key' },
+  app: { provider: 'aoai', endpoint: 'https://sample.openai.azure.com', deployment: 'gpt-sample', apiVersion: '2025-04-01-preview', apiKey: 'sample-key' },
+};
 
 export const project = (api: APIRequestContext, id: number) => api.get(`/api/projects/${id}`).then((r) => json<ProjectView>(r));
 

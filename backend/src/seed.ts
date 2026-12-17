@@ -17,7 +17,7 @@ const SAMPLE = path.resolve('../data/sample');
 interface SeedProject { folder: string; appName: string; owner: string; startedOn: string; upTo: 'input' | 'prototype' | 'review' | 'improve'; draft: string[]; data: string[]; density?: Density; fixes?: string[]; hours: number[]; }
 const seed = JSON.parse(fs.readFileSync(path.join(SAMPLE, 'seed.json'), 'utf8')) as {
   password: string; users: { loginId: string; name: string; role: 'admin' | 'member' }[];
-  aiSettings: (Partial<AiSetting> & { apiKey: string })[]; projects: SeedProject[];
+  aiSettings?: (Partial<AiSetting> & { apiKey: string })[]; projects: SeedProject[];
 };
 
 const TABLES = ['proposals', 'review_items', 'findings', 'improvements', 'releases', 'step_times', 'history', 'questions', 'data_sheets', 'project_files', 'jobs', 'projects', 'ai_settings', 'sessions', 'users'];
@@ -30,10 +30,12 @@ const userIds = new Map<string, number>();
 const pw = hashPassword(seed.password);
 for (const u of seed.users) userIds.set(u.loginId, insert('users', { loginId: u.loginId, name: u.name, role: u.role, passwordHash: pw, mustChangePassword: false, createdOn: '2026-11-01' }));
 const admin = userIds.get('yamamoto') ?? 1;
-for (const s of seed.aiSettings) {
+// サンプルに生成 AI の設定は入れない。テストは e2e/seed-ai.json を SEED_AI で渡す（BR-26）
+const aiSettings = process.env.SEED_AI ? (JSON.parse(fs.readFileSync(process.env.SEED_AI, 'utf8')) as typeof seed.aiSettings) ?? [] : seed.aiSettings ?? [];
+for (const s of aiSettings) {
   const secretRef = `factory/ai/${s.target}`;
   await putSecret(secretRef, s.apiKey);
-  insert('ai_settings', { target: s.target, provider: s.provider, endpoint: s.endpoint ?? null, deployment: s.deployment ?? null, apiVersion: s.apiVersion ?? null, model: s.model ?? null, secretRef, updatedBy: admin, updatedAt: nowIso() });
+  insert('ai_settings', { target: s.target, provider: s.provider, endpoint: s.endpoint ?? null, deployment: s.deployment ?? null, apiVersion: s.apiVersion ?? null, model: s.model ?? null, secretRef, updatedBy: admin, updatedAt: nowIso(), verifiedAt: process.env.SEED_AI ? nowIso() : null });
 }
 
 const setting = { target: 'factory', provider: 'anthropic', endpoint: null, deployment: null, apiVersion: null, model: 'fake', updatedBy: admin, updatedAt: '' } as AiSetting;
