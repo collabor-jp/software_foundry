@@ -422,16 +422,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 <sc-if value="{{buildDone}}" hint-placeholder-val="{{ false }}">
-<div style="display:flex;justify-content:flex-end">
-<button onClick="{{openBuildPreview}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューを開く ↗</button>
-</div>
-<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:12px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">
 <textarea rows="3" value="{{P.pvFixDraft}}" onChange="{{setPvFixDraft}}" aria-label="プレビューで直したいこと" placeholder="プレビューで動きに問題があれば、直したいことを書きます&#10;例: 返却ボタンを押しても一覧から消えない" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+<div style="display:flex;flex-direction:column;gap:8px">
 <button onClick="{{sendPvFix}}" disabled="{{pvFixEmpty}}" style="background:#EBECED;color:#08121A;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プレビューの修正</button>
+<button onClick="{{openBuildPreview}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 18px;white-space:nowrap;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューを開く ↗</button>
+</div>
 </div>
 <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px">
 <sc-if value="{{pvNotOpened}}" hint-placeholder-val="{{ true }}"><span style="font-size:12px;color:#464D53">プレビューを開くと押せます</span></sc-if>
-<button onClick="{{toReview}}" disabled="{{pvNotOpened}}" style="background:{{pvBtnBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューの動作を確認</button>
+<button onClick="{{toReview}}" disabled="{{pvNotOpened}}" style="background:{{pvBtnBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューの動作確認（OK）</button>
 </div>
 </sc-if>
 </sc-if>
@@ -803,7 +803,7 @@ const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この計画で作る」を押します。','AI が初版を作っています。下の作業の記録に、いまの作業が流れます。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作を確認」を押します（プレビューを開くと押せます）。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この計画で作る」を押します。','AI が初版を作っています。下の作業の記録に、いまの作業が流れます。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
@@ -955,7 +955,7 @@ class Component extends DCLogic {
     const inBuild = (vs === 4 || vs === 5);
     const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています。下の作業の記録に、いまの作業が流れます'
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています。下の作業の記録に、いまの作業が流れます'
-      : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作を確認」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
+      : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
       : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
       : inBuild && P.stage === 'release' && P.rel.built && !P.rel.checked ? '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます'
       : '';
