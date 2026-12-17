@@ -120,7 +120,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-for>
 <div style="border-top:1px solid #EBECED;padding:10px 4px 4px;display:flex;flex-direction:column;gap:6px">
-<button onClick="{{toggleHistory}}" aria-expanded="{{historyExpanded}}" style="display:flex;align-items:center;justify-content:center;gap:6px;background:{{historyBtnBg}};border:2px solid #298737;color:{{historyBtnFg}};border-radius:999px;padding:4px 14px;font-size:13px;font-weight:bold;cursor:pointer;min-height:40px">
+<button onClick="{{toggleHistory}}" aria-expanded="{{historyExpanded}}" style="display:flex;align-items:center;justify-content:center;gap:6px;background:{{historyBtnBg}};border:2px solid #298737;color:{{historyBtnFg}};border-radius:999px;padding:8px 20px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">
 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.6" fill="none"></circle><path d="M8 4.5V8l2.5 1.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"></path></svg>履歴（{{historyCount}}）</button>
 <div style="font-size:11px;color:#686E73;padding:0 4px">終えたステップには戻れません。前の状態に戻すときは「履歴」から戻します。</div>
 </div>
@@ -581,7 +581,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <sc-if value="{{showActionBar}}" hint-placeholder-val="{{ true }}">
 <div style="flex-shrink:0;background:#FFFFFF;border-top:1px solid #D8D9DA;padding:12px 24px;display:flex;align-items:center;gap:12px">
-<div style="flex-grow:1;display:flex"><sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px;white-space:nowrap">内容をチェックする ✓</button></sc-if></div>
+<div style="flex-grow:1;display:flex"><sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">内容をチェックする ✓</button></sc-if></div>
 <sc-if value="{{showNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">次のステップへ進む →</button></sc-if>
 </div>
 </sc-if>
@@ -797,7 +797,7 @@ const SUBS = [[],
   ['密度を選ぶ','質問を確かめて更新する','質問に答える'],
   ['作るアプリのデザインシステム','プロトタイプの修正'],
   DOCS.map(d => d.title),
-  ['実装計画','アプリ作成','プレビュー','レビューとテスト','リリース'],
+  ['実装計画','アプリ作成','動作確認','レビューとテスト','リリース'],
   ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビューとテスト','リリース']];
 const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
