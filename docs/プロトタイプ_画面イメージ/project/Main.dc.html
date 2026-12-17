@@ -297,10 +297,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <h3 style="font-size:15px;margin:0 0 8px">作るアプリのデザインシステム</h3>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
 <sc-for list="{{designSystems}}" as="d" hint-placeholder-count="4">
-<button onClick="{{d.pick}}" aria-pressed="{{d.on}}" style="text-align:left;background:{{d.bg}};border:2px solid {{d.border}};border-radius:10px;padding:12px;cursor:pointer;min-height:64px">
+<div style="display:flex;align-items:stretch;background:{{d.bg}};border:2px solid {{d.border}};border-radius:10px;min-height:64px">
+<button onClick="{{d.pick}}" aria-pressed="{{d.on}}" style="flex-grow:1;text-align:left;background:none;border:none;padding:12px;cursor:pointer;font-family:inherit">
 <div style="font-size:14px;font-weight:bold;color:#08121A">{{d.name}}</div>
 <div style="font-size:12px;color:#464D53">{{d.by}}</div>
 </button>
+<a href="{{d.url}}" target="_blank" rel="noopener noreferrer" aria-label="{{d.name}} を参照（別のタブ）" style="align-self:center;margin-right:10px;font-size:13px;font-weight:bold;color:#237B31;white-space:nowrap;padding:8px 4px">参照 ↗</a>
+</div>
 </sc-for>
 </div>
 <div style="border-top:1px solid #EBECED;margin-top:16px;padding-top:14px;display:flex;flex-wrap:wrap;gap:8px">
@@ -340,7 +343,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 </sc-if>
 
-<!-- 4. 要件定義書・設計書 -->
+<!-- 4. 要件定義・設計 -->
 <sc-if value="{{s4}}" hint-placeholder-val="{{ false }}">
 <div style="border:1px solid #D8D9DA;border-radius:12px;padding:20px">
 <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:10px">
@@ -369,7 +372,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <div style="border-top:1px solid #EBECED;margin-top:16px;padding-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold;cursor:pointer;flex-grow:1">
-<input type="checkbox" checked="{{docChecked}}" onChange="{{toggleDocCheck}}" style="width:20px;height:20px;accent-color:#298737">この内容を確かめた
+<input type="checkbox" checked="{{docChecked}}" onChange="{{toggleDocCheck}}" style="width:20px;height:20px;accent-color:#298737">内容を確認
 </label>
 <button onClick="{{docPrev}}" disabled="{{docIsFirst}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
 <button onClick="{{docNext}}" disabled="{{docNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button>
@@ -377,7 +380,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 
-<!-- 5. 初版を作る -->
+<!-- 5. アプリ作成 -->
 <sc-if value="{{s5}}" hint-placeholder-val="{{ false }}">
 <div style="margin-bottom:16px">
 <button onClick="{{toggleLog}}" aria-expanded="{{logExpanded}}" style="display:flex;align-items:center;gap:8px;width:100%;background:#F5F6F6;border:1px solid #D8D9DA;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:14px;font-weight:bold;color:#08121A;min-height:40px;text-align:left">
@@ -420,14 +423,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{buildDone}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px;background:#F5F6F6;border-radius:10px">
 <div style="flex-grow:1"><div style="font-weight:bold">初版ができました</div><div style="font-size:12px;color:#464D53">AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます</div></div>
-<button onClick="{{openPreview}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューを開く ↗</button>
+<button onClick="{{openBuildPreview}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューを開く ↗</button>
 </div>
-<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{toReview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">確かめた。レビューとテストへ進む</button></div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:12px">
+<textarea rows="3" value="{{P.pvFixDraft}}" onChange="{{setPvFixDraft}}" aria-label="プレビューで直したいこと" placeholder="プレビューで動きに問題があれば、直したいことを書きます&#10;例: 返却ボタンを押しても一覧から消えない" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+<button onClick="{{sendPvFix}}" disabled="{{pvFixEmpty}}" style="background:#EBECED;color:#08121A;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プレビューの修正</button>
+</div>
+<div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px">
+<sc-if value="{{pvNotOpened}}" hint-placeholder-val="{{ true }}"><span style="font-size:12px;color:#464D53">プレビューを開くと押せます</span></sc-if>
+<button onClick="{{toReview}}" disabled="{{pvNotOpened}}" style="background:{{pvBtnBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューの動作を確認</button>
+</div>
 </sc-if>
 </sc-if>
 </sc-if>
 
-<!-- 6. バックログから改善 -->
+<!-- 6. アプリ改善 -->
 <sc-if value="{{s6}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{showImp}}" hint-placeholder-val="{{ true }}">
 <h3 style="font-size:15px;margin:0 0 8px">バックログ</h3>
@@ -490,21 +500,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 段階: レビューとテスト（5. と 6. で共通） -->
 <sc-if value="{{showReview}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{reviewSelect}}" hint-placeholder-val="{{ true }}">
-<div style="background:#F3FAF4;border:1px solid #C6E5C9;border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:14px">実装が終わりました。テストを始める前に、どのテストをするかを選んでください。全部のテストを流すと時間がかかります。</div>
 <sc-if value="{{isImproving}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px;cursor:pointer">
 <input type="checkbox" checked="{{P.limited}}" onChange="{{toggleLimited}}" style="width:18px;height:18px;accent-color:#298737">今回の修正が影響する範囲に限ったテストだけにする（10→100）
 </label>
 </sc-if>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px">
-<input type="checkbox" checked="{{ true }}" disabled="{{ true }}" style="width:18px;height:18px;accent-color:#298737">受け入れテスト（いつも含める）
-</label>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
 <sc-for list="{{quadrants}}" as="q" hint-placeholder-count="4">
 <fieldset style="border:1px solid #D8D9DA;border-radius:10px;padding:12px 14px;margin:0">
 <legend style="font-weight:bold;font-size:14px;padding:0 4px">{{q.key}} {{q.title}}<span style="font-weight:normal;color:#464D53;font-size:12px">（{{q.how}}）</span></legend>
 <sc-for list="{{q.items}}" as="it" hint-placeholder-count="3">
-<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0;cursor:pointer"><input type="checkbox" checked="{{it.on}}" onChange="{{it.toggle}}" style="width:18px;height:18px;accent-color:#298737">{{it.name}}</label>
+<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0;cursor:pointer"><input type="checkbox" checked="{{it.on}}" disabled="{{it.locked}}" onChange="{{it.toggle}}" style="width:18px;height:18px;accent-color:#298737">{{it.name}}</label>
 </sc-for>
 </fieldset>
 </sc-for>
@@ -587,7 +593,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <thead><tr>
 <th scope="col" style="width:16%">プロジェクト</th><th scope="col" style="width:10%">業務担当者</th>
 <th scope="col" style="width:12%">1. 情報入力</th><th scope="col" style="width:12%">2. 企画インタビュー</th><th scope="col" style="width:12%">3. プロトタイピング</th>
-<th scope="col" style="width:12%">4. 要件定義書・設計書</th><th scope="col" style="width:12%">5. 初版を作る</th><th scope="col" style="width:12%">6. バックログから改善</th>
+<th scope="col" style="width:12%">4. 要件定義・設計</th><th scope="col" style="width:12%">5. アプリ作成</th><th scope="col" style="width:12%">6. アプリ改善</th>
 </tr></thead>
 <tbody>
 <sc-for list="{{adminRows}}" as="r" hint-placeholder-count="4">
@@ -598,7 +604,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
-<p style="font-size:12px;color:#464D53;margin-top:8px">時間の単位は時間。5. 初版を作るは、レビューとテスト・リリースを含みます。6. の改善は、改善 1 件ごとの合計です。</p>
+<p style="font-size:12px;color:#464D53;margin-top:8px">時間の単位は時間。5. アプリ作成は、レビューとテスト・リリースを含みます。6. の改善は、改善 1 件ごとの合計です。</p>
 </sc-if>
 
 </main>
@@ -679,12 +685,12 @@ const STEPS = [
   {name:'情報入力', phase:0, work:['アプリ原案を読んでいます','業務データのシート・列・行の数を確かめています','分からないことを洗い出しています','密度ごとの質問の数を見積もっています']},
   {name:'企画インタビュー', phase:0},
   {name:'プロトタイピング', phase:0},
-  {name:'要件定義書・設計書', phase:1},
-  {name:'初版を作る', phase:1},
-  {name:'バックログから改善', phase:2}
+  {name:'要件定義・設計', phase:1},
+  {name:'アプリ作成', phase:1},
+  {name:'アプリ改善', phase:2}
 ];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
-const DS = [{name:'Human Interface Guidelines', by:'Apple'},{name:'Material Design', by:'Google'},{name:'Design System', by:'デジタル庁'},{name:'Spindle', by:'CyberAgent'}];
+const DS = [{name:'Human Interface Guidelines', by:'Apple', url:'https://developer.apple.com/design/human-interface-guidelines/'},{name:'Material Design', by:'Google', url:'https://m3.material.io/'},{name:'Design System', by:'デジタル庁', url:'https://design.digital.go.jp/'},{name:'Spindle', by:'CyberAgent', url:'https://spindle.ameba.design/'}];
 const LAYOUTS = ['結論＋3つの根拠','比較表','Before / After','ステップ型','分岐フロー','ガントチャート','スイムレーン','2軸マトリクス','折れ線グラフ','横棒ランキング','階層ツリー','課題→対策型','ダッシュボード','検索＋テーブル','カンバン','ステップフォーム','一覧＋詳細','カレンダー','承認ワークフロー','ステータス表示'];
 const QBANK = [
   {cat:'業務の流れ', q:'貸し出しの期限を過ぎたとき、誰に知らせますか？', opts:['借りた人','総務課の担当者','両方']},
@@ -705,7 +711,7 @@ const DOCS = [
 const QUADS = [
   {key:'Q1', title:'小さなコードが正しく動くか', how:'自動', items:['コンポーネントテスト','コンポーネント統合テスト','API テスト']},
   {key:'Q2', title:'ビジネスの期待どおりに動くか', how:'自動＋手動', items:['機能テスト','実例','ユーザーストーリーテスト','UX テスト','シミュレーション']},
-  {key:'Q3', title:'ユーザーにとって使いものになるか', how:'手動', items:['探索的テスト','ユーザビリティテスト','ユーザー受け入れテスト']},
+  {key:'Q3', title:'ユーザーにとって使いものになるか', how:'手動', items:['探索的テスト','ユーザビリティテスト','受け入れテスト（いつも含める）']},
   {key:'Q4', title:'製品の品質特性を満たすか', how:'ツール', items:['スモークテスト','非機能テスト（ユーザビリティを除く）']}
 ];
 const TRIAGE = [
@@ -714,24 +720,25 @@ const TRIAGE = [
   {id:'CR-2', text:'同じ日付の計算が 2 か所にある', ai:1, why:'動きは正しい'},
   {id:'CR-5', text:'一覧を担当者で並べ替えたい', ai:2, why:'PRD の範囲の外'}
 ];
+const ACCEPT = '受け入れテスト（いつも含める）';
 const CHOICES = ['すぐ修正する','後回し','修正しない'];
 const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました。要点を確かめてください'];
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
 const SUBS = [[],
   ['密度を選ぶ','質問を確かめて更新する','質問に答える'],
-  ['作るアプリのデザインシステム','直したいこと'],
+  ['作るアプリのデザインシステム','プロトタイプの修正'],
   DOCS.map(d => d.title),
-  ['実装計画を確かめる','初版を作る','プレビューで確かめる','レビューとテスト','リリース'],
+  ['実装計画','初版を作る','プレビュー','レビューとテスト','リリース'],
   ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビューとテスト','リリース']];
 const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
-  DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「この内容を確かめた」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたらサマリを確かめ、「この計画で作る」を押します。','AI が初版を作っています。上の作業の記録に、いまの作業が流れます。','プレビューを別のタブで開いて触ります。よければ「確かめた。レビューとテストへ進む」を押します。','どのテストをするかを選び、AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
-  ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','どのテストをするかを選び、AI のレビューとテストの指摘を振り分けて直します。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
+  DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
+  ['AI が実装計画を立てています。できたらサマリを確かめ、「この計画で作る」を押します。','AI が初版を作っています。上の作業の記録に、いまの作業が流れます。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作を確認」を押します（プレビューを開くと押せます）。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
-function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, dest:-1, stage:'build', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, dest:-1, stage:'build', pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{win:true, mac:false, built:false, checked:false}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, docChk:[false,false,false,false], hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -740,7 +747,7 @@ class Component extends DCLogic {
     const tests = {}; QUADS.forEach(q => q.items.forEach(n => { tests[n] = (n === '機能テスト' || n === 'スモークテスト'); }));
     const t = () => Object.assign({}, tests);
     this.state = {
-      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:false, navOpen:true, historyOpen:false, fullOpen:false, chatOpen:false, toast:'', seq:20,
+      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null,
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
@@ -797,7 +804,7 @@ class Component extends DCLogic {
         curLabel: (p.cur + 1) + '. ' + STEPS[p.cur].name,
         note: p.released ? ('リリース済み ' + p.version + (p.loop ? '・改善を続けています' : '')) : 'まだリリースしていません',
         segs: STEPS.map((s, i) => ({bg: doneOf(p, i) ? '#298737' : (i === p.cur ? '#7BC583' : '#D8D9DA')})),
-        open: () => this.setState({view:'project', pid:p.id, fullOpen:false, chatOpen:false, pickLayout:false}) };
+        open: () => this.setState({view:'project', pid:p.id, ivLogOpen:null, fullOpen:false, chatOpen:false, pickLayout:false}) };
     });
 
     const vs = P.cur;
@@ -820,7 +827,7 @@ class Component extends DCLogic {
 
     const QS = P.questions.length ? P.questions : QBANK.slice(0, 3);
     const Q = QS[Math.min(P.qi, QS.length - 1)];
-    const answer = (a) => this.upd(p => { p.answers = p.answers.concat([{q:Q.q, a}]); p.qi = p.qi + 1; if (p.qi >= p.questions.length) p.iv = 'done'; return this.addHist(p, '答えた: ' + a); }, P.qi + 1 >= P.questions.length ? {ivLogOpen:true} : null);
+    const answer = (a) => this.upd(p => { p.answers = p.answers.concat([{q:Q.q, a}]); p.qi = p.qi + 1; if (p.qi >= p.questions.length) p.iv = 'done'; return this.addHist(p, '答えた: ' + a); }, P.qi + 1 >= P.questions.length ? {ivLogOpen:null} : null);
     const pickDensity = (i) => this.run('質問を組み立てています', ['アプリ原案と業務データを読み直しています','足りない項目を密度「' + DENS[i].label + '」の範囲に絞っています','似た項目を 1 問にまとめています','質問の一覧ができました'],
       () => this.upd(p => { p.density = i; p.questions = QBANK.slice(0, DENS[i].n).map(q => Object.assign({}, q)); p.iv = 'list'; return this.addHist(p, '密度を「' + DENS[i].label + '」にした'); }));
 
@@ -873,6 +880,7 @@ class Component extends DCLogic {
     const tk = st.task, tn = tk ? tk.lines.length : 1, ti = tk ? tk.i : 0;
     const pct = tk ? Math.round(Math.max(ti, 0.3) / tn * 100) : 0;
 
+    const ivLogOn = st.ivLogOpen == null ? P.iv === 'done' : st.ivLogOpen;
     const doNext = () => {
       const cur = P.cur;
       this.upd(p => {
@@ -924,7 +932,13 @@ class Component extends DCLogic {
       s1: vs === 0, s2: vs === 1, s3: vs === 2, s4: vs === 3, s5: vs === 4, s6: vs === 5,
       showBuild: vs === 4 && P.stage === 'build', showImp: vs === 5 && P.stage === 'build',
       showReview: (vs === 4 || vs === 5) && P.stage === 'review', showRelease: (vs === 4 || vs === 5) && P.stage === 'release',
-      toReview: () => this.upd(p => { p.stage = 'review'; return this.addHist(p, 'プレビューで確かめた'); }),
+      toReview: () => { if (!P.pvOpened) return; this.upd(p => { p.stage = 'review'; return this.addHist(p, 'プレビューの動作を確認した'); }); },
+      openBuildPreview: () => { this.upd(p => { p.pvOpened = true; return p; }, null, true); this.say('プレビューを別のタブで開きます（画面イメージでは開きません）'); },
+      pvNotOpened: !P.pvOpened, pvBtnBg: P.pvOpened ? '#298737' : '#B5B8BA',
+      setPvFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.pvFixDraft = v; return p; }); },
+      pvFixEmpty: !(P.pvFixDraft || '').trim(),
+      sendPvFix: () => { const txt = (P.pvFixDraft || '').trim(); if (!txt) return; this.run('プレビューを直しています', ['直したいことを読んでいます','原因を探しています','アプリを直しています','関係するテストを流しています','プレビューを起動し直しています'],
+        () => this.upd(p => { p.pvFixDraft = ''; p.pvOpened = false; return this.addHist(p, 'プレビューを直した: ' + txt); })); },
       toRelease: () => this.upd(p => { p.stage = 'release'; return p; }),
       impGoDisabled: !P.impChecked || P.dest < 0,
       impGo: () => this.upd(p => { p.stage = p.dest === 5 ? 'review' : 'release'; return this.addHist(p, p.dest === 5 ? 'レビューとテストへ進んだ' : 'レビューとテストを飛ばしてリリースへ進んだ'); }),
@@ -948,7 +962,7 @@ class Component extends DCLogic {
       qNo: Math.min(P.qi + 1, QS.length), qTotal: QS.length, qText: Q.q, qCat: Q.cat,
       qOpts: Q.opts.concat(['未決事項にする']).map((o, i) => ({label:o, border: i === Q.opts.length ? '#B5B8BA' : '#7BC583', fg: i === Q.opts.length ? '#464D53' : '#08121A', pick: () => answer(o)})),
       answerFree: () => answer('（自由に書いた答え）'),
-      designSystems: DS.map((d, i) => ({name:d.name, by:d.by, on: P.ds === i ? 'true' : 'false', bg: P.ds === i ? '#E7F5E9' : '#FFFFFF', border: P.ds === i ? '#298737' : '#D8D9DA',
+      designSystems: DS.map((d, i) => ({name:d.name, by:d.by, url:d.url, on: P.ds === i ? 'true' : 'false', bg: P.ds === i ? '#E7F5E9' : '#FFFFFF', border: P.ds === i ? '#298737' : '#D8D9DA',
         pick: () => this.upd(p => { p.ds = i; return p; })})),
       openProto: () => this.say('プロトタイプを別のタブで開きます（画面イメージでは開きません）'),
       setFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.fixDraft = v; return p; }); },
@@ -991,8 +1005,8 @@ class Component extends DCLogic {
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
       reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
       quadrants: QUADS.map(q => ({key:q.key, title:q.title, how:q.how,
-        items: q.items.map(n => ({name:n, on: !!P.tests[n], toggle: () => this.upd(p => { p.tests = Object.assign({}, p.tests); p.tests[n] = !p.tests[n]; return p; })}))})),
-      testCount: 1 + Object.keys(P.tests).filter(k => P.tests[k]).length,
+        items: q.items.map(n => ({name:n, locked: n === ACCEPT, on: n === ACCEPT || !!P.tests[n], toggle: n === ACCEPT ? () => {} : () => this.upd(p => { p.tests = Object.assign({}, p.tests); p.tests[n] = !p.tests[n]; return p; })}))})),
+      testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
       startTests: () => this.run('レビューとテストをしています', ['コードをレビューしています','セキュリティを確かめています','選んだテストを作っています','テストを流しています','指摘を振り分けています'],
         () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストとレビューをした'); })),
       triage: TRIAGE.map((t, ri) => ({id:t.id, text:t.text, why:t.why,
@@ -1048,7 +1062,7 @@ class Component extends DCLogic {
         if (cur === 2) {
           const fixes = P.history.filter(h => h.step === 2 && /^プロトタイプを直した|^デザインシステムを/.test(h.text)).length;
           this.setState({confirmOpened:false, confirmChecked:false, confirm:{title:'プロトタイプを確かめて、次へ進みましょう', proto:true,
-            body:'いまは、業務の流れがひととおり通ることを確かめれば十分です。足りない機能や細かい直しは、この後の 4. 要件定義書・設計書で書き足したり、リリースした後の 10→100 の改善で、バックログから 1 件ずつ足したりできます。',
+            body:'いまは、業務の流れがひととおり通ることを確かめれば十分です。足りない機能や細かい直しは、この後の 4. 要件定義・設計で書き足したり、リリースした後の 10→100 の改善で、バックログから 1 件ずつ足したりできます。',
             items:['プロトタイプの版: ' + P.protoVer, 'デザインシステム: ' + DS[P.dsApplied].by + ' ' + DS[P.dsApplied].name, '直した回数（デザインシステムの変更を含む）: ' + fixes + ' 回'],
             ok:'確認', cancel:'もう少し直す', danger:false, run: doNext}});
           return;
@@ -1069,8 +1083,8 @@ class Component extends DCLogic {
       confirmOpenProto: () => { this.setState({confirmOpened:true}); this.say('プロトタイプを別のタブで開きます（画面イメージでは開きません）'); },
       confirmOkDisabled: false,
       confirmOk: () => { const c = st.confirm; this.setState({confirm:null}); if (c) c.run(); },
-      ivLogOpen: st.ivLogOpen, ivLogExpanded: st.ivLogOpen ? 'true' : 'false', ivLogRotate: st.ivLogOpen ? 90 : 0, answerCount: P.answers.length,
-      toggleIvLog: () => this.setState({ivLogOpen: !st.ivLogOpen}),
+      ivLogOpen: ivLogOn, ivLogExpanded: ivLogOn ? 'true' : 'false', ivLogRotate: ivLogOn ? 90 : 0, answerCount: P.answers.length,
+      toggleIvLog: () => this.setState({ivLogOpen: !ivLogOn}),
       taskOpen: !!tk, taskTitle: tk ? tk.title : '', taskPct: pct, taskOffset: (314.16 * (1 - pct / 100)).toFixed(1),
       taskNow: tk ? (ti >= tn ? '終わりました' : tk.lines[ti] + '…') : '',
       taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73')})) : [],
