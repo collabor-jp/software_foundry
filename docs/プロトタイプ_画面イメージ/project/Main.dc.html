@@ -604,12 +604,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end"><sc-if value="{{relIsDist}}" hint-placeholder-val="{{ true }}"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">配布版を作る</button></sc-if><sc-if value="{{relIsAws}}" hint-placeholder-val="{{ false }}"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">デプロイする</button></sc-if></div>
 </sc-if>
 <sc-if value="{{relBuilt}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{relIsDist}}" hint-placeholder-val="{{ true }}">
 <div style="padding:14px;background:#F5F6F6;border-radius:10px;display:flex;flex-direction:column;gap:8px">
-<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-<sc-if value="{{relIsDist}}" hint-placeholder-val="{{ true }}"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{relFile}}</button></sc-if>
-<sc-if value="{{relIsAws}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px">URL: <b>{{relUrl}}</b></span><button onClick="{{openRelUrl}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">開く ↗</button></sc-if>
-</div>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" disabled="{{relReleased}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{relFile}}</button></div>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" disabled="{{relChkLocked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
 </div>
 <div style="margin-top:12px;padding:14px;border:1px solid #D8D9DA;border-radius:10px;display:flex;flex-direction:column;gap:8px">
 <div style="font-size:14px;font-weight:bold">リリース</div>
@@ -618,6 +616,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end"><button onClick="{{releaseTab}}" disabled="{{relCannot}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースする</button></div></sc-if>
 <sc-if value="{{relReleased}}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;color:#237B31;font-weight:bold">✓ リリースしました（{{nextVersion}}）</div></sc-if>
 </div>
+</sc-if>
+<sc-if value="{{relIsAws}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<sc-if value="{{relNotReleased}}" hint-placeholder-val="{{ true }}"><div><button onClick="{{releaseTab}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースする</button></div></sc-if>
+<sc-if value="{{relReleased}}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;color:#237B31;font-weight:bold">✓ リリースしました（{{nextVersion}}）</div></sc-if>
+<div style="padding:14px;background:#F5F6F6;border-radius:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="font-size:13px">URL: <b>{{relUrl}}</b></span><button onClick="{{openRelUrl}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">開く ↗</button></div>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" checked="{{relChecked}}" disabled="{{relChkLocked}}" onChange="{{toggleChecked}}" style="width:18px;height:18px;accent-color:#298737">{{relCheckLabel}}</label>
+</div>
+</sc-if>
 </sc-if>
 </sc-if>
 
@@ -720,8 +727,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 確認のダイアログ -->
 <sc-if value="{{confirmOpen}}" hint-placeholder-val="{{ false }}">
 <div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
-<div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" style="background:#FFFFFF;border-radius:16px;padding:24px;width:480px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:12px">
-<div id="confirm-title" style="font-size:17px;font-weight:bold">{{confirmTitle}}</div>
+<div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" style="background:#FFFFFF;border-radius:16px;padding:0;width:480px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
+<div id="confirm-title" style="padding:14px 20px;border-bottom:1px solid #D8D9DA;background:#F5F6F6;font-size:16px;font-weight:bold">{{confirmTitle}}</div>
+<div style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:12px">
 <div style="font-size:14px;color:#464D53">{{confirmBody}}</div>
 <ul style="margin:0;padding:12px 14px 12px 32px;background:#F5F6F6;border-radius:8px;font-size:13px;display:flex;flex-direction:column;gap:4px">
 <sc-for list="{{confirmItems}}" as="ci" hint-placeholder-count="3"><li>{{ci}}</li></sc-for>
@@ -737,6 +745,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:4px">
 <button onClick="{{confirmCancel}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{confirmCancelLabel}}</button>
 <button onClick="{{confirmOk}}" disabled="{{confirmOkDisabled}}" style="background:{{confirmOkBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{confirmOkLabel}}</button>
+</div>
 </div>
 </div>
 </div>
@@ -967,7 +976,7 @@ class Component extends DCLogic {
     const relVer = P.released ? 'v1.' + (parseInt((P.version || 'v1.0.0').split('.')[1], 10) + 1) + '.0' : 'v1.0.0';
 
     const RELK = ['win','mac','aws'];
-    const relDone = P.stage === 'release' && RELK.some(k => P.rel.done && P.rel.done[k]);
+    const relDone = P.stage === 'release' && RELK.some(k => P.rel.done && P.rel.done[k] && (k !== 'aws' || P.rel.checked[k]));
     const lateSub = P.stage === 'review' ? 3 : (P.stage === 'test' ? 4 : (P.stage === 'release' ? (relDone ? 6 : 5) : null));
     const subActive = [0,
       {density:0, list:1, asking:2, done:3}[P.iv],
@@ -1010,6 +1019,8 @@ class Component extends DCLogic {
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています'
       : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
       : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
+      : inBuild && P.stage === 'release' && P.rel.tab === 'aws' && P.rel.built.aws && !(P.rel.done && P.rel.done.aws) ? 'AWS にデプロイしました（' + relVer + '）。「リリースする」を押して本番の URL に切り替えます'
+      : inBuild && P.stage === 'release' && P.rel.tab === 'aws' && P.rel.done && P.rel.done.aws && !P.rel.checked.aws ? 'リリースしました。URL を開いて確かめ、✓ を付けます'
       : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && P.rel.checked[P.rel.tab] && !(P.rel.done && P.rel.done[P.rel.tab]) ? '確かめました。「リリースする」を押すと、同僚が使える状態になります'
       : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && !P.rel.checked[P.rel.tab] ? (P.rel.tab === 'aws' ? 'AWS にデプロイしました（' + relVer + '）。URL を開いて確かめます' : '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます')
       : '';
@@ -1173,7 +1184,7 @@ class Component extends DCLogic {
       confirmTriage: () => this.run('指摘を直しています', ['「すぐ修正する」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「後回し」「修正しない」をバックログに足しています'],
         () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
       nextVersion: relVer,
-      relTabs: RELK.map(k => { const on = P.rel.tab === k; return {key:k, label:({win:'Windows（配布版）', mac:'Mac（配布版）', aws:'AWS（デプロイ）'})[k], mark: P.rel.done && P.rel.done[k] ? '✓ ' : '',
+      relTabs: RELK.map(k => { const on = P.rel.tab === k; return {key:k, label:({win:'Windows（配布版）', mac:'Mac（配布版）', aws:'AWS（デプロイ）'})[k], mark: P.rel.done && P.rel.done[k] && (k !== 'aws' || P.rel.checked[k]) ? '✓ ' : '',
         on: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#237B31' : '#464D53', bd: on ? '#298737' : 'transparent',
         pick: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {tab:k}); return p; })}; }),
       relWin: P.rel.tab === 'win', relMac: P.rel.tab === 'mac', relAws: P.rel.tab === 'aws',
@@ -1182,11 +1193,11 @@ class Component extends DCLogic {
       relCheckLabel: P.rel.tab === 'aws' ? 'URL を開いて確かめた（前の版のデータが残っていることも）' : '配布版を起動して確かめた（前の版のデータが残っていることも）',
       relFile: P.rel.tab === 'mac' ? 'Mac 版（.app）をダウンロード' : 'Windows 版（.exe）をダウンロード',
       relUrl: 'https://apps.example.internal/' + P.id + '/',
-      relCannot: !P.rel.checked[P.rel.tab], relCanRelease: !!P.rel.checked[P.rel.tab] && !(P.rel.done && P.rel.done[P.rel.tab]), relReleased: !!(P.rel.done && P.rel.done[P.rel.tab]), relNotReleased: !(P.rel.done && P.rel.done[P.rel.tab]),
+      relChkLocked: P.rel.tab !== 'aws' && !!(P.rel.done && P.rel.done[P.rel.tab]), relCannot: !P.rel.checked[P.rel.tab], relCanRelease: !!P.rel.checked[P.rel.tab] && !(P.rel.done && P.rel.done[P.rel.tab]), relReleased: !!(P.rel.done && P.rel.done[P.rel.tab]), relNotReleased: !(P.rel.done && P.rel.done[P.rel.tab]),
       relTarget: ({win:'Windows の配布版（.exe）', mac:'Mac の配布版（.app）', aws:'AWS'})[P.rel.tab],
-      releaseTab: () => { const k = P.rel.tab; if (!P.rel.checked[k]) return; this.run('リリースしています', k === 'aws' ? ['本番の URL に切り替えています','前の版を残しています'] : ['配布版を配れる場所に置いています','前の版を残しています'],
+      releaseTab: () => { const k = P.rel.tab; if (k !== 'aws' && !P.rel.checked[k]) return; this.run('リリースしています', k === 'aws' ? ['本番の URL に切り替えています','前の版を残しています'] : ['配布版を配れる場所に置いています','前の版を残しています'],
         () => this.upd(p => { p.rel = Object.assign({}, p.rel, {done:Object.assign({}, p.rel.done || {}, {[k]: true})}); return this.addHist(p, ({win:'Windows', mac:'Mac', aws:'AWS'})[k] + ' に ' + relVer + ' をリリースした'); })); },
-      toggleChecked: () => this.upd(p => { const k = p.rel.tab; if (p.rel.done && p.rel.done[k]) return p; p.rel = Object.assign({}, p.rel, {checked:Object.assign({}, p.rel.checked, {[k]: !p.rel.checked[k]})}); return p; }),
+      toggleChecked: () => this.upd(p => { const k = p.rel.tab; if (k !== 'aws' && p.rel.done && p.rel.done[k]) return p; p.rel = Object.assign({}, p.rel, {checked:Object.assign({}, p.rel.checked, {[k]: !p.rel.checked[k]})}); return p; }),
       buildRelease: () => { const k = P.rel.tab; this.run(k === 'aws' ? 'AWS にデプロイしています' : '配布版を作っています', ({win:['アプリをまとめています','Windows 版（.exe）を作っています','前の版のデータが使えるか確かめています','S3 に置いています'], mac:['アプリをまとめています','Mac 版（.app）を作っています','署名と公証をしています','前の版のデータが使えるか確かめています','S3 に置いています'], aws:['アプリをまとめています','AWS の環境を用意しています','アプリをデプロイしています','前の版のデータを移しています','URL で開けるか確かめています']})[k],
         () => this.upd(p => { p.rel = Object.assign({}, p.rel, {built:Object.assign({}, p.rel.built, {[k]: true})}); return this.addHist(p, (k === 'aws' ? 'AWS に ' + relVer + ' をデプロイした' : ({win:'Windows', mac:'Mac'})[k] + ' の配布版 ' + relVer + ' を作った')); })); },
       openRelUrl: () => this.say('デプロイしたアプリを別のタブで開きます（画面イメージでは開きません）'),
