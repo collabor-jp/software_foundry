@@ -435,18 +435,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 </sc-if>
-<section aria-label="作業の記録" style="margin-top:20px;background:#08121A;border-radius:10px;overflow:hidden">
-<button onClick="{{toggleLog}}" aria-expanded="{{logExpanded}}" style="display:flex;align-items:center;gap:8px;width:100%;background:#1E2A33;border:none;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:bold;color:#E7F5E9;min-height:40px;text-align:left;font-family:inherit">
-<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate({{logRotate}}deg);transition:transform .2s"><path d="M6 3l5 5-5 5" stroke="#E7F5E9" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-<span style="flex-grow:1">作業の記録（{{buildLogCount}} 件）</span>
-<sc-if value="{{logRunning}}" hint-placeholder-val="{{ false }}"><span role="status" style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:bold;color:#7BC583"><span aria-hidden="true" style="width:12px;height:12px;border-radius:999px;border:2px solid #464D53;border-top-color:#7BC583;animation:spin 1s linear infinite"></span>作業中</span></sc-if>
-</button>
-<sc-if value="{{logOpen}}" hint-placeholder-val="{{ true }}">
-<ol aria-live="polite" style="list-style:none;margin:0;padding:10px 14px;color:#E7F5E9;font-size:13px;line-height:1.6;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;flex-direction:column;gap:2px;height:calc(13px * 1.6 * 5 + 2px * 4);overflow-y:auto;resize:vertical">
-<sc-for list="{{buildLogNewest}}" as="l" hint-placeholder-count="3"><li><span style="color:#7BC583">{{l.t}}</span>　{{l.text}}</li></sc-for>
-</ol>
-</sc-if>
-</section>
 </sc-if>
 
 <!-- 6. アプリ改善 -->
@@ -508,8 +496,33 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 </sc-if>
 
-<!-- 段階: レビューとテスト（5. と 6. で共通） -->
+<!-- 段階: レビュー（5. と 6. で共通） -->
 <sc-if value="{{showReview}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{rvStart}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;justify-content:flex-end"><button onClick="{{startReview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">レビューを始める</button></div>
+</sc-if>
+<sc-if value="{{rvTriageOn}}" hint-placeholder-val="{{ false }}">
+<div style="border:1px solid #D8D9DA;border-radius:8px">
+<table class="t">
+<thead><tr><th scope="col" style="width:10%">番号</th><th scope="col" style="width:36%">内容</th><th scope="col" style="width:18%">理由</th><th scope="col" style="width:36%">対処</th></tr></thead>
+<tbody>
+<sc-for list="{{rvRows}}" as="r" hint-placeholder-count="3">
+<tr><td><b>{{r.id}}</b></td><td>{{r.text}}</td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
+<td><div style="display:flex;flex-wrap:wrap;gap:4px">
+<sc-for list="{{r.choices}}" as="c" hint-placeholder-count="3">
+<button onClick="{{c.pick}}" disabled="{{c.disabled}}" aria-pressed="{{c.on}}" style="border:1px solid {{c.border}};background:{{c.bg}};color:{{c.fg}};border-radius:999px;padding:4px 10px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">{{c.label}}</button>
+</sc-for>
+</div></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{confirmReview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この対処で直す</button></div>
+</sc-if>
+</sc-if>
+
+<!-- 段階: テスト（5. と 6. で共通） -->
+<sc-if value="{{showTest}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{reviewSelect}}" hint-placeholder-val="{{ true }}">
 <sc-if value="{{isImproving}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px;cursor:pointer">
@@ -527,25 +540,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </fieldset>
 </sc-for>
 </div>
-<div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">選んだテストとレビューを始める（{{testCount}} 種）</button></div>
+<div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">選んだテストを始める（{{testCount}} 種）</button></div>
 </sc-if>
 <sc-if value="{{reviewTriage}}" hint-placeholder-val="{{ false }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
-<thead><tr><th scope="col" style="width:10%">番号</th><th scope="col" style="width:36%">内容</th><th scope="col" style="width:36%">振り分け</th><th scope="col" style="width:18%">理由</th></tr></thead>
+<thead><tr><th scope="col" style="width:10%">番号</th><th scope="col" style="width:36%">内容</th><th scope="col" style="width:18%">理由</th><th scope="col" style="width:36%">対処</th></tr></thead>
 <tbody>
 <sc-for list="{{triage}}" as="r" hint-placeholder-count="4">
-<tr><td><b>{{r.id}}</b></td><td>{{r.text}}</td>
+<tr><td><b>{{r.id}}</b></td><td>{{r.text}}</td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
 <td><div style="display:flex;flex-wrap:wrap;gap:4px">
 <sc-for list="{{r.choices}}" as="c" hint-placeholder-count="3">
 <button onClick="{{c.pick}}" disabled="{{c.disabled}}" aria-pressed="{{c.on}}" style="border:1px solid {{c.border}};background:{{c.bg}};color:{{c.fg}};border-radius:999px;padding:4px 10px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">{{c.label}}</button>
 </sc-for>
-</div></td><td style="font-size:12px;color:#464D53">{{r.why}}</td></tr>
+</div></td></tr>
 </sc-for>
 </tbody>
 </table>
 </div>
-<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">この振り分けで直す</button></div>
+<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">この対処で直す</button></div>
 </sc-if>
 <sc-if value="{{reviewFixed}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;justify-content:flex-end"><button onClick="{{toRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースへ進む</button></div>
@@ -778,11 +791,15 @@ const QUADS = [
   {key:'Q3', title:'ユーザーにとって使いものになるか', how:'手動', items:['探索的テスト','ユーザビリティテスト','受け入れテスト（いつも含める）']},
   {key:'Q4', title:'製品の品質特性を満たすか', how:'ツール', items:['スモークテスト','非機能テスト（ユーザビリティを除く）']}
 ];
-const TRIAGE = [
-  {id:'AC-1', text:'返却日が貸出日より前でも登録できてしまう', ai:0, why:'受け入れ条件が通らない', locked:true},
+const REVIEW_ITEMS = [
   {id:'SR-1', text:'取り込むファイルの大きさに上限がない', ai:0, why:'データが壊れるおそれ'},
   {id:'CR-2', text:'同じ日付の計算が 2 か所にある', ai:1, why:'動きは正しい'},
   {id:'CR-5', text:'一覧を担当者で並べ替えたい', ai:2, why:'PRD の範囲の外'}
+];
+const TRIAGE = [
+  {id:'AC-1', text:'返却日が貸出日より前でも登録できてしまう', ai:0, why:'受け入れ条件が通らない', locked:true},
+  {id:'ST-1', text:'在庫が 0 の備品を選ぶと、画面が固まる', ai:0, why:'使えなくなるおそれ'},
+  {id:'UT-3', text:'期限切れの一覧の文字が小さく読みにくい', ai:1, why:'動きは正しい'}
 ];
 const PLAN_ITEMS = [
   {title:'作る機能', summary:'初版では、要件定義書の機能要件をすべて作ります。作る順番と、機能ごとの画面・テストを決めました。', items:['貸し出す・返却を受ける','期限を過ぎた貸し出しを一覧する','在庫を確かめる・備品を登録する','Excel を取り込む'], full:'作る機能（全文）\n1. 作るファイルと順番: データの取り込み → 一覧の画面 → 貸し出し・返却 → 期限を過ぎた貸し出し\n2. 機能要件ごとの画面・API・テスト: …'},
@@ -791,29 +808,29 @@ const PLAN_ITEMS = [
 ];
 const ACCEPT = '受け入れテスト（いつも含める）';
 const CHOICES = ['すぐ修正する','後回し','修正しない'];
-const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました。要点を確かめてください'];
+const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました'];
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
 const SUBS = [[],
   ['密度を選ぶ','質問を確かめて更新する','質問に答える'],
   ['作るアプリのデザインシステム','プロトタイプの修正'],
   DOCS.map(d => d.title),
-  ['実装計画','アプリ作成','動作確認','レビューとテスト','リリース'],
-  ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビューとテスト','リリース']];
+  ['実装計画','アプリ作成','動作確認','レビュー','テストの選択','テスト結果の対処','リリース'],
+  ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビュー','テストの選択','テスト結果の対処','リリース']];
 const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この計画で作る」を押します。','AI が初版を作っています。下の作業の記録に、いまの作業が流れます。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
-  ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。「選んだテストを始める」を押します。','テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。「選んだテストを始める」を押します。','テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
-function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, dest:-1, stage:'build', planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{win:true, mac:false, built:false, checked:false}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, docChk:[false,false,false,false], hasData:false}, o); }
 
 class Component extends DCLogic {
   constructor(props){
     super(props);
-    const tests = {}; QUADS.forEach(q => q.items.forEach(n => { tests[n] = (n === '機能テスト' || n === 'スモークテスト'); }));
+    const tests = {}; QUADS.forEach(q => q.items.forEach(n => { tests[n] = (n === 'スモークテスト'); }));
     const t = () => Object.assign({}, tests);
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, fullOpen:false, chatOpen:false, toast:'', seq:20,
@@ -916,21 +933,22 @@ class Component extends DCLogic {
     const relVer = P.released ? 'v1.' + (parseInt((P.version || 'v1.0.0').split('.')[1], 10) + 1) + '.0' : 'v1.0.0';
 
     const relDone = P.stage === 'release' && P.rel.built && P.rel.checked;
+    const lateSub = P.stage === 'review' ? 3 : (P.stage === 'test' ? (P.review === 'select' ? 4 : 5) : (P.stage === 'release' ? (relDone ? 7 : 6) : null));
     const subActive = [0,
       {density:0, list:1, asking:2, done:3}[P.iv],
       P.protoSub,
       P.docIdx,
-      P.stage === 'review' ? 3 : (P.stage === 'release' ? (relDone ? 5 : 4) : ({none:0, drafting:0, plan:0, building:1, done:2}[P.build])),
-      P.stage === 'review' ? 3 : (P.stage === 'release' ? (relDone ? 5 : 4) : (!P.imp ? 0 : (P.imp === 'plan' ? 1 : 2)))][vs];
-    const BUILD_MSG = [['実装計画を承認していません','初版ができていません','プレビューで確かめていません','レビューとテストが終わっていません','配布版を確かめていません'],
-      ['取り組む 1 件を選んでいません','計画を承認していません','作って確かめていません','レビューとテストが終わっていません','配布版を確かめていません']];
+      lateSub != null ? lateSub : ({none:0, drafting:0, plan:0, building:1, done:2}[P.build]),
+      lateSub != null ? lateSub : (!P.imp ? 0 : (P.imp === 'plan' ? 1 : 2))][vs];
+    const BUILD_MSG = [['実装計画を承認していません','初版ができていません','プレビューで確かめていません','レビューが終わっていません','テストを選んでいません','テストの結果を直していません','配布版を確かめていません'],
+      ['取り組む 1 件を選んでいません','計画を承認していません','作って確かめていません','レビューが終わっていません','テストを選んでいません','テストの結果を直していません','配布版を確かめていません']];
     const blockMsg = [
       folderErr || nameErr ? '必須項目（プロジェクト名・アプリ名）を正しく入れると進めます' : '',
       P.iv !== 'done' ? 'まだ進めません: 企画インタビューが終わっていません' : '',
       P.protoSub !== 1 ? 'まだ進めません: プロトタイプができていません' : '',
       P.docChk.every(Boolean) ? '' : 'まだ進めません: 確かめていない内容があります',
-      subActive < 5 ? 'まだ進めません: ' + (subActive === 3 && P.review === 'fixed' ? 'リリースへ進んでいません' : BUILD_MSG[0][subActive]) : '',
-      subActive < 5 ? 'まだ進めません: ' + (subActive === 3 && P.review === 'fixed' ? 'リリースへ進んでいません' : BUILD_MSG[1][subActive]) : ''
+      subActive < 7 ? 'まだ進めません: ' + BUILD_MSG[0][subActive] : '',
+      subActive < 7 ? 'まだ進めません: ' + BUILD_MSG[1][subActive] : ''
     ][vs];
 
     const stepperView = SUBS[vs].map((label, i) => {
@@ -953,8 +971,8 @@ class Component extends DCLogic {
     const ivLogOn = st.ivLogOpen == null ? P.iv === 'done' : st.ivLogOpen;
     const showNext = vs !== 3 && (SUBS[vs].length === 0 || subActive >= SUBS[vs].length - 1);
     const inBuild = (vs === 4 || vs === 5);
-    const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています。下の作業の記録に、いまの作業が流れます'
-      : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています。下の作業の記録に、いまの作業が流れます'
+    const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています'
+      : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています'
       : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
       : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
       : inBuild && P.stage === 'release' && P.rel.built && !P.rel.checked ? '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます'
@@ -971,7 +989,7 @@ class Component extends DCLogic {
           if (p.hours[cur] == null) p.hours[cur] = 0.6;
           this.addHist(p, relVer + ' をリリースした');
           if (cur === 4) { p.hours[5] = null; p.cur = 5; } else { p.backlog = p.backlog.filter(b => b.id !== p.impId); }
-          p.released = true; p.version = relVer; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null;
+          p.released = true; p.version = relVer; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null;
           p.rel = {win:p.rel.win, mac:p.rel.mac, built:false, checked:false}; p.imp = null; p.impId = ''; p.impChecked = false; p.dest = -1;
           return p;
         }
@@ -980,8 +998,8 @@ class Component extends DCLogic {
         p.cur = cur + 1;
         if (p.cur === 4 && p.build !== 'done') { p.build = 'drafting'; p.buildLog = []; p.stage = 'build'; }
         return p;
-      }, {fullOpen:false, pickLayout:false, footErr:false, planTab:'sum', logOpen:true});
-      if (cur === 3) this.stream(DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
+      }, {fullOpen:false, pickLayout:false, footErr:false, planTab:'sum'});
+      if (cur === 3) this.run('AI が実装計画を立てています', DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
       if (cur === 4 || cur === 5) this.say(cur === 4 ? 'リリースしました。ここからは 10→100 で改善を続けます' : 'リリースしました。次の改善を選べます');
     };
     return {
@@ -998,8 +1016,8 @@ class Component extends DCLogic {
       historyBtnBg: st.historyOpen ? '#298737' : '#FFFFFF', historyBtnFg: st.historyOpen ? '#FFFFFF' : '#237B31',
       hasStepper: SUBS[vs].length > 0, stepper: stepperView,
       subDesc: (vs === 2 && subActive === 0 && P.protoVer > 0) ? 'デザインシステムを選び直します。直した内容はそのまま残り、デザインシステムだけが変わります（作り直しにはなりません）。'
-        : ((vs === 4 || vs === 5) && P.stage === 'review' && P.review === 'triage') ? 'AI が振り分けた指摘を確かめ、変えたいものだけ直して「この振り分けで直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。'
-        : ((vs === 4 || vs === 5) && P.stage === 'review' && P.review === 'fixed') ? '「すぐ修正する」をすべて直し、受け入れ条件がすべて通りました。「後回し」「修正しない」はバックログに足しました。「リリースへ進む」を押します。'
+        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'triage') ? 'テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。'
+        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'fixed') ? '「すぐ修正する」をすべて直し、受け入れ条件がすべて通りました。「後回し」「修正しない」はバックログに足しました。「リリースへ進む」を押します。'
         : (SUBDESC[vs].length ? (SUBDESC[vs][Math.min(subActive, SUBDESC[vs].length - 1)]) : ''),
       densityLabel: P.density >= 0 ? DENS[P.density].label : '',
       ivBack: () => this.upd(p => { p.iv = 'density'; return p; }),
@@ -1015,7 +1033,7 @@ class Component extends DCLogic {
       curPhaseLabel: PHASES[curPhase].label + ' ' + PHASES[curPhase].title, curStepNum: vs + 1, curStepLabel: STEPS[vs].name, stepLead: STEPS[vs].lead,
       s1: vs === 0, s2: vs === 1, s3: vs === 2, s4: vs === 3, s5: vs === 4, s6: vs === 5,
       showBuild: vs === 4 && P.stage === 'build', showImp: vs === 5 && P.stage === 'build',
-      showReview: (vs === 4 || vs === 5) && P.stage === 'review', showRelease: (vs === 4 || vs === 5) && P.stage === 'release',
+      showReview: (vs === 4 || vs === 5) && P.stage === 'review', showTest: (vs === 4 || vs === 5) && P.stage === 'test', showRelease: (vs === 4 || vs === 5) && P.stage === 'release',
       toReview: () => { if (!P.pvOpened) return; this.upd(p => { p.stage = 'review'; return this.addHist(p, 'プレビューの動作を確認した'); }); },
       openBuildPreview: () => { this.upd(p => { p.pvOpened = true; return p; }, null, true); this.say('プレビューを別のタブで開きます（画面イメージでは開きません）'); },
       pvNotOpened: !P.pvOpened, pvBtnBg: P.pvOpened ? '#298737' : '#B5B8BA',
@@ -1025,7 +1043,7 @@ class Component extends DCLogic {
         () => this.upd(p => { p.pvFixDraft = ''; p.pvOpened = false; return this.addHist(p, 'プレビューを直した: ' + txt); })); },
       toRelease: () => this.upd(p => { p.stage = 'release'; return p; }),
       impGoDisabled: !P.impChecked || P.dest < 0,
-      impGo: () => this.upd(p => { p.stage = p.dest === 5 ? 'review' : 'release'; return this.addHist(p, p.dest === 5 ? 'レビューとテストへ進んだ' : 'レビューとテストを飛ばしてリリースへ進んだ'); }),
+      impGo: () => this.upd(p => { p.stage = p.dest === 5 ? 'review' : 'release'; p.rv = 'start'; p.review = 'select'; return this.addHist(p, p.dest === 5 ? 'レビューとテストへ進んだ' : 'レビューとテストを飛ばしてリリースへ進んだ'); }),
       planViewTabs: [['sum','サマリ'],['full','全文']].map(t => ({label:t[1], selected: (st.planTab || 'sum') === t[0] ? 'true' : 'false', line: (st.planTab || 'sum') === t[0] ? '#298737' : 'transparent', fg: (st.planTab || 'sum') === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({planTab:t[0]})})),
       planShowSum: (st.planTab || 'sum') === 'sum', planShowFull: st.planTab === 'full',
       logOpen: st.logOpen !== false, logExpanded: st.logOpen !== false ? 'true' : 'false', logRotate: st.logOpen !== false ? 90 : 0, toggleLog: () => this.setState({logOpen: st.logOpen === false}),
@@ -1092,21 +1110,30 @@ class Component extends DCLogic {
       planNext: () => this.upd(p => { p.planIdx = Math.min(PLAN_ITEMS.length - 1, p.planIdx + 1); return p; }, {planTab:'sum'}),
       planSteps: PLAN_ITEMS.map((it, i) => { const done = P.planChk[i], on = i === P.planIdx, last = i === PLAN_ITEMS.length - 1;
         return {label:it.title, mark: done ? '✓' : String(i + 1), ariaCurrent: on ? 'step' : 'false', numBg: done || on ? '#298737' : '#B5B8BA', fg: done || on ? '#08121A' : '#686E73', weight: on ? 'bold' : 'normal', line: !last, lineBg: done ? '#298737' : '#D8D9DA', flex: last ? '0 1 auto' : '1 1 0'}; }),
-      approvePlan: () => { if (!P.planChk.every(Boolean)) return; this.upd(p => { p.build = 'building'; return this.addHist(p, '実装計画を承認した'); }, {fullOpen:false}); this.stream(BUILD_LOG, () => this.upd(p => { p.build = 'done'; return this.addHist(p, '初版を作った'); })); },
+      approvePlan: () => { if (!P.planChk.every(Boolean)) return; this.upd(p => { p.build = 'building'; return this.addHist(p, '実装計画を承認した'); }, {fullOpen:false}); this.run('AI がアプリを作っています', BUILD_LOG, () => this.upd(p => { p.build = 'done'; return this.addHist(p, '初版を作った'); })); },
       openPreview: () => this.say('プレビューを別のタブで開きます（画面イメージでは開きません）'),
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
       reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
+      rvStart: P.rv === 'start', rvTriageOn: P.rv === 'triage',
+      startReview: () => this.run('レビューをしています', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
+        () => this.upd(p => { p.rv = 'triage'; p.rvTriage = REVIEW_ITEMS.map(t => t.ai); return this.addHist(p, 'コードとセキュリティをレビューした'); })),
+      rvRows: REVIEW_ITEMS.map((t, ri) => { const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, text:t.text, why:t.why,
+        choices: CHOICES.map((c, ci) => { const on = cur === ci; return {label:c, on: on ? 'true' : 'false', disabled:false,
+          bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
+          pick: () => this.upd(p => { p.rvTriage = (p.rvTriage || REVIEW_ITEMS.map(x => x.ai)).slice(); p.rvTriage[ri] = ci; return p; })}; })}; }),
+      confirmReview: () => this.run('レビューの指摘を直しています', ['「すぐ修正する」を直しています','「後回し」「修正しない」をバックログに足しています'],
+        () => this.upd(p => { const later = (p.rvTriage || []).map((v, i) => v > 0 ? {id:'B-0' + (30 + i), text:REVIEW_ITEMS[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); p.stage = 'test'; p.review = 'select'; return this.addHist(p, 'レビューの指摘を直した'); })),
       quadrants: QUADS.map(q => ({key:q.key, title:q.title, how:q.how,
         items: q.items.map(n => ({name:n, locked: true, on: n === ACCEPT || !!P.tests[n], toggle: () => {}}))})),
       testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
-      startTests: () => this.run('レビューとテストをしています', ['コードをレビューしています','セキュリティを確かめています','選んだテストを作っています','テストを流しています','指摘を振り分けています'],
-        () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストとレビューをした'); })),
+      startTests: () => this.run('テストをしています', ['選んだテストを作っています','テストを流しています','結果の対処の案を作っています'],
+        () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストをした'); })),
       triage: TRIAGE.map((t, ri) => ({id:t.id, text:t.text, why:t.why,
         choices: CHOICES.map((c, ci) => { const on = triageRows[ri] === ci; return {label:c, on: on ? 'true' : 'false', disabled: !!t.locked && ci !== 0,
           bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
           pick: () => this.upd(p => { p.triage = (p.triage || TRIAGE.map(x => x.ai)).slice(); p.triage[ri] = ci; return p; })}; })})),
       confirmTriage: () => this.run('指摘を直しています', ['「すぐ修正する」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「後回し」「修正しない」をバックログに足しています'],
-        () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, '指摘を振り分けて直した'); })),
+        () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
       nextVersion: relVer, relNotBuilt: !P.rel.built, relBuilt: P.rel.built,
       toggleWin: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {win: !p.rel.win}); return p; }),
       toggleMac: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {mac: !p.rel.mac}); return p; }),
