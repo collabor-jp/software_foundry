@@ -1,0 +1,260 @@
+# アーキテクチャ設計
+
+## 3.1. 全体構成
+
+```mermaid
+flowchart LR
+  user["業務担当者・管理者<br/>（Google Chrome）"] -->|HTTPS| alb
+  subgraph aws["企業ごとの AWS の環境"]
+    alb["ロードバランサー（ALB）<br/>HTTPS 443"]
+    subgraph ec2["ファクトリーのサーバー（EC2 1 台）"]
+      be["バックエンド<br/>Express + TypeScript<br/>:3001（画面の配信を含む）"]
+      db[("data/app.db<br/>SQLite3")]
+      ws[("作業場所<br/>data/workspaces/プロジェクト名/")]
+      sandbox["AI の作業の隔離環境<br/>（Docker のコンテナ）"]
+      pv["プレビュー<br/>（プロジェクトごとのプロセス）"]
+    end
+    s3[("S3<br/>配布版・DB のバックアップ")]
+    cb["CodeBuild（Windows）<br/>配布版を作る"]
+    sm["Secrets Manager<br/>API キー・GitHub のトークン"]
+  end
+  alb --> be
+  alb -->|"プロジェクト名.preview.ドメイン"| be
+  be <-->|SQL・トランザクション| db
+  be <--> ws
+  be -->|コマンドを渡す| sandbox
+  sandbox <--> ws
+  be -->|起動・停止・中継| pv
+  be --> s3
+  be --> cb
+  cb --> s3
+  be --> sm
+  be -->|"API（AOAI か Anthropic）"| ai["AI サービス"]
+  be <-->|git push・リポジトリを作る| gh["企業の GitHub"]
+```
+
+- 企業ごとに別の AWS の環境で動かす（質疑の記録 #5）。1 つの環境に、ファクトリーのサーバー（EC2）を 1 台置き、ALB が HTTPS で受けて、バックエンドに渡す。データが企業の外に混ざらない
+- フロントエンド（画面）とバックエンド（処理）を分け、REST API（JSON）でやり取りする。AWS の環境では、バックエンドが画面のビルドしたファイル（`frontend/dist/`）も配信する。開発時は、Vite の proxy が `/api` をバックエンドに転送する。どちらもオリジンが 1 つなので、CORS の設定はしない
+- 業務ルールの判定と、ID から名称を引く処理は、バックエンドだけで行う。フロントエンドは表示と入力の形の検査だけを行う
+- データの正は、データベース `data/app.db`（SQLite3）と、プロジェクトごとの GitHub のリポジトリ。データベースは利用者・プロジェクトの状態・履歴の目録・ステップの時間・設定を持ち、リポジトリはプロジェクトのファイルを持つ。1 つの操作で複数の表とリポジトリを変えるときは、リポジトリへの書き込みが済んでからデータベースを 1 つのトランザクションで更新する（途中で失敗したら、作業場所を直前の履歴に戻し、データベースは変えない）
+- 業務データ（Excel・CSV）は、ファクトリーにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ファクトリーが読むのは、一覧に出すシート・列の名前・行の数だけ
+- AI サービス: 管理画面で選んだ AOAI か Anthropic の API を、バックエンドの `ai/` から呼ぶ。ファクトリーが使う AI が Anthropic のときは Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす【推測】。AOAI のときは、同じ道具（ファイルの読み書き・コマンド）を持つ自前のエージェントの仕組みを `openai` のライブラリで動かす【推測】（PRD 1.10.）。Claude Code（CLI）は使わない
+- AI が作業するときのコマンド（`npm install`・テストなど）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
+- プレビュー: 初版や改善を作ったら、作ったアプリ（バックエンドとビルドした画面）を、ファクトリーのサーバーの上でプロジェクトごとのプロセスとして起動する【推測】。`プロジェクト名.preview.ドメイン` への接続を、バックエンドがログインを確かめてから、そのプロセスに中継する。1 時間使われないプレビューは止め、次に開いたときに起動し直す
+- 配布版: AWS CodeBuild の Windows の環境で、作ったアプリを Electron の実行ファイル（.exe）にまとめ、S3 に置く【推測】。ダウンロードは、期限付きの URL で行う
+- 採らなかった案:
+  - Claude Code（CLI）を裏で動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
+  - 複数の企業で 1 つの環境を共有する … 質疑の記録 #5 で企業ごとに分けると決めた
+  - プレビューをプロジェクトごとに ECS（Fargate）で起動する … 数十件のプロジェクトでは、同じサーバーのプロセスで足り、構成が簡単なため。足りなくなったら 10→100 で考える
+  - データベースを RDS（PostgreSQL）にする … 1 つの環境は数十人で、サーバー 1 台の SQLite で足りるため（`docs/implementation.md` の「採らなかった技術」）
+  - Mac の配布版（.app） … 作らない（質疑の記録 #8）
+
+## 3.2. 構成要素と責務
+
+| 層 | ファイル | 責務 | ここでしないこと |
+|---|---|---|---|
+| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・管理画面）、フッターの知らせ | 業務ルールの判定 |
+| 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-15） | ID から名称を引く |
+| 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・確認のダイアログ・処理中のモーダル・全文とサマリのタブ・直し方のタブ） | API を呼ぶ |
+| API の呼び出し | `frontend/src/api.ts` | `fetch` を 1 か所にまとめ、失敗を `ApiError`（status・message・details）にして投げる。AI の処理の進み具合を取る | 画面ごとに `fetch` を書く |
+| 型 | `shared/types.ts` | 画面と API でやり取りするデータの型 | 実行するコードを置く（型だけにする） |
+| 起動 | `backend/src/index.ts` | Express の起動（開発は `127.0.0.1:3001`、AWS の環境は ALB からだけ受ける）、JSON の受け取り、ログインの確かめ、画面の配信、共通のエラー処理 | 業務の処理 |
+| API | `backend/src/routes.ts` | URL と業務ロジックの関数の対応づけ、リクエストの形の検査、ステータスコードへの変換 | データを直接書き換える |
+| ログイン | `backend/src/auth.ts` | パスワードのハッシュ（`node:crypto` の scrypt）、セッション、役割（業務担当者・管理者）の確かめ | 業務ルールの判定 |
+| 業務ロジック | `backend/src/store.ts` | 業務ルールの判定（BR-01〜BR-25）、ステップと段階の進め方、名称の解決と計算で求める値、1 つの操作を 1 つのトランザクションにまとめる指示 | SQL を書く、ファイルの形式を扱う、AI を呼ぶ |
+| データベース | `backend/src/db.ts` | データベースの接続（`DB_PATH`）、テーブルの作成、SQL、トランザクション、バックアップ | 業務ルールの判定 |
+| AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・配布版）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と作業の内容を記録する | 業務ルールの判定 |
+| AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Anthropic（`anthropic.ts`。Claude Agent SDK）、AOAI（`aoai.ts`）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
+| 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
+| ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
+| プレビュー | `backend/src/preview.ts` | プレビューのプロセスの起動・停止、`プロジェクト名.preview.ドメイン` の中継、プロトタイプの配信 | 業務ルールの判定 |
+| AWS | `backend/src/aws.ts` | S3（配布版・バックアップ・期限付きの URL）、CodeBuild（配布版を作る）、Secrets Manager（API キー） | 業務ルールの判定 |
+| メッセージ | `backend/src/messages.ts` | エラーの文言 | — |
+
+## 3.3. 処理の流れ
+
+### データの取り込み（1. 情報入力で業務データを置く）
+
+```mermaid
+sequenceDiagram
+  actor U as 業務担当者
+  participant FE as 画面（SC-03）
+  participant R as routes.ts
+  participant F as files.ts
+  participant S as store.ts
+  participant W as workspace.ts
+  participant D as db.ts
+  U->>FE: ① 業務データ（.xlsx）をドロップする
+  FE->>R: ② POST /api/projects/:id/files（multipart）
+  R->>R: ③ ログイン・種類（.xlsx/.csv）・大きさ（20 MB）を確かめる（400/413）
+  R->>S: ④ addFile(projectId, userId, file)
+  S->>S: ⑤ 作った人か・いまのステップが 1. かを確かめる（403/422）
+  S->>F: ⑥ シート・列の名前・行の数を読む（読めなければ 400）
+  S->>W: ⑦ data/業務データ/ に置き、コミットして push する
+  S->>D: ⑧ トランザクション: project_files・data_sheets に追加、履歴に 1 行、チェック済みを外す
+  D-->>S: ⑨ 保存した行
+  S-->>R: ⑩ ProjectFileView[]（シートの一覧つき）
+  R-->>FE: ⑪ 201
+  FE->>R: ⑫ GET /api/projects/:id（取り直す）
+```
+
+### 代表的な更新処理（3. プロトタイプの修正）
+
+```mermaid
+sequenceDiagram
+  actor U as 業務担当者
+  participant FE as 画面（SC-05）
+  participant R as routes.ts
+  participant S as store.ts
+  participant J as jobs.ts
+  participant A as ai/provider.ts
+  participant W as workspace.ts
+  participant D as db.ts
+  U->>FE: ① 直したいことを書いて「プロトタイプの修正」を押す
+  FE->>R: ② POST /api/projects/:id/prototype/fixes
+  R->>S: ③ fixPrototype(projectId, userId, text)
+  S->>S: ④ 作った人・いまのステップが 3. で段階が「プロトタイプの修正」・動いている処理がないことを確かめる（403/422/409）
+  S->>J: ⑤ 処理を登録する（jobs に 1 行）
+  R-->>FE: ⑥ 202（jobId）
+  FE->>FE: ⑦ 処理中のモーダルを出し、1 秒ごとに GET /api/jobs/:jobId
+  J->>A: ⑧ 選んだ AI サービスでエージェントを動かす（企画書・プロトタイプを読み、直す）
+  A->>W: ⑨ 作業場所のファイルを直す（コマンドは隔離のコンテナで）。区切りごとに進み具合を jobs に書く
+  J->>W: ⑩ コミットして push する（失敗したら作業場所を直前の履歴に戻す）
+  J->>D: ⑪ トランザクション: 版を 1 つ上げ、履歴に 1 行、jobs を「済み」に
+  FE->>R: ⑫ 済みを受けて GET /api/projects/:id（取り直す）、フッターに MSG-21
+```
+
+### 更新処理の約束
+
+- 1 つの操作で変わる行（複数の表にまたがる変更）は、1 つのトランザクションで保存する。途中で失敗したら、すべて取り消す
+- 業務ルールの判定は、同じトランザクションの中で行う。判定してから保存するまでの間に、データが変わらないようにする
+- `better-sqlite3` の API は同期で動くので、更新のリクエストは 1 件ずつ順に処理される
+- データベースを開くときに、外部キーの制約を有効にする（`PRAGMA foreign_keys = ON`）。同時に読むため `journal_mode = WAL` にする
+- AI の処理は時間がかかるので、リクエストの中では待たず、`jobs` に登録して 202 を返す。処理は `jobs.ts` が 1 プロジェクトにつき 1 つずつ動かし（BR-19）、済んだらデータベースを 1 つのトランザクションで更新する
+- プロジェクトのファイルを変える処理は、最後にコミットして GitHub に push し、そのコミットを履歴の行に結び付ける。push に失敗したときは、作業場所のコミットは残し、次の操作のときに push し直す
+
+## 3.4. API 設計
+
+### 共通の約束
+
+- パスは `/api/...`。本文は JSON（UTF-8）。キーは camelCase、日付は `YYYY-MM-DD`、日時は `YYYY-MM-DDTHH:mm:ss+09:00` の文字列
+- ログインは HttpOnly・Secure・SameSite=Lax のクッキー（セッション）で保つ。`/api/auth/login` のほかは、ログインしていないと 401
+- エラーの本文は `{ "error": "メッセージ", "details": [...] }`（`details` は入力やファイルの形式の誤りを複数返すときだけ）
+- 時間がかかる処理は 202 と処理の ID（`JobRef` の `jobId`）を返し、`GET /api/jobs/:jobId` で進み具合を取る
+
+| ステータス | 意味 |
+|---|---|
+| 200 / 201 / 202 / 204 | 成功（取得・更新 / 登録 / 処理を受け付けた / 削除） |
+| 400 | リクエストの形の誤り（必須の欠け・型・日付の形・値の範囲）、受け取ったファイルの形式の誤り |
+| 401 | ログインしていない、ログインの期限切れ、ID かパスワードの誤り |
+| 403 | 権限がない（作った人でない・管理者でない・読むだけで開いている） |
+| 404 | 指定した ID のデータがない（ほかの人のプロジェクトで、管理者でないときも 404） |
+| 409 | 準備ができていない状態での操作、同じプロジェクトで AI の処理が動いている、生成 AI の設定がない |
+| 413 | ファイルが上限のサイズを超える |
+| 422 | 業務ルールの違反 |
+| 500 | 保存の失敗、その他の想定外のエラー |
+
+### API の一覧
+
+| # | メソッドとパス | 用途 | リクエスト | 成功時の応答 | 主なエラー |
+|---|---|---|---|---|---|
+| 1 | `POST /api/auth/login` | ログイン | `LoginInput` | 200 `Me` | 400・401 |
+| 2 | `POST /api/auth/logout` | ログアウト | — | 204 | — |
+| 3 | `GET /api/auth/me` | ログインしている人 | — | 200 `Me` | 401 |
+| 4 | `POST /api/auth/password` | パスワードの変更 | `PasswordInput` | 204 | 400・401 |
+| 5 | `GET /api/projects` | 自分のプロジェクトの一覧 | — | 200 `ProjectCard[]` | 401 |
+| 6 | `POST /api/projects` | 新しいプロジェクト | — | 201 `ProjectView` | 401 |
+| 7 | `GET /api/projects/:id` | プロジェクトを開く（管理者は読むだけ） | — | 200 `ProjectView` | 404 |
+| 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名 | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
+| 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
+| 10 | `POST /api/projects/:id/check` | 内容をチェックする | — | 202 `JobRef` | 403・422 |
+| 11 | `POST /api/projects/:id/advance` | 次のステップへ進む（5.・6. ではリリース） | — | 200 `ProjectView` | 403・422 |
+| 12 | `POST /api/projects/:id/stage` | 段階を進める（レビュー・テスト・リリースへ） | `StageInput` | 200 `ProjectView` | 403・422 |
+| 13 | `GET /api/jobs/:jobId` | AI の処理の進み具合 | — | 200 `JobView` | 404 |
+| 14 | `GET /api/projects/:id/history` | 履歴の一覧 | — | 200 `HistoryView[]` | 404 |
+| 15 | `POST /api/projects/:id/history/:historyId/restore` | この状態に戻す | — | 200 `ProjectView` | 403・404・409 |
+| 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
+| 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
+| 18 | `POST /api/projects/:id/interview/start` | 質問を開始する | — | 200 `InterviewView` | 403・422 |
+| 19 | `POST /api/projects/:id/interview/answers` | 答える（最後なら企画書を作る） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
+| 20 | `POST /api/projects/:id/prototype` | プロトタイプを作る | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
+| 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
+| 22 | `POST /api/projects/:id/prototype/design-system` | デザインシステムを変える | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
+| 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ） | — | 200 HTML | 401・404 |
+| 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
+| 25 | `POST /api/projects/:id/specs/answers` | 4. の足りない業務の判断に答える | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
+| 26 | `GET /api/projects/:id/reviews/:kind` | 4. の内容・5. の実装計画（`kind` は `specs`・`plan`） | — | 200 `ReviewItemView[]` | 404 |
+| 27 | `PUT /api/projects/:id/reviews/:kind/:index` | 直接内容を修正（全文を保存） | `FullTextInput` | 200 `ReviewItemView` | 400・403・422 |
+| 28 | `PUT /api/projects/:id/reviews/:kind/:index/check` | 内容を確認の ✓ | `CheckInput` | 200 `ReviewItemView` | 403・422 |
+| 29 | `POST /api/projects/:id/reviews/specs/:index/proposals` | 修正内容を提案（Before / After） | `FixInput` | 202 `JobRef`（結果は `ProposalView`） | 400・403・409・422 |
+| 30 | `POST /api/projects/:id/reviews/specs/:index/proposals/:proposalId/apply` | OK。反映する | — | 200 `ReviewItemView` | 403・404・422 |
+| 31 | `POST /api/projects/:id/reviews/plan/:index/fixes` | 計画の修正（実装計画） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
+| 32 | `POST /api/projects/:id/plan` | 実装計画を立てる | — | 202 `JobRef` | 403・409・422 |
+| 33 | `POST /api/projects/:id/build` | この実装計画で作る | — | 202 `JobRef` | 403・409・422 |
+| 34 | `POST /api/projects/:id/preview/opened` | プレビューを開いたことを記録し、URL を返す | — | 200 `PreviewView` | 403・409 |
+| 35 | `POST /api/projects/:id/preview/fixes` | プレビューの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
+| 36 | `POST /api/projects/:id/review` | レビューを始める | — | 202 `JobRef` | 403・409・422 |
+| 37 | `POST /api/projects/:id/tests` | 選んだテストを始める | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
+| 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
+| 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
+| 40 | `GET /api/projects/:id/releases` | 配布版の一覧 | — | 200 `ReleaseView[]` | 404 |
+| 41 | `POST /api/projects/:id/releases` | 配布版を作る | `ReleaseInput` | 202 `JobRef` | 400・403・409・422 |
+| 42 | `GET /api/projects/:id/releases/:releaseId/download` | ダウンロード（期限付きの URL へ転送） | — | 302 | 403・404 |
+| 43 | `PUT /api/projects/:id/releases/:releaseId/check` | 確かめた・通らない受け入れ条件を確かめた | `ReleaseCheckInput` | 200 `ReleaseView` | 403・422 |
+| 44 | `GET /api/projects/:id/backlog` | バックログとリリース待ちの修正 | — | 200 `BacklogView` | 404 |
+| 45 | `POST /api/projects/:id/backlog` | バックログの追加 | `BacklogInput` | 201 `BacklogView` | 400・403・422 |
+| 46 | `POST /api/projects/:id/improvements` | これに取り組む（計画を立てる） | `ImprovementInput` | 202 `JobRef` | 403・404・409・422 |
+| 47 | `PUT /api/projects/:id/improvements/:impId/plan` | 計画の全文を保存 | `FullTextInput` | 200 `ImprovementView` | 400・403・422 |
+| 48 | `POST /api/projects/:id/improvements/:impId/plan/fixes` | 計画の修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
+| 49 | `POST /api/projects/:id/improvements/:impId/approve` | この計画で進める（作る） | — | 202 `JobRef` | 403・409・422 |
+| 50 | `PUT /api/projects/:id/improvements/:impId/check` | プレビューで動きを確かめた | `CheckInput` | 200 `ImprovementView` | 403・422 |
+| 51 | `POST /api/projects/:id/improvements/:impId/next` | 選んだ段階へ進む | `ImprovementNextInput` | 200 `ProjectView` | 400・403・422 |
+| 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
+| 53 | `GET /api/admin/ai-settings` | 生成 AI の設定 | — | 200 `AiSettingView[]` | 403 |
+| 54 | `PUT /api/admin/ai-settings/:target` | 生成 AI の設定を保存（`target` は `factory`・`app`） | `AiSettingInput` | 200 `AiSettingView` | 400・403 |
+| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる | `AiSettingInput` | 200 `AiTestResult` | 400・403 |
+| 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
+| 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput` | 201 `UserCreated` | 400・403・422 |
+
+### 主な API の例
+
+プロジェクト名・アプリ名を保存する（成功）:
+
+```json
+// PATCH /api/projects/1
+{ "folder": "equipment_inventory", "appName": "備品管理アプリ" }
+// 200
+{ "id": 1, "folder": "equipment_inventory", "appName": "備品管理アプリ", "ownerName": "佐藤 美咲", "phase": "0→1", "step": 1, "stage": 0, "checked": false, "readOnly": false, "runningJobId": null }
+```
+
+順番に反する操作（エラー）:
+
+```json
+// POST /api/projects/1/interview/answers（いまのステップが 3.）
+// 422
+{ "error": "いまのステップ・段階では、この操作はできません" }
+```
+
+業務データの形式の誤り（エラー）:
+
+```json
+// POST /api/projects/1/files（.exe と、読めない Excel）
+// 400
+{ "error": "このファイルの種類は置けません（アプリ原案は .docx・.pdf・.md、業務データは .xlsx・.csv）", "details": ["setup.exe: 種類が違います"] }
+```
+
+AI の処理の進み具合（成功）:
+
+```json
+// GET /api/jobs/12
+// 200
+{ "id": 12, "projectId": 1, "title": "AI がアプリを作っています", "status": "running", "percent": 43, "now": "貸し出し・返却を作っています", "lines": [{ "text": "作業の環境を用意しました", "state": "done" }, { "text": "貸し出し・返却を作っています", "state": "now" }] }
+```
+
+同じプロジェクトで AI の処理が動いている（エラー）:
+
+```json
+// POST /api/projects/1/prototype/fixes
+// 409
+{ "error": "AI が別の処理をしています。終わるまでお待ちください" }
+```

@@ -1,0 +1,149 @@
+# 技術スタックと実装方針
+
+## 5.1. 技術スタック
+
+| 区分 | 技術 | 選んだ理由 |
+|---|---|---|
+| ランタイム | Node.js（LTS 版） | フロントエンドとバックエンドを TypeScript で統一できる |
+| 言語 | TypeScript（`strict: true`） | 型をフロントエンドとバックエンドで共有し、`AIコーディングエージェント` の書き間違いを型の検査で見つける |
+| フロントエンド | React + Vite | 画面操作が中心の業務アプリに向く。Vite の proxy で CORS の設定が要らない |
+| スタイル | Tailwind CSS v4（`@tailwindcss/vite`） | クラス名だけで見た目を整えられる。他の UI ライブラリは使わない。配色とフォント（M PLUS 1p）は `docs/design-features.md` の「2.3. 共通レイアウト」の値を `@theme` に置く |
+| バックエンド | Express（TypeScript） | 最小の構成で REST API を作れる |
+| 開発時の実行 | `tsx`（`tsx watch`） | TypeScript をビルドせずに実行し、保存のたびに再起動できる |
+| データベース | SQLite3（`better-sqlite3`） | データベースのサーバーが要らず、データは 1 つのファイルに入る。API が同期で、トランザクションを短く書ける。企業ごとの環境で数十人なら足りる |
+| テスト | Playwright（`@playwright/test`） | API のテストと画面のテストを 1 つの仕組みで書ける |
+| ファイルの受け取り | `multer`（メモリに置く） | multipart のアップロードを、ディスクに保存せずに受け取れる |
+| 業務データを読む | `exceljs` | .xlsx と .csv のシート・列の名前・行の数を読める |
+| アプリ原案を読む | `mammoth`（.docx）・`pdf-parse`（.pdf） | AI に渡す文字を取り出す |
+| AI サービス（Anthropic） | `@anthropic-ai/claude-agent-sdk` | Claude Code と同じエージェントの仕組みを API から使える【推測】（PRD 1.10.） |
+| AI サービス（AOAI） | `openai`（`AzureOpenAI`） | AOAI の API を呼ぶ。エージェントの繰り返しは `backend/src/ai/aoai.ts` に自前で書く【推測】 |
+| GitHub | `@octokit/rest` と git コマンド | リポジトリを作る（API）、コミット・push・前の状態に戻す（git） |
+| AWS | `@aws-sdk/client-s3`・`@aws-sdk/s3-request-presigner`・`@aws-sdk/client-codebuild`・`@aws-sdk/client-secrets-manager` | 配布版・バックアップ・期限付きの URL、配布版を作る、API キーを持つ |
+| AI の作業の隔離 | Docker（サーバーに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
+| 配布版 | Electron と `electron-builder`（作ったアプリの側。ファクトリーの依存には入れない） | 作ったアプリを、開発環境のない PC でもダブルクリックで使える .exe にまとめる |
+
+- ライブラリのバージョンは、作成時点の最新の安定版を `package.json` と `package-lock.json` に固定する。独自の判断で上げない
+- 上の表にないライブラリ（UI 部品・状態管理・ルーター・日付・バリデーション・ORM のライブラリなど）は追加しない。追加が必要なら、理由を説明して確認を得る
+- パスワードのハッシュとセッションのトークンは、Node.js の `node:crypto`（scrypt・randomBytes）で作る
+
+**採らなかった技術**
+
+- shadcn/ui などの UI 部品ライブラリ … 依存を増やさず、Tailwind CSS だけで足りるため。部品のコードがプロジェクトに大量に入り、把握する範囲が広がる
+- Next.js … 画面とバックエンドを 1 つにまとめる構成で、「フロントエンドとバックエンドを分ける」構成と合わないため
+- PostgreSQL（RDS）などのサーバー型のデータベース … 企業ごとの環境で数十人、サーバー 1 台の間は、データベースのサーバーを別に動かす必要がないため
+- Prisma などの ORM … 依存を増やさず、SQL を直接書けば足りるため
+- Claude Code（CLI）を子のプロセスで動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
+- WebSocket・Server-Sent Events で進み具合を送る … 1 秒ごとに `GET /api/jobs/:jobId` を取れば足り、仕組みが簡単なため
+- Passport などのログインのライブラリ … ID とパスワードだけなら `node:crypto` とクッキーで足りるため。SSO（B-001）を作るときに考える
+- `xlsx`（SheetJS）… npm に出ている版が古く、`exceljs` で足りるため
+
+## 5.2. ディレクトリ構成
+
+```markdown
+software_foundry/
+├── backend/
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── src/
+│       ├── index.ts               # Express の起動（開発は 127.0.0.1:3001）、ログインの確かめ、画面の配信、共通のエラー処理
+│       ├── routes.ts              # API の定義
+│       ├── auth.ts                # パスワードのハッシュ・セッション・役割
+│       ├── store.ts               # 業務ルール・ステップと段階の進め方・名称の解決・計算で求める値・トランザクションの指示
+│       ├── db.ts                  # データベースの接続・テーブルの作成・SQL・バックアップ
+│       ├── jobs.ts                # 時間がかかる処理（1 プロジェクト 1 つずつ）と進み具合
+│       ├── workspace.ts           # 作業場所・git・GitHub・隔離のコンテナ・バックログの読み書き
+│       ├── files.ts               # アップロードの受け取り・業務データとアプリ原案を読む
+│       ├── preview.ts             # プレビューのプロセスと中継・プロトタイプの配信
+│       ├── aws.ts                 # S3・CodeBuild・Secrets Manager（INFRA_MODE=local ではローカルで代わりをする）
+│       ├── ai/
+│       │   ├── provider.ts        # AI サービスの選択（AI_PROVIDER=fake でテスト用に差し替え）
+│       │   ├── anthropic.ts       # Claude Agent SDK
+│       │   ├── aoai.ts            # AOAI と自前のエージェントの繰り返し
+│       │   ├── fake.ts            # テスト用の偽の AI（決まった応答・届いた問い合わせの記録）
+│       │   └── prompts/           # 手順書のスキルを移したプロンプトとテンプレート
+│       ├── errors.ts              # エラーの種類
+│       └── messages.ts            # エラーの文言
+├── data/                          # サンプルデータ（sample/）・データベース（app.db）・作業場所（workspaces/）・バックアップ（backup/）
+├── docs/                          # 要件定義書・設計書（8 ドキュメント）・画面イメージ・企画書・質疑の記録
+├── e2e/                           # Playwright のテスト
+├── frontend/
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts             # React・Tailwind のプラグイン、/api と /preview の proxy（→ 3001）
+│   ├── index.html
+│   └── src/
+│       ├── main.tsx
+│       ├── index.css              # @import "tailwindcss"; と @theme（配色・フォント）
+│       ├── App.tsx
+│       ├── api.ts                 # API の呼び出しと ApiError、進み具合の取得
+│       ├── format.ts              # 日付・日時・時間の表示の整形
+│       ├── components/            # ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・ダイアログ・処理中のモーダル・タブ
+│       ├── projects/              # SC-00・SC-01
+│       ├── steps/                 # SC-02〜SC-12
+│       └── admin/                 # SC-13〜SC-15
+├── infra/
+│   ├── sandbox.Dockerfile         # AI の作業の隔離のコンテナ（Node.js・git・Playwright のブラウザ）
+│   ├── buildspec-windows.yml      # CodeBuild で配布版を作る手順
+│   └── README.md                  # 企業ごとの環境の作り方（EC2・ALB・S3・CodeBuild・Secrets Manager・GitHub の接続）
+├── shared/
+│   └── types.ts                   # 画面と API の共通の型
+├── package.json                   # Playwright と、まとめて動かすスクリプト
+├── playwright.config.ts
+├── .gitignore                     # node_modules/ dist/ data/app.db data/backup/ data/workspaces/ test-results/ playwright-report/ .work/
+├── README.md
+└── CLAUDE.md
+```
+
+- `shared/types.ts` は、フロントエンドとバックエンドから相対パス（`../../shared/types`）の `import type` で読む。型だけなので、ビルドの設定は増やさない
+- `backend/tsconfig.json` と `frontend/tsconfig.json` の `include` に `../shared` を加える
+- 0→1 の入力情報（`docs/プロトタイプ_*`・`docs/アプリ原案/`）はそのまま残し、変えない
+
+## 5.3. 起動とスクリプト
+
+| 場所 | スクリプト | 中身 |
+|---|---|---|
+| backend/ | `npm run dev` | `tsx watch src/index.ts`（`http://127.0.0.1:3001`）。データベースは環境変数 `DB_PATH`（既定は `../data/app.db`）。開発の既定は `AI_PROVIDER=fake`・`INFRA_MODE=local` |
+| backend/ | `npm run build` | `tsc` |
+| backend/ | `npm run seed` | `data/sample/seed.json` のサンプルデータを `DB_PATH` のデータベースに入れる（入っていれば消して入れ直す。`data/app.db` に入れるときは確かめてから） |
+| frontend/ | `npm run dev` | `vite`（`http://localhost:5173`、`strictPort: true`） |
+| frontend/ | `npm run build` | `tsc --noEmit && vite build` |
+| プロジェクト直下 | `npx playwright test` | `webServer` で、一時のデータベース（`DB_PATH`）・偽の AI（`AI_PROVIDER=fake`）・ローカルの代わり（`INFRA_MODE=local`）を使うバックエンドとフロントエンドを起動し、`e2e/` のテストを実行して止める |
+
+| 環境変数 | 意味 | 既定 |
+|---|---|---|
+| `DB_PATH` | データベースのファイル | `../data/app.db` |
+| `AI_PROVIDER` | `real`（管理画面の設定で呼ぶ）・`fake`（偽の AI） | 開発は `fake`、AWS の環境は `real` |
+| `INFRA_MODE` | `aws`（GitHub・S3・CodeBuild・Secrets Manager を使う）・`local`（ローカルのフォルダ・素の git のリポジトリで代わりをする） | 開発は `local`、AWS の環境は `aws` |
+| `HOST` | 待ち受けるアドレス | 開発は `127.0.0.1`、AWS の環境は ALB からだけ届くサーバーのアドレス |
+| `PREVIEW_DOMAIN` | プレビューの URL のドメイン | 開発は `localhost` |
+
+- 秘密の情報（API キー・GitHub のトークン）は、環境変数やファイルに書かず、AWS の環境では Secrets Manager から読む。`INFRA_MODE=local` では使わない
+- ポートが使われているときは、別のポートで起動せず、使っているプロセスを止めてから起動する
+- 「アプリを起動」「アプリを停止」のひと言で操作できるよう、手順は `CLAUDE.md` の「実行・動作確認」に書く
+
+## 5.4. 最初の 1 回り（1→10）と、その後の進め方（10→100）
+
+- 1→10 … 最初の依頼で、PRD の機能要件をすべて備えた初版を作り、動かす。作る順は「型とデータベース（テーブルの作成と読み書き） → 業務ロジックと API → 画面 → テスト」とし、区切りごとに動かして確かめてからコミットする。区切りは次のとおり
+  1. 型・データベース・サンプルデータ・ログイン（FR-01〜FR-04）
+  2. プロジェクトと共通の仕組み（FR-11〜FR-20）、偽の AI と `jobs.ts`、`INFRA_MODE=local` の作業場所と git
+  3. 0→1（FR-21〜FR-47）
+  4. 1→10（FR-51〜FR-84）
+  5. 10→100 と管理画面（FR-91〜FR-97・FR-05〜FR-08）
+  6. 本物の AI サービス（Anthropic・AOAI）と AWS（`INFRA_MODE=aws`）の接続、`infra/` の手順
+- 10→100 … `docs/backlog.md` の「機能の拡張」の項目を 1 つずつ進める。1 つの項目で、要件（PRD に FR・BR・AC を書き足す案を示して利用者の確認を得る）→ 設計（該当するドキュメントを先に直す）→ 実装とテスト → 利用者の受け入れ → バックログから削除してコミット、を 1 周する。次の項目は新しい会話で始める
+- 要件・設計を変えるとき … 初版（1→10）を作っている間は、範囲外のアイデアを `docs/backlog.md` に足すだけにする。初版の後（10→100）は、ドキュメントをいきなり直さず、まず `docs/backlog.md` に項目を起票してから、その項目として直す
+
+## 5.5. テストの方針
+
+- テストは Playwright で書き、`e2e/` に置く。`playwright.config.ts` は、`baseURL` を `http://localhost:5173`、ブラウザを chromium だけにし、`webServer` でバックエンドとフロントエンドを起動する
+- テストは一時のデータベース（`DB_PATH`）で行い、テストの初めにサンプルデータを入れる。`data/app.db` とサンプルを変えない
+- AI サービスは偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘・テストの結果）を返し、届いた問い合わせを記録する。テストの中で、通らない受け入れ条件を返すなどの応答を選べる
+- GitHub・S3・CodeBuild は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリと、ダミーの .exe を置くフォルダに代える
+- 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
+
+| テストのファイル | 確かめる受け入れ条件 |
+|---|---|
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74 |
+| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75 |
+| `e2e/perf.spec.ts` | AC-68 |
+| `tsc --noEmit` / `npm run build` | AC-72 |
