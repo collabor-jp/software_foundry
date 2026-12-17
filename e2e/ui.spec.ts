@@ -345,6 +345,7 @@ test.describe('5. アプリ作成', () => {
     const { id } = await openAt(page, 5);
     await page.getByRole('button', { name: '実装計画を立てる' }).click();
     await expect(page.getByTestId('job-modal')).toBeVisible();
+    await expect(page.getByTestId('job-spinner')).toHaveClass(/animate-spin/); // いつも回る弧
     await modalGone(page);
     await expect(page.getByTestId('mini-stepper')).toContainText('作る機能');
     await expect(page.getByTestId('mini-stepper')).toContainText('作らないもの');

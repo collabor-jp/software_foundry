@@ -57,17 +57,24 @@ export function Dialog({ title, children, actions, width = 480 }: { title: strin
 // 処理中のモーダル（円の進み具合と、いまの作業を 1 行ずつ）
 export function JobModal({ job, title }: { job: JobView | null; title: string }) {
   const pct = job?.percent ?? 0;
-  const r = 34;
-  const c = 2 * Math.PI * r;
+  const c = 2 * Math.PI * 50;
+  const now = job?.lines.find((l) => l.state === 'now')?.text ?? '準備しています';
   return (
     <Dialog title={job?.title ?? title} width={420}>
-      <div className="flex items-center gap-5" data-testid="job-modal">
-        <svg width="84" height="84" viewBox="0 0 84 84" aria-label={`${pct}%`}>
-          <circle cx="42" cy="42" r={r} fill="none" stroke="#EBECED" strokeWidth="8" />
-          <circle cx="42" cy="42" r={r} fill="none" stroke="#298737" strokeWidth="8" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 42 42)" strokeLinecap="round" />
-          <text x="42" y="47" textAnchor="middle" fontSize="15" fontWeight="700" fill="#08121A">{pct}%</text>
-        </svg>
-        <ul className="m-0 list-none p-0 text-[13px]">
+      <div className="flex flex-col items-center gap-3.5" data-testid="job-modal">
+        <div className="relative h-[120px] w-[120px]">
+          <svg width="120" height="120" viewBox="0 0 120 120" aria-label={`${pct}%`} role="img">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="#E7F5E9" strokeWidth="10" />
+            {/* 進み具合が変わらないあいだも、処理が止まっていないことを示す、回り続ける弧 */}
+            <g className="animate-spin [animation-duration:1.2s]" style={{ transformOrigin: '60px 60px' }} data-testid="job-spinner">
+              <circle cx="60" cy="60" r="58" fill="none" stroke="#298737" strokeWidth="3" strokeLinecap="round" strokeDasharray="60 305" opacity="0.55" />
+            </g>
+            <circle cx="60" cy="60" r="50" fill="none" stroke="#298737" strokeWidth="10" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 60 60)" style={{ transition: 'stroke-dashoffset .6s' }} />
+          </svg>
+          <div className="absolute inset-0 flex items-center justify-center text-[22px] font-bold">{pct}%</div>
+        </div>
+        <div aria-live="polite" className="text-center text-[14px] font-bold text-green">{now}</div>
+        <ul className="m-0 flex w-full list-none flex-col gap-1 p-0 text-[13px]">
           {(job?.lines ?? []).map((l) => (
             <li key={l.text} className={l.state === 'todo' ? 'text-faint' : l.state === 'now' ? 'font-bold' : 'text-sub'}>
               <span className="mr-1.5 inline-block w-3 text-primary">{l.state === 'done' ? '✓' : l.state === 'now' ? '▶' : ''}</span>{l.text}

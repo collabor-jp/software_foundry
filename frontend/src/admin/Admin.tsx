@@ -72,7 +72,6 @@ function AiSettings() {
       <div className="grid grid-cols-2 gap-4">
         {list.map((s) => <AiCard key={`${s.target}-${s.updatedAt}-${s.verifiedAt}-${s.verifyError}`} s={s} onSaved={load} />)}
       </div>
-      <p className="text-[12px] text-sub">API キーは保存すると伏せ字で表示し、画面には出しません。設定は、この企業のすべてのプロジェクトに使います。</p>
     </div>
   );
 }

@@ -100,7 +100,8 @@ const dockerRunner: Runner = {
       if (await answers(port)) return port;
       if (docker(['inspect', '-f', '{{.State.Running}}', name]) !== 'true') {
         let tail = '';
-        try { tail = docker(['logs', '--tail', '15', name]); } catch { /* ログが取れなくてもよい */ }
+        // 作ったアプリの誤りは stderr に出るので、stdout とまとめて取る（名前はこちらで決めた文字だけ）
+        try { tail = run('sh', ['-c', `docker logs --tail 40 ${name} 2>&1`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { /* ログが取れなくてもよい */ }
         log(`プレビューのコンテナが止まりました project=${projectId}\n${tail}`, 'error');
         try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
         throw conflict(MSG.E44, ['作ったアプリが起動しませんでした。管理画面のコンソールに理由があります']);
