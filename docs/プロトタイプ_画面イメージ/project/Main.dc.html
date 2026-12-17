@@ -52,9 +52,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </header>
 
 
-<sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
-<div role="status" style="position:fixed;left:50%;bottom:140px;transform:translateX(-50%);z-index:40;background:#08121A;color:#FFFFFF;padding:10px 18px;border-radius:999px;font-size:13px;max-width:90vw">{{toast}}</div>
-</sc-if>
 
 <main style="max-width:1440px;margin:0 auto;padding:24px">
 
@@ -65,7 +62,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <h1 style="margin:0;font-size:24px">プロジェクト</h1>
 <p style="margin:4px 0 0;color:#464D53">アプリ原案と業務データから、業務アプリを作ります。プロジェクトを開くと、いまのステップから続けられます。</p>
 </div>
-<button onClick="{{newProject}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 20px;font-size:14px;font-weight:bold;cursor:pointer;min-height:48px">＋ 新しいプロジェクト</button>
+<button onClick="{{newProject}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">＋ 新しいプロジェクト</button>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px">
 <sc-for list="{{myProjects}}" as="p" hint-placeholder-count="3">
@@ -417,7 +414,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </label>
 <button onClick="{{planPrev}}" disabled="{{planIsFirst}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
 <sc-if value="{{planNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{planNext}}" disabled="{{planNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
-<sc-if value="{{planIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{approvePlan}}" disabled="{{planNotAll}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この計画で作る</button></sc-if>
+<sc-if value="{{planIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{approvePlan}}" disabled="{{planNotAll}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この実装計画で作る</button></sc-if>
 </div>
 </div>
 </sc-if>
@@ -540,7 +537,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </fieldset>
 </sc-for>
 </div>
-<div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">選んだテストを始める（{{testCount}} 種）</button></div>
+<div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">選んだテストを始める（{{testCount}} 種）</button></div>
 </sc-if>
 <sc-if value="{{reviewTriage}}" hint-placeholder-val="{{ false }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
@@ -558,7 +555,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
-<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">この対処で直す</button></div>
+<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この対処で直す</button></div>
 </sc-if>
 <sc-if value="{{reviewFixed}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;justify-content:flex-end"><button onClick="{{toRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースへ進む</button></div>
@@ -574,7 +571,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <span style="font-size:13px;color:#464D53">版の番号 <b style="color:#08121A">{{nextVersion}}</b></span>
 </div>
 <sc-if value="{{relNotBuilt}}" hint-placeholder-val="{{ true }}">
-<div style="display:flex;justify-content:flex-end"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">配布版を作る</button></div>
+<div style="display:flex;justify-content:flex-end"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">配布版を作る</button></div>
 </sc-if>
 <sc-if value="{{relBuilt}}" hint-placeholder-val="{{ false }}">
 <div style="padding:14px;background:#F5F6F6;border-radius:10px;display:flex;flex-direction:column;gap:8px">
@@ -751,6 +748,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <ul style="list-style:none;margin:0;padding:0;width:100%;display:flex;flex-direction:column;gap:4px;font-size:13px">
 <sc-for list="{{taskLines}}" as="l" hint-placeholder-count="3"><li style="color:{{l.fg}}">{{l.mark}} {{l.text}}</li></sc-for>
 </ul>
+<sc-if value="{{taskCanNext}}" hint-placeholder-val="{{ false }}"><div style="width:100%;display:flex;justify-content:flex-end"><button onClick="{{taskNext}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{taskNextLabel}}</button></div></sc-if>
 </div>
 </div>
 </sc-if>
@@ -820,7 +818,7 @@ const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。「選んだテストを始める」を押します。','テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。「選んだテストを始める」を押します。','テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','AI がコードとセキュリティをレビューします。「レビューを始める」を押し、出た指摘の対処を確かめて、変えたいものだけ直してから「この対処で直す」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。「選んだテストを始める」を押します。','テストの結果の対処を確かめ、変えたいものだけ直して「この対処で直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
@@ -858,14 +856,14 @@ class Component extends DCLogic {
   upd(fn, extra, keepCheck){ const ps = this.state.projects.map(p => { if (p.id !== this.state.pid) return p; const np = fn(Object.assign({}, p)) || p; if (!keepCheck) np.checked = false; return np; }); this.setState(Object.assign({projects:ps}, extra || {})); }
   now(){ const s = this.state.seq + 1; this.state.seq = s; return '12/17 ' + String(9 + Math.floor(s / 6)).padStart(2,'0') + ':' + String((s * 7) % 60).padStart(2,'0'); }
   addHist(p, text){ p.history = p.history.concat([{at:this.now(), step:p.cur, ph:this.phaseOf(p, p.cur), text}]); return p; }
-  say(msg){ this.setState({toast:msg}); clearTimeout(this._t); this._t = setTimeout(() => this.setState({toast:''}), 2800); }
+  say(msg){ /* 浮かぶ知らせ（トースト）は出さない */ }
   phaseOf(p, i){ return STEPS[i].phase; }
-  run(title, lines, done){
+  run(title, lines, done, nextLabel){
     clearInterval(this._iv);
-    this.setState({task:{title, lines, i:0}});
+    this.setState({task:{title, lines, i:0, nextLabel, done}});
     this._iv = setInterval(() => {
       const tk = this.state.task; if (!tk) { clearInterval(this._iv); return; }
-      if (tk.i + 1 >= tk.lines.length) { clearInterval(this._iv); this.setState({task:Object.assign({}, tk, {i:tk.lines.length})}); setTimeout(() => { this.setState({task:null}); if (done) done(); }, 500); }
+      if (tk.i + 1 >= tk.lines.length) { clearInterval(this._iv); this.setState({task:Object.assign({}, tk, {i:tk.lines.length})}); if (!tk.nextLabel) setTimeout(() => { this.setState({task:null}); if (done) done(); }, 500); }
       else this.setState({task:Object.assign({}, tk, {i:tk.i + 1})});
     }, 900);
   }
@@ -1115,14 +1113,14 @@ class Component extends DCLogic {
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
       reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
       rvStart: P.rv === 'start', rvTriageOn: P.rv === 'triage',
-      startReview: () => this.run('レビューをしています', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
-        () => this.upd(p => { p.rv = 'triage'; p.rvTriage = REVIEW_ITEMS.map(t => t.ai); return this.addHist(p, 'コードとセキュリティをレビューした'); })),
+      startReview: () => this.run('レビューをしています', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています','レビューが終わりました'],
+        () => this.upd(p => { p.rv = 'triage'; p.rvTriage = REVIEW_ITEMS.map(t => t.ai); return this.addHist(p, 'コードとセキュリティをレビューした'); }), '次へ'),
       rvRows: REVIEW_ITEMS.map((t, ri) => { const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, text:t.text, why:t.why,
         choices: CHOICES.map((c, ci) => { const on = cur === ci; return {label:c, on: on ? 'true' : 'false', disabled:false,
           bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
           pick: () => this.upd(p => { p.rvTriage = (p.rvTriage || REVIEW_ITEMS.map(x => x.ai)).slice(); p.rvTriage[ri] = ci; return p; })}; })}; }),
-      confirmReview: () => this.run('レビューの指摘を直しています', ['「すぐ修正する」を直しています','「後回し」「修正しない」をバックログに足しています'],
-        () => this.upd(p => { const later = (p.rvTriage || []).map((v, i) => v > 0 ? {id:'B-0' + (30 + i), text:REVIEW_ITEMS[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); p.stage = 'test'; p.review = 'select'; return this.addHist(p, 'レビューの指摘を直した'); })),
+      confirmReview: () => this.run('レビューの指摘を直しています', ['「すぐ修正する」を直しています','「後回し」「修正しない」をバックログに足しています','直し終わりました。テストの選択に進めます'],
+        () => this.upd(p => { const later = (p.rvTriage || []).map((v, i) => v > 0 ? {id:'B-0' + (30 + i), text:REVIEW_ITEMS[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); p.stage = 'test'; p.review = 'select'; return this.addHist(p, 'レビューの指摘を直した'); }), '次へ'),
       quadrants: QUADS.map(q => ({key:q.key, title:q.title, how:q.how,
         items: q.items.map(n => ({name:n, locked: true, on: n === ACCEPT || !!P.tests[n], toggle: () => {}}))})),
       testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
@@ -1200,6 +1198,8 @@ class Component extends DCLogic {
       confirmOk: () => { const c = st.confirm; this.setState({confirm:null}); if (c) c.run(); },
       ivLogOpen: ivLogOn, ivLogExpanded: ivLogOn ? 'true' : 'false', ivLogRotate: ivLogOn ? 90 : 0, answerCount: P.answers.length,
       toggleIvLog: () => this.setState({ivLogOpen: !ivLogOn}),
+      taskCanNext: !!(tk && tk.nextLabel && ti >= tn), taskNextLabel: tk && tk.nextLabel ? tk.nextLabel : '',
+      taskNext: () => { const d = tk && tk.done; this.setState({task:null}); if (d) d(); },
       taskOpen: !!tk, taskTitle: tk ? tk.title : '', taskPct: pct, taskOffset: (314.16 * (1 - pct / 100)).toFixed(1),
       taskNow: tk ? (ti >= tn ? '終わりました' : tk.lines[ti] + '…') : '',
       taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73')})) : [],
