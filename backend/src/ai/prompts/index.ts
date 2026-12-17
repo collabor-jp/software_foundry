@@ -2,6 +2,16 @@ import * as ws from '../../workspace.js';
 import { dataAsText, draftAsText } from '../../files.js';
 import type { AiProject, AiTask } from '../types.js';
 
+// 作ったアプリの決まり（B-026）。プレビューは app/ だけを入れたコンテナで `npm ci && npm start` を動かし、テストは `npm test` で流す
+const APP_RULES = [
+  '\n# 作ったアプリの決まり（守らないとプレビューが起動しない）',
+  '- アプリのファイルは、すべて app/ の下に置く（app/package.json と app/package-lock.json を必ず作る）',
+  '- `npm start` で、環境変数 PORT の番号（なければ 3000）で、0.0.0.0 で待ち受ける。画面と API を同じ番号で出し、URL は / から始める',
+  '- `npm test` で受け入れ条件のテストを流す（Playwright を使うときは、ブラウザはコンテナに入っているものを使う）',
+  '- 動かしているあいだに書くデータは app/data/ に置く。初めに入れる業務データは、app/ の下に写して使う（app/ の外は読めない）',
+  '- node_modules と app/data/ は履歴に入れない（.gitignore に書いてある）',
+].join('\n');
+
 // 手順書のスキル（planning-interview・create-prototype・要件定義書と設計書のテンプレート・実装・レビュー・テスト・リリース）を移したプロンプト
 const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   estimate: 'アプリ原案と業務データを読み、分かること・分からないこと・資料どうしの食い違いを洗い出す。分からない項目の数を unknowns に入れた JSON を返す。',
@@ -13,12 +23,13 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes の JSON で返す。ファイルは直さない。',
   sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full の JSON で返す。',
   plan: '要件定義書・設計書から実装計画を立て、docs/実装計画.md に書く。作る機能・作らないもの・未決事項の扱いの 3 つのサマリを items の JSON で返す。',
-  build: '実装計画と要件定義書・設計書のとおりに、アプリを作る（直す）。受け入れ条件のテストも作る。',
+  build: '実装計画と要件定義書・設計書のとおりに、アプリを作る（直す）。受け入れ条件のテストも作る。' + APP_RULES,
   review: 'コードのレビューとセキュリティのレビューをし、指摘を findings の JSON で返す（番号は SR-n・CR-n）。',
   test: '選んだテストを作って流し、通らなかったものを findings の JSON で返す（受け入れ条件は AC-n で isAcceptance を true）。',
   fix: '対処が「修正」の指摘を直し、受け入れテストを流し直す。まだ通らない受け入れ条件の番号を failing の JSON で返す。',
   improvePlan: 'バックログの 1 件について、要件定義書・設計書を先に直す計画を planFull の JSON で返す。',
 };
+
 
 // 結果の JSON の形。AI にはこの形のとおりに返すよう指示する（ai/normalize.ts で確かめる）
 const Q = '{"questions":[{"category":"業務の流れ|業務ルール|初版の範囲|使う人と場面","text":"質問の文","options":["選択肢1","選択肢2","選択肢3"]}]}';

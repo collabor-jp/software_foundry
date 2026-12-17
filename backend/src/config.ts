@@ -14,6 +14,11 @@ export const HOST = process.env.HOST ?? '127.0.0.1';
 export const PORT = Number(process.env.PORT ?? 3001);
 export const FAKE_DELAY_MS = Number(process.env.FAKE_DELAY_MS ?? 300);
 export const GITHUB_ORG = process.env.GITHUB_ORG ?? '';
+// B-026 プレビュー：URL のドメインと、使われないコンテナを止めるまでの分・同時に動かす数【推測】
+export const PREVIEW_DOMAIN = process.env.PREVIEW_DOMAIN ?? 'localhost';
+export const PREVIEW_IDLE_MINUTES = Number(process.env.PREVIEW_IDLE_MINUTES ?? 60);
+export const PREVIEW_MAX = 10;
+export const SANDBOX_IMAGE = 'factory-sandbox';
 export const RELEASE_BUCKET = process.env.RELEASE_BUCKET ?? 'factory-release';
 export const CODEBUILD_PROJECT = process.env.CODEBUILD_PROJECT ?? 'factory-windows-build';
 

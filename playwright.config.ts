@@ -6,6 +6,7 @@ const env = {
   AI_PROVIDER: 'fake',
   INFRA_MODE: 'local',
   FAKE_DELAY_MS: '30',
+  PREVIEW_IDLE_MINUTES: '0.1', // AC-81 のために、使われないプレビューを 6 秒で止める
 };
 
 export default defineConfig({

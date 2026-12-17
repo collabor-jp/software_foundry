@@ -6,7 +6,7 @@ import { backupTo, deleteExpiredSessions } from './db.js';
 import { nowIso, today } from './dates.js';
 import { failRunningJobs } from './jobs.js';
 import { log, logError } from './log.js';
-import { servePreview } from './preview.js';
+import { previewHost, servePreview, startPreviewSweeper } from './preview.js';
 import { api } from './routes.js';
 import { uploadBackup } from './aws.js';
 import { verifyAll } from './ai/provider.js';
@@ -29,6 +29,8 @@ app.use((req, res, next) => {
   });
   next();
 });
+// B-026 プレビューのドメインへの接続は、作ったアプリのコンテナへ中継する（本文を読む前に）
+app.use(previewHost);
 app.use(express.json({ limit: '1mb' }));
 app.use('/api', api);
 app.get('/preview/:id/:kind', servePreview);
@@ -42,6 +44,7 @@ if (INFRA_MODE === 'aws' && fs.existsSync(dist)) {
 }
 
 failRunningJobs();
+startPreviewSweeper();
 // FR-09 起動したときに、生成 AI の接続を確かめ直す
 void verifyAll().catch((e) => logError('生成 AI の接続の確かめ', e));
 

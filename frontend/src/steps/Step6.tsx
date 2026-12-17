@@ -131,7 +131,7 @@ function PlanStage({ p, reload }: StepProps) {
 }
 
 function BuiltStage({ p, reload }: StepProps) {
-  const { fail, notify } = useApp();
+  const { fail, notify, run } = useApp();
   const imp = p.currentImprovement;
   const [next, setNext] = useState<'review' | 'another' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -162,7 +162,7 @@ function BuiltStage({ p, reload }: StepProps) {
     <div className="rounded-xl border border-line p-5">
       <h3 className="mb-3 mt-0 text-[17px]">{imp.backlogNo} {imp.text}</h3>
       <div className="mb-4 flex items-center gap-4">
-        <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, fail, reload)}>プレビューを開く ↗</Button>
+        <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, run, reload)}>プレビューを開く ↗</Button>
         <Check label={<>プレビューで動きを確かめた<Req /></>} checked={imp.checked} onChange={check} disabled={!p.previewOpened || p.readOnly} />
       </div>
       <div className="mb-2 font-bold">次に進む段階<Req /></div>

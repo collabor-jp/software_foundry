@@ -19,7 +19,7 @@ flowchart LR
     sm["Secrets Manager<br/>API キー・GitHub のトークン"]
   end
   alb --> be
-  alb -->|"プロジェクト名.preview.ドメイン"| be
+  alb -->|"p番号-プロジェクト名.preview.ドメイン"| be
   be <-->|SQL・トランザクション| db
   be <--> ws
   be -->|コマンドを渡す| sandbox
@@ -42,9 +42,11 @@ flowchart LR
 - AI が作業するときのコマンド（`npm install`・テストなど）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `factory-preview-p{id}` で起動する（動いていればそのまま）
   - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
-  - `プロジェクト名.preview.ドメイン` への接続は、バックエンドが受け、プレビュー専用のクッキーを確かめてから、そのコンテナに中継する（node:http。WebSocket は中継しない）
-  - ログインの確かめ: `POST /api/projects/:id/preview/opened` が、1 回だけ・60 秒だけ使える合言葉を付けた URL（`http://プロジェクト名.preview.ドメイン/__factory/enter?token=…`）を返す。プレビューのドメインがそれをプレビュー専用のクッキー（HttpOnly・そのドメインだけ・8 時間）に替えて `/` に移す。合言葉とクッキーは、作った人と管理者に、そのプロジェクトのためだけに出す（BR-02）
+  - `p番号-プロジェクト名.preview.ドメイン` への接続は、バックエンドが受け、プレビュー専用のクッキーを確かめてから、そのコンテナに中継する（node:http。WebSocket は中継しない）
+  - ログインの確かめ: `POST /api/projects/:id/preview/opened` が、1 回だけ・60 秒だけ使える合言葉を付けた URL（`http://p番号-プロジェクト名.preview.ドメイン/__factory/enter?token=…`）を返す。プレビューのドメインがそれをプレビュー専用のクッキー（HttpOnly・そのドメインだけ・8 時間）に替えて `/` に移す。合言葉とクッキーは、作った人と管理者に、そのプロジェクトのためだけに出す（BR-02）
   - 止めるとき: 60 分（`PREVIEW_IDLE_MINUTES`）中継がなかったら止める。同時に 10 を超えたら、いちばん長く使われていないものを止める【推測】。AI がアプリを直したら止める（次に開くと直したアプリで起動する）。バックエンドを起動したときは、残っているプレビューのコンテナをすべて止める
+  - URL の `p番号-プロジェクト名` は、プロジェクトの番号と、プロジェクト名を小文字にして `_` を `-` に替えたもの（ホスト名に `_` と大文字を使えず、替えると重なりうるため、番号を付ける）。例: `p8-rock-paper-scissors.preview.localhost:3001`
+  - 作業場所の `.gitignore` に `node_modules/` と `app/data/` を書き、作ったアプリの依存関係とプレビューで書いたデータを履歴に入れない
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
   - テスト（AI がアプリを直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す
   - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
@@ -76,7 +78,7 @@ flowchart LR
 | AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Anthropic（`anthropic.ts`。Claude Agent SDK）、AOAI（`aoai.ts`）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
-| プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、合言葉とクッキー、`プロジェクト名.preview.ドメイン` の中継、プロトタイプの配信 | 業務ルールの判定 |
+| プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、合言葉とクッキー、`p番号-プロジェクト名.preview.ドメイン` の中継、プロトタイプの配信 | 業務ルールの判定 |
 | AWS | `backend/src/aws.ts` | S3（配布版・バックアップ・期限付きの URL）、CodeBuild（配布版を作る）、Secrets Manager（API キー） | 業務ルールの判定 |
 | メッセージ | `backend/src/messages.ts` | エラーの文言 | — |
 
@@ -201,7 +203,7 @@ sequenceDiagram
 | 32 | `POST /api/projects/:id/plan` | 実装計画を立てる | — | 202 `JobRef` | 403・409・422 |
 | 33 | `POST /api/projects/:id/build` | この実装計画で作る | — | 202 `JobRef` | 403・409・422 |
 | 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、1 回だけの合言葉を付けた URL を返す | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
-| 60 | `GET http://プロジェクト名.preview.ドメイン/__factory/enter?token=…` | 合言葉をプレビュー専用のクッキーに替えて `/` に移す（B-026） | — | 302 | 404 |
+| 60 | `GET http://p番号-プロジェクト名.preview.ドメイン/__factory/enter?token=…` | 合言葉をプレビュー専用のクッキーに替えて `/` に移す（B-026） | — | 302 | 404 |
 | 35 | `POST /api/projects/:id/preview/fixes` | プレビューの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める | — | 202 `JobRef` | 403・409・422 |
 | 37 | `POST /api/projects/:id/tests` | 選んだテストを始める | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |

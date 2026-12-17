@@ -364,7 +364,7 @@ test.describe('5. アプリ作成', () => {
     const ok = page.getByRole('button', { name: 'プレビューの動作確認（OK）' });
     await expect(ok).toBeDisabled();
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
-    await tab.waitForURL(new RegExp(`/preview/${id}/app/`));
+    await tab.waitForURL(new RegExp(`^http://p${id}-[a-z0-9-]+\\.preview\\.localhost:3001/$`));
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
     await expect(ok).toBeEnabled();
   });
@@ -571,4 +571,52 @@ test('管理画面のタブは 接続設定・利用者リスト・コンソー�
   await page.getByRole('tab', { name: '利用者リスト' }).click();
   await page.getByRole('tab', { name: 'コンソール' }).click();
   await expect(page.getByTestId('console')).toContainText('GET /api/admin/users → 200');
+});
+
+// 5. の「動作確認」まで進めて開く（B-026 のテスト用）
+async function openBuilt(page: Page) {
+  const { api, id } = await openAt(page, 5);
+  await done(api, await api.post(`/api/projects/${id}/plan`));
+  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
+  await done(api, await api.post(`/api/projects/${id}/build`));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'プレビューを開く ↗' })).toBeVisible();
+  return id;
+}
+
+test('AC-80 プレビューは 1 回だけの合言葉なしでは開けず、開いた後は中のページも開ける', async ({ page, context, browser }) => {
+  const id = await openBuilt(page);
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
+  await tab.waitForURL(/\.preview\.localhost:3001\/$/);
+  await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
+  const root = new URL(tab.url()).origin;
+  expect((await tab.request.get(`${root}/index.html`)).status()).toBe(200); // 開いた後は中のページも開ける
+
+  // ログインしていないブラウザ・合言葉を使い回したときは 404
+  const other = await browser.newContext();
+  const anon = await other.newPage();
+  expect((await anon.goto(`${root}/`))?.status()).toBe(404);
+  const opened = await page.request.post(`/api/projects/${id}/preview/opened`);
+  const { url } = (await opened.json()) as { url: string };
+  expect((await anon.goto(url))?.status()).toBe(200);
+  const third = await (await browser.newContext()).newPage();
+  expect((await third.goto(url))?.status()).toBe(404);
+  // ほかの業務担当者は、合言葉をもらえない
+  const tanaka = await login('tanaka');
+  expect((await tanaka.post(`/api/projects/${id}/preview/opened`)).status()).toBe(404);
+  await other.close();
+});
+
+test('AC-81 使われなかったプレビューは止まり、開き直すと起動し直す', async ({ page, context }) => {
+  await openBuilt(page);
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
+  await tab.waitForURL(/\.preview\.localhost:3001\/$/);
+  await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
+  await page.waitForTimeout(9000); // テストでは 6 秒使われないと止める（PREVIEW_IDLE_MINUTES=0.1）
+  const stopped = await tab.reload();
+  expect(stopped?.status()).toBe(503);
+  await expect(tab.locator('body')).toContainText('プレビューは止まっています');
+  const [again] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
+  await again.waitForURL(/\.preview\.localhost:3001\/$/);
+  await expect(again.getByText('作ったアプリのプレビュー')).toBeVisible();
 });

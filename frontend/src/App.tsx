@@ -41,10 +41,11 @@ export function App() {
     setNotice({ kind: 'error', text: err.details.length ? `${err.message}（${err.details.join('・')}）` : err.message });
   }, []);
 
-  const run = useCallback(async <T,>(title: string, call: () => Promise<T>): Promise<T | JobView | null> => {
+  const run = useCallback(async <T,>(title: string, call: () => Promise<T>, opts?: { modal?: boolean }): Promise<T | JobView | null> => {
     try {
+      if (opts?.modal) setJob({ title, view: null });
       const out = await call();
-      if (!isJob(out)) return out;
+      if (!isJob(out)) { if (opts?.modal) setJob(null); return out; }
       setJob({ title, view: null });
       const done = await waitJob(out.jobId, (v) => setJob({ title, view: v }));
       setJob(null);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PreviewView, ReviewItemView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Req, useApp } from '../components/ui';
+import { Button, Req, useApp, type AppCtx } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocReview } from './DocReview';
 
@@ -62,17 +62,20 @@ export function Step5({ p, reload }: StepProps) {
   return <PreviewCheck p={p} reload={reload} text={text} setText={setText} onFix={fixPreview} onOk={ok} busy={busy} />;
 }
 
-export function openPreview(p: { id: number }, fail: (e: unknown) => void, after: () => Promise<void>) {
-  // ポップアップを防がれないよう、押したときに先にタブを開き、記録してから URL を入れる
+// B-026 プレビューのコンテナを起動して（処理中のモーダル）、返った URL を別のタブで開く
+export async function openPreview(p: { id: number }, run: AppCtx['run'], after: () => Promise<void>) {
+  // 起動に時間がかかってもポップアップを防がれないよう、押したときに先にタブを開き、起動してから URL を入れる
   const w = window.open('', '_blank');
-  api.post<PreviewView>(`/projects/${p.id}/preview/opened`).then(async (v) => {
-    if (w) w.location.href = v.url;
+  w?.document.write('<p style="font-family:sans-serif">プレビューを起動しています…</p>');
+  const v = await run('プレビューを起動しています', () => api.post<PreviewView>(`/projects/${p.id}/preview/opened`), { modal: true });
+  if (v && 'url' in v) {
+    if (w) { w.opener = null; w.location.href = v.url; }
     await after();
-  }, (e) => { w?.close(); fail(e); });
+  } else w?.close();
 }
 
 function PreviewCheck({ p, reload, text, setText, onFix, onOk, busy }: StepProps & { text: string; setText: (s: string) => void; onFix: () => void; onOk: () => void; busy: boolean }) {
-  const { fail } = useApp();
+  const { fail, run } = useApp();
   return (
     <div>
       <div className="flex gap-4">
@@ -82,7 +85,7 @@ function PreviewCheck({ p, reload, text, setText, onFix, onOk, busy }: StepProps
         </label>
         <div className="flex w-56 flex-col gap-2 pt-7">
           <Button ai disabled={!text.trim() || busy} onClick={onFix}>プレビューの修正</Button>
-          <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, fail, reload)}>プレビューを開く ↗</Button>
+          <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, run, reload)}>プレビューを開く ↗</Button>
         </div>
       </div>
       <div className="mt-4 flex items-center justify-end gap-3">

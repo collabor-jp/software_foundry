@@ -12,6 +12,7 @@ import { checkDraft, readSheets, safeName, validate, type Upload } from './files
 import { startJob } from './jobs.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
+import { startPreview, stopPreview } from './preview.js';
 import { aiReady, recordVerify, runAi, settingOf, testConnection } from './ai/provider.js';
 import { putSecret, getSecret } from './aws.js';
 import { hashPassword, temporaryPassword } from './auth.js';
@@ -151,7 +152,7 @@ export function projectView(user: User, p: Project): ProjectView {
   return {
     ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: STAGES[p.step - 1],
     readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[guideIdx] ?? guides[0] ?? '',
-    previewUrl: p.step >= 5 ? `/preview/${p.id}/app/` : null, prototypeUrl: p.protoVersion > 0 ? `/preview/${p.id}/prototype/` : null,
+    previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null,
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
@@ -311,6 +312,7 @@ export function restore(user: User, id: number, historyId: number): ProjectView 
   const h = data.findOne<HistoryEntry & { snapshot: Partial<Project> }>('history', { id: historyId, projectId: id });
   if (!h) throw notFound(MSG.E06);
   ws.restore(id, h.commitSha);
+  stopPreview(id, '前の状態に戻したため');
   data.tx(() => {
     endTime(id);
     startTime(id, h.snapshot.step ?? h.step);
@@ -607,18 +609,20 @@ export function build(user: User, id: number): number {
         throw e;
       }
       patch(p, { stage: 2, previewOpened: false });
+      stopPreview(id, 'アプリを作り直したため');
       record(id, '初版を作りました');
       return { message: '初版ができました。プレビューで触って確かめてください', notice: 'success' };
     } });
 }
 
-export function openPreview(user: User, id: number): { url: string } {
+export async function openPreview(user: User, id: number): Promise<{ url: string }> {
   const p = own(user, id);
   if (p.step === 5) at(p, 5, [2]);
   else if (p.step === 6) at(p, 6, [2]);
   else throw rule(MSG.E23);
-  patch(p, { previewOpened: true });
-  return { url: `/preview/${id}/app/` };
+  const url = await startPreview(p); // B-026 コンテナで起動し、1 回だけの合言葉を付けた URL
+  patch(data.findOne<Project>('projects', { id }) as Project, { previewOpened: true });
+  return { url };
 }
 
 export function fixPreview(user: User, id: number, text: string): number {
@@ -630,6 +634,7 @@ export function fixPreview(user: User, id: number, text: string): number {
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'build', note: `直したこと: ${t}` }, progress);
       patch(p, { previewOpened: false }); // BR-09 直した後は、もう一度開くまで押せない
+      stopPreview(id, 'アプリを直したため');
       record(id, `プレビューを直しました（${t}）`);
       return { message: 'プレビューを直しました。もう一度開いて確かめてください', notice: 'success' };
     } });
@@ -849,6 +854,7 @@ export function approveImprovement(user: User, id: number, impId: number): numbe
       await runAi(aiProject(p), { kind: 'build', note: `${i.backlogNo} ${i.text}` }, progress);
       data.update('improvements', { id: i.id }, { status: 'built', checked: false, next: null });
       patch(p, { stage: 2, previewOpened: false });
+      stopPreview(id, 'アプリを直したため');
       record(id, `${i.backlogNo} を作りました`);
       return { message: `${i.backlogNo} を作りました。プレビューで確かめてください`, notice: 'success' };
     } });

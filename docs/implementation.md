@@ -115,7 +115,7 @@ software_foundry/
 | `AI_PROVIDER` | `real`（管理画面の設定で呼ぶ）・`fake`（偽の AI） | 開発と AWS の環境は `real`（既定）。`fake` はテスト（`npx playwright test`）だけで使う |
 | `INFRA_MODE` | `aws`（GitHub・S3・CodeBuild・Secrets Manager を使う）・`local`（ローカルのフォルダ・素の git のリポジトリで代わりをする） | 開発は `local`、AWS の環境は `aws` |
 | `HOST` | 待ち受けるアドレス | 開発は `127.0.0.1`、AWS の環境は ALB からだけ届くサーバーのアドレス |
-| `PREVIEW_DOMAIN` | プレビューの URL のドメイン（`プロジェクト名.preview.ドメイン`）。開発は `localhost`（Chrome は `*.localhost` を自分のパソコンにつなぐ。URL は `http://プロジェクト名.preview.localhost:3001`） | 開発は `localhost` |
+| `PREVIEW_DOMAIN` | プレビューの URL のドメイン（`p番号-プロジェクト名.preview.ドメイン`）。開発は `localhost`（Chrome は `*.localhost` を自分のパソコンにつなぐ。URL は `http://プロジェクト名.preview.localhost:3001`） | 開発は `localhost` |
 | `PREVIEW_IDLE_MINUTES` | 使われないプレビューのコンテナを止めるまでの分（B-026） | 60 |
 
 - 秘密の情報（API キー・GitHub のトークン）は、環境変数やファイルに書かず、AWS の環境では Secrets Manager から読む。`INFRA_MODE=local` では使わない

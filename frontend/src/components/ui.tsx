@@ -8,7 +8,7 @@ export interface AppCtx {
   notify: (kind: NoticeKind, text: string) => void;
   fail: (e: unknown) => void;
   // 操作を送り、202 なら処理中のモーダルを出して終わるまで待つ。失敗したら null
-  run: <T>(title: string, call: () => Promise<T>) => Promise<T | JobView | null>;
+  run: <T>(title: string, call: () => Promise<T>, opts?: { modal?: boolean }) => Promise<T | JobView | null>; // modal: 処理の番号を待たずに、すぐ処理中のモーダルを出す
   navigate: (path: string) => void;
   refreshMe: () => void; // 生成 AI の接続を確かめた後などに、ログインしている人の情報（aiReady）を取り直す
 }
