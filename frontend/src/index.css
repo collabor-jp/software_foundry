@@ -39,3 +39,4 @@ th, td { padding: 8px 12px; border-bottom: 1px solid var(--color-divider); verti
 input[type=text], input[type=password], textarea, select { border: 1px solid var(--color-input); border-radius: 8px; padding: 8px 12px; font: inherit; background: #fff; color: var(--color-ink); box-sizing: border-box; }
 input[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--color-error); }
 textarea { resize: vertical; width: 100%; }
+h1, h2, h3 { font-weight: 700; }
