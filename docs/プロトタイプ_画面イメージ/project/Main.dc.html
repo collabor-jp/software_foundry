@@ -416,12 +416,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <input type="checkbox" checked="{{planChecked}}" onChange="{{togglePlanCheck}}" style="width:20px;height:20px;accent-color:#298737">内容を確認
 </label>
 <button onClick="{{planPrev}}" disabled="{{planIsFirst}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
-<button onClick="{{planNext}}" disabled="{{planNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button>
+<sc-if value="{{planNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{planNext}}" disabled="{{planNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
+<sc-if value="{{planIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{approvePlan}}" disabled="{{planNotAll}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この計画で作る</button></sc-if>
 </div>
-</div>
-<div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:14px">
-<sc-if value="{{planNotAll}}" hint-placeholder-val="{{ true }}"><span style="font-size:12px;color:#464D53">3 つすべてに ✓ を付けると押せます</span></sc-if>
-<button onClick="{{approvePlan}}" disabled="{{planNotAll}}" style="background:{{planBtnBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この計画で作る</button>
 </div>
 </sc-if>
 <sc-if value="{{buildDone}}" hint-placeholder-val="{{ false }}">
@@ -806,7 +803,7 @@ const SUBDESC = [[],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら「この計画で作る」を押します。','AI が初版を作っています。下の作業の記録に、いまの作業が流れます。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作を確認」を押します（プレビューを開くと押せます）。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この計画で作る」を押します。','AI が初版を作っています。下の作業の記録に、いまの作業が流れます。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作を確認」を押します（プレビューを開くと押せます）。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む 1 件を選ぶか、新しい要望を書きます。','計画のサマリを確かめ、「この計画で進める」を押します。','プレビューで動きを確かめて ✓ を付け、レビューとテストをするか、飛ばしてリリースするかを選びます。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
@@ -1087,7 +1084,7 @@ class Component extends DCLogic {
       buildPlan: P.build === 'plan', buildDone: P.build === 'done', logRunning: P.build === 'drafting' || P.build === 'building',
       buildLogNewest: (P.buildLog.length ? P.buildLog : (P.build === 'done' ? [{t:'—', text:'初版を作りました'}] : [])).slice().reverse(),
       buildLogCount: P.buildLog.length,
-      planCard: PLAN_ITEMS[P.planIdx], planIdxLabel: (P.planIdx + 1) + ' / ' + PLAN_ITEMS.length, planChecked: P.planChk[P.planIdx], planIsFirst: P.planIdx === 0,
+      planCard: PLAN_ITEMS[P.planIdx], planIdxLabel: (P.planIdx + 1) + ' / ' + PLAN_ITEMS.length, planChecked: P.planChk[P.planIdx], planIsFirst: P.planIdx === 0, planIsLast: P.planIdx === PLAN_ITEMS.length - 1, planNotLast: P.planIdx !== PLAN_ITEMS.length - 1,
       planNextDisabled: !P.planChk[P.planIdx] || P.planIdx === PLAN_ITEMS.length - 1,
       planNotAll: !P.planChk.every(Boolean), planBtnBg: P.planChk.every(Boolean) ? '#298737' : '#B5B8BA',
       togglePlanCheck: () => this.upd(p => { p.planChk = p.planChk.slice(); p.planChk[p.planIdx] = !p.planChk[p.planIdx]; return p; }),
