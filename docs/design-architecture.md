@@ -216,6 +216,7 @@ sequenceDiagram
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput` | 201 `UserCreated` | 400・403・422 |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
+| 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10） | — | 200 `ConsoleLine[]` | 403 |
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
 
@@ -263,3 +264,9 @@ AI の処理の進み具合（成功）:
 // 409
 { "error": "AI が別の処理をしています。終わるまでお待ちください" }
 ```
+
+### バックエンドの処理の記録（FR-10）
+
+- `log.ts` が、ログのファイルへの書き出しと同時に、直近の 2,000 行をメモリに持ち、番号を振る（`ConsoleLine`）。バックエンドを再起動すると消える
+- 記録する処理: 受けた API（`http`）、AI の処理の始まり・終わり・失敗と、AI が使った道具の名前と対象のファイル名（`ai`）、`git`・`docker` など実行したコマンドと終了コード（`cmd`）、誤りの文とスタックトレース（`error`）
+- AI の結果は、使う前に形を確かめる（`ai/normalize.ts`）。足りない項目は既定の値で補い、使えない項目は捨てて、その数を `ai` の行に出す

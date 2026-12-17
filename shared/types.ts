@@ -93,3 +93,7 @@ export interface UserInput { loginId: string; name: string; role: Role; }
 
 // ===== 共通（エラーの本文） =====
 export interface ApiErrorBody { error: string; details?: string[]; }
+
+// ===== バックエンドの処理の記録（管理画面「コンソール」。FR-10） =====
+export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';
+export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; }
