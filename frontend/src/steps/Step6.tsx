@@ -14,7 +14,7 @@ export function Step6({ p, reload }: StepProps) {
   const [busy, setBusy] = useState(false);
   const imp = p.currentImprovement;
   const load = useCallback(async () => { try { setBl(await api.get<BacklogView>(`/projects/${p.id}/backlog`)); } catch (e) { fail(e); } }, [p.id, fail]);
-  useEffect(() => { void load(); }, [load, p.updatedAt]);
+  useEffect(() => { void load(); }, [load, p]);
 
   async function add() {
     setBusy(true);

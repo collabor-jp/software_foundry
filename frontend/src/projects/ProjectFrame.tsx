@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ProjectView } from '../../../shared/types';
-import { api, ApiError } from '../api';
+import { api } from '../api';
 import { Button, Dialog, Stepper, useApp } from '../components/ui';
 import { PHASE_LABEL } from '../format';
 import { History } from './History';
@@ -135,18 +135,6 @@ export function ProjectFrame({ id }: { id: number }) {
 
 export const DS: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 
-function CheckButton({ p, reload }: StepProps) {
-  const { run, notify, fail } = useApp();
-  return (
-    <Button variant="secondary" disabled={p.readOnly} onClick={async () => {
-      if (p.checkError.length) {
-        fail(new ApiError(422, '必須項目（プロジェクト名・アプリ名）を正しく入れると進めます', p.checkError));
-        window.dispatchEvent(new CustomEvent('factory:show-errors'));
-        return;
-      }
-      const r = await run('内容をチェックしています', () => api.post(`/projects/${p.id}/check`));
-      if (r) notify('success', '内容をチェックしました。次のステップへ進めます');
-      await reload();
-    }}>内容をチェックする ✓</Button>
-  );
+function CheckButton({ p }: StepProps) {
+  return <Button variant="secondary" disabled={p.readOnly} onClick={() => window.dispatchEvent(new CustomEvent('factory:check'))}>内容をチェックする ✓</Button>;
 }

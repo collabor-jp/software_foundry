@@ -10,7 +10,7 @@ function useFindings(p: StepProps['p'], kind: FindingKind) {
   const load = useCallback(async () => {
     try { setList((await api.get<FindingView[]>(`/projects/${p.id}/findings`)).filter((f) => f.kind === kind)); } catch (e) { fail(e); }
   }, [p.id, kind, fail]);
-  useEffect(() => { void load(); }, [load, p.updatedAt]);
+  useEffect(() => { void load(); }, [load, p]);
   return { list, load };
 }
 

@@ -11,27 +11,36 @@ const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
 
 // SC-03 1. 情報入力
 export function Step1({ p, reload }: StepProps) {
-  const { fail } = useApp();
+  const { fail, run, notify } = useApp();
   const [folder, setFolder] = useState(p.folder);
   const [appName, setAppName] = useState(p.appName);
   const [showReq, setShowReq] = useState(false);
+  // 「内容をチェックする ✓」: 入れかけの名前を先に保存し、バックエンドでチェックする（必須と一意の判断はバックエンド）
   useEffect(() => {
-    const on = () => setShowReq(true);
-    window.addEventListener('factory:show-errors', on);
-    return () => window.removeEventListener('factory:show-errors', on);
-  }, []);
+    const on = async () => {
+      setShowReq(true);
+      if (!(await save(folder.trim(), appName.trim()))) return;
+      const r = await run('内容をチェックしています', () => api.post(`/projects/${p.id}/check`));
+      if (r) notify('success', '内容をチェックしました。次のステップへ進めます');
+      await reload();
+    };
+    window.addEventListener('factory:check', on);
+    return () => window.removeEventListener('factory:check', on);
+  });
 
   const folderErr = folder && !/^[A-Za-z0-9_-]+$/.test(folder) ? FOLDER_ERR : showReq && !folder ? 'プロジェクト名を入れてください' : '';
   const appErr = /[\\/:*?"<>|]/.test(appName) ? APP_ERR : showReq && !appName.trim() ? 'アプリ名を入れてください' : '';
 
-  async function save(f: string, a: string) {
-    if (f === p.folder && a === p.appName) return;
-    if ((f && !/^[A-Za-z0-9_-]+$/.test(f)) || /[\\/:*?"<>|]/.test(a)) return;
+  async function save(f: string, a: string): Promise<boolean> {
+    if (f === p.folder && a === p.appName) return true;
+    if ((f && !/^[A-Za-z0-9_-]+$/.test(f)) || /[\\/:*?"<>|]/.test(a)) return true;
     try {
       await api.patch<ProjectView>(`/projects/${p.id}`, { folder: f, appName: a });
       await reload();
+      return true;
     } catch (e) {
       fail(e);
+      return false;
     }
   }
 

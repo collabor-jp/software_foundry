@@ -126,8 +126,8 @@ export function Req({ optional }: { optional?: boolean }) {
   return <span className={`ml-1.5 rounded px-1.5 py-px text-[11px] font-bold ${optional ? 'bg-divider text-sub' : 'bg-error text-white'}`}>{optional ? '任意' : '必須'}</span>;
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-line bg-white p-5 ${className}`}>{children}</div>;
+export function Card({ children, className = '', testId }: { children: ReactNode; className?: string; testId?: string }) {
+  return <div className={`rounded-xl border border-line bg-white p-5 ${className}`} data-testid={testId}>{children}</div>;
 }
 
 export function Check({ label, checked, onChange, disabled, hint }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; hint?: string }) {

@@ -21,7 +21,7 @@ export function Step4({ p, reload }: StepProps) {
       setQs(await api.get<InterviewView>(`/projects/${p.id}/specs/questions`));
     } catch (e) { fail(e); }
   }, [p.id, fail]);
-  useEffect(() => { void load(); }, [load, p.updatedAt]);
+  useEffect(() => { void load(); }, [load, p]);
 
   async function generate() {
     setBusy(true);

@@ -18,7 +18,7 @@ export function Step2({ p, reload }: StepProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { try { setIv(await api.get<InterviewView>(`/projects/${p.id}/interview`)); } catch (e) { fail(e); } }, [p.id, fail]);
-  useEffect(() => { void load(); }, [load, p.stage, p.updatedAt]);
+  useEffect(() => { void load(); }, [load, p]);
   if (!iv) return null;
 
   const after = async () => { await load(); await reload(); };

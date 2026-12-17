@@ -111,12 +111,12 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
   const input = (label: string, k: keyof AiSettingInput, type = 'text', placeholder = '') => (
     <label className="mb-3 block">
       <span className="mb-1 block font-bold">{label}<Req /></span>
-      <input type={type} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.target}-${k}`} />
+      <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.target}-${k}`} />
       {tried && errs[k] && <span className="text-[13px] text-error">{errs[k]}</span>}
     </label>
   );
   return (
-    <Card>
+    <Card testId={`ai-card-${s.target}`}>
       <h3 className="m-0 text-[16px]">{TITLE[s.target][0]}</h3>
       <p className="mt-0 text-[13px] text-sub">{TITLE[s.target][1]}</p>
       <div className="mb-3">
@@ -139,7 +139,7 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
           {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
           <label className="mb-3 block">
             <span className="mb-1 block font-bold">モデル<Req /></span>
-            <select className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.target}-model`}>
+            <select aria-label="モデル" className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.target}-model`}>
               {['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((m) => <option key={m}>{m}</option>)}
             </select>
           </label>

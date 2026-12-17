@@ -41,7 +41,7 @@ export function Login({ me, onDone, fail, change }: { me: Me | null; onDone: (m:
   const field = (label: string, value: string, set: (v: string) => void, type: string, err: string | undefined, name: string) => (
     <label className="mb-4 block">
       <span className="mb-1 block font-bold">{label}<Req /></span>
-      <input type={type} name={name} value={value} onChange={(e) => set(e.target.value)} aria-invalid={tried && !!err} className="w-full" autoComplete={type === 'password' ? (name === 'password' || name === 'current' ? 'current-password' : 'new-password') : 'username'} />
+      <input type={type} name={name} aria-label={label} value={value} onChange={(e) => set(e.target.value)} aria-invalid={tried && !!err} className="w-full" autoComplete={type === 'password' ? (name === 'password' || name === 'current' ? 'current-password' : 'new-password') : 'username'} />
       {tried && err && <span className="mt-1 block text-[13px] text-error">{err}</span>}
     </label>
   );

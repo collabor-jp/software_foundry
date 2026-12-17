@@ -15,7 +15,7 @@ export function Step5({ p, reload }: StepProps) {
   const load = useCallback(async () => {
     try { setItems(await api.get<ReviewItemView[]>(`/projects/${p.id}/reviews/plan`)); } catch (e) { fail(e); }
   }, [p.id, fail]);
-  useEffect(() => { void load(); }, [load, p.updatedAt]);
+  useEffect(() => { void load(); }, [load, p]);
 
   async function plan() {
     setBusy(true);

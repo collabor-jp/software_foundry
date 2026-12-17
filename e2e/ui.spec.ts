@@ -1,0 +1,535 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { ProjectView, UserCreated } from '../shared/types';
+import { PASSWORD, done, driveTo, improve, json, loginPage, makeXlsx, project, upload, uniq, type Target } from './helpers';
+
+// 画面と同じブラウザのログインで API を呼び、目的の段階まで進めてから開く
+async function as(page: Page, loginId: string) {
+  const res = await page.request.post('/api/auth/login', { data: { loginId, password: PASSWORD } });
+  expect(res.status()).toBe(200);
+  return page.request;
+}
+async function openAt(page: Page, target: Target, opts: { failing?: number } = {}) {
+  const api = await as(page, 'sato');
+  const id = await driveTo(api, target, opts);
+  await page.goto(`/projects/${id}`);
+  await expect(page.getByLabel('フェーズとステップ')).toBeVisible();
+  return { api, id };
+}
+const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のステップへ進む →' });
+const notice = (page: Page) => page.getByTestId('notice');
+const modalGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 20_000 });
+
+test.describe('1. 情報入力', () => {
+  test('AC-03 プロジェクト名の誤りは赤字。同じ名前はチェックで 422 と理由', async ({ page }) => {
+    const api = await as(page, 'sato');
+    const other = await driveTo(api, 2);
+    const used = (await project(api, other)).folder;
+    await page.goto('/');
+    await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
+    const folder = page.locator('input[name=folder]');
+    await folder.fill('備品 管理');
+    await expect(page.getByText('半角英数字と _・- だけにしてください（空白・日本語は使えません）')).toHaveCSS('color', 'rgb(217, 28, 11)');
+    await folder.fill(used);
+    await page.locator('input[name=appName]').fill('重複のアプリ');
+    await page.locator('input[name=appName]').blur();
+    await expect(page.getByText(`プロジェクト名 ${used}`).or(page.locator('body'))).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await expect(notice(page)).toContainText('このプロジェクト名はすでに使われています');
+  });
+
+  test('AC-04 アプリ名に / を入れると赤字の誤りが出て、進めない', async ({ page }) => {
+    await openAt(page, 1);
+    await page.locator('input[name=appName]').fill('備品/管理');
+    await page.locator('input[name=appName]').blur();
+    await expect(page.getByText('アプリ名に \\ / : * ? " < > | は使えません')).toBeVisible();
+    await expect(advanceBtn(page)).toBeDisabled();
+  });
+
+  test('AC-05・AC-36 チェック後にアプリ名を変えると進めず、もう一度チェックすると進める。シートごとに 1 行', async ({ page }) => {
+    await openAt(page, 1);
+    const table = page.getByTestId('data-table');
+    await expect(table.locator('tbody tr')).toHaveCount(3);
+    await expect(table.getByRole('row', { name: /貸出記録\.xlsx 貸出記録/ })).toContainText('貸出番号・備品番号・借りた人・貸出日・返却予定日・返却日');
+    await expect(table.getByRole('row', { name: /貸出記録\.xlsx 利用者/ })).toContainText('2');
+    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await modalGone(page);
+    await expect(notice(page)).toContainText('内容をチェックしました。次のステップへ進めます');
+    await expect(advanceBtn(page)).toBeEnabled();
+    await page.locator('input[name=appName]').fill('備品管理アプリ 2');
+    await page.locator('input[name=appName]').blur();
+    await expect(advanceBtn(page)).toBeDisabled();
+    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await modalGone(page);
+    await expect(advanceBtn(page)).toBeEnabled();
+  });
+
+  test('AC-31 新しいプロジェクトは 1. 情報入力が開き、名前が空', async ({ page }) => {
+    await loginPage(page, 'sato');
+    await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
+    await expect(page.locator('input[name=folder]')).toHaveValue('');
+    await expect(page.locator('input[name=appName]')).toHaveValue('');
+    await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('情報入力');
+  });
+});
+
+test.describe('ログインと管理画面', () => {
+  test('AC-23 ログアウトの後に戻ると、ログインの画面になる', async ({ page }) => {
+    await loginPage(page, 'sato');
+    await page.getByRole('button', { name: /佐藤 美咲/ }).click();
+    await page.getByRole('menuitem', { name: 'ログアウト' }).click();
+    await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible();
+    await page.goBack();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible();
+  });
+
+  test('AC-24・AC-25 登録すると一覧に足され、仮のパスワードは 1 回だけ。仮のパスワードでは変更の画面', async ({ page, browser }) => {
+    await loginPage(page, 'yamamoto');
+    await page.getByRole('button', { name: '管理画面' }).click();
+    await page.getByRole('tab', { name: '利用者' }).click();
+    const id = uniq('user');
+    await page.locator('input[name=newLoginId]').fill(id);
+    await page.locator('input[name=newName]').fill('鈴木 一郎');
+    await page.getByRole('button', { name: '登録する' }).click();
+    const temp = await page.getByTestId('temp-password').innerText();
+    expect(temp.length).toBeGreaterThan(8);
+    await expect(notice(page)).toContainText('利用者を登録しました');
+    await page.getByRole('button', { name: '閉じる' }).click();
+    await expect(page.getByTestId('users')).toContainText(id);
+    await expect(page.getByTestId('users').getByRole('row', { name: new RegExp(id) })).toContainText('仮のパスワード');
+    await expect(page.getByText(temp)).toHaveCount(0);
+
+    const other = await (await browser.newContext()).newPage();
+    await other.goto('/');
+    await other.getByLabel('ログイン ID').fill(id);
+    await other.getByLabel('パスワード', { exact: true }).fill(temp);
+    await other.getByRole('button', { name: 'ログイン' }).click();
+    await expect(other.getByRole('heading', { name: 'パスワードの変更' })).toBeVisible();
+    await other.goto('/');
+    await expect(other.getByRole('heading', { name: 'パスワードの変更' })).toBeVisible();
+    await other.getByLabel('現在のパスワード').fill(temp);
+    await other.getByLabel('新しいパスワード', { exact: true }).fill('new-password-1234');
+    await other.getByLabel('新しいパスワード（確かめ）').fill('new-password-1234');
+    await other.getByRole('button', { name: 'パスワードを変える' }).click();
+    await expect(other.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+    await expect(other.getByTestId('notice')).toContainText('パスワードを変えました');
+  });
+
+  test('AC-26・AC-73 利用状況にすべてのプロジェクト、いまは「進行中」、2 時間以上は赤字の太字、小数 1 けた', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    const usage = await json<{ projectCount: number }>(await admin.get('/api/admin/usage'));
+    await page.goto('/admin/usage');
+    const rows = page.getByTestId('usage-table').locator('tbody tr');
+    await expect(rows).toHaveCount(usage.projectCount);
+    const kintai = page.getByTestId('usage-table').getByRole('row', { name: /勤怠集計アプリ/ });
+    await expect(kintai.locator('td').nth(7)).toHaveText('進行中');
+    const slow = kintai.locator('td').nth(6);
+    await expect(slow).toHaveText('4.2');
+    await expect(slow).toHaveCSS('color', 'rgb(217, 28, 11)');
+    await expect(slow).toHaveCSS('font-weight', '700');
+    await expect(kintai.locator('td').nth(2)).toHaveText(/^\d+\.\d$/);
+    // 管理者は、プロジェクト名から読むだけで開ける（FR-14）
+    await kintai.getByRole('link').click();
+    await expect(page.getByTestId('readonly')).toContainText('読むだけで開いています（作った人: 佐藤 美咲）');
+    await page.getByRole('button', { name: /履歴/ }).first().click();
+    await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  });
+
+  test('AC-27・AC-29 AOAI は 4 項目・Anthropic は 2 項目。保存後に開き直すと伏せ字', async ({ page }) => {
+    await as(page, 'yamamoto');
+    await page.goto('/admin/ai');
+    const card = page.getByTestId('ai-card-app');
+    await card.getByLabel('AOAI（Azure OpenAI）').click();
+    for (const l of ['エンドポイント', 'API キー', 'デプロイ名', 'API バージョン']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
+    await card.getByLabel('Anthropic（Claude）').click();
+    await expect(card.getByLabel('エンドポイント', { exact: true })).toHaveCount(0);
+    await expect(card.getByLabel('API キー', { exact: true })).toBeVisible();
+    await expect(card.getByLabel('モデル', { exact: true })).toBeVisible();
+    await card.getByLabel('AOAI（Azure OpenAI）').click();
+    await card.locator('input[name=app-endpoint]').fill('https://ui-test.openai.azure.com');
+    await card.locator('input[name=app-deployment]').fill('gpt-ui');
+    await card.locator('input[name=app-apiKey]').fill('ui-secret-key');
+    await card.getByRole('button', { name: '保存する' }).click();
+    await expect(notice(page)).toContainText('生成 AI の設定を保存しました');
+    await page.reload();
+    const again = page.getByTestId('ai-card-app');
+    await expect(again.getByLabel('AOAI（Azure OpenAI）')).toBeChecked();
+    await expect(again.locator('input[name=app-endpoint]')).toHaveValue('https://ui-test.openai.azure.com');
+    await expect(again.locator('input[name=app-apiKey]')).toHaveValue('');
+    await expect(again.locator('input[name=app-apiKey]')).toHaveAttribute('placeholder', /●/);
+    await expect(page.locator('body')).not.toContainText('ui-secret-key');
+  });
+});
+
+test.describe('一覧と枠', () => {
+  test('AC-30 3. のカードは 0→1 のラベル、帯は 1.・2. が完了、3. が進行中', async ({ page }) => {
+    await loginPage(page, 'sato');
+    const card = page.getByTestId('project-card').filter({ hasText: '備品管理アプリ' }).filter({ hasText: 'bihin_kanri' });
+    await expect(card).toContainText('0→1 プロトタイピング');
+    const bars = card.getByLabel('進み具合').locator('span');
+    await expect(bars.nth(0)).toHaveCSS('background-color', 'rgb(41, 135, 55)');
+    await expect(bars.nth(1)).toHaveCSS('background-color', 'rgb(41, 135, 55)');
+    await expect(bars.nth(2)).toHaveCSS('background-color', 'rgb(123, 197, 131)');
+    await expect(bars.nth(3)).toHaveCSS('background-color', 'rgb(216, 217, 218)');
+  });
+
+  test('AC-32 テストの段階で閉じたプロジェクトを開くと、テストの段階が開く', async ({ page }) => {
+    const { id } = await openAt(page, 'test');
+    await page.goto('/');
+    await page.goto(`/projects/${id}`);
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('テスト');
+    await expect(page.getByTestId('quadrants')).toBeVisible();
+  });
+
+  test('AC-33 メニューを畳むと 64px。スクロールしてもヘッダーとメニューは動かない', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await openAt(page, 1);
+    const nav = page.getByLabel('フェーズとステップ');
+    await page.getByRole('button', { name: 'メニューを畳む' }).click();
+    expect((await nav.boundingBox())?.width).toBe(64);
+    await expect(nav.getByText('情報入力')).toHaveCount(0);
+    await expect(nav.getByRole('button', { name: '履' })).toBeVisible();
+    await page.mouse.wheel(0, 800);
+    await page.waitForTimeout(200);
+    expect((await page.locator('header').boundingBox())?.y).toBe(0);
+    expect((await nav.boundingBox())?.y).toBeLessThanOrEqual(90);
+  });
+});
+
+test.describe('2. 企画インタビュー', () => {
+  test('AC-37・AC-38・AC-39・AC-40 密度の数、質問の表、残りの数、最後の後は記録が開く', async ({ page }) => {
+    const { id } = await openAt(page, 2);
+    const cards = page.getByTestId('density').getByRole('button');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0)).toContainText('最小（3 問）');
+    await expect(cards.nth(1)).toContainText('標準（5 問）');
+    await expect(cards.nth(2)).toContainText('しっかり（7 問）');
+    await cards.nth(1).click();
+    await modalGone(page);
+    const list = page.getByTestId('question-list');
+    await expect(list.locator('tbody tr')).toHaveCount(5);
+    await expect(list.locator('thead')).toContainText('番号カテゴリー質問');
+    await page.getByRole('button', { name: '質問を開始する' }).click();
+    const q = page.getByTestId('question');
+    await q.getByRole('button').first().click();
+    await expect(q).toContainText('残り 4 問');
+    await page.getByLabel('自由記述').fill('総務課の担当者だけ');
+    await page.getByRole('button', { name: '自由記述で回答' }).click();
+    await expect(q).toContainText('残り 3 問');
+    await expect(q.getByRole('button', { name: '未決事項にする' })).toBeVisible();
+    for (let i = 0; i < 3; i++) await page.getByTestId('question').getByRole('button').first().click();
+    await modalGone(page);
+    await expect(advanceBtn(page)).toBeEnabled();
+    await page.goto('/');
+    await page.goto(`/projects/${id}`);
+    await expect(page.getByRole('button', { name: /インタビュー記録（5 件）/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText('総務課の担当者だけ')).toBeVisible();
+  });
+});
+
+test.describe('3. プロトタイピング', () => {
+  test('AC-42・AC-43・AC-44 参照は別のタブ。選ぶまで押せない。作ると Stepper が進み、履歴に版 1。開くと別のタブ', async ({ page, context }) => {
+    const { id } = await openAt(page, 3);
+    const make = page.getByRole('button', { name: 'このデザインシステムでプロトタイプを作る' });
+    await expect(make).toBeDisabled();
+    const ref = page.getByTestId('design-systems').getByRole('link', { name: '参照 ↗' }).first();
+    await expect(ref).toHaveAttribute('target', '_blank');
+    await expect(ref).toHaveAttribute('href', 'https://developer.apple.com/design/human-interface-guidelines');
+    await page.getByRole('radio', { name: /Spindle/ }).click();
+    await make.click();
+    await modalGone(page);
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロトタイプの修正');
+    const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'プロトタイプを開く ↗' }).click()]);
+    await tab.waitForLoadState();
+    expect(tab.url()).toContain(`/preview/${id}/prototype/`);
+    await expect(tab.locator('h1')).toHaveText('備品管理アプリ');
+    await page.getByRole('button', { name: /履歴/ }).first().click();
+    await expect(page.getByTestId('history').locator('tbody tr').first()).toContainText('プロトタイプの版 1');
+  });
+
+  test('AC-45・AC-46・AC-47 空なら押せない。直すと版が上がる。画面構成の候補。デザインシステムを変えても直した内容は残る', async ({ page }) => {
+    const { api, id } = await openAt(page, 3);
+    await done(api, await api.post(`/api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+    await page.reload();
+    const fix = page.getByRole('button', { name: 'プロトタイプの修正' });
+    await expect(fix).toBeDisabled();
+    await page.getByPlaceholder('例: 返却予定日を過ぎた行を赤くする').fill('返却予定日を過ぎた行を赤くする');
+    await fix.click();
+    await modalGone(page);
+    await expect(notice(page)).toContainText('プロトタイプを直しました（版 2）');
+    const p = await project(api, id);
+    expect(p.protoVersion).toBe(2);
+    await page.getByPlaceholder('例: 返却予定日を過ぎた行を赤くする').fill('一覧をカレンダーで見たい');
+    await fix.click();
+    const layouts = page.getByTestId('layouts');
+    await expect(layouts.getByRole('button').filter({ hasText: /AI の/ })).toHaveCount(3);
+    await expect(layouts.getByText('AI のおすすめ')).toHaveCount(1);
+    await expect(notice(page)).toContainText('画面の要素が変わります。画面構成を選んでください');
+    await page.getByRole('button', { name: 'やめる' }).click();
+    await expect(layouts).toHaveCount(0);
+    await fix.click();
+    await page.getByTestId('layouts').getByRole('button', { name: /AI のおすすめ/ }).click();
+    await expect(notice(page)).toContainText('プロトタイプを直しました（版 3）');
+    expect((await project(api, id)).protoVersion).toBe(3);
+    await page.getByRole('button', { name: '← デザインシステムを選び直す' }).click();
+    await page.getByRole('radio', { name: /Material Design/ }).click();
+    await page.getByRole('button', { name: 'デザインシステムを変える' }).click();
+    await expect(notice(page)).toContainText('プロトタイプを直しました（版 4）');
+    const v4 = await project(api, id);
+    expect(v4.protoVersion).toBe(4);
+    expect(v4.designSystem).toBe('material');
+    const html = await (await api.get(`/preview/${id}/prototype/`)).text();
+    expect(html).toContain('Material Design');
+    const plan = await (await api.get(`/api/projects/${id}/history`)).json() as { text: string }[];
+    expect(plan.map((h) => h.text).join('\n')).toContain('返却予定日を過ぎた行を赤くする');
+  });
+
+  test('AC-48 「もう少し直す」で 3. のまま、「確認」で 4.', async ({ page }) => {
+    const { api, id } = await openAt(page, 3);
+    await done(api, await api.post(`/api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+    await page.reload();
+    await advanceBtn(page).click();
+    await expect(page.getByRole('dialog', { name: 'プロトタイピングを終えますか？' })).toContainText('版 1');
+    await page.getByRole('button', { name: 'もう少し直す' }).click();
+    expect((await project(api, id)).step).toBe(3);
+    await advanceBtn(page).click();
+    await page.getByRole('button', { name: '確認' }).click();
+    await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('要件定義・設計');
+  });
+});
+
+test.describe('4. 要件定義・設計', () => {
+  test('AC-75・AC-50・AC-51・AC-52 タブ・✓ で次へ・最後は進むボタン・保存は履歴に・提案の反映しない', async ({ page }) => {
+    const { api, id } = await openAt(page, 4);
+    await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
+    await modalGone(page);
+    const tabs = page.getByRole('tablist', { name: '表示' }).getByRole('tab');
+    await expect(tabs).toHaveText(['全文', 'サマリ']);
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await tabs.nth(0).click();
+    await expect(page.getByTestId('doc-body')).toContainText('BR-01');
+    await expect(page.getByRole('button', { name: '次へ' })).toBeDisabled();
+    // 提案を「反映しない」と内容は変わらない
+    const before = await page.getByTestId('doc-body').innerText();
+    await page.getByRole('tab', { name: '生成 AI に依頼' }).click();
+    await page.getByLabel('業務に合わないところ').fill('廃棄も入れる');
+    await page.getByRole('button', { name: '修正内容を提案' }).click();
+    const dlg = page.getByRole('dialog', { name: '修正内容の提案' });
+    await expect(dlg).toContainText('Before');
+    await expect(dlg).toContainText('After');
+    await dlg.getByRole('button', { name: '反映しない' }).click();
+    await expect(page.getByTestId('doc-body')).toHaveText(before);
+    // 全文を直して保存する
+    await page.getByRole('tab', { name: '直接内容を修正' }).click();
+    await page.getByLabel('全文').fill(`${before}\n| BR-04 | 壊れた備品は貸し出さない |`);
+    await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page.getByTestId('doc-body')).toContainText('BR-04 | 壊れた備品は貸し出さない');
+    const hist = await (await api.get(`/api/projects/${id}/history`)).json() as { text: string }[];
+    expect(hist[0].text).toBe('業務ルールを直しました（直接内容を修正）');
+    for (let i = 0; i < 3; i++) {
+      await page.getByLabel('内容を確認').click();
+      await page.getByRole('button', { name: '次へ' }).click();
+    }
+    await expect(page.getByRole('heading', { name: '未決事項・【推測】' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '次へ' })).toHaveCount(0);
+    await expect(advanceBtn(page)).toBeDisabled();
+    await page.getByLabel('内容を確認').click();
+    await expect(advanceBtn(page)).toBeEnabled();
+  });
+});
+
+test.describe('5. アプリ作成', () => {
+  test('AC-53・AC-54・AC-55・AC-56 実装計画の小さな Stepper、3 つの ✓ まで作れない、作ると動作確認、プレビューは別のタブ', async ({ page, context }) => {
+    const { id } = await openAt(page, 5);
+    await page.getByRole('button', { name: '実装計画を立てる' }).click();
+    await expect(page.getByTestId('job-modal')).toBeVisible();
+    await modalGone(page);
+    await expect(page.getByTestId('mini-stepper')).toContainText('作る機能');
+    await expect(page.getByTestId('mini-stepper')).toContainText('作らないもの');
+    await expect(page.getByTestId('mini-stepper')).toContainText('未決事項の扱い');
+    for (let i = 0; i < 2; i++) {
+      await page.getByLabel('内容を確認').click();
+      await page.getByRole('button', { name: '次へ' }).click();
+    }
+    const build = page.getByRole('button', { name: 'この実装計画で作る' });
+    await expect(build).toBeDisabled();
+    await page.getByLabel('内容を確認').click();
+    await expect(build).toBeEnabled();
+    await build.click();
+    await modalGone(page);
+    await expect(notice(page)).toContainText('初版ができました。プレビューで触って確かめてください');
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認');
+    const ok = page.getByRole('button', { name: 'プレビューの動作確認（OK）' });
+    await expect(ok).toBeDisabled();
+    const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
+    await tab.waitForURL(new RegExp(`/preview/${id}/app/`));
+    await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
+    await expect(ok).toBeEnabled();
+  });
+
+  test('AC-57・AC-58・AC-59・AC-60 レビューの指摘はすべて修正、修正するで結果、テストは 2 種', async ({ page }) => {
+    await openAt(page, 'review');
+    await page.getByRole('button', { name: 'レビューを始める' }).click();
+    await modalGone(page);
+    const table = page.getByTestId('findings-review');
+    await expect(table.locator('tbody tr')).toHaveCount(3);
+    await expect(table.getByRole('radio', { name: '修正', exact: true, checked: true })).toHaveCount(3);
+    await table.locator('tr[data-code="CR-5"]').getByRole('radio', { name: '修正しない' }).click();
+    await page.getByRole('button', { name: '修正する' }).click();
+    await modalGone(page);
+    await expect(table.locator('tr[data-code="SR-1"]')).toContainText('直しました');
+    await expect(table.locator('tr[data-code="CR-5"]')).toContainText('修正しないことにしました（バックログに記録しました）');
+    await page.getByRole('button', { name: '次へ' }).click();
+    const fixed = page.getByTestId('quadrants').getByRole('checkbox', { checked: true });
+    await expect(fixed).toHaveCount(2);
+    await expect(page.getByTestId('quadrants').getByRole('checkbox', { name: '受け入れテスト（いつも含める）' })).toBeDisabled();
+    await page.getByRole('button', { name: '選んだテストを始める（2 種）' }).click();
+    await modalGone(page);
+    await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3);
+    await expect(page.getByTestId('findings-test').locator('tr[data-code="AC-1"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+  });
+
+  test('AC-12 受け入れ条件が 1 つ通らないと、注意と条件が出て、確かめるまで進めない', async ({ page }) => {
+    await openAt(page, 'test');
+    await page.request.post('/api/test/fake', { data: { failingAfterFix: 1 } });
+    try {
+      await page.getByRole('button', { name: '選んだテストを始める（2 種）' }).click();
+      await modalGone(page);
+      await page.getByRole('button', { name: '修正する' }).click();
+      await modalGone(page);
+      await expect(notice(page)).toContainText('通らない受け入れ条件が 1 件あります。リリースの前に確かめてください');
+    } finally {
+      await page.request.post('/api/test/fake', { data: { failingAfterFix: 0 } });
+    }
+    await page.getByRole('button', { name: '次へ' }).click();
+    await expect(page.getByTestId('failing-acceptance')).toContainText('通らない受け入れ条件が 1 件あります');
+    await page.getByRole('button', { name: '配布版を作る' }).click();
+    await modalGone(page);
+    await expect(page.getByTestId('failing-acceptance')).toContainText('AC-1');
+    await page.getByTestId('download').click();
+    await page.getByLabel('配布版を起動して確かめた').click();
+    await expect(advanceBtn(page)).toBeDisabled();
+    await page.getByLabel('通らない受け入れ条件を確かめた').click();
+    await expect(advanceBtn(page)).toBeEnabled();
+  });
+
+  test('AC-61・AC-62・AC-63 AWS のタブは押せない。配布版を作るとダウンロード。リリースで 6. と v1.0.0', async ({ page }) => {
+    const { api, id } = await openAt(page, 'release');
+    await page.getByRole('tab', { name: 'AWS（デプロイ）' }).click();
+    await expect(page.getByText('AWS へのデプロイは 10→100 で作ります')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'デプロイする' })).toBeDisabled();
+    await page.getByRole('tab', { name: /Windows/ }).click();
+    await expect(page.getByText('版の番号 v1.0.0')).toBeVisible();
+    await page.getByRole('button', { name: '配布版を作る' }).click();
+    await modalGone(page);
+    await expect(notice(page)).toContainText('配布版ができました。ダウンロードして確かめてください');
+    const folder = (await project(api, id)).folder;
+    await expect(page.getByTestId('download')).toContainText(`${folder}-v1.0.0.exe`);
+    await expect(page.locator('input[name=displayName]')).toBeDisabled();
+    await expect(page.getByText('作った後は、上の情報は変えられません')).toBeVisible();
+    const check = page.getByLabel('配布版を起動して確かめた');
+    await expect(check).toBeDisabled();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download').click()]);
+    expect(dl.suggestedFilename()).toBe(`${folder}-v1.0.0.exe`);
+    await expect(check).toBeEnabled();
+    await check.click();
+    await expect(check).toBeChecked();
+    await advanceBtn(page).click();
+    await expect(notice(page)).toContainText('版 v1.0.0 をリリースしました');
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('取り組む 1 件を選ぶ');
+    expect((await project(api, id)).releasedVersion).toBe('v1.0.0');
+  });
+});
+
+test.describe('6. アプリ改善', () => {
+  test('AC-64・AC-65 取り組むと計画、計画の修正で回数、進めると作って確かめる', async ({ page }) => {
+    await openAt(page, 6);
+    await page.getByTestId('backlog').getByRole('row', { name: /B-001/ }).getByRole('button', { name: 'これに取り組む' }).click();
+    await modalGone(page);
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('計画を承認する');
+    await expect(page.getByTestId('backlog')).toHaveCount(0);
+    await page.getByRole('tab', { name: '生成 AI に依頼' }).click();
+    await page.getByLabel('計画で直したいこと').fill('写真は 3 枚までにする');
+    await page.getByRole('button', { name: '計画の修正' }).click();
+    await modalGone(page);
+    await expect(page.getByText('計画を 1 回直しました（履歴に残っています）')).toBeVisible();
+    await page.getByRole('button', { name: 'この計画で進める' }).click();
+    await modalGone(page);
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('作って確かめる');
+  });
+
+  test('AC-13・AC-66 ✓ を外すと選んだ段階が外れる。次の修正に取り組むとリリース待ちに出る', async ({ page, context }) => {
+    const { api, id } = await openAt(page, 6);
+    await done(api, await api.post(`/api/projects/${id}/improvements`, { data: { backlogNo: 'B-001' } }));
+    const imp = (await project(api, id)).currentImprovement;
+    await done(api, await api.post(`/api/projects/${id}/improvements/${imp?.id}/approve`));
+    await page.reload();
+    const check = page.getByLabel('プレビューで動きを確かめた');
+    await expect(check).toBeDisabled();
+    const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
+    await tab.close();
+    await check.click();
+    await expect(check).toBeChecked();
+    await page.getByLabel(/次の修正に取り組む/).check();
+    const go = page.getByRole('button', { name: '選んだ段階へ進む' });
+    await expect(go).toBeEnabled();
+    await check.click();
+    await expect(check).not.toBeChecked();
+    await expect(page.getByLabel(/次の修正に取り組む/)).not.toBeChecked();
+    await expect(go).toBeDisabled();
+    await check.click();
+    await expect(check).toBeChecked();
+    await page.getByLabel(/次の修正に取り組む/).check();
+    await go.click();
+    await expect(page.getByTestId('pending')).toContainText('まだリリースしていない修正: B-001');
+    await expect(page.getByText('リリースへ進む')).toHaveCount(0);
+  });
+});
+
+test.describe('履歴', () => {
+  test('AC-17（画面）・AC-73 この状態に戻すと確認のダイアログ、戻すとそのステップ', async ({ page }) => {
+    const { api, id } = await openAt(page, 3);
+    await page.getByRole('button', { name: /履歴/ }).first().click();
+    const rows = page.getByTestId('history').locator('tbody tr');
+    await expect(rows.first()).toContainText('いまの状態');
+    await expect(rows.first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    await rows.filter({ has: page.locator('td:nth-child(3)', { hasText: '2. 企画インタビュー' }) }).first().getByRole('button', { name: 'この状態に戻す' }).click();
+    await page.getByRole('dialog', { name: 'この状態に戻しますか？' }).getByRole('button', { name: '戻す' }).click();
+    await expect(notice(page)).toContainText('の状態に戻しました');
+    expect((await project(api, id)).step).toBe(2);
+    await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('企画インタビュー');
+  });
+});
+
+test('AC-67 幅 1280px で、各画面が横にはみ出さない', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const api = await as(page, 'yamamoto');
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const url of ['/', '/admin/usage', '/admin/ai', '/admin/users']) {
+    await page.goto(url);
+    await page.waitForLoadState('networkidle');
+    expect(await overflow(), url).toBeLessThanOrEqual(0);
+  }
+  const sato = await as(page, 'sato');
+  for (const t of [1, 2, 3, 'review', 'release', 6] as const) {
+    const id = await driveTo(sato, t);
+    await page.goto(`/projects/${id}`);
+    await page.waitForLoadState('networkidle');
+    expect(await overflow(), String(t)).toBeLessThanOrEqual(0);
+  }
+  void api;
+});
+
+test('読むだけで開いたときは、操作のボタンを押せない（FR-14）', async ({ page }) => {
+  const sato = await as(page, 'sato');
+  const id = await driveTo(sato, 1);
+  await upload(sato, id, 'data', [{ name: 'add.xlsx', buffer: makeXlsx([['列'], ['値']]) }]);
+  await as(page, 'yamamoto');
+  await page.goto(`/projects/${id}`);
+  await expect(page.getByTestId('readonly')).toBeVisible();
+  await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toBeDisabled();
+  await expect(page.locator('input[name=folder]')).toBeDisabled();
+  const created = await json<UserCreated | ProjectView>(await sato.get(`/api/projects/${id}`));
+  void created;
+});

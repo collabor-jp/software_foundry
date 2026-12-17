@@ -194,6 +194,7 @@ export function updateNames(user: User, id: number, folder: string, appName: str
   if (APPNAME_BAD.test(a)) details.push(APPNAME_RULE); // BR-04
   if (details.length) throw bad(MSG.E10, details);
   if (p.repoUrl && f !== p.folder) throw rule(MSG.E25, ['リポジトリを作った後は、プロジェクト名を変えられません']);
+  if (f && data.find<Project>('projects', { folder: f }).some((x) => x.id !== p.id)) throw rule(MSG.E22); // BR-03
   patch(p, { folder: f, appName: a, checked: false }); // BR-05 変えたらもう一度チェックする
   return getProjectView(user, id);
 }
@@ -485,8 +486,13 @@ export function answerSpecs(user: User, id: number, questionId: number, ans: str
   return specsDocsJob(p);
 }
 
+// path は「ファイル#見出し」。見出しは ## で始まるので、最初の # で分ける
+function splitPath(path: string): [string, string] {
+  const i = path.indexOf('#');
+  return [path.slice(0, i), path.slice(i + 1)];
+}
 function itemFull(projectId: number, item: ReviewItem): string {
-  const [file, heading] = item.path.split('#');
+  const [file, heading] = splitPath(item.path);
   return ws.readSection(projectId, file, heading);
 }
 function itemOf(p: Project, kind: ReviewKind, idx: number): ReviewItem {
@@ -507,7 +513,7 @@ export function saveFull(user: User, id: number, kind: ReviewKind, idx: number, 
   const it = itemOf(p, kind, idx);
   if (it.checked) throw rule(MSG.E24); // BR-07
   if (!(full ?? '').trim()) throw bad(MSG.E10, ['全文を空にはできません']);
-  const [file, heading] = it.path.split('#');
+  const [file, heading] = splitPath(it.path);
   ws.writeSection(id, file, heading, full);
   data.update('review_items', { id: it.id }, { checked: false });
   record(id, `${it.title}を直しました（直接内容を修正）`);
@@ -545,7 +551,7 @@ export function applyProposal(user: User, id: number, idx: number, proposalId: n
   const pr = data.findOne<Proposal>('proposals', { id: proposalId, reviewItemId: it.id });
   if (!pr || pr.status !== 'proposed') throw notFound(MSG.E06);
   if (it.checked) throw rule(MSG.E24);
-  const [file, heading] = it.path.split('#');
+  const [file, heading] = splitPath(it.path);
   ws.writeSection(id, file, heading, ws.read(id, `.factory/proposals/${proposalId}.md`));
   data.tx(() => {
     data.update('proposals', { id: proposalId }, { status: 'applied' });
@@ -576,7 +582,7 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
   return startJob({ projectId: id, kind: 'planFix', title: 'AI が実装計画を直しています', lines: ['実装計画を読んでいます', '直す箇所を探しています', '直しています', '実装計画を直しました'],
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'sectionFix', title: it.title, section: itemFull(id, it), ask: a }, progress);
-      const [file, heading] = it.path.split('#');
+      const [file, heading] = splitPath(it.path);
       ws.writeSection(id, file, heading, out.full ?? itemFull(id, it));
       data.update('review_items', { id: it.id }, { checked: false });
       record(id, `実装計画の${it.title}を直しました（生成 AI に依頼: ${a}）`);
