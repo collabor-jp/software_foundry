@@ -40,8 +40,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{goProjects}}" style="border:none;background:none;color:#237B31;padding:0;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
 <span aria-hidden="true" style="color:#686E73">›</span>
 <h1 style="margin:0;font-size:14px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
-<span aria-hidden="true" style="color:#686E73">›</span><span style="color:#464D53">{{curPhaseLabel}}</span>
-<span aria-hidden="true" style="color:#686E73">›</span><b>{{curStepNum}}. {{curStepLabel}}</b>
 </nav>
 </sc-if>
 </div>
@@ -55,7 +53,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 
 <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
-<div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;background:#08121A;color:#FFFFFF;padding:10px 18px;border-radius:999px;font-size:13px;max-width:90vw">{{toast}}</div>
+<div role="status" style="position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;background:#08121A;color:#FFFFFF;padding:10px 18px;border-radius:999px;font-size:13px;max-width:90vw">{{toast}}</div>
 </sc-if>
 
 <main style="max-width:1440px;margin:0 auto;padding:24px">
@@ -94,10 +92,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <!-- プロジェクト -->
 <sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}">
-<div class="pj" style="display:flex;gap:16px;align-items:flex-start">
+<div class="pj" style="display:flex;gap:16px;align-items:flex-start;padding-bottom:72px">
 
 <!-- 左: フェーズとステップ -->
-<nav aria-label="フェーズとステップ" style="flex:0 0 {{navWidth}};position:sticky;top:81px;max-height:calc(100vh - 97px);overflow-y:auto;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;box-sizing:border-box;padding:8px">
+<nav aria-label="フェーズとステップ" style="flex:0 0 {{navWidth}};position:sticky;top:81px;max-height:calc(100vh - 170px);overflow-y:auto;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;box-sizing:border-box;padding:8px">
 <sc-if value="{{navOpen}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex;align-items:center;padding:4px 4px 8px 8px">
 <div style="font-size:14px;font-weight:bold;color:#464D53;flex-grow:1">フェーズとステップ</div>
@@ -168,7 +166,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 <sc-if value="{{historyClosed}}" hint-placeholder-val="{{ true }}">
-<div style="min-height:calc(100vh - 236px)">
+<div style="min-height:calc(100vh - 210px)">
 <sc-if value="{{hasStepper}}" hint-placeholder-val="{{ false }}">
 <ol aria-label="このステップの段階" style="list-style:none;margin:0 0 20px;padding:14px 16px;display:flex;align-items:center;gap:8px;background:#F5F6F6;border-radius:10px">
 <sc-for list="{{stepper}}" as="sp" hint-placeholder-count="3">
@@ -179,7 +177,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </li>
 </sc-for>
 </ol>
-<p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#F3FAF4;border-left:4px solid #298737;border-radius:4px;padding:10px 14px">{{subDesc}}</p>
+<p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px"><b style="color:#237B31">ガイド：</b>{{subDesc}}</p>
 </sc-if>
 
 <!-- 1. 情報入力 -->
@@ -426,8 +424,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 <sc-if value="{{buildDone}}" hint-placeholder-val="{{ false }}">
-<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px;background:#F5F6F6;border-radius:10px">
-<div style="flex-grow:1"><div style="font-weight:bold">初版ができました</div><div style="font-size:12px;color:#464D53">AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます</div></div>
+<div style="display:flex;justify-content:flex-end">
 <button onClick="{{openBuildPreview}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューを開く ↗</button>
 </div>
 <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:12px">
@@ -495,8 +492,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 <sc-if value="{{impBuilt}}" hint-placeholder-val="{{ false }}">
-<div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px;background:#E7F5E9;border-radius:10px">
-<div style="flex-grow:1;color:#186B27;font-size:13px">{{impId}} を作りました。プレビューで確かめます。</div>
+<div style="margin-top:16px;display:flex;justify-content:flex-end">
 <button onClick="{{openPreview}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューを開く ↗</button>
 </div>
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px;cursor:pointer"><input type="checkbox" checked="{{P.impChecked}}" onChange="{{toggleImpChecked}}" style="width:18px;height:18px;accent-color:#298737">プレビューで動きを確かめた <span style="color:#D91C0B;font-size:12px;font-weight:bold">必須</span></label>
@@ -571,7 +567,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <sc-if value="{{relBuilt}}" hint-placeholder-val="{{ false }}">
 <div style="padding:14px;background:#F5F6F6;border-radius:10px;display:flex;flex-direction:column;gap:8px">
-<div style="font-weight:bold">配布版ができました（{{nextVersion}}）</div>
 <div style="display:flex;flex-wrap:wrap;gap:8px">
 <sc-if value="{{P.rel.win}}" hint-placeholder-val="{{ true }}"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:13px;font-weight:bold;min-height:40px">Windows 版をダウンロード</button></sc-if>
 <sc-if value="{{P.rel.mac}}" hint-placeholder-val="{{ false }}"><button onClick="{{download}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:13px;font-weight:bold;min-height:40px">Mac 版をダウンロード</button></sc-if>
@@ -585,11 +580,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 
 </div>
-<div style="position:sticky;bottom:0;z-index:6;background:#FFFFFF;border-top:1px solid #D8D9DA;margin:24px -24px -24px;padding:12px 24px;border-radius:0 0 12px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">
-<sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px">内容をチェックする ✓</button></sc-if>
-<span role="status" style="font-size:13px;color:{{footMsgFg}};font-weight:bold;flex-grow:1;text-align:right">{{footMsg}}</span>
-<button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:12px 26px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px">次のステップへ進む →</button>
+<footer style="position:fixed;left:0;right:0;bottom:0;z-index:28;background:#FFFFFF;border-top:1px solid #D8D9DA;box-shadow:0 -2px 8px rgba(8,18,26,.06)">
+<div style="max-width:1440px;margin:0 auto;padding:12px 24px;box-sizing:border-box;display:flex;align-items:center;gap:16px">
+<div style="flex:1 1 0;min-width:0;display:flex">
+<sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px;white-space:nowrap">内容をチェックする ✓</button></sc-if>
 </div>
+<div role="status" aria-live="polite" style="flex:2 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px">
+<span aria-label="{{footKindLabel}}" style="width:22px;height:22px;border-radius:999px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:{{footIconBg}};color:#FFFFFF;font-size:13px;font-weight:bold">{{footIcon}}</span>
+<span style="font-size:13px;font-weight:bold;color:{{footMsgFg}};overflow:hidden;text-overflow:ellipsis">{{footMsg}}</span>
+</div>
+<div style="flex:1 1 0;min-width:0;display:flex;justify-content:flex-end">
+<button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:12px 26px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px;white-space:nowrap">次のステップへ進む →</button>
+</div>
+</div>
+</footer>
 </sc-if>
 </section>
 
@@ -949,6 +953,17 @@ class Component extends DCLogic {
     const pct = tk ? Math.round(Math.max(ti, 0.3) / tn * 100) : 0;
 
     const ivLogOn = st.ivLogOpen == null ? P.iv === 'done' : st.ivLogOpen;
+    const inBuild = (vs === 4 || vs === 5);
+    const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています。下の作業の記録に、いまの作業が流れます'
+      : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています。下の作業の記録に、いまの作業が流れます'
+      : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作を確認」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
+      : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
+      : inBuild && P.stage === 'release' && P.rel.built && !P.rel.checked ? '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます'
+      : '';
+    const footSt = vs === 0
+      ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : (P.checked && !blockMsg ? {kind:'success', text:'チェックが済みました。次のステップへ進めます'} : {kind:'info', text:'「内容をチェックする」を押してから進みます'}))
+      : (notice ? {kind: /できました|作りました/.test(notice) ? 'success' : 'info', text:notice} : (blockMsg ? {kind:'warning', text:blockMsg} : {kind:'success', text:'次のステップへ進めます'}));
+    const FOOT = {error:{icon:'×', bg:'#D91C0B', fg:'#D91C0B', label:'誤り'}, warning:{icon:'!', bg:'#B25E00', fg:'#8C4A00', label:'注意'}, success:{icon:'✓', bg:'#298737', fg:'#237B31', label:'完了'}, info:{icon:'i', bg:'#0067C0', fg:'#08121A', label:'お知らせ'}};
     const doNext = () => {
       const cur = P.cur;
       this.upd(p => {
@@ -1109,12 +1124,7 @@ class Component extends DCLogic {
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
       needCheck: vs === 0,
       nextDisabled: !!blockMsg || (vs === 0 && !P.checked),
-      footMsg: vs === 0
-        ? ((st.footErr && blockMsg) ? blockMsg : (P.checked && !blockMsg ? 'チェックが済みました。次のステップへ進めます' : '「内容をチェックする」を押してから進みます'))
-        : (blockMsg || '次のステップへ進めます'),
-      footMsgFg: vs === 0
-        ? ((st.footErr && blockMsg) ? '#D91C0B' : (P.checked && !blockMsg ? '#237B31' : '#464D53'))
-        : (blockMsg ? '#D91C0B' : '#237B31'),
+      footMsg: footSt.text, footMsgFg: FOOT[footSt.kind].fg, footIcon: FOOT[footSt.kind].icon, footIconBg: FOOT[footSt.kind].bg, footKindLabel: FOOT[footSt.kind].label,
       checkStep: () => {
         if (blockMsg) { this.setState({footErr:true}); return; }
         const cur = P.cur;
