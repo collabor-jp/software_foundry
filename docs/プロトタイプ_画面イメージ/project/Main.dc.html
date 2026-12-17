@@ -359,10 +359,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{docShowFull}}" hint-placeholder-val="{{ false }}">
 <pre role="tabpanel" style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;white-space:pre-wrap">{{docCard.full}}</pre>
 </sc-if>
-<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:16px">
+<div role="tablist" aria-label="直し方" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin:16px 0 10px">
+<sc-for list="{{docFixTabs}}" as="fm" hint-placeholder-count="2"><button role="tab" aria-selected="{{fm.selected}}" onClick="{{fm.pick}}" style="background:none;border:none;border-bottom:3px solid {{fm.line}};color:{{fm.fg}};padding:8px 16px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{fm.label}}</button></sc-for>
+</div>
+<sc-if value="{{docFixDirect}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+<textarea rows="6" value="{{docFullDraft}}" disabled="{{docChecked}}" onChange="{{setDocFullDraft}}" aria-label="全文" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea>
+<button onClick="{{saveDocFull}}" disabled="{{docFullOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">保存する</button>
+</div>
+</sc-if>
+<sc-if value="{{docFixAi}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start">
 <textarea rows="2" value="{{P.docFixDraft}}" disabled="{{docChecked}}" onChange="{{setDocFixDraft}}" aria-label="業務に合わないところ" placeholder="業務に合わないところ（あれば）。例: 返却予定日の初期値は 7 日後にしてほしい" style="flex:1 1 320px;min-width:0;padding:10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;resize:vertical;box-sizing:border-box"></textarea>
 <button onClick="{{sendDocFix}}" disabled="{{docFixOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">修正内容を提案</button>
 </div>
+</sc-if>
 <div style="border-top:1px solid #EBECED;margin-top:16px;padding-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold;cursor:pointer;flex-grow:1">
 <input type="checkbox" checked="{{docChecked}}" onChange="{{toggleDocCheck}}" style="width:20px;height:20px;accent-color:#298737">内容を確認
@@ -439,7 +450,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{showImp}}" hint-placeholder-val="{{ true }}">
 <sc-if value="{{impSelecting}}" hint-placeholder-val="{{ true }}">
 <sc-if value="{{hasPending}}" hint-placeholder-val="{{ false }}"><div style="margin-bottom:12px;padding:10px 14px;background:#F3FAF4;border:1px solid #C6E5C9;border-radius:8px;font-size:13px">まだリリースしていない修正: <b>{{pendingText}}</b>（次にリリースするときに、まとめて出します）</div></sc-if>
-<h3 style="font-size:15px;margin:0 0 8px">バックログ</h3>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><h3 style="font-size:15px;margin:0">バックログ</h3><button onClick="{{openBlDlg}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">＋ バックログの追加</button></div>
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
 <thead><tr><th scope="col" style="width:14%">B 番号</th><th scope="col" style="width:56%">項目</th><th scope="col" style="width:30%"><br></th></tr></thead>
@@ -450,7 +461,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
-<div style="display:flex;justify-content:flex-end;margin-top:10px"><button onClick="{{openBlDlg}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">＋ バックログの追加</button></div>
 </sc-if>
 <sc-if value="{{impPlan}}" hint-placeholder-val="{{ false }}">
 <div style="margin-top:16px;border:1px solid #C6E5C9;background:#F3FAF4;border-radius:12px;padding:16px">
@@ -464,15 +474,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <ul role="tabpanel" style="margin:0;padding-left:20px;font-size:13px"><li>先に直す文書: PRD の機能要件と受け入れ条件</li><li>足す受け入れ条件: 1 件</li></ul>
 </sc-if>
 <sc-if value="{{planShowFull}}" hint-placeholder-val="{{ false }}">
-<pre role="tabpanel" style="margin:0;background:#FFFFFF;border-radius:8px;padding:12px;font-size:13px;white-space:pre-wrap">計画（全文）
-1. 直す文書と箇所: PRD の機能要件・受け入れ条件 …
-2. 足す受け入れ条件: …
-3. 直すコードとテスト: …</pre>
+<pre role="tabpanel" style="margin:0;background:#FFFFFF;border-radius:8px;padding:12px;font-size:13px;white-space:pre-wrap">{{impPlanFull}}</pre>
 </sc-if>
-<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+<div role="tablist" aria-label="直し方" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin:16px 0 10px">
+<sc-for list="{{impFixTabs}}" as="fm" hint-placeholder-count="2"><button role="tab" aria-selected="{{fm.selected}}" onClick="{{fm.pick}}" style="background:none;border:none;border-bottom:3px solid {{fm.line}};color:{{fm.fg}};padding:8px 16px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{fm.label}}</button></sc-for>
+</div>
+<sc-if value="{{impFixDirect}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+<textarea rows="6" value="{{impFullDraft}}" onChange="{{setImpFullDraft}}" aria-label="計画の全文" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea>
+<button onClick="{{saveImpFull}}" disabled="{{impFullSame}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">保存する</button>
+</div>
+</sc-if>
+<sc-if value="{{impFixAi}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
 <textarea rows="3" value="{{P.impFixDraft}}" onChange="{{setImpFixDraft}}" aria-label="計画で直したいこと" placeholder="計画で直したいことを書きます&#10;例: 受け入れ条件に「延長は 1 回まで」を足す" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;resize:vertical;background:#FFFFFF"></textarea>
 <button onClick="{{sendImpFix}}" disabled="{{impFixEmpty}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">計画の修正</button>
 </div>
+</sc-if>
 <sc-if value="{{impFixed}}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#464D53;margin-top:6px">計画を {{P.impFixes}} 回直しました（履歴に残っています）</div></sc-if>
 <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end">
 <button onClick="{{approveImp}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この計画で進める</button>
@@ -883,7 +901,7 @@ const SUBDESC = [[],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画のサマリを確かめます。直したいことがあれば書いて「計画の修正」を押します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','Windows・Mac の配布版と AWS へのデプロイを、タブで切り替えます。それぞれ必要な情報を入れて「配布版を作る」か「デプロイする」を押し、確かめたら ✓ を付けます。1 つ以上確かめると、次のステップへ進めます。「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
-function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, planChk:[false,false,false], pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}, opened:{win:false, mac:false, aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, docChk:[false,false,false,false], hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -1049,7 +1067,7 @@ class Component extends DCLogic {
           if (p.hours[cur] == null) p.hours[cur] = 0.6;
           if (cur === 4) { p.hours[5] = null; p.cur = 5; } else { p.backlog = p.backlog.filter(b => b.id !== p.impId); }
           p.released = true; p.version = relVer; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null;
-          p.rel = {tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}, opened:{win:false, mac:false, aws:false}}; p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.pendingFixes = []; p.impFixDraft = ''; p.impFixes = 0; p.dest = -1;
+          p.rel = {tab:'win', built:{win:false, mac:false, aws:false}, checked:{win:false, mac:false, aws:false}, opened:{win:false, mac:false, aws:false}}; p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.pendingFixes = []; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1;
           return p;
         }
         if (p.hours[cur] == null) p.hours[cur] = 0.6;
@@ -1103,7 +1121,7 @@ class Component extends DCLogic {
         () => this.upd(p => { p.pvFixDraft = ''; p.pvOpened = false; return this.addHist(p, 'プレビューを直した: ' + txt); })); },
       toRelease: () => this.upd(p => { p.stage = 'release'; return p; }),
       impGoDisabled: !P.impChecked || P.dest < 0,
-      impGo: () => this.upd(p => { if (p.dest === 7) { const id = p.impId; p.backlog = p.backlog.filter(b => b.id !== id); p.pendingFixes = (p.pendingFixes || []).concat([id]); p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.impFixDraft = ''; p.impFixes = 0; p.dest = -1; return this.addHist(p, id + ' を作った。リリースせずに次の修正に取り組む'); }
+      impGo: () => this.upd(p => { if (p.dest === 7) { const id = p.impId; p.backlog = p.backlog.filter(b => b.id !== id); p.pendingFixes = (p.pendingFixes || []).concat([id]); p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1; return this.addHist(p, id + ' を作った。リリースせずに次の修正に取り組む'); }
         p.stage = p.dest === 5 ? 'review' : 'release'; p.rv = 'start'; p.review = 'select'; return this.addHist(p, p.dest === 5 ? 'レビューとテストへ進んだ' : 'レビューとテストを飛ばしてリリースへ進んだ'); }),
       planViewTabs: [['sum','サマリ'],['full','全文']].map(t => ({label:t[1], selected: (st.planTab || 'sum') === t[0] ? 'true' : 'false', line: (st.planTab || 'sum') === t[0] ? '#298737' : 'transparent', fg: (st.planTab || 'sum') === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({planTab:t[0]})})),
       planShowSum: (st.planTab || 'sum') === 'sum', planShowFull: st.planTab === 'full',
@@ -1144,6 +1162,12 @@ class Component extends DCLogic {
       docShowSum: st.docTab === 'sum', docShowFull: st.docTab === 'full',
       setDocFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.docFixDraft = v; return p; }); },
       docFixEmpty: !P.docFixDraft.trim(),
+      docFixTabs: [['direct','直接内容を修正'],['ai','生成 AI に依頼']].map(t => { const on = (st.docFixMode || 'ai') === t[0]; return {label:t[1], selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.setState({docFixMode:t[0]})}; }),
+      docFixDirect: st.docFixMode === 'direct', docFixAi: (st.docFixMode || 'ai') === 'ai',
+      docFullDraft: (st.docFullDraft && st.docFullDraft.di === di) ? st.docFullDraft.text : (P.docEdits[di] || DOCS[di]).full,
+      docFullOff: !!P.docChk[di] || !(st.docFullDraft && st.docFullDraft.di === di && st.docFullDraft.text !== (P.docEdits[di] || DOCS[di]).full),
+      setDocFullDraft: (e) => this.setState({docFullDraft:{di, text:e.target.value}}),
+      saveDocFull: () => { const d = st.docFullDraft; if (!d || d.di !== di) return; this.setState({docFullDraft:null}); this.upd(p => { const cur = p.docEdits[di] || DOCS[di]; p.docEdits = p.docEdits.slice(); p.docEdits[di] = Object.assign({}, cur, {full: d.text}); return this.addHist(p, DOCS[di].title + 'の全文を直接直した'); }); },
       docFixOff: !(P.docFixDraft || '').trim() || !!P.docChk[di],
       sendDocFix: () => {
         const cur = P.docEdits[di] || DOCS[di], ask = P.docFixDraft.trim(), k = cur.items.length - 1;
@@ -1222,10 +1246,17 @@ class Component extends DCLogic {
       closeBlDlg: () => this.setState({blDlg:false, blDraft:''}),
       setBlDraft: (e) => this.setState({blDraft: e.target.value}),
       addBacklog: () => { const txt = (st.blDraft || '').trim(); if (!txt) return; this.setState({blDlg:false, blDraft:''}); this.upd(p => { const id = 'B-0' + (20 + p.backlog.length); p.backlog = p.backlog.concat([{id, text:txt}]); return this.addHist(p, id + ' をバックログに追加した'); }); },
+      impPlanFull: P.impPlanFull || '計画（全文）\n1. 直す文書と箇所: PRD の機能要件・受け入れ条件 …\n2. 足す受け入れ条件: …\n3. 直すコードとテスト: …',
+      impFixTabs: [['direct','直接内容を修正'],['ai','生成 AI に依頼']].map(t => { const on = (st.impFixMode || 'ai') === t[0]; return {label:t[1], selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.setState({impFixMode:t[0]})}; }),
+      impFixDirect: st.impFixMode === 'direct', impFixAi: (st.impFixMode || 'ai') === 'ai',
+      impFullDraft: st.impFullDraft != null ? st.impFullDraft : (P.impPlanFull || '計画（全文）\n1. 直す文書と箇所: PRD の機能要件・受け入れ条件 …\n2. 足す受け入れ条件: …\n3. 直すコードとテスト: …'),
+      impFullSame: st.impFullDraft == null || st.impFullDraft === (P.impPlanFull || '計画（全文）\n1. 直す文書と箇所: PRD の機能要件・受け入れ条件 …\n2. 足す受け入れ条件: …\n3. 直すコードとテスト: …'),
+      setImpFullDraft: (e) => this.setState({impFullDraft: e.target.value}),
+      saveImpFull: () => { const t = st.impFullDraft; if (t == null) return; this.setState({impFullDraft:null}); this.upd(p => { p.impPlanFull = t; p.impFixes = (p.impFixes || 0) + 1; return this.addHist(p, '計画の全文を直接直した'); }); },
       setImpFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.impFixDraft = v; return p; }); },
       impFixEmpty: !(P.impFixDraft || '').trim(), impFixed: (P.impFixes || 0) > 0,
       sendImpFix: () => { const txt = (P.impFixDraft || '').trim(); if (!txt) return; this.run('計画を直しています', ['直したいことを読んでいます','計画を直しています','直した計画を履歴に残しています'],
-        () => this.upd(p => { p.impFixDraft = ''; p.impFixes = (p.impFixes || 0) + 1; return this.addHist(p, '計画を直した: ' + txt); })); },
+        () => this.upd(p => { p.impFixDraft = ''; p.impFixes = (p.impFixes || 0) + 1; p.impPlanFull = (p.impPlanFull || '計画（全文）\n1. 直す文書と箇所: PRD の機能要件・受け入れ条件 …\n2. 足す受け入れ条件: …\n3. 直すコードとテスト: …') + '\n（AI が直した: ' + txt + '）'; return this.addHist(p, '計画を直した: ' + txt); })); },
       impPlan: P.imp === 'plan', impBuilt: P.imp === 'built', impId: P.impId,
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
