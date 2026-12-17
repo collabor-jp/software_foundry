@@ -371,7 +371,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <input type="checkbox" checked="{{docChecked}}" onChange="{{toggleDocCheck}}" style="width:20px;height:20px;accent-color:#298737">内容を確認
 </label>
 <button onClick="{{docPrev}}" disabled="{{docIsFirst}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
-<button onClick="{{docNext}}" disabled="{{docNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button>
+<sc-if value="{{docNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{docNext}}" disabled="{{docNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
+<sc-if value="{{docIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次のステップへ進む →</button></sc-if>
 </div>
 </div>
 </sc-if>
@@ -953,7 +954,7 @@ class Component extends DCLogic {
     const pct = tk ? Math.round(Math.max(ti, 0.3) / tn * 100) : 0;
 
     const ivLogOn = st.ivLogOpen == null ? P.iv === 'done' : st.ivLogOpen;
-    const showNext = SUBS[vs].length === 0 || subActive >= SUBS[vs].length - 1;
+    const showNext = vs !== 3 && (SUBS[vs].length === 0 || subActive >= SUBS[vs].length - 1);
     const inBuild = (vs === 4 || vs === 5);
     const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています。下の作業の記録に、いまの作業が流れます'
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています。下の作業の記録に、いまの作業が流れます'
@@ -963,7 +964,7 @@ class Component extends DCLogic {
       : '';
     const footSt = vs === 0
       ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : (P.checked && !blockMsg ? {kind:'success', text:'チェックが済みました。次のステップへ進めます'} : {kind:'info', text:'「内容をチェックする」を押してから進みます'}))
-      : (notice ? {kind: /できました|作りました/.test(notice) ? 'success' : 'info', text:notice} : (blockMsg ? (vs === 3 ? {kind:'none', text:''} : {kind:'warning', text:blockMsg}) : {kind:'success', text:'次のステップへ進めます'}));
+      : (notice ? {kind: /できました|作りました/.test(notice) ? 'success' : 'info', text:notice} : (blockMsg ? ((vs === 1 || vs === 3) ? {kind:'none', text:''} : {kind:'warning', text:blockMsg}) : {kind:'success', text:'次のステップへ進めます'}));
     const FOOT = {error:{icon:'×', bg:'#D91C0B', fg:'#D91C0B', label:'誤り'}, warning:{icon:'!', bg:'#B25E00', fg:'#8C4A00', label:'注意'}, success:{icon:'✓', bg:'#298737', fg:'#237B31', label:'完了'}, info:{icon:'i', bg:'#0067C0', fg:'#08121A', label:'お知らせ'}, none:{icon:'', bg:'transparent', fg:'#08121A', label:''}};
     const doNext = () => {
       const cur = P.cur;
@@ -1058,7 +1059,7 @@ class Component extends DCLogic {
       layoutChoices: layoutIdxs.map(i => ({no:String(i + 1).padStart(2,'0'), name:LAYOUTS[i], tag: suggested.indexOf(i) === 0 ? 'AI のおすすめ' : (suggested.indexOf(i) > 0 ? 'AI の候補' : '　'), border: suggested.indexOf(i) === 0 ? '#298737' : '#D8D9DA', pick: () => applyFix(i)})),
       allLayoutsLabel: st.allLayouts ? 'おすすめだけに戻す' : 'ほかの型も見る（20 種）', toggleAllLayouts: () => this.setState({allLayouts: !st.allLayouts}),
       cancelLayout: () => this.setState({pickLayout:false, allLayouts:false}),
-      docCard: P.docEdits[di] || DOCS[di], docIdxLabel: (di + 1) + ' / ' + DOCS.length, docChecked: P.docChk[di], docIsFirst: di === 0,
+      docCard: P.docEdits[di] || DOCS[di], docIdxLabel: (di + 1) + ' / ' + DOCS.length, docChecked: P.docChk[di], docIsFirst: di === 0, docIsLast: di === DOCS.length - 1, docNotLast: di !== DOCS.length - 1,
       docNextDisabled: !P.docChk[di] || di === DOCS.length - 1,
       toggleDocCheck: () => this.upd(p => { p.docChk = p.docChk.slice(); p.docChk[di] = !p.docChk[di]; if (p.docChk[di]) this.addHist(p, DOCS[di].title + 'を確かめた'); return p; }),
       docPrev: () => this.upd(p => { p.docIdx = Math.max(0, di - 1); p.docFixDraft = ''; return p; }, {docTab:'sum'}),
