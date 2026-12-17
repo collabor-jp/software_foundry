@@ -19,7 +19,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #0091FF;outline-offset:1px}
 .t{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .t thead th{position:sticky;top:65px;z-index:2}
-.pj .t thead th{top:121px}
+.pj .t thead th{top:65px}
 .t th{background:#F5F6F6;color:#464D53;font-weight:bold;text-align:left;padding:10px 12px;border-bottom:1px solid #D8D9DA}
 .t td{padding:10px 12px;border-bottom:1px solid #EBECED;vertical-align:top;background:#FFFFFF}
 .t tbody tr:last-child td{border-bottom:none}
@@ -33,7 +33,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="max-width:1440px;margin:0 auto;padding:0 24px;height:64px;box-sizing:border-box;display:flex;align-items:center;gap:16px">
 <div style="display:flex;align-items:center;gap:10px;flex-grow:1;min-width:0">
 <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="24" height="24" rx="12" fill="#298737"></rect><path d="M9 19V9h8M9 14h6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-<div style="font-weight:bold;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">業務アプリ作成ソフトウェアファクトリー</div>
+<div style="font-weight:bold;font-size:15px;white-space:nowrap;flex-shrink:0">業務アプリ作成ソフトウェアファクトリー</div>
+<sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}">
+<nav aria-label="パンくずリスト" style="min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;overflow:hidden;margin-left:8px">
+<span aria-hidden="true" style="color:#686E73">›</span>
+<button onClick="{{goProjects}}" style="border:none;background:none;color:#237B31;padding:0;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
+<span aria-hidden="true" style="color:#686E73">›</span>
+<h1 style="margin:0;font-size:14px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
+<span aria-hidden="true" style="color:#686E73">›</span><span style="color:#464D53">{{curPhaseLabel}}</span>
+<span aria-hidden="true" style="color:#686E73">›</span><b>{{curStepNum}}. {{curStepLabel}}</b>
+</nav>
+</sc-if>
 </div>
 <nav style="display:flex;gap:4px" aria-label="メニュー">
 <button onClick="{{goProjects}}" style="border:none;background:{{navProjectsBg}};color:{{navProjectsFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
@@ -43,20 +53,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </header>
 
-<sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}">
-<div style="position:sticky;top:65px;z-index:25;background:#F5F6F6;border-bottom:1px solid #EBECED">
-<div style="max-width:1440px;margin:0 auto;padding:0 24px;height:56px;box-sizing:border-box;display:flex;align-items:center;gap:12px">
-<nav aria-label="パンくずリスト" style="flex-grow:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;overflow:hidden">
-<button onClick="{{goProjects}}" style="border:none;background:none;color:#237B31;padding:0;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
-<span aria-hidden="true" style="color:#686E73">›</span>
-<h1 style="margin:0;font-size:14px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
-<span aria-hidden="true" style="color:#686E73">›</span><span style="color:#464D53">{{curPhaseLabel}}</span>
-<span aria-hidden="true" style="color:#686E73">›</span><b>{{curStepNum}}. {{curStepLabel}}</b>
-</nav>
-<span style="font-size:12px;color:#464D53;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:999px;padding:4px 12px;white-space:nowrap">作ったアプリの AI サービス: {{aiService}}（企業の設定）</span>
-</div>
-</div>
-</sc-if>
 
 <sc-if value="{{toast}}" hint-placeholder-val="{{ false }}">
 <div role="status" style="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;background:#08121A;color:#FFFFFF;padding:10px 18px;border-radius:999px;font-size:13px;max-width:90vw">{{toast}}</div>
@@ -101,7 +97,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div class="pj" style="display:flex;gap:16px;align-items:flex-start">
 
 <!-- 左: フェーズとステップ -->
-<nav aria-label="フェーズとステップ" style="flex:0 0 {{navWidth}};position:sticky;top:137px;max-height:calc(100vh - 153px);overflow-y:auto;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;box-sizing:border-box;padding:8px">
+<nav aria-label="フェーズとステップ" style="flex:0 0 {{navWidth}};position:sticky;top:81px;max-height:calc(100vh - 97px);overflow-y:auto;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;box-sizing:border-box;padding:8px">
 <sc-if value="{{navOpen}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex;align-items:center;padding:4px 4px 8px 8px">
 <div style="font-size:14px;font-weight:bold;color:#464D53;flex-grow:1">フェーズとステップ</div>
@@ -172,6 +168,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 <sc-if value="{{historyClosed}}" hint-placeholder-val="{{ true }}">
+<div style="min-height:calc(100vh - 236px)">
 <sc-if value="{{hasStepper}}" hint-placeholder-val="{{ false }}">
 <ol aria-label="このステップの段階" style="list-style:none;margin:0 0 20px;padding:14px 16px;display:flex;align-items:center;gap:8px;background:#F5F6F6;border-radius:10px">
 <sc-for list="{{stepper}}" as="sp" hint-placeholder-count="3">
@@ -273,9 +270,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{answerFree}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap">自由記述で回答</button>
 </div>
 </div>
-</sc-if>
-<sc-if value="{{ivDone}}" hint-placeholder-val="{{ false }}">
-<div style="background:#E7F5E9;color:#186B27;border-radius:8px;padding:12px 14px;font-size:13px">企画インタビューを終えました。企画書の初期版とインタビュー記録ができています。</div>
 </sc-if>
 <sc-if value="{{hasAnswers}}" hint-placeholder-val="{{ false }}">
 <button onClick="{{toggleIvLog}}" aria-expanded="{{ivLogExpanded}}" style="margin-top:16px;display:flex;align-items:center;gap:8px;width:100%;background:#F5F6F6;border:1px solid #D8D9DA;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:14px;font-weight:bold;color:#08121A;min-height:40px;text-align:left">
@@ -542,7 +536,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">選んだテストとレビューを始める（{{testCount}} 種）</button></div>
 </sc-if>
 <sc-if value="{{reviewTriage}}" hint-placeholder-val="{{ false }}">
-<div style="font-size:13px;color:#464D53;margin-bottom:10px">AI が振り分けた案です。変えたいものだけ直して、確定してください。通らなかった受け入れ条件は「すぐ修正する」から変えられません。</div>
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
 <thead><tr><th scope="col" style="width:10%">番号</th><th scope="col" style="width:36%">内容</th><th scope="col" style="width:36%">振り分け</th><th scope="col" style="width:18%">理由</th></tr></thead>
@@ -561,8 +554,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:14px;font-weight:bold;min-height:48px">この振り分けで直す</button></div>
 </sc-if>
 <sc-if value="{{reviewFixed}}" hint-placeholder-val="{{ false }}">
-<div style="background:#E7F5E9;color:#186B27;border-radius:8px;padding:12px 14px;font-size:13px">「すぐ修正する」をすべて直し、受け入れ条件がすべて通りました。「後回し」「修正しない」はバックログに足しました。</div>
-<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{toRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースへ進む</button></div>
+<div style="display:flex;justify-content:flex-end"><button onClick="{{toRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">リリースへ進む</button></div>
 </sc-if>
 </sc-if>
 
@@ -592,6 +584,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 </sc-if>
 
+</div>
 <div style="position:sticky;bottom:0;z-index:6;background:#FFFFFF;border-top:1px solid #D8D9DA;margin:24px -24px -24px;padding:12px 24px;border-radius:0 0 12px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:12px">
 <sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:10px 22px;cursor:pointer;font-size:15px;font-weight:bold;min-height:48px">内容をチェックする ✓</button></sc-if>
 <span role="status" style="font-size:13px;color:{{footMsgFg}};font-weight:bold;flex-grow:1;text-align:right">{{footMsg}}</span>
@@ -605,8 +598,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <!-- 管理画面 -->
 <sc-if value="{{isAdmin}}" hint-placeholder-val="{{ false }}">
-<h1 style="margin:0;font-size:24px">管理画面</h1>
-<p style="margin:4px 0 20px;color:#464D53">フェーズとステップごとの、始めから終わりまでの時間です。どこで止まっているかを見ます。</p>
+<h1 style="margin:0 0 12px;font-size:24px">管理画面</h1>
+<div role="tablist" aria-label="管理画面の切り替え" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:20px">
+<sc-for list="{{adminTabs}}" as="tb" hint-placeholder-count="2">
+<button role="tab" aria-selected="{{tb.selected}}" onClick="{{tb.pick}}" style="background:none;border:none;border-bottom:3px solid {{tb.line}};color:{{tb.fg}};padding:8px 16px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{tb.label}}</button>
+</sc-for>
+</div>
+<sc-if value="{{adminUsage}}" hint-placeholder-val="{{ true }}">
+<p style="margin:0 0 16px;color:#464D53">フェーズとステップごとの、始めから終わりまでの時間です。どこで止まっているかを見ます。</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:20px">
 <div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:16px"><div style="font-size:12px;color:#464D53">初版をリリースしたプロジェクト</div><div style="font-size:26px;font-weight:bold">{{releasedCount}} / {{projectCount}}</div></div>
 <div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:16px"><div style="font-size:12px;color:#464D53">リリースまでの時間（平均）</div><div style="font-size:26px;font-weight:bold">{{avgRelease}}</div></div>
@@ -629,6 +628,45 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </table>
 </div>
 <p style="font-size:12px;color:#464D53;margin-top:8px">時間の単位は時間。5. アプリ作成は、レビューとテスト・リリースを含みます。6. の改善は、改善 1 件ごとの合計です。</p>
+</sc-if>
+<sc-if value="{{adminAi}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0 0 16px;color:#464D53">使う生成 AI を選び、接続の情報を入れます。ファクトリーがアプリを作るときに使う AI と、作ったアプリの中で使う AI を、それぞれ設定します。</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px">
+<sc-for list="{{aiTargets}}" as="g" hint-placeholder-count="2">
+<section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px">
+<div><h2 style="margin:0;font-size:16px">{{g.title}}</h2><div style="font-size:12px;color:#464D53;margin-top:2px">{{g.desc}}</div></div>
+<fieldset style="border:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap">
+<legend style="font-size:13px;font-weight:bold;margin-bottom:6px">生成 AI <span style="color:#D91C0B;font-size:12px">必須</span></legend>
+<sc-for list="{{g.provs}}" as="pv" hint-placeholder-count="2">
+<label style="display:flex;gap:8px;align-items:center;border:2px solid {{pv.border}};background:{{pv.bg}};border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px;font-weight:bold">
+<input type="radio" name="{{g.key}}" checked="{{pv.on}}" onChange="{{pv.pick}}" style="width:18px;height:18px;accent-color:#298737">{{pv.label}}
+</label>
+</sc-for>
+</fieldset>
+<sc-if value="{{g.isAoai}}" hint-placeholder-val="{{ true }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">エンドポイント <input defaultValue="{{g.aoaiEndpoint}}" placeholder="https://（リソース名）.openai.azure.com/" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">デプロイ名 <input defaultValue="{{g.aoaiDeploy}}" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API バージョン <input defaultValue="2025-04-01-preview" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+</div>
+</sc-if>
+<sc-if value="{{g.isAnthropic}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
+<select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select>
+</label>
+</sc-if>
+<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:12px">
+<span role="status" style="font-size:12px;font-weight:bold;color:{{g.statusFg}};flex-grow:1">{{g.status}}</span>
+<button onClick="{{g.test}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>
+<button onClick="{{g.save}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button>
+</div>
+</section>
+</sc-for>
+</div>
+<p style="font-size:12px;color:#464D53;margin-top:8px">API キーは保存すると伏せ字で表示し、画面には出しません。設定は、この企業のすべてのプロジェクトに使います。</p>
+</sc-if>
 </sc-if>
 
 </main>
@@ -760,7 +798,7 @@ const SUBS = [[],
   ['実装計画','アプリ作成','プレビュー','レビューとテスト','リリース'],
   ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビューとテスト','リリース']];
 const SUBDESC = [[],
-  ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。次のステップへ進めます。'],
+  ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読み、業務に合っていれば「内容を確認」に ✓ を付けます。' + (i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。')),
   ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら「この計画で作る」を押します。','AI が初版を作っています。下の作業の記録に、いまの作業が流れます。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作を確認」を押します（プレビューを開くと押せます）。','実装が終わりました。全部のテストを流すと時間がかかるので、どのテストをするかを選びます。受け入れテストはいつも含めます。AI のレビューとテストの指摘を振り分けて直します。初版では、レビューとテストは省けません。','配布版を作ってダウンロードし、起動して確かめたら ✓ を付けます。','配布版を確かめました。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
@@ -777,7 +815,8 @@ class Component extends DCLogic {
     const t = () => Object.assign({}, tests);
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, fullOpen:false, chatOpen:false, toast:'', seq:20,
-      pickLayout:false, allLayouts:false, task:null,
+      pickLayout:false, allLayouts:false, task:null, adminTab:'usage',
+      aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'aoai', status:'接続できています（12/15 に確かめた）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
         mk({id:'p1', name:'備品管理アプリ', folder:'equipment_inventory', owner:'佐藤 美咲', started:'2026-12-15', cur:2, protoSub:1, hours:[0.3,1.4,null,null,null,null], hasData:true,
@@ -939,12 +978,14 @@ class Component extends DCLogic {
       goProjects: () => this.setState({view:'projects', historyOpen:false}),
       goAdmin: () => this.setState({view:'admin', historyOpen:false}),
       newProject: () => { const id = 'p' + (st.projects.length + 1); this.setState({projects: st.projects.concat([mk({id, name:'', folder:'', owner:me, started:'2026-12-17', cur:0, hours:[null,null,null,null,null,null], tests:Object.assign({}, st.projects[0].tests), history:[{at:'12/17 13:00', step:0, text:'プロジェクトを作った'}]})]), view:'project', pid:id}); },
-      myProjects, P: Object.assign({}, P, {displayName: P.name || '新しいプロジェクト'}), aiService:'Claude',
+      myProjects, P: Object.assign({}, P, {displayName: P.name || '新しいプロジェクト'}), 
       historyCount: P.history.length, historyOpen: st.historyOpen, historyExpanded: st.historyOpen ? 'true' : 'false',
       toggleHistory: () => this.setState({historyOpen: !st.historyOpen}),
       historyBtnBg: st.historyOpen ? '#298737' : '#FFFFFF', historyBtnFg: st.historyOpen ? '#FFFFFF' : '#237B31',
       hasStepper: SUBS[vs].length > 0, stepper: stepperView,
       subDesc: (vs === 2 && subActive === 0 && P.protoVer > 0) ? 'デザインシステムを選び直します。直した内容はそのまま残り、デザインシステムだけが変わります（作り直しにはなりません）。'
+        : ((vs === 4 || vs === 5) && P.stage === 'review' && P.review === 'triage') ? 'AI が振り分けた指摘を確かめ、変えたいものだけ直して「この振り分けで直す」を押します。通らなかった受け入れ条件は「すぐ修正する」から変えられません。'
+        : ((vs === 4 || vs === 5) && P.stage === 'review' && P.review === 'fixed') ? '「すぐ修正する」をすべて直し、受け入れ条件がすべて通りました。「後回し」「修正しない」はバックログに足しました。「リリースへ進む」を押します。'
         : (SUBDESC[vs].length ? (SUBDESC[vs][Math.min(subActive, SUBDESC[vs].length - 1)]) : ''),
       densityLabel: P.density >= 0 ? DENS[P.density].label : '',
       ivBack: () => this.upd(p => { p.iv = 'density'; return p; }),
@@ -1125,6 +1166,19 @@ class Component extends DCLogic {
       taskOpen: !!tk, taskTitle: tk ? tk.title : '', taskPct: pct, taskOffset: (314.16 * (1 - pct / 100)).toFixed(1),
       taskNow: tk ? (ti >= tn ? '終わりました' : tk.lines[ti] + '…') : '',
       taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73')})) : [],
+      adminTabs: [['usage','利用状況'],['ai','生成 AI の設定']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
+      adminUsage: st.adminTab === 'usage', adminAi: st.adminTab === 'ai',
+      aiTargets: [['factory','ファクトリーが使う AI','要件定義書・設計書やアプリを作るときに使います'],['app','作ったアプリの中で使う AI','業務担当者が作ったアプリが、業務の中で呼び出します']].map(t => {
+        const c = st.aiCfg[t[0]];
+        const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[t[0]] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
+        return {key:'ai-' + t[0], title:t[1], desc:t[2], isAoai: c.prov === 'aoai', isAnthropic: c.prov === 'anthropic',
+          aoaiEndpoint:'https://example-corp.openai.azure.com/', aoaiDeploy: t[0] === 'factory' ? 'gpt-factory' : 'gpt-app', secret:'••••••••••••',
+          status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
+          provs: [['aoai','AOAI（Azure OpenAI）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], on: c.prov === p[0], border: c.prov === p[0] ? '#298737' : '#D8D9DA', bg: c.prov === p[0] ? '#E7F5E9' : '#FFFFFF',
+            pick: () => setCfg({prov:p[0], status:'まだ確かめていません', ok:false})})),
+          test: () => this.run('接続を確かめています', ['入れた情報を読んでいます', (c.prov === 'aoai' ? 'AOAI' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true})),
+          save: () => this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）')};
+      }),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,
       adminRows
     };
