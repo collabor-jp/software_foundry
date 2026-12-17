@@ -1,10 +1,11 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
+import path from 'node:path';
 import * as ws from '../workspace.js';
 import { log } from '../log.js';
 import { lastJson, NO_JSON, type AiOutput, type AiRunner } from './types.js';
 
 // ファクトリーが使う AI が Anthropic のとき。Claude Agent SDK でエージェントを動かす【推測】（docs/PRD.md 1.10.）
-// 道具はファイルの読み書きだけにし、コマンドは workspace.runInSandbox で隔離のコンテナの中で動かす
+// 道具はファイルの読み書きと検索だけにし、コマンドは workspace.runInSandbox で隔離のコンテナの中で動かす（BR-19）
 export const anthropic: AiRunner = {
   async test(setting, apiKey) {
     try {
@@ -22,13 +23,23 @@ export const anthropic: AiRunner = {
   async run(setting, apiKey, project, task, prompt, progress): Promise<AiOutput> {
     let step = 0;
     let text = '';
+    // BR-19 道具はファイルの読み書きと検索だけ。コマンド（Bash など）は使わせず、作業場所の外のファイルにも触らせない
+    const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep'];
+    const root = path.resolve(ws.dir(project.id));
     const stream = query({
       prompt: `${prompt}\n\n作業が終わったら、最後に結果を 1 つの JSON（コードブロック）で出力してください。`,
       options: {
         cwd: ws.dir(project.id),
         model: setting.model ?? undefined,
-        allowedTools: ['Read', 'Write', 'Edit', 'Glob', 'Grep'],
-        permissionMode: 'acceptEdits',
+        tools: TOOLS,
+        canUseTool: async (name, input) => {
+          const p = (input as { file_path?: string; path?: string }).file_path ?? (input as { path?: string }).path;
+          const inside = !p || path.resolve(root, p) === root || path.resolve(root, p).startsWith(root + path.sep);
+          if (TOOLS.includes(name) && inside) return { behavior: 'allow', updatedInput: input };
+          log(`AI の道具を断りました ${name} ${p ?? ''}`, 'ai');
+          return { behavior: 'deny', message: '作業場所の中のファイルの読み書きだけができます' };
+        },
+        permissionMode: 'default', // allowedTools に入れると canUseTool を通らないため、許可は canUseTool だけで決める
         env: { ...process.env, ANTHROPIC_API_KEY: apiKey },
       },
     });

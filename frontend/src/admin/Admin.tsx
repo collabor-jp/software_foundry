@@ -249,7 +249,7 @@ function Console() {
     return () => { alive = false; window.clearInterval(t); };
   }, [paused, fail]);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines]);
-  const time = (iso: string) => new Date(iso).toLocaleTimeString('ja-JP', { hour12: false, timeZone: 'Asia/Tokyo' }) + '.' + iso.slice(20, 23);
+  const time = (iso: string) => new Date(iso).toLocaleTimeString('ja-JP', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Tokyo' }) + '.' + iso.slice(20, 23);
   return (
     <div>
       <div className="mb-2 flex items-center gap-4">
