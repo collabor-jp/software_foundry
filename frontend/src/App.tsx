@@ -63,7 +63,7 @@ export function App() {
   const refreshMe = useCallback(() => { api.get<Me>('/auth/me').then(setMe, () => undefined); }, []);
   const ctx = useMemo<AppCtx | null>(() => (me ? { me, notify, fail, run, navigate, refreshMe } : null), [me, notify, fail, run, navigate, refreshMe]);
 
-  // FR-09 生成 AI の接続が確認できていなければ、管理者は「生成 AI の設定」を開く
+  // FR-09 生成 AI の接続が確認できていなければ、管理者は「接続設定（AIプロバイダー）」を開く
   const adminBlocked = !!me && !me.mustChangePassword && me.role === 'admin' && !me.aiReady;
   useEffect(() => {
     if (adminBlocked && path !== '/admin/ai' && path !== '/password') { window.history.replaceState(null, '', '/admin/ai'); navigate('/admin/ai'); }
@@ -89,7 +89,7 @@ export function App() {
         {path === '/password' ? <Login me={me} change fail={fail} onDone={(m, msg) => { setMe(m); if (msg) notify('success', msg); navigate('/'); }} />
           : !me.aiReady && me.role !== 'admin' ? <div className="rounded-lg border border-warn bg-[#FFF6EB] px-4 py-3 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>
           : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} />
-          : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'usage'} />
+          : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'ai'} />
           : <ProjectList />}
       </main>
       {job && <JobModal job={job.view} title={job.title} />}

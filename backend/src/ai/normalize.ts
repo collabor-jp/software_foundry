@@ -1,0 +1,56 @@
+import { log } from '../log.js';
+import type { AiOutput, AiTask, FindingDraft, QuestionDraft, ReviewItemDraft } from './types.js';
+
+// AI の結果を、使う前に確かめる。足りない項目は既定の値で補い、使えない項目は捨てる（docs/design-architecture.md）
+// 本物の AI は、指示した形と少し違う JSON を返すことがあるため
+const CATEGORIES = ['業務の流れ', '業務ルール', '初版の範囲', '使う人と場面'];
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
+
+export function normalize(task: AiTask, raw: unknown): AiOutput {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const notes: string[] = [];
+  const out: AiOutput = {};
+  if (r.unknowns !== undefined) out.unknowns = Math.max(0, Math.round(Number(r.unknowns)) || 0);
+  if (r.questions !== undefined) {
+    const src = list(r.questions);
+    let filled = 0;
+    out.questions = src.map((q): QuestionDraft | null => {
+      const text = str(q.text ?? q.question);
+      if (!text) return null;
+      let category = str(q.category);
+      if (!category) { category = task.kind === 'specsQuestions' ? '業務ルール' : CATEGORIES[0]; filled++; }
+      return { category, text, options: strs(q.options ?? q.choices).slice(0, 6) };
+    }).filter((q): q is QuestionDraft => !!q);
+    notes.push(`questions ${out.questions.length} 件（捨てた ${src.length - out.questions.length}・category を補った ${filled}）`);
+  }
+  if (r.items !== undefined) {
+    const src = list(r.items);
+    out.items = src.map((it): ReviewItemDraft | null => {
+      const title = str(it.title);
+      if (!title) return null;
+      return { title, path: str(it.path) || 'docs/PRD.md', heading: str(it.heading) || `## ${title}`, summary: str(it.summary), points: strs(it.points) };
+    }).filter((x): x is ReviewItemDraft => !!x);
+    notes.push(`items ${out.items.length} 件（捨てた ${src.length - out.items.length}）`);
+  }
+  if (r.changes !== undefined) {
+    out.changes = list(r.changes).map((c) => ({ where: str(c.where), before: str(c.before), after: str(c.after) })).filter((c) => c.before || c.after);
+    notes.push(`changes ${out.changes.length} 件`);
+  }
+  if (r.findings !== undefined) {
+    const src = list(r.findings);
+    out.findings = src.map((f, i): FindingDraft | null => {
+      const text = str(f.text);
+      if (!text) return null;
+      const code = str(f.code) || `${task.kind === 'review' ? 'CR' : 'T'}-${i + 1}`;
+      return { code, text, why: str(f.why), isAcceptance: f.isAcceptance === true || /^AC-\d+/.test(code) };
+    }).filter((x): x is FindingDraft => !!x);
+    notes.push(`findings ${out.findings.length} 件（捨てた ${src.length - out.findings.length}）`);
+  }
+  if (r.failing !== undefined) { out.failing = strs(r.failing); notes.push(`failing ${out.failing.length} 件`); }
+  if (typeof r.full === 'string') { out.full = r.full; notes.push(`full ${r.full.length} 文字`); }
+  if (typeof r.planFull === 'string') { out.planFull = r.planFull; notes.push(`planFull ${r.planFull.length} 文字`); }
+  log(`AI の結果 kind=${task.kind}: ${notes.join('・') || '項目なし'}`, 'ai');
+  return out;
+}

@@ -433,3 +433,41 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   }
   expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(true);
 });
+
+test('AC-79 AI の処理が失敗すると、コンソールに失敗とスタックトレースと実行したコマンドが出る。業務担当者は 403', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 5);
+  const start = await json<{ no: number }[]>(await admin.get('/api/admin/console'));
+  const after = start.length ? start[start.length - 1].no : 0;
+  await json(await api.post('/api/test/fake', { data: { fail: 'plan' } }));
+  try {
+    expect((await waitJob(api, await api.post(`/api/projects/${id}/plan`))).status).toBe('failed');
+  } finally {
+    await json(await api.post('/api/test/fake', { data: { fail: null } }));
+  }
+  const lines = await json<{ no: number; kind: string; text: string }[]>(await admin.get(`/api/admin/console?after=${after}`));
+  expect(lines.every((l) => l.no > after)).toBe(true);
+  const err = lines.find((l) => l.kind === 'error' && l.text.includes('kind=plan'));
+  expect(err?.text).toContain('偽の AI が失敗を返しました');
+  expect(err?.text).toMatch(/\n\s+at /);
+  expect(lines.some((l) => l.kind === 'cmd' && l.text.startsWith('$ git '))).toBe(true);
+  expect(lines.some((l) => l.kind === 'http' && l.text.startsWith(`POST /api/projects/${id}/plan → 202`))).toBe(true);
+  expect((await sato403(api)).status()).toBe(403);
+});
+const sato403 = (api: Awaited<ReturnType<typeof login>>) => api.get('/api/admin/console');
+
+test('AI が category のない質問を返しても、4. の質問を作れる（本物の AI で起きた誤りの再発を防ぐ）', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 4);
+  await json(await api.post('/api/test/fake', { data: { specsQuestions: 2, dropCategory: true } }));
+  try {
+    const j = await waitJob(api, await api.post(`/api/projects/${id}/specs`));
+    expect(j.status, j.error ?? '').toBe('done');
+    const iv = await json<InterviewView>(await api.get(`/api/projects/${id}/specs/questions`));
+    expect(iv.questions.length).toBe(2);
+    expect(iv.questions.every((q) => q.category === '業務ルール')).toBe(true);
+  } finally {
+    await json(await api.post('/api/test/fake', { data: { specsQuestions: 0, dropCategory: false } }));
+  }
+});

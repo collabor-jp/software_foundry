@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { run } from './log.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Octokit } from '@octokit/rest';
@@ -8,7 +8,7 @@ import { getSecret } from './aws.js';
 
 // git などのコマンドは引数の配列で渡し、文字列をつないでシェルに渡さない
 function git(projectId: number, args: string[]): string {
-  return execFileSync('git', args, { cwd: dir(projectId), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return run('git', args, { cwd: dir(projectId), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 export function dir(projectId: number): string {
@@ -97,7 +97,7 @@ export async function createRemote(projectId: number, folder: string): Promise<s
   const bare = path.join(REMOTES, `${folder}.git`);
   if (!fs.existsSync(bare)) {
     fs.mkdirSync(bare, { recursive: true });
-    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare]);
+    run('git', ['init', '-q', '--bare', '-b', 'main', bare], { encoding: 'utf8' });
   }
   if (!remotes.includes('origin')) git(projectId, ['remote', 'add', 'origin', bare]);
   push(projectId);
@@ -108,7 +108,7 @@ export function remoteFiles(folder: string): string[] {
   const bare = path.join(REMOTES, `${folder}.git`);
   if (!fs.existsSync(bare)) return [];
   try {
-    return execFileSync('git', ['ls-tree', '-r', '--name-only', '-z', 'main'], { cwd: bare, encoding: 'utf8' }).split('\0').filter(Boolean);
+    return run('git', ['ls-tree', '-r', '--name-only', '-z', 'main'], { cwd: bare, encoding: 'utf8' }).split('\0').filter(Boolean);
   } catch {
     return [];
   }
@@ -118,7 +118,7 @@ export function remoteCommitCount(folder: string): number {
   const bare = path.join(REMOTES, `${folder}.git`);
   if (!fs.existsSync(bare)) return 0;
   try {
-    return Number(execFileSync('git', ['rev-list', '--count', 'main'], { cwd: bare, encoding: 'utf8' }).trim());
+    return Number(run('git', ['rev-list', '--count', 'main'], { cwd: bare, encoding: 'utf8' }).trim());
   } catch {
     return 0;
   }
@@ -177,7 +177,7 @@ export function writeSection(projectId: number, file: string, heading: string, b
 
 // AI が動かすコマンドは、作業場所だけを入れた隔離のコンテナの中で動かす（docs/security.md 7.4.）
 export function runInSandbox(projectId: number, command: string[]): string {
-  return execFileSync('docker', ['run', '--rm', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', 'factory-sandbox', ...command], {
+  return run('docker', ['run', '--rm', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', 'factory-sandbox', ...command], {
     encoding: 'utf8', timeout: 15 * 60_000,
   });
 }

@@ -1,6 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import * as ws from '../workspace.js';
-import type { AiOutput, AiRunner } from './types.js';
+import { log } from '../log.js';
+import { lastJson, NO_JSON, type AiOutput, type AiRunner } from './types.js';
 
 // ファクトリーが使う AI が Anthropic のとき。Claude Agent SDK でエージェントを動かす【推測】（docs/PRD.md 1.10.）
 // 道具はファイルの読み書きだけにし、コマンドは workspace.runInSandbox で隔離のコンテナの中で動かす
@@ -32,11 +33,23 @@ export const anthropic: AiRunner = {
       },
     });
     for await (const msg of stream) {
-      if (msg.type === 'assistant') await progress(Math.min(step++, 2));
-      if (msg.type === 'result' && msg.subtype === 'success') text = msg.result;
+      if (msg.type === 'assistant') {
+        await progress(Math.min(step++, 2));
+        // FR-10 AI が使った道具と対象のファイル名だけを記録する（中身は出さない）
+        for (const c of msg.message.content) {
+          if (c.type === 'tool_use') {
+            const input = c.input as { file_path?: string; path?: string; pattern?: string };
+            log(`AI の道具 ${c.name} ${input.file_path ?? input.path ?? input.pattern ?? ''}`, 'ai');
+          }
+        }
+      }
+      if (msg.type === 'result') {
+        log(`AI の作業が終わりました subtype=${msg.subtype} turns=${msg.num_turns} ${Math.round(msg.duration_ms / 1000)}s`, 'ai');
+        if (msg.subtype !== 'success') throw new Error(`AI の作業が途中で止まりました（${msg.subtype}）`);
+        text = msg.result;
+      }
     }
     if (task.kind === 'build' || task.kind === 'test' || task.kind === 'fix') ws.runInSandbox(project.id, ['npx', 'playwright', 'test']);
-    const m = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-    return m ? (JSON.parse(m[1]) as AiOutput) : {};
+    return (NO_JSON.has(task.kind) ? {} : lastJson(text)) as AiOutput;
   },
 };

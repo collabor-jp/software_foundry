@@ -7,7 +7,7 @@ import * as auth from './auth.js';
 import * as aws from './aws.js';
 import { AppError, tooLarge, bad } from './errors.js';
 import { getJob } from './jobs.js';
-import { log } from './log.js';
+import { consoleAfter, logError } from './log.js';
 import { MSG } from './messages.js';
 import * as store from './store.js';
 import { fakeCalls, fakeOptions } from './ai/fake.js';
@@ -154,6 +154,7 @@ api.post('/projects/:id/improvements/:impId/next', h((u, req) => store.nextImpro
 
 // ===== 管理画面（BR-20 管理者だけ） =====
 api.get('/admin/usage', h(() => store.usage(), { admin: true }));
+api.get('/admin/console', h((_u, req) => consoleAfter(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
 api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
 api.put('/admin/ai-settings/:target', h((u, req) => store.saveAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
 api.post('/admin/ai-settings/:target/test', h((_u, req) => store.testAiSetting(String(req.params.target), req.body ?? {}), { admin: true }));
@@ -170,6 +171,6 @@ api.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   }
   if ((err as { type?: string }).type === 'entity.too.large') { res.status(413).json({ error: MSG.E12 }); return; }
   if ((err as { type?: string }).type === 'entity.parse.failed') { res.status(400).json({ error: MSG.E10 }); return; }
-  log(`error ${req.method} ${req.path} ${(err as Error).name}: ${(err as Error).message?.slice(0, 200)}`);
+  logError(`${req.method} ${req.path}`, err);
   res.status(500).json({ error: MSG.E09 });
 });

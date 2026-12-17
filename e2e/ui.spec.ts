@@ -87,7 +87,7 @@ test.describe('ログインと管理画面', () => {
   test('AC-24・AC-25 登録すると一覧に足され、仮のパスワードは 1 回だけ。仮のパスワードでは変更の画面', async ({ page, browser }) => {
     await loginPage(page, 'yamamoto');
     await page.getByRole('button', { name: '管理画面' }).click();
-    await page.getByRole('tab', { name: '利用者' }).click();
+    await page.getByRole('tab', { name: '利用者リスト' }).click();
     const id = uniq('user');
     await page.locator('input[name=newLoginId]').fill(id);
     await page.locator('input[name=newName]').fill('鈴木 一郎');
@@ -535,7 +535,7 @@ test('読むだけで開いたときは、操作のボタンを押せない（FR
   void created;
 });
 
-test('AC-78 接続が確認できていないと、管理者は「生成 AI の設定」が開いて「プロジェクト」を押せず、業務担当者は知らせだけ', async ({ page, browser }) => {
+test('AC-78 接続が確認できていないと、管理者は「接続設定（AIプロバイダー）」が開いて「プロジェクト」を押せず、業務担当者は知らせだけ', async ({ page, browser }) => {
   const admin = await login('yamamoto');
   await json(await admin.put('/api/admin/ai-settings/app', { data: SAMPLE_AI.app }));
   try {
@@ -558,4 +558,17 @@ test('AC-78 接続が確認できていないと、管理者は「生成 AI の�
   } finally {
     await saveAi(admin, 'app', SAMPLE_AI.app);
   }
+});
+
+test('管理画面のタブは 接続設定・利用者リスト・コンソール・利用状況 の順で、コンソールに処理が流れる（SC-13〜SC-16・FR-10）', async ({ page }) => {
+  await loginPage(page, 'yamamoto');
+  await page.getByRole('button', { name: '管理画面' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト', 'コンソール', '利用状況']);
+  await expect(page.getByRole('tab', { name: '接続設定（AIプロバイダー）' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'コンソール' }).click();
+  await expect(page.getByTestId('console').locator('[data-kind=http]').first()).toBeVisible();
+  await page.getByRole('tab', { name: '利用者リスト' }).click();
+  await page.getByRole('tab', { name: 'コンソール' }).click();
+  await expect(page.getByTestId('console')).toContainText('GET /api/admin/users → 200');
 });

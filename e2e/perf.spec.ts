@@ -57,10 +57,11 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
   await page.goto('/');
   await timed('利用状況の表示', async () => {
     await page.getByRole('button', { name: '管理画面' }).click();
+    await page.getByRole('tab', { name: '利用状況' }).click();
     await expect(page.getByTestId('usage-table').locator('tbody tr').nth(99)).toBeVisible({ timeout: 1000 });
   });
   await timed('利用状況の更新（開き直す）', async () => {
-    await page.getByRole('tab', { name: '利用者' }).click();
+    await page.getByRole('tab', { name: '利用者リスト' }).click();
     await page.getByRole('tab', { name: '利用状況' }).click();
     await expect(page.getByTestId('usage-table').locator('tbody tr').nth(99)).toBeVisible({ timeout: 1000 });
   });

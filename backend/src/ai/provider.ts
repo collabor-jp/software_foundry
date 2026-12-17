@@ -10,6 +10,7 @@ import { buildPrompt } from './prompts/index.js';
 import { anthropic } from './anthropic.js';
 import { aoai } from './aoai.js';
 import { fake } from './fake.js';
+import { normalize } from './normalize.js';
 import type { AiOutput, AiProject, AiRunner, AiTask } from './types.js';
 
 // AI サービスの呼び出しはここだけ。テストでは AI_PROVIDER=fake で偽の AI に差し替える
@@ -28,7 +29,8 @@ export async function runAi(project: AiProject, task: AiTask, progress: (i: numb
   const s = settingOf('factory');
   const key = await getSecret(s.secretRef);
   const prompt = await buildPrompt(project, task);
-  return runner(s).run(s, key, project, task, prompt, progress);
+  log(`AI に頼みます kind=${task.kind} provider=${AI_PROVIDER === 'fake' ? 'fake' : s.provider} model=${s.model ?? s.deployment ?? ''} 指示 ${prompt.length} 文字`, 'ai');
+  return normalize(task, await runner(s).run(s, key, project, task, prompt, progress));
 }
 
 const TARGETS: AiTarget[] = ['factory', 'app'];

@@ -20,6 +20,24 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   improvePlan: 'バックログの 1 件について、要件定義書・設計書を先に直す計画を planFull の JSON で返す。',
 };
 
+// 結果の JSON の形。AI にはこの形のとおりに返すよう指示する（ai/normalize.ts で確かめる）
+const Q = '{"questions":[{"category":"業務の流れ|業務ルール|初版の範囲|使う人と場面","text":"質問の文","options":["選択肢1","選択肢2","選択肢3"]}]}';
+const ITEMS = '{"items":[{"title":"見出し","path":"docs/PRD.md","heading":"## 1.5. 業務ルール（ガードレール）","summary":"平易な言葉で短くまとめた文","points":["確かめる点"]}]}';
+const FINDINGS = '{"findings":[{"code":"CR-1","text":"指摘","why":"理由","isAcceptance":false}]}';
+const SHAPE: Partial<Record<AiTask['kind'], string>> = {
+  estimate: '{"unknowns":7}',
+  questions: Q,
+  specsQuestions: Q,
+  specs: `${ITEMS}（items は「業務ルール」「機能要件」「受け入れ条件」「未決事項・【推測】」の 4 つ。heading は docs/PRD.md の実際の見出しの行そのまま）`,
+  plan: `${ITEMS}（items は「作る機能」「作らないもの」「未決事項の扱い」の 3 つ。path は docs/実装計画.md、heading はその実際の見出しの行そのまま）`,
+  proposal: '{"changes":[{"where":"場所","before":"直す前","after":"直した後"}],"full":"直した後の節の全文"}',
+  sectionFix: '{"full":"直した後の節の全文"}',
+  review: FINDINGS,
+  test: '{"findings":[{"code":"AC-1","text":"通らなかったこと","why":"理由","isAcceptance":true}]}',
+  fix: '{"failing":["AC-1"]}',
+  improvePlan: '{"planFull":"計画の全文（Markdown）"}',
+};
+
 // 業務データとアプリ原案の中身も、そのまま渡す（BR-24。管理画面で設定した AI サービスにだけ送る）
 export async function buildPrompt(project: AiProject, task: AiTask): Promise<string> {
   const parts = [`# 指示\n${INSTRUCTIONS[task.kind]}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
@@ -32,5 +50,7 @@ export async function buildPrompt(project: AiProject, task: AiTask): Promise<str
     if (buf) parts.push(`# 業務データ ${f}\n${await dataAsText(f, buf).catch(() => '')}`);
   }
   parts.push(`# タスク\n${JSON.stringify(task)}`);
+  const shape = SHAPE[task.kind];
+  parts.push(`# 結果の形\n${shape ? `最後に、次の形の JSON を 1 つだけ、コードブロックで返す。キーの名前と型を変えない。\n${shape}` : '最後に {} を返す。'}`);
   return parts.join('\n\n');
 }

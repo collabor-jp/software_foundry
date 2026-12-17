@@ -1,6 +1,7 @@
 import { AzureOpenAI } from 'openai';
 import * as ws from '../workspace.js';
-import type { AiOutput, AiRunner } from './types.js';
+import { log } from '../log.js';
+import { lastJson, NO_JSON, type AiOutput, type AiRunner } from './types.js';
 
 // ファクトリーが使う AI が AOAI のとき。同じ道具（ファイルの読み書き・一覧・コマンド）を持つ自前のエージェントの繰り返し【推測】
 const TOOLS = [
@@ -25,7 +26,7 @@ export const aoai: AiRunner = {
     }
   },
 
-  async run(s, apiKey, project, _task, prompt, progress): Promise<AiOutput> {
+  async run(s, apiKey, project, task, prompt, progress): Promise<AiOutput> {
     const c = client(s.endpoint ?? '', apiKey, s.deployment ?? '', s.apiVersion ?? '');
     const messages: Parameters<typeof c.chat.completions.create>[0]['messages'] = [
       { role: 'system', content: '作業場所のファイルを道具で読み書きして作業し、最後に結果を JSON だけで返す。' },
@@ -37,12 +38,13 @@ export const aoai: AiRunner = {
       const msg = res.choices[0].message;
       messages.push(msg);
       if (!msg.tool_calls?.length) {
-        const m = /\{[\s\S]*\}/.exec(msg.content ?? '');
-        return m ? (JSON.parse(m[0]) as AiOutput) : {};
+        log(`AI の作業が終わりました turns=${turn + 1}`, 'ai');
+        return (NO_JSON.has(task.kind) ? {} : lastJson(msg.content ?? '')) as AiOutput;
       }
       for (const call of msg.tool_calls) {
         if (call.type !== 'function') continue;
         const args = JSON.parse(call.function.arguments) as { path?: string; content?: string; args?: string[] };
+        log(`AI の道具 ${call.function.name} ${args.path ?? (args.args ?? []).join(' ')}`, 'ai');
         let out = '';
         try {
           if (call.function.name === 'read_file') out = ws.read(project.id, args.path ?? '');

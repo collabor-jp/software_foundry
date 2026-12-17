@@ -1,20 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Card, Dialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
-// SC-13〜SC-15 管理画面
+// SC-13〜SC-16 管理画面（タブは 接続設定・利用者リスト・コンソール・利用状況 の順）
 export function Admin({ tab }: { tab: string }) {
   const { navigate } = useApp();
-  const t = (['usage', 'ai', 'users'].includes(tab) ? tab : 'usage') as 'usage' | 'ai' | 'users';
+  const t = (['ai', 'users', 'console', 'usage'].includes(tab) ? tab : 'ai') as 'ai' | 'users' | 'console' | 'usage';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">管理画面</h1>
-      <Tabs label="管理画面" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'usage', label: '利用状況' }, { key: 'ai', label: '生成 AI の設定' }, { key: 'users', label: '利用者' }]} />
-      <div className="mt-4">{t === 'usage' ? <Usage /> : t === 'ai' ? <AiSettings /> : <Users />}</div>
+      <Tabs label="管理画面" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }, { key: 'console', label: 'コンソール' }, { key: 'usage', label: '利用状況' }]} />
+      <div className="mt-4">{t === 'usage' ? <Usage /> : t === 'ai' ? <AiSettings /> : t === 'console' ? <Console /> : <Users />}</div>
     </section>
   );
 }
@@ -221,6 +221,50 @@ function Users() {
           <p className="mb-0 text-[13px] text-sub">初めてログインしたときに、パスワードを変えてもらいます。</p>
         </Dialog>
       )}
+    </div>
+  );
+}
+
+// SC-16 コンソール：バックエンドの処理を tail -f のように流して見る（FR-10）
+const KIND_COLOR: Record<ConsoleLine['kind'], string> = { info: 'text-[#C8C8C8]', http: 'text-[#9A9A9A]', cmd: 'text-[#7FD4FF]', ai: 'text-[#8FE388]', error: 'text-[#FF8A80]' };
+function Console() {
+  const { fail } = useApp();
+  const [lines, setLines] = useState<ConsoleLine[]>([]);
+  const [paused, setPaused] = useState(false);
+  const last = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (paused) return;
+    let alive = true;
+    const tick = async () => {
+      try {
+        const add = await api.get<ConsoleLine[]>(`/admin/console?after=${last.current}`);
+        if (!alive || !add.length) return;
+        last.current = add[add.length - 1].no;
+        setLines((prev) => [...prev, ...add].slice(-2000));
+      } catch (e) { if (alive) fail(e); }
+    };
+    void tick();
+    const t = window.setInterval(tick, 1000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [paused, fail]);
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines]);
+  const time = (iso: string) => new Date(iso).toLocaleTimeString('ja-JP', { hour12: false, timeZone: 'Asia/Tokyo' }) + '.' + iso.slice(20, 23);
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-4">
+        <p className="m-0 flex-1 text-sub">バックエンドの処理（受けた API・AI の処理・実行したコマンド・誤りとスタックトレース）を、起きた順に流します。パスワード・API キー・業務データの中身は出しません。</p>
+        <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={paused} onChange={(e) => setPaused(e.target.checked)} />一時停止</label>
+        <Button variant="gray" onClick={() => setLines([])}>表示を消す</Button>
+      </div>
+      <div ref={box} data-testid="console" className="h-[calc(100vh-290px)] overflow-auto rounded-lg bg-[#1E1E1E] p-3 font-mono text-[13px] leading-[1.5]">
+        {lines.map((l) => (
+          <div key={l.no} className={`whitespace-pre-wrap break-all ${KIND_COLOR[l.kind]}`} data-kind={l.kind}>
+            <span className="text-[#6A6A6A]">{time(l.at)}</span> <span className="inline-block w-[44px]">{l.kind}</span> {l.text}
+          </div>
+        ))}
+        {!lines.length && <div className="text-[#6A6A6A]">まだ記録がありません</div>}
+      </div>
     </div>
   );
 }

@@ -33,6 +33,17 @@ export interface AiOutput {
   planFull?: string;
 }
 
+// AI の最後の文から JSON を取り出す（最後のコードブロック。なければ最後の { 〜 }）。読めなければ理由を付けて止める
+// ファイルを作るだけで、結果の JSON を使わない処理
+export const NO_JSON = new Set<AiTask['kind']>(['planningDocs', 'prototype', 'build']);
+
+export function lastJson(text: string): unknown {
+  const blocks = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]);
+  const src = blocks.length ? blocks[blocks.length - 1] : /\{[\s\S]*\}/.exec(text)?.[0];
+  if (!src) throw new Error(`AI の結果に JSON がありません（${text.length} 文字）`);
+  try { return JSON.parse(src); } catch (e) { throw new Error(`AI の結果の JSON を読めません: ${(e as Error).message}`); }
+}
+
 export interface AiRunner {
   run(setting: AiSetting, apiKey: string, project: AiProject, task: AiTask, prompt: string, progress: (i: number) => Promise<void>): Promise<AiOutput>;
   test(setting: AiSetting, apiKey: string): Promise<{ ok: boolean; message: string }>;

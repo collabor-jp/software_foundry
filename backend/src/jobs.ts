@@ -2,7 +2,7 @@ import type { Job, JobLine, JobResult } from '../../shared/types.js';
 import * as data from './db.js';
 import { nowIso } from './dates.js';
 import { conflict } from './errors.js';
-import { log } from './log.js';
+import { log, logError } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { requireAiReady, verifyAll } from './ai/provider.js';
@@ -30,7 +30,7 @@ export function startJob(spec: JobSpec): number {
   } catch {
     throw conflict(MSG.E07);
   }
-  log(`job start id=${id} project=${spec.projectId} kind=${spec.kind}`);
+  log(`処理を始めました job=${id} project=${spec.projectId} kind=${spec.kind}「${spec.title}」`, 'ai');
   const progress = async (i: number) => {
     const k = Math.min(i, spec.lines.length - 2);
     data.update('jobs', { id }, { percent: Math.round(((k + 1) / spec.lines.length) * 100), lines: linesAt(spec.lines, k) });
@@ -39,13 +39,13 @@ export function startJob(spec: JobSpec): number {
     try {
       const result = await spec.run(progress);
       data.update('jobs', { id }, { status: 'done', percent: 100, lines: linesAt(spec.lines, spec.lines.length), result, finishedAt: nowIso() });
-      log(`job done id=${id}`);
+      log(`処理が終わりました job=${id} kind=${spec.kind}`, 'ai');
     } catch (e) {
       // 途中で失敗したら、作業場所を直前の履歴に戻し、プロジェクトのステップ・段階は変えない
       try { ws.discard(spec.projectId); } catch { /* 作業場所がまだないとき */ }
       const reason = (e as { message?: string }).message ?? '';
       data.update('jobs', { id }, { status: 'failed', error: `${MSG.E31}（${reason}）`, finishedAt: nowIso() });
-      log(`job failed id=${id} kind=${spec.kind}`);
+      logError(`処理が失敗しました job=${id} project=${spec.projectId} kind=${spec.kind}`, e);
       if (!spec.noAi) void verifyAll().catch(() => undefined); // FR-09 接続できなくなっていないか確かめ直す
     }
   })();

@@ -1,11 +1,12 @@
 import type { AiSetting } from '../../../shared/types.js';
 import { FAKE_DELAY_MS } from '../config.js';
 import * as ws from '../workspace.js';
-import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft } from './types.js';
+import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; }
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null };
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; dropCategory: boolean; }
+// dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, dropCategory: false };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string }[] = [];
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -80,7 +81,7 @@ export const fake: AiRunner = {
         return {};
       }
       case 'specsQuestions':
-        return { questions: QBANK.slice(0, Math.min(fakeOptions.specsQuestions, 10)).map((q) => ({ ...q, category: '業務ルール' })) };
+        return { questions: QBANK.slice(0, Math.min(fakeOptions.specsQuestions, 10)).map((q) => (fakeOptions.dropCategory ? { text: q.text, options: q.options } : { ...q, category: '業務ルール' })) as QuestionDraft[] };
       case 'specs': {
         specsDocs(p);
         return { items: [
