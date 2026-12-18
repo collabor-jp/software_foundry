@@ -146,7 +146,7 @@ software_foundry/
 - AI サービスは偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘・テストの結果）を返し、届いた問い合わせを記録する。テストの中で、通らない受け入れ条件を返すなどの応答を選べる
 - プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ファクトリーが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
 - GitHub・S3・CodeBuild は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリと、ダミーの .exe を置くフォルダに代える
-- ファクトリーのコンテナ（AC-96）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、`docker compose up -d --build` から、ログインとプレビューの画面が出るまでを確かめる。host のネットワークを使うので、Docker Desktop では設定の「host networking」を有効にしておく（4.34 以上）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の「4. 起動」の確かめ方で確かめる
+- ファクトリーのコンテナ（AC-96）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、`docker compose up -d --build` から、ログインとプレビューの画面が出るまでを確かめる。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の「4. 起動」の確かめ方で確かめる
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
 | テストのファイル | 確かめる受け入れ条件 |

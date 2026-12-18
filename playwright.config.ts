@@ -17,7 +17,8 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:5173', browserName: 'chromium', viewport: { width: 1280, height: 900 } },
   // 利用者の環境（パソコンの Google Chrome）と同じブラウザで確かめる
   projects: [{ name: 'chrome', use: { browserName: 'chromium', channel: 'chrome' } }],
-  webServer: [
+  // AC-96（e2e/compose.spec.ts）はコンテナのファクトリーを使うので、開発のサーバーを起動しない（B-027）
+  webServer: process.env.COMPOSE_TEST ? [] : [
     { command: 'npm run dev', cwd: './backend', url: 'http://127.0.0.1:3001/api/health', reuseExistingServer: false, env, stdout: 'pipe' },
     { command: 'npm run dev', cwd: './frontend', url: 'http://localhost:5173', reuseExistingServer: false },
   ],

@@ -36,9 +36,9 @@ app.use('/api', api);
 app.get('/preview/:id/:kind', servePreview);
 app.get('/preview/:id/:kind/', servePreview);
 
-// 本番では、ビルドした画面（frontend/dist）も同じサーバーから返す
+// ビルドした画面（frontend/dist）があれば、同じサーバーから返す（AWS の環境とファクトリーのコンテナ。B-027）
 const dist = path.resolve('../frontend/dist');
-if (INFRA_MODE === 'aws' && fs.existsSync(dist)) {
+if (fs.existsSync(dist)) {
   app.use(express.static(dist));
   app.get(/^(?!\/api|\/preview).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }

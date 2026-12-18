@@ -1,0 +1,14 @@
+# AC-96 のテスト（e2e/compose.spec.ts）で compose.yaml に重ねる。偽の AI・ローカルの代わり・ログはファイルに出す
+services:
+  factory:
+    environment:
+      AI_PROVIDER: fake
+      INFRA_MODE: local
+      HOST: 0.0.0.0
+      PORT: "3101"
+      FAKE_DELAY_MS: "30"
+      SEED_AI: /seed-ai.json
+    volumes:
+      - ./e2e/seed-ai.json:/seed-ai.json:ro
+    restart: "no"
+    logging: !reset null

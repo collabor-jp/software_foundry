@@ -65,7 +65,9 @@ cd frontend && npx tsc --noEmit && npm run build
 
 ### 本番の環境
 
-企業ごとの AWS の環境の作り方は [infra/README.md](infra/README.md) にあります。
+本番（企業ごとの AWS の環境）では、ファクトリーを Docker Compose のコンテナで動かします（`docker compose up -d --build`）。サーバーに入れるのは Docker と git だけです。作り方は [infra/README.md](infra/README.md) にあります。
+
+コンテナで動くことのテスト（AC-96）は、時間がかかるので `npx playwright test` には含めず、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で流します（docker:dind で Linux の Docker を作って確かめます）。
 
 ## 機能の一覧
 
