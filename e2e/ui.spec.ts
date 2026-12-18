@@ -56,8 +56,8 @@ test.describe('1. 情報入力', () => {
 
   test('AC-05・AC-36 チェック後にアプリ名を変えると進めず、もう一度チェックすると進める。シートごとに 1 行', async ({ page }) => {
     await openAt(page, 1);
-    const table = page.getByTestId('data-table');
-    await expect(table.locator('tbody tr')).toHaveCount(3);
+    const table = page.getByTestId('files-table');
+    await expect(table.locator('tbody tr').filter({ hasText: '業務データ' })).toHaveCount(3);
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 貸出記録/ })).toContainText('貸出番号・備品番号・借りた人・貸出日・返却予定日・返却日');
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 利用者/ })).toContainText('2');
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
@@ -70,6 +70,24 @@ test.describe('1. 情報入力', () => {
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
     await expect(advanceBtn(page)).toBeEnabled();
+  });
+
+  test('AC-91 何も置いていないと「ファイルはありません」。アプリ原案の行は「—」で業務データより上に出る', async ({ page }) => {
+    const api = await as(page, 'sato');
+    await page.goto('/');
+    await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
+    await expect(page.getByRole('heading', { name: 'アップロード済みファイル' })).toBeVisible();
+    await expect(page.getByText('ファイルはありません')).toBeVisible();
+    await expect(page.getByTestId('files-table')).toHaveCount(0);
+    const id = await driveTo(api, 1);
+    await page.goto(`/projects/${id}`);
+    const rows = page.getByTestId('files-table').locator('tbody tr');
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0).locator('td')).toHaveText(['アプリ原案', 'アプリ原案_備品管理.md', '—', '—', '—']);
+    await expect(rows.nth(1).locator('td').first()).toHaveText('業務データ');
+    await expect(page.getByText('ファイルはありません')).toHaveCount(0);
+    // 置き場の中にはファイル名を並べない（一覧は表だけ）
+    await expect(page.getByTestId('drop-draft')).not.toContainText('アプリ原案_備品管理.md');
   });
 
   test('AC-31 新しいプロジェクトは 1. 情報入力が開き、名前が空', async ({ page }) => {

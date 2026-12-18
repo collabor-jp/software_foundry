@@ -44,7 +44,8 @@ export function Step1({ p, reload }: StepProps) {
     }
   }
 
-  const data = p.files.filter((f) => f.kind === 'data');
+  // 種別ごと（アプリ原案が先）に置いた順。p.files は置いた順
+  const files = [...p.files.filter((f) => f.kind === 'draft'), ...p.files.filter((f) => f.kind === 'data')];
   return (
     <div>
       <div className="mb-5 grid grid-cols-2 gap-5">
@@ -65,14 +66,16 @@ export function Step1({ p, reload }: StepProps) {
         <Drop p={p} kind="draft" title="アプリ原案" hint=".docx・.pdf・.md（いくつでも。20 MB まで）" accept=".docx,.pdf,.md" reload={reload} />
         <Drop p={p} kind="data" title="業務データ" hint=".xlsx・.csv（いくつでも。20 MB まで）" accept=".xlsx,.csv" reload={reload} />
       </div>
-      <h3 className="mb-2 text-[15px]">置いた業務データ</h3>
-      {data.length === 0 ? <p className="text-faint">まだ置いていません。</p> : (
-        <table data-testid="data-table">
-          <thead><tr><th>ファイル</th><th>シート</th><th>列の名前</th><th className="w-24 text-right">行の数</th></tr></thead>
+      <h3 className="mb-2 text-[15px]">アップロード済みファイル</h3>
+      {files.length === 0 ? <p className="text-faint">ファイルはありません</p> : (
+        <table data-testid="files-table">
+          <thead><tr><th className="w-28">種別</th><th>ファイル</th><th>シート</th><th>列の名前</th><th className="w-24 text-right">行の数</th></tr></thead>
           <tbody>
-            {data.flatMap((f) => f.sheets.map((s) => (
-              <tr key={s.id}><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td></tr>
-            )))}
+            {files.flatMap((f) => f.kind === 'draft'
+              ? [<tr key={f.id}><td>アプリ原案</td><td>{f.fileName}</td><td>—</td><td>—</td><td className="text-right">—</td></tr>]
+              : f.sheets.map((s) => (
+                <tr key={s.id}><td>業務データ</td><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td></tr>
+              )))}
           </tbody>
         </table>
       )}
@@ -85,7 +88,6 @@ function Drop({ p, kind, title, hint, accept, reload }: { p: ProjectView; kind: 
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const files = p.files.filter((f) => f.kind === kind);
 
   async function send(list: FileList | null) {
     if (!list?.length || p.readOnly) return;
@@ -112,7 +114,6 @@ function Drop({ p, kind, title, hint, accept, reload }: { p: ProjectView; kind: 
       <div className="mb-2 text-[12px] text-sub">{hint}</div>
       <button type="button" disabled={busy || p.readOnly} onClick={() => input.current?.click()} className="cursor-pointer rounded-full bg-selected px-4 py-1.5 text-[13px] font-bold text-green disabled:opacity-40">ファイルを選ぶ・ここにドロップ</button>
       <input ref={input} type="file" multiple accept={accept} className="hidden" aria-label={`${title}のファイル`} onChange={(e) => send(e.target.files)} />
-      {files.length > 0 && <ul className="mb-0 mt-2 list-none p-0 text-[13px]">{files.map((f) => <li key={f.id}>・{f.fileName}</li>)}</ul>}
     </div>
   );
 }
