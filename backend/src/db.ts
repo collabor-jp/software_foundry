@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS projects (
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  archived_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS projects_folder ON projects(folder) WHERE folder <> '';
 CREATE TABLE IF NOT EXISTS project_files (
@@ -189,6 +190,8 @@ db.exec(SCHEMA);
 for (const c of ['verified_at', 'verify_error']) {
   if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === c)) db.exec(`ALTER TABLE ai_settings ADD COLUMN ${c} TEXT`);
 }
+// 列を足す前に作ったデータベースにも、アーカイブした日時の列を足す（B-003）
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'archived_at')) db.exec('ALTER TABLE projects ADD COLUMN archived_at TEXT');
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result']);

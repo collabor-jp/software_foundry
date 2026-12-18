@@ -69,7 +69,7 @@ api.get('/auth/me', h((u) => auth.toMe(u), { allowMustChange: true }));
 api.post('/auth/password', h((u, req) => { auth.changePassword(u, req.body?.currentPassword, req.body?.newPassword); }, { allowMustChange: true }));
 
 // ===== プロジェクト =====
-api.get('/projects', h((u) => store.listProjects(u)));
+api.get('/projects', h((u, req) => store.listProjects(u, req.query.archived === '1')));
 api.post('/projects', h((u) => store.createProject(u), { status: 201 }));
 api.get('/projects/:id', h((u, req) => store.getProjectView(u, id(req))));
 api.patch('/projects/:id', h((u, req) => store.updateNames(u, id(req), req.body?.folder, req.body?.appName)));
@@ -91,6 +91,8 @@ api.get('/jobs/:jobId', h((u, req) => {
   store.getProjectView(u, j.projectId); // 見られるプロジェクトの処理だけ
   return j;
 }));
+api.post('/projects/:id/archive', h((u, req) => { store.archiveProject(u, id(req)); }));
+api.post('/projects/:id/restore', h((u, req) => store.restoreProject(u, id(req))));
 api.get('/projects/:id/history', h((u, req) => store.historyList(u, id(req))));
 api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'))));
 

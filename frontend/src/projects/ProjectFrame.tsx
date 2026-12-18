@@ -3,7 +3,7 @@ import type { ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Dialog, Stepper, useApp, AiBlocked } from '../components/ui';
 import { PHASE_LABEL } from '../format';
-import { History } from './History';
+import { Manage } from './Manage';
 import { Step1 } from '../steps/Step1';
 import { Step2 } from '../steps/Step2';
 import { Step3 } from '../steps/Step3';
@@ -19,11 +19,10 @@ const PHASES = [{ phase: '0→1' as const, steps: [1, 2, 3] }, { phase: '1→10'
 export interface StepProps { p: ProjectView; reload: () => Promise<void>; }
 
 // SC-02 プロジェクトの中（共通の枠）
-export function ProjectFrame({ id }: { id: number }) {
+export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   const { fail, notify, navigate } = useApp();
   const [p, setP] = useState<ProjectView | null>(null);
   const [folded, setFolded] = useState(false);
-  const [history, setHistory] = useState(false);
   const [confirm3, setConfirm3] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -92,15 +91,12 @@ export function ProjectFrame({ id }: { id: number }) {
             })}
           </div>
         ))}
-        <div className="mt-3 border-t border-line pt-3">
-          <Button variant="gray" onClick={() => setHistory(true)} className={folded ? 'w-12 px-0' : 'w-full'}>{folded ? '履' : `履歴（${p.historyCount}）`}</Button>
-          {!folded && <p className="mb-0 mt-2 text-[12px] text-sub">終えたステップには戻れません。前の状態に戻すときは「履歴」から戻します。</p>}
-        </div>
+        {!folded && <p className="mb-0 mt-3 border-t border-line pt-3 text-[12px] text-sub">終えたステップには戻れません。前の状態に戻すときは、ヘッダーの「プロジェクトの管理」の「履歴」から戻します。</p>}
       </aside>
 
       <section className="flex h-[calc(100vh-137px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white">
-        {history ? (
-          <History p={p} onClose={() => setHistory(false)} onRestored={async () => { setHistory(false); await reload(); }} />
+        {manage ? (
+          <Manage p={p} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
         ) : (
           <>
             <div className="flex-1 overflow-auto p-6">

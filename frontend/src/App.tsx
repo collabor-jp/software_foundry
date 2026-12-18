@@ -81,7 +81,7 @@ export function App() {
     );
   }
 
-  const projectMatch = /^\/projects\/(\d+)/.exec(path);
+  const projectMatch = /^\/projects\/(\d+)(\/manage)?/.exec(path);
   const adminMatch = /^\/admin(?:\/(\w+))?/.exec(path);
   return (
     <Ctx.Provider value={ctx}>
@@ -89,7 +89,7 @@ export function App() {
       <main className="mx-auto max-w-[1440px] px-6 pb-14 pt-6">
         {path === '/password' ? <Login me={me} change fail={fail} onDone={(m, msg) => { setMe(m); if (msg) notify('success', msg); navigate('/'); }} />
           : !me.aiReady && me.role !== 'admin' ? <div className="rounded-lg border border-warn bg-[#FFF6EB] px-4 py-3 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>
-          : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} />
+          : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} manage={!!projectMatch[2]} />
           : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'ai'} />
           : <ProjectList />}
       </main>

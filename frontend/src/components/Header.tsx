@@ -12,6 +12,7 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
     return () => window.removeEventListener('factory:crumb', on);
   }, []);
   const inProject = path.startsWith('/projects/');
+  const projectId = /^\/projects\/(\d+)/.exec(path)?.[1]; // SC-17 プロジェクトの管理（B-003）
   const name = appName ?? crumb;
   const menu = (label: string, to: string, active: boolean, off = false) => (
     <button type="button" onClick={() => navigate(to)} disabled={off} title={off ? '生成 AI の接続を確かめると使えます' : undefined} className={`h-9 rounded-full px-4 text-[14px] font-bold ${active ? 'bg-selected text-green' : 'bg-transparent text-sub'} ${off ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>{label}</button>
@@ -31,7 +32,8 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
       {me && (
         <>
           <nav className="flex gap-1" aria-label="メニュー">
-            {menu('プロジェクト', '/', !path.startsWith('/admin'), !me.aiReady)}
+            {inProject && projectId && menu('プロジェクトの管理', `/projects/${projectId}/manage`, path.endsWith('/manage'))}
+            {menu('プロジェクト', '/', !path.startsWith('/admin') && !path.endsWith('/manage'), !me.aiReady)}
             {me.role === 'admin' && menu('管理画面', '/admin', path.startsWith('/admin'))}
           </nav>
           <div className="relative">

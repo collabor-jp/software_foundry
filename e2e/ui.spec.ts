@@ -15,6 +15,11 @@ async function openAt(page: Page, target: Target, opts: { failing?: number } = {
   await expect(page.getByLabel('フェーズとステップ')).toBeVisible();
   return { api, id };
 }
+// SC-17 ヘッダーの「プロジェクトの管理」の「履歴」タブを開く（B-003）
+async function openHistory(page: Page) {
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
+  await page.getByRole('tab', { name: /履歴/ }).click();
+}
 const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のステップへ進む →' });
 const notice = (page: Page) => page.getByTestId('notice');
 const modalGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 20_000 });
@@ -132,7 +137,7 @@ test.describe('ログインと管理画面', () => {
     // 管理者は、プロジェクト名から読むだけで開ける（FR-14）
     await kintai.getByRole('link').click();
     await expect(page.getByTestId('readonly')).toContainText('読むだけで開いています（作った人: 佐藤 美咲）');
-    await page.getByRole('button', { name: /履歴/ }).first().click();
+    await openHistory(page);
     await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
@@ -245,7 +250,7 @@ test.describe('3. プロトタイピング', () => {
     await tab.waitForLoadState();
     expect(tab.url()).toContain(`/preview/${id}/prototype/`);
     await expect(tab.locator('h1')).toHaveText('備品管理アプリ');
-    await page.getByRole('button', { name: /履歴/ }).first().click();
+    await openHistory(page);
     await expect(page.getByTestId('history').locator('tbody tr').first()).toContainText('プロトタイプの版 1');
   });
 
@@ -489,10 +494,41 @@ test.describe('6. アプリ改善', () => {
   });
 });
 
+test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブすると一覧から消え、「アーカイブを表示」から戻せる', async ({ page }) => {
+  const { id } = await openAt(page, 1);
+  const folder = (await (await page.request.get(`/api/projects/${id}`)).json()).folder as string;
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/manage$`));
+  await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/]);
+  await expect(page.getByRole('tab', { name: '一般' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('manage').getByRole('button', { name: 'アーカイブ' }).click();
+  const dialog = page.getByRole('dialog', { name: 'プロジェクトをアーカイブしますか？' });
+  const ok = dialog.getByRole('button', { name: 'アーカイブ' });
+  await expect(ok).toBeDisabled();
+  await dialog.getByLabel('確かめの言葉').fill('削除');
+  await expect(ok).toBeDisabled();
+  await dialog.getByLabel('確かめの言葉').fill('アーカイブ');
+  await ok.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(notice(page)).toContainText('をアーカイブしました。一覧の「アーカイブを表示」から戻せます');
+  const card = page.getByTestId('project-card').filter({ hasText: folder });
+  await expect(page.getByTestId('project-card').first()).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.getByLabel('アーカイブを表示').check();
+  await expect(card).toHaveCount(1);
+  await card.getByRole('button', { name: '戻す' }).click();
+  await expect(notice(page)).toContainText('を一覧に戻しました');
+  await expect(card).toHaveCount(0);
+  await page.getByLabel('アーカイブを表示').uncheck();
+  await expect(card.getByRole('button', { name: '選択' })).toBeVisible();
+  await card.getByRole('button', { name: '選択' }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+});
+
 test.describe('履歴', () => {
   test('AC-17（画面）・AC-73 この状態に戻すと確認のダイアログ、戻すとそのステップ', async ({ page }) => {
     const { api, id } = await openAt(page, 3);
-    await page.getByRole('button', { name: /履歴/ }).first().click();
+    await openHistory(page);
     const rows = page.getByTestId('history').locator('tbody tr');
     await expect(rows.first()).toContainText('いまの状態');
     await expect(rows.first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
@@ -549,7 +585,7 @@ test('AC-78 接続が確認できていないと、管理者は「接続設定�
     const other = await browser.newPage();
     await loginPage(other, 'sato', undefined, false);
     await expect(other.getByTestId('ai-not-ready')).toHaveText('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
-    await expect(other.getByText('開いて続ける')).toHaveCount(0);
+    await expect(other.getByRole('button', { name: '選択' })).toHaveCount(0);
     await other.close();
 
     await page.getByTestId('ai-card-app').getByRole('button', { name: '接続を確かめる' }).click();

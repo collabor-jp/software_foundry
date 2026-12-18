@@ -39,12 +39,14 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
   await page.goto(`/projects/${id}`);
   await expect(page.getByLabel('フェーズとステップ')).toBeVisible();
   await timed('履歴の表示', async () => {
-    await page.getByRole('button', { name: /履歴（\d+）/ }).click();
+    await page.getByRole('button', { name: 'プロジェクトの管理' }).click();
+    await page.getByRole('tab', { name: /履歴（\d+）/ }).click();
     await expect(page.getByTestId('history').locator('tbody tr')).toHaveCount(1000 + base, { timeout: 1000 });
   });
   await timed('履歴の更新（閉じて開き直す）', async () => {
     await page.getByRole('button', { name: '× 閉じて作業に戻る' }).click();
-    await page.getByRole('button', { name: /履歴（\d+）/ }).click();
+    await page.getByRole('button', { name: 'プロジェクトの管理' }).click();
+    await page.getByRole('tab', { name: /履歴（\d+）/ }).click();
     await expect(page.getByTestId('history').locator('tbody tr').first()).toBeVisible({ timeout: 1000 });
   });
   await timed('プロジェクトの一覧の更新（新しいプロジェクト）', async () => {

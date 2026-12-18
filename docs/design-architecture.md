@@ -177,7 +177,7 @@ sequenceDiagram
 | 5 | `GET /api/projects` | 自分のプロジェクトの一覧。`?archived=1` でアーカイブしたものだけ（B-003） | — | 200 `ProjectCard[]` | 401 |
 | 6 | `POST /api/projects` | 新しいプロジェクト | — | 201 `ProjectView` | 401 |
 | 7 | `GET /api/projects/:id` | プロジェクトを開く（管理者は読むだけ）。アーカイブしたものは開けない（BR-27） | — | 200 `ProjectView` | 404 |
-| 61 | `POST /api/projects/:id/archive` | アーカイブする（BR-27。B-003） | — | 204 | 403・404・409 |
+| 61 | `POST /api/projects/:id/archive` | アーカイブする（BR-27。B-003） | — | 204 | 403（管理者）・404・409 |
 | 62 | `POST /api/projects/:id/restore` | アーカイブから戻す（BR-27。B-003） | — | 200 `ProjectCard` | 403・404 |
 | 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名 | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |

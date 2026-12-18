@@ -48,7 +48,7 @@ const userName = (id: number) => data.findOne<User>('users', { id })?.name ?? ''
 // ===== 開く・権限（BR-02） =====
 function getProject(user: User, id: number, write: boolean): Project {
   const p = data.findOne<Project>('projects', { id });
-  if (!p) throw notFound(MSG.E06);
+  if (!p || p.archivedAt) throw notFound(MSG.E06); // BR-27 アーカイブしたプロジェクトは、戻すまで開けない
   if (p.ownerId !== user.id) {
     if (user.role !== 'admin') throw notFound(MSG.E06);
     if (write) throw forbidden(MSG.E03);
@@ -166,13 +166,35 @@ export function getProjectView(user: User, id: number): ProjectView {
 }
 
 // ===== プロジェクト（FR-11〜FR-13） =====
-export function listProjects(user: User): ProjectCard[] {
-  return data.find<Project>('projects', { ownerId: user.id }, 'updated_at DESC').map((p) => {
-    const phase = phaseOf(p.step);
-    const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${STAGES[p.step - 1][Math.min(p.stage, STAGES[p.step - 1].length - 1)]}` : 'これから始めます';
-    return { id: p.id, folder: p.folder, appName: p.appName || '（アプリ名はまだありません）', phase, phaseLabel: PHASE_LABEL[phase], step: p.step, stepName: STEP_NAMES[p.step - 1],
-      stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedOn: p.startedOn };
-  });
+export function listProjects(user: User, archived = false): ProjectCard[] {
+  return data.find<Project>('projects', { ownerId: user.id }, 'updated_at DESC').filter((p) => !!p.archivedAt === archived).map(card);
+}
+function card(p: Project): ProjectCard {
+  const phase = phaseOf(p.step);
+  const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${STAGES[p.step - 1][Math.min(p.stage, STAGES[p.step - 1].length - 1)]}` : 'これから始めます';
+  return { id: p.id, folder: p.folder, appName: p.appName || '（アプリ名はまだありません）', phase, phaseLabel: PHASE_LABEL[phase], step: p.step, stepName: STEP_NAMES[p.step - 1],
+    stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedOn: p.startedOn };
+}
+
+// ===== アーカイブ（FR-99・FR-100・BR-27。B-003） =====
+// 作った人だけ。データと GitHub のリポジトリは消さず、一覧に出さない
+function ownedForArchive(user: User, id: number): Project {
+  const p = data.findOne<Project>('projects', { id });
+  if (!p) throw notFound(MSG.E06);
+  if (p.ownerId !== user.id) throw user.role === 'admin' ? forbidden(MSG.E03) : notFound(MSG.E06);
+  return p;
+}
+export function archiveProject(user: User, id: number): void {
+  const p = ownedForArchive(user, id);
+  if (p.archivedAt) return;
+  if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
+  stopPreview(id, 'アーカイブしたため');
+  data.update('projects', { id }, { archivedAt: nowIso() });
+}
+export function restoreProject(user: User, id: number): ProjectCard {
+  const p = ownedForArchive(user, id);
+  data.update('projects', { id }, { archivedAt: null, updatedAt: nowIso() });
+  return card({ ...p, archivedAt: null });
 }
 
 export function createProject(user: User): ProjectView {

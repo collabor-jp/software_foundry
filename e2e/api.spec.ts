@@ -434,6 +434,25 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(true);
 });
 
+test('AC-84 アーカイブは作った人だけ、AI の処理中は 409、アーカイブすると開けず、戻すと開ける', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 5);
+  expect((await (await login('tanaka')).post(`/api/projects/${id}/archive`)).status()).toBe(404); // ほかの業務担当者には見せない（BR-02）
+  expect((await (await login('yamamoto')).post(`/api/projects/${id}/archive`)).status()).toBe(403);
+  // AI の処理中（初版を作るあいだは、プレビューのコンテナの起動を待つ）
+  await done(api, await api.post(`/api/projects/${id}/plan`));
+  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
+  const building = await api.post(`/api/projects/${id}/build`);
+  expect((await api.post(`/api/projects/${id}/archive`)).status()).toBe(409);
+  await done(api, building);
+  expect((await api.post(`/api/projects/${id}/archive`)).status()).toBe(204);
+  expect((await api.get(`/api/projects/${id}`)).status()).toBe(404);
+  expect((await json<{ id: number }[]>(await api.get('/api/projects'))).some((c) => c.id === id)).toBe(false);
+  expect((await json<{ id: number }[]>(await api.get('/api/projects?archived=1'))).some((c) => c.id === id)).toBe(true);
+  await json(await api.post(`/api/projects/${id}/restore`));
+  expect((await api.get(`/api/projects/${id}`)).status()).toBe(200);
+});
+
 test('AC-79 AI の処理が失敗すると、コンソールに失敗とスタックトレースと実行したコマンドが出る。業務担当者は 403', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');

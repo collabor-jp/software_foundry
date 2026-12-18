@@ -4,8 +4,8 @@ import { api } from '../api';
 import { Button, Dialog, PhaseLabel, useApp } from '../components/ui';
 import { dateTime } from '../format';
 
-// SC-12 履歴
-export function History({ p, onClose, onRestored }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void> }) {
+// SC-12 履歴（プロジェクトの管理のタブ。B-003）
+export function History({ p, onRestored }: { p: ProjectView; onRestored: () => Promise<void> }) {
   const { fail, notify } = useApp();
   const [rows, setRows] = useState<HistoryView[]>([]);
   const [target, setTarget] = useState<HistoryView | null>(null);
@@ -28,11 +28,8 @@ export function History({ p, onClose, onRestored }: { p: ProjectView; onClose: (
   }
 
   return (
-    <div className="flex h-full flex-col p-6" data-testid="history">
-      <div className="mb-1 flex items-center justify-between">
-        <h2 className="m-0 text-[18px]">履歴（{rows.length}）</h2>
-        <Button variant="gray" onClick={onClose}>× 閉じて作業に戻る</Button>
-      </div>
+    <div className="flex h-full flex-col" data-testid="history">
+      <h3 className="m-0 mb-1 text-[16px]">履歴（{rows.length}）</h3>
       <p className="mt-0 text-sub">プロジェクトを直すたびに残した履歴です。前の状態に戻すと、その後の変更は消えます（戻したことも履歴に残ります）。</p>
       <div className="min-h-0 flex-1 overflow-auto">
         <table>

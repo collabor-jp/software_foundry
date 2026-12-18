@@ -19,7 +19,7 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedOn: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
-  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string;
+  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; archivedAt: string | null;
 }
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
