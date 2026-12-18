@@ -530,7 +530,7 @@ export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }
 export interface PreviewView { url: string; }
-export interface FindingView extends Finding { editable: boolean; }
+export interface FindingView extends Finding { editable: boolean; categoryName: string | null; }
 export interface BacklogItem { no: string; text: string; }
 export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
 export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }
@@ -614,4 +614,5 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | いちばん時間がかかっているステップ（`slowestStep`） | 全プロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
 | 確かめる文（`checkLabel`） | 初めてのリリースは「配布版を起動して確かめた」、2 回目からは「起動して、前の版のデータが残っていることを確かめた」 | SC-10 |
 | 次の B 番号 | プロジェクトの `docs/backlog.md` と `findings.backlogNo`・`improvements.backlogNo` の最大番号 + 1（BR-17） | SC-11・SC-08・SC-09 |
+| 分類の名前（`categoryName`） | レビューの指摘で、番号が SR で始まれば「セキュリティレビュー」、それ以外は「コードレビュー」。テストの指摘は空（B-030） | SC-08 |
 | ガイド（`guide`） | ステップと段階ごとに決まった文（`docs/design-features.md` の各画面） | SC-02 |

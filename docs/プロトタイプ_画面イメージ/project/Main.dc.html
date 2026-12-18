@@ -559,10 +559,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{rvTriageOn}}" hint-placeholder-val="{{ false }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
-<thead><tr><th scope="col" style="width:10%">番号</th><th scope="col" style="width:36%">内容</th><th scope="col" style="width:18%">理由</th><th scope="col" style="width:36%">対処</th></tr></thead>
+<thead><tr><th scope="col" style="width:16%">分類</th><th scope="col" style="width:8%">番号</th><th scope="col" style="width:32%">内容</th><th scope="col" style="width:14%">理由</th><th scope="col" style="width:30%">対処</th></tr></thead>
 <tbody>
 <sc-for list="{{rvRows}}" as="r" hint-placeholder-count="3">
-<tr><td><b>{{r.id}}</b></td><td>{{r.text}}</td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
+<tr><td>{{r.category}}</td><td><b>{{r.id}}</b></td><td>{{r.text}}</td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
 <td><sc-if value="{{r.done}}" hint-placeholder-val="{{ false }}"><div style="font-size:13px"><b>{{r.doneLabel}}</b><br><span style="color:#237B31;font-weight:bold">✓ {{r.result}}</span></div></sc-if>
 <sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-wrap:wrap;gap:4px">
 <sc-for list="{{r.choices}}" as="c" hint-placeholder-count="3">
@@ -1262,7 +1262,7 @@ class Component extends DCLogic {
       toTest: () => this.upd(p => { p.stage = 'test'; p.review = 'select'; return p; }),
       startReview: () => this.run('レビューをしています', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
         () => this.upd(p => { p.rv = 'triage'; p.rvTriage = REVIEW_ITEMS.map(t => t.ai); return this.addHist(p, 'コードとセキュリティをレビューした'); })),
-      rvRows: REVIEW_ITEMS.map((t, ri) => { const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, text:t.text, why:t.why, editable: P.rv === 'triage', done: P.rv === 'fixed', doneLabel: CHOICES[cur], result: ['直しました','修正しないことにしました（バックログに記録しました）'][cur],
+      rvRows: REVIEW_ITEMS.map((t, ri) => { const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, category: t.id.startsWith('SR') ? 'セキュリティレビュー' : 'コードレビュー', text:t.text, why:t.why, editable: P.rv === 'triage', done: P.rv === 'fixed', doneLabel: CHOICES[cur], result: ['直しました','修正しないことにしました（バックログに記録しました）'][cur],
         choices: CHOICES.map((c, ci) => { const on = cur === ci; return {label:c, on: on ? 'true' : 'false', disabled:false,
           bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
           pick: () => this.upd(p => { p.rvTriage = (p.rvTriage || REVIEW_ITEMS.map(x => x.ai)).slice(); p.rvTriage[ri] = ci; return p; })}; })}; }),
