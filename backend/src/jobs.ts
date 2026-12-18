@@ -68,9 +68,11 @@ export function startJob(spec: JobSpec): number {
   // 分母は始めるときに決め、処理のあいだは変えない（B-046）
   const total = Math.max(1, Math.round(data.recentJobCountAvg(spec.kind, RECENT) ?? FIRST_TOTAL[spec.kind] ?? 20));
   const save = (patch: Record<string, unknown>) => data.update('jobs', { id }, { ...patch, count, percent: percentOf(count, total), lines });
+  // FR-105 作業の行と、AI が読み書き・検索した対象を、後から見られるように残す（B-047）
+  const addEvent = (level: 'line' | 'activity', text: string) => data.insert('job_events', { jobId: id, level, text, at: nowIso() });
   const progress: Progress = {
-    async enter(text, counts) { lines = enterLine(lines, text, counts); if (counts) count++; save({ activity: null }); },
-    async activity(text) { if (text) count++; save({ activity: text }); },
+    async enter(text, counts) { lines = enterLine(lines, text, counts); if (counts) count++; save({ activity: null }); addEvent('line', text); },
+    async activity(text) { if (text) { count++; addEvent('activity', text); } save({ activity: text }); },
   };
   void (async () => {
     try {

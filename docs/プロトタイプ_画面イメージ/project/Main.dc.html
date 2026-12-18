@@ -153,7 +153,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div role="tablist" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:16px">
 <button role="tab" aria-selected="{{mgmtGeneralSel}}" onClick="{{mgmtGeneral}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtGeneralLine}};color:{{mgmtGeneralFg}}">一般</button>
 <button role="tab" aria-selected="{{mgmtHistorySel}}" onClick="{{mgmtHistory}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtHistoryLine}};color:{{mgmtHistoryFg}}">履歴（{{historyCount}}）</button>
-<button role="tab" aria-selected="{{mgmtJobsSel}}" onClick="{{mgmtJobs}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtJobsLine}};color:{{mgmtJobsFg}}">処理の履歴（{{jobCount}}）</button>
+<button role="tab" aria-selected="{{mgmtJobsSel}}" onClick="{{mgmtJobs}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtJobsLine}};color:{{mgmtJobsFg}}">処理の履歴</button>
 </div>
 <sc-if value="{{mgmtIsGeneral}}" hint-placeholder-val="{{ true }}">
 <dl style="display:grid;grid-template-columns:140px 1fr;gap:8px 16px;margin:0 0 20px;font-size:14px">
@@ -1241,7 +1241,6 @@ class Component extends DCLogic {
       mgmtIsGeneral: st.mgmtTab === 'general', mgmtIsHistory: st.mgmtTab === 'history', mgmtIsJobs: st.mgmtTab === 'jobs',
       mgmtJobs: () => this.setState({mgmtTab:'jobs'}), mgmtJobsSel: st.mgmtTab === 'jobs' ? 'true' : 'false',
       mgmtJobsLine: st.mgmtTab === 'jobs' ? '#298737' : 'transparent', mgmtJobsFg: st.mgmtTab === 'jobs' ? '#237B31' : '#464D53',
-      jobCount: 3,
       jobs: [
         {id:1, at:'2026-12-18 10:42', title:'AI がプロトタイプを作っています', state:'済み', stateFg:'#237B31', took:'3 分 12 秒', events:[['10:42:05','line','AI がプロトタイプを作っています'],['10:42:31','activity','読んでいます: docs/PRD.md'],['10:43:02','activity','探しています: **/*.html'],['10:44:10','activity','編集しています: prototype/index.html']]},
         {id:2, at:'2026-12-18 10:20', title:'AI が企画書とインタビュー記録を作っています', state:'済み', stateFg:'#237B31', took:'1 分 40 秒', events:[['10:20:01','line','AI が企画書とインタビュー記録を作っています'],['10:20:30','activity','編集しています: docs/企画書.md']]},

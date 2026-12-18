@@ -94,6 +94,8 @@ api.get('/jobs/:jobId', h((u, req) => {
 }));
 api.post('/projects/:id/archive', h((u, req) => { store.archiveProject(u, id(req)); }));
 api.post('/projects/:id/restore', h((u, req) => store.restoreProject(u, id(req))));
+api.get('/projects/:id/jobs', h((u, req) => store.jobList(u, id(req))));
+api.get('/projects/:id/jobs/:jobId/events', h((u, req) => store.jobEvents(u, id(req), id(req, 'jobId'))));
 api.get('/projects/:id/history', h((u, req) => store.historyList(u, id(req))));
 api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'))));
 

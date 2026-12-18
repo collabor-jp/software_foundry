@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { JobSummary } from '../../shared/types.js';
 import { DB_PATH } from './config.js';
 
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -158,6 +159,14 @@ CREATE TABLE IF NOT EXISTS jobs (
   finished_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_running ON jobs(project_id) WHERE status = 'running';
+CREATE TABLE IF NOT EXISTS job_events (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES jobs(id),
+  level TEXT NOT NULL CHECK (level IN ('line', 'activity')),
+  text TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS job_events_job ON job_events(job_id);
 CREATE TABLE IF NOT EXISTS findings (
   id INTEGER PRIMARY KEY,
   project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -218,7 +227,7 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;
@@ -278,6 +287,13 @@ export function maxOf(table: Table, column: string, where: Row = {}): number {
 // 処理数が 0 の行は、処理数を数える前（B-046 より前）に終わった処理なので使わない
 export function recentJobCountAvg(kind: string, n: number): number | null {
   return (db.prepare("SELECT AVG(count) AS a FROM (SELECT count FROM jobs WHERE kind = ? AND status = 'done' AND count > 0 ORDER BY id DESC LIMIT ?)").get(kind, n) as { a: number | null }).a;
+}
+
+// FR-105 処理の履歴の一覧（新しい順）。細かい内容の記録があるかも返す（B-047）
+export function jobSummaries(projectId: number): JobSummary[] {
+  return (db.prepare(`SELECT id, kind, title, status, error, started_at, finished_at,
+    EXISTS (SELECT 1 FROM job_events e WHERE e.job_id = jobs.id) AS has_events
+    FROM jobs WHERE project_id = ? ORDER BY id DESC`).all(projectId) as Row[]).map((r) => ({ ...fromDb<JobSummary>(r) as JobSummary, hasEvents: r.has_events === 1 }));
 }
 
 // 新しい ID は既存の最大値 + 1（BR-21）

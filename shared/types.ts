@@ -58,6 +58,8 @@ export interface ReviewItemView extends ReviewItem { full: string; locked: boole
 export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }
+export interface JobEvent { id: number; jobId: number; level: 'line' | 'activity'; text: string; at: string; } // B-047
+export type JobSummary = Pick<Job, 'id' | 'kind' | 'title' | 'status' | 'error' | 'startedAt' | 'finishedAt'> & { hasEvents: boolean }; // 処理の履歴の 1 行（B-047）
 export interface PreviewView { url: string; }
 export interface FindingView extends Finding { editable: boolean; categoryName: string | null; }
 export interface BacklogItem { no: string; text: string; }

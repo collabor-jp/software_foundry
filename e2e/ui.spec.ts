@@ -18,7 +18,7 @@ async function openAt(page: Page, target: Target, opts: { failing?: number } = {
 // SC-17 ヘッダーの「プロジェクトの管理」の「履歴」タブを開く（B-003）
 async function openHistory(page: Page) {
   await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
-  await page.getByRole('tab', { name: /履歴/ }).click();
+  await page.getByRole('tab', { name: /^履歴（/ }).click();
 }
 const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のステップへ進む →' });
 const notice = (page: Page) => page.getByTestId('notice');
@@ -788,7 +788,7 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   const folder = (await (await page.request.get(`/api/projects/${id}`)).json()).folder as string;
   await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/manage$`));
-  await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/]);
+  await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/, '処理の履歴']);
   await expect(page.getByRole('tab', { name: '一般' })).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('manage').getByRole('button', { name: 'アーカイブ' }).click();
   const dialog = page.getByRole('dialog', { name: 'プロジェクトをアーカイブしますか？' });
@@ -812,6 +812,20 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   await expect(card.getByRole('button', { name: '選択' })).toBeVisible();
   await card.getByRole('button', { name: '選択' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+});
+
+test('AC-111 プロトタイプを作った後、処理の履歴に題が出て、押すと作業の行と対象が入れ子で出て、もう一度押すと閉じる', async ({ page }) => {
+  await openAt(page, 4);
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
+  await page.getByRole('tab', { name: '処理の履歴' }).click();
+  const row = page.getByTestId('jobs').getByRole('button', { name: /AI がプロトタイプを作っています/ });
+  await expect(row).toContainText('済み');
+  await row.click();
+  const box = page.getByTestId('jobs').locator('.font-mono');
+  await expect(box.locator('div').first()).toContainText('AI がプロトタイプを作っています');
+  await expect(box.locator('div.pl-6').filter({ hasText: '読んでいます: docs/PRD.md' }).first()).toBeVisible();
+  await row.click();
+  await expect(box).toHaveCount(0);
 });
 
 test.describe('履歴', () => {

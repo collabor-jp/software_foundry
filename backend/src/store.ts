@@ -1,6 +1,6 @@
 import type {
   AiSettingInput, AiSettingView, AnswerInput, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
-  HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobResult, Phase, Project, ProjectCard, ProjectFile,
+  HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile,
   ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
@@ -350,6 +350,18 @@ export function stage(user: User, id: number, next: string): ProjectView {
   } else throw bad(MSG.E10, ['next は review・test・release のどれかです']);
   record(id, `段階「${STAGES[p.step - 1][next === 'review' ? 3 : next === 'test' ? 4 : 5]}」に進みました`);
   return getProjectView(user, id);
+}
+
+// ===== 処理の履歴（FR-105。B-047） =====
+export function jobList(user: User, id: number): JobSummary[] {
+  getProject(user, id, false);
+  return data.jobSummaries(id);
+}
+
+export function jobEvents(user: User, id: number, jobId: number): JobEvent[] {
+  getProject(user, id, false);
+  if (!data.count('jobs', { id: jobId, projectId: id })) throw notFound(MSG.E06);
+  return data.find<JobEvent>('job_events', { jobId }, 'id');
 }
 
 // ===== 履歴（FR-17・BR-18） =====
