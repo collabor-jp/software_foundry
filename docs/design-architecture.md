@@ -288,7 +288,7 @@ AI の処理の進み具合（成功）:
 ```json
 // GET /api/jobs/12
 // 200
-{ "id": 12, "projectId": 1, "title": "AI がアプリを作っています", "status": "running", "percent": 43, "now": "貸し出し・返却を作っています", "lines": [{ "text": "作業の環境を用意しました", "state": "done" }, { "text": "貸し出し・返却を作っています", "state": "now" }] }
+{ "id": 12, "projectId": 1, "title": "要件定義書・設計書の作成", "status": "running", "percent": 43, "activity": "編集しています: docs/PRD.md", "lines": [{ "text": "CLAUDE.md（AI への指示）", "state": "done", "counts": true, "file": "CLAUDE.md" }, { "text": "docs/PRD.md（要件定義書）", "state": "now", "counts": false, "file": "docs/PRD.md" }] }
 ```
 
 同じプロジェクトで AI の処理が動いている（エラー）:

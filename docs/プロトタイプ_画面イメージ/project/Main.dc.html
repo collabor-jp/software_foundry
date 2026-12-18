@@ -1143,7 +1143,7 @@ class Component extends DCLogic {
       let rest = a; const pick = [];
       prev.opts.concat(['未決事項にする']).forEach(o => { if (rest === o || rest.startsWith(o + '、')) { pick.push(o); rest = rest.slice(o.length + 1); } });
       this.upd(p => { p.qi = p.qi - 1; return p; }, {qPick:pick, qFree:rest}); };
-    const pickDensity = (i) => this.run('質問を組み立てています', ['アプリ原案と業務データを読み直しています','足りない項目を密度「' + DENS[i].label + '」の範囲に絞っています','似た項目を 1 問にまとめています','質問の一覧ができました'],
+    const pickDensity = (i) => this.run('質問の作成', ['アプリ原案と業務データを読み直しています','足りない項目を密度「' + DENS[i].label + '」の範囲に絞っています','似た項目を 1 問にまとめています','質問の一覧ができました'],
       () => this.upd(p => { p.density = i; p.questions = QBANK.slice(0, DENS[i].n).map(q => Object.assign({}, q)); p.iv = 'list'; return this.addHist(p, '密度を「' + DENS[i].label + '」にした'); }));
 
     const suggested = [16, 13, 14];
@@ -1151,7 +1151,7 @@ class Component extends DCLogic {
       const lname = layoutIdx == null ? '—' : String(layoutIdx + 1).padStart(2,'0') + ' ' + LAYOUTS[layoutIdx];
       const txt = P.fixDraft;
       this.setState({pickLayout:false, allLayouts:false});
-      this.run('プロトタイプを直しています', ['直したいことを読んでいます', layoutIdx == null ? '画面の要素はそのままで直します' : '画面構成「' + LAYOUTS[layoutIdx] + '」で組み直しています', 'プロトタイプを直しています', '企画書の「4. 業務」に書き足しています', '同じ URL に反映しています'],
+      this.run('プロトタイプの修正', ['直したいことを読んでいます', layoutIdx == null ? '画面の要素はそのままで直します' : '画面構成「' + LAYOUTS[layoutIdx] + '」で組み直しています', 'プロトタイプを直しています', '企画書の「4. 業務」に書き足しています', '同じ URL に反映しています'],
         () => this.upd(p => { p.protoVer = p.protoVer + 1; p.fixDraft = ''; return this.addHist(p, 'プロトタイプを直した（版 ' + p.protoVer + '）: ' + txt + (layoutIdx == null ? '' : '・画面構成 ' + lname)); }));
     };
     const layoutIdxs = st.allLayouts ? LAYOUTS.map((n, i) => i) : suggested;
@@ -1227,7 +1227,7 @@ class Component extends DCLogic {
         if (p.cur === 4 && p.build !== 'done') { p.build = 'drafting'; p.buildLog = []; p.stage = 'build'; }
         return p;
       }, {fullOpen:false, pickLayout:false, footErr:false, planTab:'sum', intro: cur < 5 ? 'auto' : null});
-      if (cur === 3) this.run('AI が実装計画を立てています', DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
+      if (cur === 3) this.run('実装計画の作成', DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
       if (cur === 4 || cur === 5) this.say(cur === 4 ? 'リリースしました。ここからは 10→100 で改善を続けます' : 'リリースしました。次の改善を選べます');
     };
     return {
@@ -1251,8 +1251,8 @@ class Component extends DCLogic {
       mgmtJobs: () => this.setState({mgmtTab:'jobs'}), mgmtJobsSel: st.mgmtTab === 'jobs' ? 'true' : 'false',
       mgmtJobsLine: st.mgmtTab === 'jobs' ? '#298737' : 'transparent', mgmtJobsFg: st.mgmtTab === 'jobs' ? '#237B31' : '#464D53',
       jobs: [
-        {id:1, at:'2026-12-18 10:42', title:'AI がプロトタイプを作っています', state:'済み', stateFg:'#237B31', took:'3 分 12 秒', events:[['10:42:05','line','AI がプロトタイプを作っています'],['10:42:31','activity','読んでいます: docs/PRD.md'],['10:43:02','activity','探しています: **/*.html'],['10:44:10','activity','編集しています: prototype/index.html']]},
-        {id:2, at:'2026-12-18 10:20', title:'AI が企画書とインタビュー記録を作っています', state:'済み', stateFg:'#237B31', took:'1 分 40 秒', events:[['10:20:01','line','AI が企画書とインタビュー記録を作っています'],['10:20:30','activity','編集しています: docs/企画書.md']]},
+        {id:1, at:'2026-12-18 10:42', title:'プロトタイプの作成', state:'済み', stateFg:'#237B31', took:'3 分 12 秒', events:[['10:42:05','line','企画書とデザインシステムの読み取り'],['10:42:31','activity','読んでいます: docs/PRD.md'],['10:43:02','activity','探しています: **/*.html'],['10:44:10','activity','編集しています: prototype/index.html']]},
+        {id:2, at:'2026-12-18 10:20', title:'企画書の作成', state:'済み', stateFg:'#237B31', took:'1 分 40 秒', events:[['10:20:01','line','インタビューの答えの読み取り'],['10:20:30','activity','編集しています: docs/企画書.md']]},
         {id:3, at:'2026-12-18 10:05', title:'内容をチェックしています', state:'失敗', stateFg:'#D91C0B', took:'0 分 20 秒', events:[]},
       ].map(j => ({...j, open: st.jobOpen === j.id, expanded: st.jobOpen === j.id ? 'true' : 'false', mark: st.jobOpen === j.id ? '▼' : '▶',
         toggle: () => this.setState({jobOpen: st.jobOpen === j.id ? null : j.id}),
@@ -1278,7 +1278,7 @@ class Component extends DCLogic {
         step:(h.step + 1) + '. ' + STEPS[h.step].name, text:h.text, canRestore: k > 0, isLatest: k === 0,
         restore: () => this.setState({confirm:{title:'この状態に戻しますか？', body:'次の時点の状態に戻します。この後に作った文書・画面・アプリは、この時点の内容に置き換わります（戻したことも履歴に残ります）。',
           items:['日時: ' + h.at, 'フェーズ・ステップ: ' + PHASES[ph].label + ' ' + PHASES[ph].title + ' › ' + (h.step + 1) + '. ' + STEPS[h.step].name, '内容: ' + h.text],
-          ok:'この状態に戻す', cancel:'やめる', danger:true, run: () => this.run('前の状態に戻しています', ['履歴から「' + h.text + '」の状態を取り出しています','ファイルを戻しています','企画書と画面を戻しています'],
+          ok:'この状態に戻す', cancel:'やめる', danger:true, run: () => this.run('前の状態への復元', ['履歴から「' + h.text + '」の状態を取り出しています','ファイルを戻しています','企画書と画面を戻しています'],
           () => this.upd(p => { p.cur = h.step; p.hours = p.hours.map((x, i) => i >= h.step ? null : x); if (h.step < 5) p.loop = false; return this.addHist(p, '履歴から「' + h.text + '」の状態に戻した'); }, {historyOpen:false}))}}) }; }),
       navOpen: st.navOpen, navClosed: !st.navOpen, navWidth: st.navOpen ? '280px' : '64px', toggleNav: () => this.setState({navOpen: !st.navOpen}),
       phases, railSteps,
@@ -1296,7 +1296,7 @@ class Component extends DCLogic {
       pvNotOpened: !P.pvOpened, pvBtnBg: P.pvOpened ? '#298737' : '#B5B8BA',
       setPvFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.pvFixDraft = v; return p; }); },
       pvFixEmpty: !(P.pvFixDraft || '').trim(),
-      sendPvFix: () => { const txt = (P.pvFixDraft || '').trim(); if (!txt) return; this.run('プレビューを直しています', ['直したいことを読んでいます','原因を探しています','アプリを直しています','関係するテストを流しています','プレビューを起動し直しています'],
+      sendPvFix: () => { const txt = (P.pvFixDraft || '').trim(); if (!txt) return; this.run('プレビューの修正', ['直したいことを読んでいます','原因を探しています','アプリを直しています','関係するテストを流しています','プレビューを起動し直しています'],
         () => this.upd(p => { p.pvFixDraft = ''; p.pvOpened = false; return this.addHist(p, 'プレビューを直した: ' + txt); })); },
       toRelease: () => this.upd(p => { p.stage = 'release'; return p; }),
       impGoDisabled: !P.impChecked || P.dest < 0,
@@ -1353,10 +1353,10 @@ class Component extends DCLogic {
       docFixOff: !(P.docFixDraft || '').trim() || !!P.docChk[di],
       sendDocFix: () => {
         const cur = P.docEdits[di] || DOCS[di], ask = P.docFixDraft.trim(), k = cur.items.length - 1;
-        this.run('修正内容を考えています', ['書いた内容を読んでいます','関係する文書と箇所を探しています','修正の案を作っています'], () => this.setState({diff:{
+        this.run('修正内容の提案', ['書いた内容を読んでいます','関係する文書と箇所を探しています','修正の案を作っています'], () => this.setState({diff:{
           title: DOCS[di].title, ask,
           rows: [{where: '要点 ' + (k + 2) + ' として足す（全文にも同じ内容を足します）', before: '（なし）', after: ask}],
-          apply: () => this.run('反映しています', ['要点と全文を直しています','関係する文書をそろえています','履歴に残しています'], () => this.upd(p => {
+          apply: () => this.run('修正内容の反映', ['要点と全文を直しています','関係する文書をそろえています','履歴に残しています'], () => this.upd(p => {
             const items = cur.items.concat([ask]);
             p.docEdits = p.docEdits.slice(); p.docEdits[di] = {title: cur.title, items, full: cur.full + '\n（直した: ' + ask + '）'};
             p.docChk = p.docChk.slice(); p.docChk[di] = false; p.docFixDraft = '';
@@ -1379,7 +1379,7 @@ class Component extends DCLogic {
       savePlanFull: () => { const d = st.planFullDraft, i = P.planIdx; if (!d || d.i !== i) return; this.setState({planFullDraft:null}); this.upd(p => { const cur = (p.planEdits || [])[i] || PLAN_ITEMS[i]; p.planEdits = (p.planEdits || []).slice(); p.planEdits[i] = Object.assign({}, cur, {full: d.text}); return this.addHist(p, '実装計画の「' + PLAN_ITEMS[i].title + '」の全文を直接直した'); }); },
       setPlanFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.planFixDraft = v; return p; }); },
       planFixOff: !(P.planFixDraft || '').trim() || !!P.planChk[P.planIdx],
-      sendPlanFix: () => { const txt = (P.planFixDraft || '').trim(), i = P.planIdx; if (!txt) return; this.run('実装計画を直しています', ['直したいことを読んでいます','実装計画を直しています','直した計画を履歴に残しています'],
+      sendPlanFix: () => { const txt = (P.planFixDraft || '').trim(), i = P.planIdx; if (!txt) return; this.run('実装計画の修正', ['直したいことを読んでいます','実装計画を直しています','直した計画を履歴に残しています'],
         () => this.upd(p => { const cur = (p.planEdits || [])[i] || PLAN_ITEMS[i]; p.planEdits = (p.planEdits || []).slice(); p.planEdits[i] = Object.assign({}, cur, {full: cur.full + '\n（AI が直した: ' + txt + '）'}); p.planFixDraft = ''; return this.addHist(p, '実装計画の「' + PLAN_ITEMS[i].title + '」を直した: ' + txt); })); }, planIdxLabel: (P.planIdx + 1) + ' / ' + PLAN_ITEMS.length, planChecked: P.planChk[P.planIdx], planIsFirst: P.planIdx === 0, planIsLast: P.planIdx === PLAN_ITEMS.length - 1, planNotLast: P.planIdx !== PLAN_ITEMS.length - 1,
       planNextDisabled: !P.planChk[P.planIdx] || P.planIdx === PLAN_ITEMS.length - 1,
       planNotAll: !P.planChk.every(Boolean), planBtnBg: P.planChk.every(Boolean) ? '#298737' : '#B5B8BA',
@@ -1388,31 +1388,31 @@ class Component extends DCLogic {
       planNext: () => this.upd(p => { p.planIdx = Math.min(PLAN_ITEMS.length - 1, p.planIdx + 1); return p; }, {planTab:'sum'}),
       planSteps: PLAN_ITEMS.map((it, i) => { const done = P.planChk[i], on = i === P.planIdx, last = i === PLAN_ITEMS.length - 1;
         return {label:it.title, mark: done ? '✓' : String(i + 1), ariaCurrent: on ? 'step' : 'false', numBg: done || on ? '#298737' : '#B5B8BA', fg: done || on ? '#08121A' : '#686E73', weight: on ? 'bold' : 'normal', line: !last, lineBg: done ? '#298737' : '#D8D9DA', flex: last ? '0 1 auto' : '1 1 0'}; }),
-      approvePlan: () => { if (!P.planChk.every(Boolean)) return; this.upd(p => { p.build = 'building'; return this.addHist(p, '実装計画を承認した'); }, {fullOpen:false}); this.run('AI がアプリを作っています', BUILD_LOG, () => this.upd(p => { p.build = 'done'; return this.addHist(p, '初版を作った'); })); },
+      approvePlan: () => { if (!P.planChk.every(Boolean)) return; this.upd(p => { p.build = 'building'; return this.addHist(p, '実装計画を承認した'); }, {fullOpen:false}); this.run('アプリの作成', BUILD_LOG, () => this.upd(p => { p.build = 'done'; return this.addHist(p, '初版を作った'); })); },
       openPreview: () => this.upd(p => { p.impPvOpened = true; return p; }),
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
       testTableOn: P.review === 'triage' || P.review === 'fixed', reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
       rvTargets: [{name:'コードのレビュー', how:'読みやすさ・重複・要件とのずれ', on:true, locked:true},{name:'セキュリティのレビュー', how:'入力の確かめ・データの扱い', on:true, locked:true}],
       rvStart: P.rv === 'start', rvTriageOn: P.rv === 'triage' || P.rv === 'fixed', rvEditable: P.rv === 'triage', rvFixed: P.rv === 'fixed',
       toTest: () => this.upd(p => { p.stage = 'test'; p.review = 'select'; return p; }),
-      startReview: () => this.run('レビューをしています', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
+      startReview: () => this.run('レビュー', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
         () => this.upd(p => { p.rv = 'triage'; p.rvTriage = REVIEW_ITEMS.map(t => t.ai); return this.addHist(p, 'コードとセキュリティをレビューした'); })),
       rvRows: REVIEW_ITEMS.map((t, ri) => { const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, category: t.id.startsWith('SR') ? 'セキュリティレビュー' : 'コードレビュー', text:t.text, why:t.why, editable: P.rv === 'triage', done: P.rv === 'fixed', doneLabel: CHOICES[cur], result: ['直しました','修正しないことにしました（バックログに記録しました）'][cur],
         choices: CHOICES.map((c, ci) => { const on = cur === ci; return {label:c, on: on ? 'true' : 'false', disabled:false,
           bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
           pick: () => this.upd(p => { p.rvTriage = (p.rvTriage || REVIEW_ITEMS.map(x => x.ai)).slice(); p.rvTriage[ri] = ci; return p; })}; })}; }),
-      confirmReview: () => this.run('レビューの指摘を直しています', ['「修正」を直しています','「修正しない」をバックログに記録しています'],
+      confirmReview: () => this.run('レビューの指摘の修正', ['「修正」を直しています','「修正しない」をバックログに記録しています'],
         () => this.upd(p => { const later = (p.rvTriage || []).map((v, i) => v > 0 ? {id:'B-0' + (30 + i), text:REVIEW_ITEMS[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); p.rv = 'fixed'; return this.addHist(p, 'レビューの指摘を直した'); })),
       quadrants: QUADS.map(q => ({key:q.key, title:q.title, how:q.how,
         items: q.items.map(n => ({name:n, locked: true, on: n === ACCEPT || !!P.tests[n], toggle: () => {}}))})),
       testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
-      startTests: () => this.run('テストをしています', ['選んだテストを作っています','テストを流しています','結果の対処の案を作っています'],
+      startTests: () => this.run('テスト', ['選んだテストを作っています','テストを流しています','結果の対処の案を作っています'],
         () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストをした'); })),
       triage: TRIAGE.map((t, ri) => ({id:t.id, text:t.text, why:t.why, editable: P.review === 'triage', done: P.review === 'fixed', doneLabel: CHOICES[triageRows[ri]], result: ['直しました','修正しないことにしました（バックログに記録しました）'][triageRows[ri]],
         choices: CHOICES.map((c, ci) => { const on = triageRows[ri] === ci; return {label:c, on: on ? 'true' : 'false', disabled: !!t.locked && ci !== 0,
           bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
           pick: () => this.upd(p => { p.triage = (p.triage || TRIAGE.map(x => x.ai)).slice(); p.triage[ri] = ci; return p; })}; })})),
-      confirmTriage: () => this.run('指摘を直しています', ['「修正」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「修正しない」をバックログに記録しています'],
+      confirmTriage: () => this.run('テストの結果の修正', ['「修正」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「修正しない」をバックログに記録しています'],
         () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
       nextVersion: relVer,
       relTabs: RELK.map(k => { const on = P.rel.tab === k; return {key:k, label:({win:'Windows（配布版）', mac:'Mac（配布版）', aws:'AWS（デプロイ）'})[k], mark: P.rel.built[k] && P.rel.checked[k] ? '✓ ' : '',
@@ -1447,7 +1447,7 @@ class Component extends DCLogic {
       saveImpFull: () => { const t = st.impFullDraft; if (t == null) return; this.setState({impFullDraft:null}); this.upd(p => { p.impPlanFull = t; p.impFixes = (p.impFixes || 0) + 1; return this.addHist(p, '計画の全文を直接直した'); }); },
       setImpFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.impFixDraft = v; return p; }); },
       impFixEmpty: !(P.impFixDraft || '').trim(), impFixed: (P.impFixes || 0) > 0,
-      sendImpFix: () => { const txt = (P.impFixDraft || '').trim(); if (!txt) return; this.run('計画を直しています', ['直したいことを読んでいます','計画を直しています','直した計画を履歴に残しています'],
+      sendImpFix: () => { const txt = (P.impFixDraft || '').trim(); if (!txt) return; this.run('改善の計画の修正', ['直したいことを読んでいます','計画を直しています','直した計画を履歴に残しています'],
         () => this.upd(p => { p.impFixDraft = ''; p.impFixes = (p.impFixes || 0) + 1; p.impPlanFull = (p.impPlanFull || '計画（全文）\n1. 直す文書と箇所: PRD の機能要件・受け入れ条件 …\n2. 足す受け入れ条件: …\n3. 直すコードとテスト: …') + '\n（AI が直した: ' + txt + '）'; return this.addHist(p, '計画を直した: ' + txt); })); },
       impPlan: P.imp === 'plan', impBuilt: P.imp === 'built', impId: P.impId,
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
@@ -1459,7 +1459,7 @@ class Component extends DCLogic {
       checkStep: () => {
         if (blockMsg) { this.setState({footErr:true}); return; }
         const cur = P.cur;
-        this.run('「' + STEPS[cur].name + '」の内容をチェックしています', ['入力した内容を確かめています'].concat(STEPS[cur].work),
+        this.run('「' + STEPS[cur].name + '」の内容のチェック', ['入力した内容を確かめています'].concat(STEPS[cur].work),
           () => { this.upd(p => { p.checked = true; return this.addHist(p, STEPS[cur].name + 'の内容をチェックした'); }, {footErr:false}, true); this.confetti(cur + 1); });
       },
       protoSub0: P.protoSub === 0, protoSub1: P.protoSub === 1,
@@ -1468,9 +1468,9 @@ class Component extends DCLogic {
       protoNextDisabled: P.protoVer > 0 && P.ds === P.dsApplied,
       protoCancelDs: () => this.upd(p => { p.ds = p.dsApplied; p.protoSub = 1; return p; }),
       protoNext: () => P.protoVer > 0
-        ? this.run('デザインシステムを変更しています', ['直した内容はそのまま残します','デザインシステム「' + DS[P.ds].by + ' ' + DS[P.ds].name + '」を当て直しています','画面を作り直さずに見た目を変えています','同じ URL に反映しています'],
+        ? this.run('デザインシステムの変更', ['直した内容はそのまま残します','デザインシステム「' + DS[P.ds].by + ' ' + DS[P.ds].name + '」を当て直しています','画面を作り直さずに見た目を変えています','同じ URL に反映しています'],
             () => this.upd(p => { p.protoVer = p.protoVer + 1; p.dsApplied = p.ds; p.protoSub = 1; return this.addHist(p, 'デザインシステムを ' + DS[p.ds].by + ' ' + DS[p.ds].name + ' に変更した（版 ' + p.protoVer + '）'); }))
-        : this.run('プロトタイプを作っています', ['企画書を読んでいます','デザインシステム「' + DS[P.ds].by + ' ' + DS[P.ds].name + '」を当てています','画面を作っています','同じ URL に反映しています'],
+        : this.run('プロトタイプの作成', ['企画書を読んでいます','デザインシステム「' + DS[P.ds].by + ' ' + DS[P.ds].name + '」を当てています','画面を作っています','同じ URL に反映しています'],
             () => this.upd(p => { p.protoVer = 1; p.dsApplied = p.ds; p.protoSub = 1; return this.addHist(p, 'プロトタイプ 版 1 を作った（デザインシステム: ' + DS[p.ds].by + ' ' + DS[p.ds].name + '）'); })),
       protoPrev: () => this.upd(p => { p.protoSub = 0; return p; }),
       toggleImpChecked: () => { if (!P.impPvOpened) return; this.upd(p => { p.impChecked = !p.impChecked; if (!p.impChecked) p.dest = -1; return p; }); },
@@ -1517,7 +1517,7 @@ class Component extends DCLogic {
           status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
           provs: [['aoai','AOAI（Azure OpenAI）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], on: c.prov === p[0], border: c.prov === p[0] ? '#298737' : '#D8D9DA', bg: c.prov === p[0] ? '#E7F5E9' : '#FFFFFF',
             pick: () => setCfg({prov:p[0], status:'まだ確かめていません', ok:false})})),
-          test: () => this.run('接続を確かめています', ['入れた情報を読んでいます', (c.prov === 'aoai' ? 'AOAI' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true})),
+          test: () => this.run('接続の確認', ['入れた情報を読んでいます', (c.prov === 'aoai' ? 'AOAI' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true})),
           save: () => this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）')};
       }),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,
