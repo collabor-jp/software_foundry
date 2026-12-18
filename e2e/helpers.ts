@@ -78,8 +78,14 @@ export function makeXlsx(rows: string[][], sheet = 'Sheet1'): Buffer {
 
 export type Target = 1 | 2 | 3 | 4 | 5 | 'review' | 'test' | 'release' | 6;
 
-// API でプロジェクトを目的のステップ・段階まで進める
+// API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
 export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number } = {}): Promise<number> {
+  const id = await drive(api, target, opts);
+  await json(await api.post(`/api/projects/${id}/intro`));
+  return id;
+}
+
+async function drive(api: APIRequestContext, target: Target, opts: { failing?: number }): Promise<number> {
   const p = await json<ProjectView>(await api.post('/api/projects'), 201);
   const id = p.id;
   await json(await api.patch(`/api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));

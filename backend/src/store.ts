@@ -2,7 +2,7 @@ import type {
   AiSettingInput, AiSettingView, AnswerInput, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobResult, Phase, Project, ProjectCard, ProjectFile,
   ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewKind, Role, Step, StepTime, UsageView, User, UserCreated, UserView, AiSetting, FileKind, FixNeedsLayout,
+  ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -35,6 +35,30 @@ const GUIDES: string[][] = [[''],
   SPEC_TITLES.map((t, i) => `${t}を読み、業務に合っていれば「内容を確認」に ✓ を付けます。${i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。'}`),
   ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画のサマリを確かめます。直したいことがあれば「直接内容を修正」か「生成 AI に依頼」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
+// ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
+const SAME_AS_5 = '5. と同じです';
+const INTROS: Omit<StepIntro, 'title'>[] = [
+  { summary: 'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。',
+    flow: [{ name: '名前を入れる', text: 'プロジェクト名とアプリ名を入れます' }, { name: 'ファイルを置く', text: 'アプリ原案と業務データを置きます（なくてもかまいません）' }, { name: '内容をチェックする', text: '「内容をチェックする ✓」で、入れた内容を確かめます' }],
+    done: '「内容をチェックする ✓」が済んだら' },
+  { summary: 'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。',
+    flow: [{ name: '密度を選ぶ', text: '聞く質問の数を「最小」「標準」「しっかり」から選びます' }, { name: '質問を確かめて更新する', text: 'これから聞く質問の一覧を確かめます' }, { name: '質問に答える', text: '選択肢か文で答えます。決められないことは「未決事項にする」にできます' }],
+    done: 'すべての質問に答えたら' },
+  { summary: 'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。',
+    flow: [{ name: '作るアプリのデザインシステム', text: '画面の見た目の決まりを 4 つから選びます' }, { name: 'プロトタイプの修正', text: '直したいことを書いて、AI に直してもらいます' }],
+    done: 'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）' },
+  { summary: 'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。',
+    flow: [{ name: '業務ルール', text: '守る決まりを確かめます' }, { name: '機能要件', text: 'アプリでできることを確かめます' }, { name: '受け入れ条件', text: '完成したと言える条件を確かめます' }, { name: '未決事項・【推測】', text: '決めていないことと、AI が推測したことを確かめます' }],
+    done: '4 つすべてに「内容を確認」の ✓ を付けたら' },
+  { summary: 'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。',
+    flow: [{ name: '実装計画', text: '作る機能・作らないもの・未決事項の扱いを確かめます' }, { name: 'アプリ作成', text: 'AI がアプリを作ります' }, { name: '動作確認', text: 'プレビューを開いて動きを確かめます' },
+      { name: 'レビュー', text: 'AI がコードとセキュリティを確かめ、指摘を直します' }, { name: 'テスト', text: 'AI がテストを作って流し、通らないところを直します' }, { name: 'リリース', text: '配布版を作り、起動して確かめてからリリースします' }],
+    done: '配布版を確かめてリリースしたら' },
+  { summary: '使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。',
+    flow: [{ name: '取り組む 1 件を選ぶ', text: 'バックログから 1 件を選びます' }, { name: '計画を承認する', text: 'AI が出す直し方の計画を確かめます' }, { name: '作って確かめる', text: 'AI が直したものを、プレビューで確かめます' },
+      { name: 'レビュー', text: SAME_AS_5 }, { name: 'テスト', text: SAME_AS_5 }, { name: 'リリース', text: SAME_AS_5 }],
+    done: 'リリースすると、次の 1 件を選べます' },
+];
 const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ステップ型', '分岐フロー', 'ガントチャート', 'スイムレーン', '2軸マトリクス', '折れ線グラフ', '横棒ランキング', '階層ツリー', '課題→対策型', 'ダッシュボード', '検索＋テーブル', 'カンバン', 'ステップフォーム', '一覧＋詳細', 'カレンダー', '承認ワークフロー', 'ステータス表示'];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 const DS_NAME: Record<DesignSystem, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -161,6 +185,8 @@ export function projectView(user: User, p: Project): ProjectView {
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null,
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
     pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? checkErrors(p) : [], aiReady: aiReady(),
+    intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
+    showIntro: p.ownerId === user.id && !p.introSeen.includes(p.step), // BR-31 読むだけで開いたときは自動で出さない
   };
 }
 
@@ -476,6 +502,13 @@ export function fixPrototype(user: User, id: number, text: string, layout?: stri
   return protoJob(p, p.designSystem, t, t, layout);
 }
 // FR-47 3. で、いまの版のプロトタイプを開いたことを記録する。確かめただけなので、最終更新は変えない（B-042）
+// BR-31 説明を見せたことは、履歴に残さず、最終更新も変えない（一覧の並びを変えないため）
+export function markIntro(user: User, id: number): ProjectView {
+  const p = own(user, id);
+  if (!p.introSeen.includes(p.step)) data.update('projects', { id }, { introSeen: [...p.introSeen, p.step] });
+  return getProjectView(user, id);
+}
+
 export function openPrototype(user: User, id: number): ProjectView {
   const p = own(user, id);
   at(p, 3);

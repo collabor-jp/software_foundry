@@ -84,6 +84,7 @@ api.post('/projects/:id/files', (req, res, next) => {
 }, h((u, req) => store.addFiles(u, id(req), req.body?.kind as FileKind, (req.files as Express.Multer.File[]) ?? []), { status: 201 }));
 api.post('/projects/:id/check', h((u, req) => store.check(u, id(req))));
 api.post('/projects/:id/advance', h((u, req) => store.advance(u, id(req))));
+api.post('/projects/:id/intro', h((u, req) => store.markIntro(u, id(req))));
 api.post('/projects/:id/stage', h((u, req) => store.stage(u, id(req), req.body?.next)));
 api.get('/jobs/:jobId', h((u, req) => {
   const j = getJob(id(req, 'jobId'));

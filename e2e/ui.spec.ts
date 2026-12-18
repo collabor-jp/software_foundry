@@ -24,7 +24,12 @@ const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のス�
 const notice = (page: Page) => page.getByTestId('notice');
 // FR-101 処理中のモーダルは終わっても「OK」を押すまで閉じない。AC-89 のほかのテストでは、出たら押して閉じる
 const jobOk = (page: Page) => page.getByTestId('job-modal').getByRole('button', { name: 'OK' });
-test.beforeEach(async ({ page }) => { await page.addLocatorHandler(jobOk(page), (b) => b.click()); });
+// FR-103 ステップのはじめの説明は、出たら「始める」で閉じる（AC-107 では閉じずに確かめる）
+const introStart = (page: Page) => page.getByTestId('intro').getByRole('button', { name: '始める' });
+test.beforeEach(async ({ page }, info) => {
+  await page.addLocatorHandler(jobOk(page), (b) => b.click());
+  if (!info.title.startsWith('AC-107')) await page.addLocatorHandler(introStart(page), (b) => b.click());
+});
 const modalGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 20_000 });
 
 test.describe('1. 情報入力', () => {
@@ -97,6 +102,38 @@ test.describe('1. 情報入力', () => {
     await expect(page.locator('input[name=appName]')).toHaveValue('');
     await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('情報入力');
   });
+});
+
+test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると再読み込みしても出ない。2. では 2. の説明が出て、「説明を見る」で開き直せる', async ({ page }) => {
+  const api = await as(page, 'sato');
+  await page.goto('/');
+  await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
+  const intro = page.getByTestId('intro');
+  await expect(intro).toBeVisible();
+  await expect(intro).toContainText('0→1 プロトタイピング');
+  await expect(intro).toContainText('1. 情報入力を始めます');
+  await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済んだら');
+  await expect(intro.locator('ol li')).toHaveCount(3);
+  await introStart(page).click();
+  await expect(intro).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel('フェーズとステップ')).toBeVisible();
+  await expect(intro).toHaveCount(0);
+  // API で 2. に進める
+  const id = Number(new URL(page.url()).pathname.split('/').pop());
+  await json(await api.patch(`/api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
+  await json(await upload(api, id, 'draft', [{ name: 'a.md', buffer: Buffer.from('# 備品管理') }]), 201);
+  await done(api, await api.post(`/api/projects/${id}/check`));
+  await json(await api.post(`/api/projects/${id}/advance`));
+  await page.reload();
+  await expect(intro).toContainText('2. 企画インタビューを始めます');
+  await expect(intro.locator('ol li')).toHaveCount(3);
+  await introStart(page).click();
+  await expect(intro).toHaveCount(0);
+  await page.getByRole('button', { name: '説明を見る' }).click();
+  await expect(intro).toContainText('2. 企画インタビューを始めます');
+  await intro.getByRole('button', { name: '閉じる' }).click();
+  await expect(intro).toHaveCount(0);
 });
 
 test.describe('ログインと管理画面', () => {

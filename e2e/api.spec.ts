@@ -377,6 +377,28 @@ test('AC-106 すべての質問に答える前は答え直せ、答えた後は 
   expect((await json<InterviewView>(await api.get(`/api/projects/${id}/interview`))).questions[0].answer).toBe(qs[0].options[1]);
 });
 
+test('AC-108 管理者には説明が自動で出ず、記録は 403。閉じた後に履歴で戻しても、そのステップの説明は出ない（BR-31）', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 3); // 3. の説明は見せたことになっている
+  await done(api, await api.post(`/api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+  const p = await json<ProjectView>(await api.post(`/api/projects/${id}/advance`));
+  expect(p.showIntro).toBe(true);
+  expect(p.intro.title).toBe('4. 要件定義・設計を始めます');
+  expect(p.intro.flow.map((f) => f.name)).toEqual(['業務ルール', '機能要件', '受け入れ条件', '未決事項・【推測】']);
+  expect((await json<ProjectView>(await admin.get(`/api/projects/${id}`))).showIntro).toBe(false);
+  expect((await admin.post(`/api/projects/${id}/intro`)).status()).toBe(403);
+  const hist = await json<HistoryView[]>(await api.get(`/api/projects/${id}/history`));
+  const seen = await json<ProjectView>(await api.post(`/api/projects/${id}/intro`));
+  expect(seen.showIntro).toBe(false);
+  expect(seen.updatedAt).toBe(p.updatedAt); // 履歴に残さず、最終更新も変えない
+  expect(await json<HistoryView[]>(await api.get(`/api/projects/${id}/history`))).toHaveLength(hist.length);
+  const at3 = hist.find((h) => h.step === 3) as HistoryView;
+  const back = await json<ProjectView>(await api.post(`/api/projects/${id}/history/${at3.id}/restore`));
+  expect(back.step).toBe(3);
+  expect(back.showIntro).toBe(false);
+});
+
 test('AC-69 AI の処理が失敗すると、ステップ・段階は前のままで理由が返る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);

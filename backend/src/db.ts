@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS projects (
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
   updated_at TEXT NOT NULL,
-  archived_at TEXT
+  archived_at TEXT,
+  intro_seen TEXT NOT NULL DEFAULT '[]'
 );
 CREATE UNIQUE INDEX IF NOT EXISTS projects_folder ON projects(folder) WHERE folder <> '';
 CREATE TABLE IF NOT EXISTS project_files (
@@ -197,11 +198,17 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 if ((db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'started_on')) {
   db.exec("ALTER TABLE projects RENAME COLUMN started_on TO started_at; UPDATE projects SET started_at = started_at || 'T00:00:00+09:00' WHERE length(started_at) = 10");
 }
+// 説明を見せたステップの列を足す（B-044）。前からあるプロジェクトは、いまのステップまでを見せたものとする（BR-31）
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'intro_seen')) {
+  db.exec("ALTER TABLE projects ADD COLUMN intro_seen TEXT NOT NULL DEFAULT '[]'");
+  const up = db.prepare('UPDATE projects SET intro_seen = ? WHERE id = ?');
+  for (const r of db.prepare('SELECT id, step FROM projects').all() as { id: number; step: number }[]) up.run(JSON.stringify(Array.from({ length: r.step }, (_, i) => i + 1)), r.id);
+}
 // いまの作業の列を足す（B-031）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
-const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result']);
+const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen']);
 const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'downloaded', 'acceptanceAck', 'isAcceptance']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());

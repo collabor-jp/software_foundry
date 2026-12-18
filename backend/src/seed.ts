@@ -155,4 +155,6 @@ for (const sp of seed.projects) {
   insert('step_times', { projectId: id, step: 6, startedAt: at() });
   update('projects', { id }, { step: 6 as Step });
 }
+// サンプルのプロジェクトは、いまのステップまでの説明を見せたものとする（BR-31）
+for (const p of find<Project>('projects')) update('projects', { id: p.id }, { introSeen: Array.from({ length: p.step }, (_, i) => (i + 1) as Step) });
 console.log(`サンプルデータを入れました: ${DB_PATH}`);

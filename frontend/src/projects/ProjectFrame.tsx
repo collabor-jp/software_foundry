@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { ProjectView } from '../../../shared/types';
+import type { Phase, ProjectView, StepIntro } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Dialog, Stepper, useApp, AiBlocked } from '../components/ui';
 import { PHASE_LABEL } from '../format';
@@ -25,6 +25,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   const [folded, setFolded] = useState(false);
   const [confirm3, setConfirm3] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [introAgain, setIntroAgain] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -101,7 +102,9 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
             <div className="flex-1 overflow-auto p-6">
               {p.readOnly && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="readonly">読むだけで開いています（作った人: {p.ownerName}）</div>}
               {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, 3) : p.stage} /></div>}
-              {p.guide && <div className="mb-5 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]" data-testid="guide"><b>ガイド：</b>{p.guide}</div>}
+              {p.guide
+                ? <div className="mb-5 flex items-baseline gap-3 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span className="flex-1" data-testid="guide"><b>ガイド：</b>{p.guide}</span><IntroLink onClick={() => setIntroAgain(true)} /></div>
+                : <div className="mb-3 flex justify-end"><IntroLink onClick={() => setIntroAgain(true)} /></div>}
               {!p.aiReady && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>}
               <AiBlocked.Provider value={!p.aiReady}>
                 <fieldset disabled={p.readOnly} className="m-0 min-w-0 border-0 p-0">{body}</fieldset>
@@ -116,6 +119,17 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
           </>
         )}
       </section>
+
+      {/* FR-103 ステップのはじめの説明。自動で出すかはバックエンドが決める（BR-31） */}
+      {!manage && (p.showIntro || introAgain) && (
+        <IntroDialog intro={p.intro} phase={p.phase} ok={introAgain ? '閉じる' : '始める'} busy={busy}
+          onClose={async () => {
+            if (introAgain) { setIntroAgain(false); return; }
+            setBusy(true);
+            try { await api.post<ProjectView>(`/projects/${id}/intro`); } catch (e) { fail(e); } finally { setBusy(false); }
+            await reload();
+          }} />
+      )}
 
       {confirm3 && (
         <Dialog title="プロトタイピングを終えますか？" actions={<><Button variant="gray" onClick={() => setConfirm3(false)}>もう少し直す</Button><Button onClick={advance} disabled={busy}>確認</Button></>}>
@@ -136,6 +150,44 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
 }
 
 // FR-47 プロトタイプを別のタブで開き、いまの版を開いたことを記録する（B-042）
+function IntroLink({ onClick }: { onClick: () => void }) {
+  return <button type="button" className="cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 text-[13px] text-green underline" onClick={onClick}>説明を見る</button>;
+}
+
+// 確認のダイアログと見分けられるように、ヘッダーを緑にし、段階の流れを縦の線でつなぐ（B-044）
+function IntroDialog({ intro, phase, ok, busy, onClose }: { intro: StepIntro; phase: Phase; ok: string; busy: boolean; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-modal="true" aria-label={intro.title} data-testid="intro">
+      <div className="flex max-h-[90vh] w-[560px] flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+        <div className="bg-primary px-6 py-4 text-white">
+          <div className="text-[12px]">{PHASE_LABEL[phase]}</div>
+          <div className="text-[18px] font-bold">{intro.title}</div>
+        </div>
+        <div className="flex flex-col gap-3.5 overflow-auto px-6 py-5">
+          <p className="m-0">{intro.summary}</p>
+          <div className="font-bold">流れ</div>
+          <ol className="m-0 list-none p-0">
+            {intro.flow.map((f, i) => (
+              <li key={f.name} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-selected text-[13px] font-bold text-green">{i + 1}</span>
+                  {i < intro.flow.length - 1 && <span className="min-h-2 w-0.5 flex-1 bg-selected" />}
+                </div>
+                <div className="pb-2.5">
+                  <div className="font-bold">{f.name}</div>
+                  <div className="text-[13px] text-sub">{f.text}</div>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="rounded-lg bg-bg px-3.5 py-2.5 text-[13px]">次のステップへ進むには: {intro.done}</div>
+        </div>
+        <div className="flex justify-end px-6 pb-5"><Button onClick={onClose} disabled={busy}>{ok}</Button></div>
+      </div>
+    </div>
+  );
+}
+
 export function PrototypeLink({ p, reload }: StepProps) {
   const { fail } = useApp();
   if (!p.prototypeUrl) return null;
