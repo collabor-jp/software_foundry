@@ -195,7 +195,7 @@ test.describe('一覧と枠', () => {
     await page.getByRole('button', { name: 'メニューを畳む' }).click();
     expect((await nav.boundingBox())?.width).toBe(64);
     await expect(nav.getByText('情報入力')).toHaveCount(0);
-    await expect(nav.getByRole('button', { name: '履' })).toBeVisible();
+    await expect(nav.getByRole('button')).toHaveCount(1); // 開くボタンだけ（履歴はプロジェクトの管理へ移した。B-003）
     await page.mouse.wheel(0, 800);
     await page.waitForTimeout(200);
     expect((await page.locator('header').boundingBox())?.y).toBe(0);
@@ -497,6 +497,20 @@ test.describe('6. アプリ改善', () => {
   });
 });
 
+test('AC-85 一覧と管理画面でもパンくずリストに「› プロジェクト」が出て、管理画面で押すと一覧に戻る。メニューに「プロジェクト」はない', async ({ page }) => {
+  await loginPage(page, 'yamamoto');
+  const crumb = page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' });
+  const menu = page.getByRole('navigation', { name: 'メニュー' });
+  await expect(crumb).toHaveAttribute('aria-current', 'page');
+  await expect(menu.getByRole('button', { name: 'プロジェクト', exact: true })).toHaveCount(0);
+  await menu.getByRole('button', { name: '管理画面' }).click();
+  await expect(page).toHaveURL(/\/admin/);
+  await expect(crumb).not.toHaveAttribute('aria-current', 'page');
+  await crumb.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+});
+
 test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブすると一覧から消え、「アーカイブを表示」から戻せる', async ({ page }) => {
   const { id } = await openAt(page, 1);
   const folder = (await (await page.request.get(`/api/projects/${id}`)).json()).folder as string;
@@ -582,7 +596,7 @@ test('AC-78 接続が確認できていないと、管理者は「接続設定�
     await loginPage(page, 'yamamoto', undefined, false);
     await expect(page).toHaveURL(/\/admin\/ai$/);
     await expect(page.getByTestId('ai-setup')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクト' })).toBeDisabled();
+    await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeDisabled();
     await expect(page.getByTestId('ai-status-app')).toHaveText('未確認');
 
     const other = await browser.newPage();
@@ -594,7 +608,7 @@ test('AC-78 接続が確認できていないと、管理者は「接続設定�
     await page.getByTestId('ai-card-app').getByRole('button', { name: '接続を確かめる' }).click();
     await expect(page.getByTestId('ai-status-app')).toContainText('接続できました（');
     await expect(page.getByTestId('ai-setup')).toHaveCount(0);
-    await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
+    await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
   } finally {
     await saveAi(admin, 'app', SAMPLE_AI.app);
   }

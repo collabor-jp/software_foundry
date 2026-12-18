@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Me } from '../../../shared/types';
 import { api } from '../api';
 
-// ヘッダー：ロゴ・名前・パンくずリスト（プロジェクトの中だけ）・メニュー・利用者
+// ヘッダー：ロゴ・名前・パンくずリスト（どの画面でも「› プロジェクト」。B-029）・メニュー・利用者
 export function Header({ me, path, navigate, onLogout, appName }: { me: Me | null; path: string; navigate: (p: string) => void; onLogout: () => void; appName?: string }) {
   const [open, setOpen] = useState(false);
   const [crumb, setCrumb] = useState<string | null>(null);
@@ -14,8 +14,8 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
   const inProject = path.startsWith('/projects/');
   const projectId = /^\/projects\/(\d+)/.exec(path)?.[1]; // SC-17 プロジェクトの管理（B-003）
   const name = appName ?? crumb;
-  const menu = (label: string, to: string, active: boolean, off = false) => (
-    <button type="button" onClick={() => navigate(to)} disabled={off} title={off ? '生成 AI の接続を確かめると使えます' : undefined} className={`h-9 rounded-full px-4 text-[14px] font-bold ${active ? 'bg-selected text-green' : 'bg-transparent text-sub'} ${off ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>{label}</button>
+  const menu = (label: string, to: string, active: boolean) => (
+    <button type="button" onClick={() => navigate(to)} className={`h-9 cursor-pointer rounded-full px-4 text-[14px] font-bold ${active ? 'bg-selected text-green' : 'bg-transparent text-sub'}`}>{label}</button>
   );
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-line bg-white px-6">
@@ -23,9 +23,12 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-[16px] font-bold text-white">業</span>
         <span className="text-[15px] font-bold text-ink">業務アプリ作成ソフトウェアファクトリー</span>
       </button>
-      {me && inProject && (
-        <nav aria-label="パンくずリスト" className="text-[14px] text-sub">
-          › <a href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>プロジェクト</a> › <b className="text-ink">{name || '（アプリ名はまだありません）'}</b>
+      {me && (
+        <nav aria-label="パンくずリスト" className="flex items-center gap-1.5 text-[14px] text-sub">
+          ›
+          <button type="button" onClick={() => navigate('/')} disabled={!me.aiReady} title={!me.aiReady ? '生成 AI の接続を確かめると使えます' : undefined} aria-current={path === '/' ? 'page' : undefined}
+            className={`h-8 rounded-full border-0 px-3 text-[13px] font-bold ${path === '/' ? 'bg-selected text-green' : 'bg-transparent text-sub'} ${!me.aiReady ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>プロジェクト</button>
+          {inProject && <>› <b className="text-ink">{name || '（アプリ名はまだありません）'}</b></>}
         </nav>
       )}
       <div className="flex-1" />
@@ -33,7 +36,6 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
         <>
           <nav className="flex gap-1" aria-label="メニュー">
             {inProject && projectId && menu('プロジェクトの管理', `/projects/${projectId}/manage`, path.endsWith('/manage'))}
-            {menu('プロジェクト', '/', !path.startsWith('/admin') && !path.endsWith('/manage'), !me.aiReady)}
             {me.role === 'admin' && menu('管理画面', '/admin', path.startsWith('/admin'))}
           </nav>
           <div className="relative">

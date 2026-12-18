@@ -36,7 +36,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-weight:bold;font-size:15px;white-space:nowrap;flex-shrink:0">業務アプリ作成ソフトウェアファクトリー</div>
 <nav aria-label="パンくずリスト" style="min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;overflow:hidden;margin-left:8px">
 <span aria-hidden="true" style="color:#686E73">›</span>
-<button onClick="{{goProjects}}" aria-current="{{crumbCurrent}}" style="border:none;background:none;color:{{crumbFg}};padding:0;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
+<button onClick="{{goProjects}}" aria-current="{{crumbCurrent}}" style="border:none;background:{{crumbBg}};color:{{crumbFg}};padding:6px 12px;border-radius:999px;font-size:13px;font-weight:bold;cursor:pointer;min-height:32px">プロジェクト</button>
 <sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}">
 <span aria-hidden="true" style="color:#686E73">›</span>
 <h1 style="margin:0;font-size:14px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
@@ -1120,7 +1120,7 @@ class Component extends DCLogic {
       navProjectsBg: st.view !== 'admin' ? '#E7F5E9' : 'transparent', navProjectsFg: st.view !== 'admin' ? '#237B31' : '#464D53',
       navAdminBg: st.view === 'admin' ? '#E7F5E9' : 'transparent', navAdminFg: st.view === 'admin' ? '#237B31' : '#464D53',
       goProjects: () => this.setState({view:'projects', historyOpen:false}),
-      crumbCurrent: st.view === 'projects' ? 'page' : 'false', crumbFg: st.view === 'projects' ? '#08121A' : '#237B31',
+      crumbCurrent: st.view === 'projects' ? 'page' : 'false', crumbBg: st.view === 'projects' ? '#E7F5E9' : 'transparent', crumbFg: st.view === 'projects' ? '#237B31' : '#464D53',
       goAdmin: () => this.setState({view:'admin', historyOpen:false}),
       newProject: () => { const id = 'p' + (st.projects.length + 1); this.setState({projects: st.projects.concat([mk({id, name:'', folder:'', owner:me, started:'2026-12-17', cur:0, hours:[null,null,null,null,null,null], tests:Object.assign({}, st.projects[0].tests), history:[{at:'12/17 13:00', step:0, text:'プロジェクトを作った'}]})]), view:'project', pid:id}); },
       myProjects, P: Object.assign({}, P, {displayName: P.name || '新しいプロジェクト'}), 

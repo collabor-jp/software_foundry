@@ -33,7 +33,7 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
 
   await page.goto('/admin');
   await timed('プロジェクトの一覧の表示', async () => {
-    await page.getByRole('button', { name: 'プロジェクト', exact: true }).click();
+    await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' }).click();
     await expect(page.getByTestId('project-card')).toHaveCount(100, { timeout: 1000 });
   });
   await page.goto(`/projects/${id}`);
