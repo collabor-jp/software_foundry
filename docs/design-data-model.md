@@ -16,6 +16,7 @@ erDiagram
   PROJECTS ||--o{ REVIEW_ITEMS : "確かめる"
   REVIEW_ITEMS ||--o{ PROPOSALS : "提案"
   PROJECTS ||--o{ JOBS : "AI の処理"
+  JOBS ||--o{ JOB_EVENTS : "細かい内容"
   PROJECTS ||--o{ FINDINGS : "指摘"
   PROJECTS ||--o{ RELEASES : "配る"
   PROJECTS ||--o{ IMPROVEMENTS : "改善"
@@ -37,6 +38,7 @@ erDiagram
 | 確かめる内容 | `review_items` | `ReviewItem` | トランザクション | 読む・追加・更新 | 7 |
 | 修正内容の提案 | `proposals` | `Proposal` | トランザクション | 読む・追加・更新 | 0 |
 | AI の処理 | `jobs` | `Job` | トランザクション | 読む・追加・更新 | 0 |
+| 処理の細かい内容 | `job_events` | `JobEvent` | トランザクション | 読む・追加 | 0 |
 | 指摘 | `findings` | `Finding` | トランザクション | 読む・追加・更新 | 6 |
 | 配布版 | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
@@ -209,6 +211,18 @@ erDiagram
 | 結果 | `result` | 文字列 | 任意 | JSON | — |
 | 誤り | `error` | 文字列 | 任意 | `failed` のときの理由 | — |
 | 始め・終わり | `startedAt`・`finishedAt` | 日時 | 必須・任意 | — | — |
+
+### 処理の細かい内容（job_events）
+
+処理中のモーダルに出した作業の行と、AI が読み書き・検索した対象を、起きた順に 1 行ずつ残す（FR-105。B-047）。`jobs` の `lines`・`activity` は上書きされるので、別に持つ。
+
+| 列名 | キー | 型 | 必須 | 制約 | 例 |
+|---|---|---|---|---|---|
+| ID | `id` | 整数 | 必須 | 主キー。起きた順 | 1 |
+| 処理 ID | `jobId` | 整数 | 必須 | 外部キー → jobs | 12 |
+| 段 | `level` | 文字列 | 必須 | `line`（作業の行に入った）・`activity`（AI が読み書き・検索した対象） | activity |
+| 内容 | `text` | 文字列 | 必須 | 作業の行の文か、対象（ファイル名・探している対象）。ファイルの中身は入れない | 読んでいます: docs/PRD.md |
+| 日時 | `at` | 日時 | 必須 | — | — |
 
 ### 指摘（findings）
 
@@ -418,6 +432,15 @@ CREATE TABLE jobs (
 );
 CREATE UNIQUE INDEX jobs_one_running ON jobs(project_id) WHERE status = 'running';
 
+CREATE TABLE job_events (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES jobs(id),
+  level TEXT NOT NULL CHECK (level IN ('line', 'activity')),
+  text TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX job_events_job ON job_events(job_id);
+
 CREATE TABLE findings (
   id INTEGER PRIMARY KEY,
   project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -535,6 +558,8 @@ export interface ReviewItemView extends ReviewItem { full: string; locked: boole
 export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }
+export interface JobEvent { id: number; jobId: number; level: 'line' | 'activity'; text: string; at: string; } // B-047
+export type JobSummary = Pick<Job, 'id' | 'kind' | 'title' | 'status' | 'error' | 'startedAt' | 'finishedAt'> & { hasEvents: boolean }; // 処理の履歴の 1 行（B-047）
 export interface PreviewView { url: string; }
 export interface FindingView extends Finding { editable: boolean; categoryName: string | null; }
 export interface BacklogItem { no: string; text: string; }

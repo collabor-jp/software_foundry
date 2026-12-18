@@ -153,6 +153,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div role="tablist" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:16px">
 <button role="tab" aria-selected="{{mgmtGeneralSel}}" onClick="{{mgmtGeneral}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtGeneralLine}};color:{{mgmtGeneralFg}}">一般</button>
 <button role="tab" aria-selected="{{mgmtHistorySel}}" onClick="{{mgmtHistory}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtHistoryLine}};color:{{mgmtHistoryFg}}">履歴（{{historyCount}}）</button>
+<button role="tab" aria-selected="{{mgmtJobsSel}}" onClick="{{mgmtJobs}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtJobsLine}};color:{{mgmtJobsFg}}">処理の履歴（{{jobCount}}）</button>
 </div>
 <sc-if value="{{mgmtIsGeneral}}" hint-placeholder-val="{{ true }}">
 <dl style="display:grid;grid-template-columns:140px 1fr;gap:8px 16px;margin:0 0 20px;font-size:14px">
@@ -183,6 +184,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tr></sc-for>
 </tbody>
 </table>
+</div>
+</sc-if>
+<sc-if value="{{mgmtIsJobs}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0 0 16px;font-size:13px;color:#464D53">AI の処理と、そのとき AI が読み書きしたファイルを確かめられます。行を押すと開きます。</p>
+<div style="border:1px solid #D8D9DA;border-radius:8px">
+<sc-for list="{{jobs}}" as="j" hint-placeholder-count="3"><div style="border-bottom:1px solid #EBECED">
+<button onClick="{{j.toggle}}" aria-expanded="{{j.expanded}}" style="display:flex;gap:16px;align-items:center;width:100%;background:none;border:none;padding:10px 16px;font-size:14px;cursor:pointer;text-align:left">
+<span aria-hidden="true" style="color:#686E73;width:12px">{{j.mark}}</span>
+<span style="white-space:nowrap;color:#464D53">{{j.at}}</span>
+<span style="flex-grow:1;font-weight:bold">{{j.title}}</span>
+<span style="font-size:12px;font-weight:bold;color:{{j.stateFg}};white-space:nowrap">{{j.state}}</span>
+<span style="white-space:nowrap;color:#464D53;width:80px;text-align:right">{{j.took}}</span>
+</button>
+<sc-if value="{{j.open}}" hint-placeholder-val="{{ false }}"><div style="margin:0 16px 12px;background:#1E1E1E;border-radius:6px;padding:10px 14px;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.6">
+<sc-for list="{{j.events}}" as="e" hint-placeholder-count="4"><div style="color:{{e.fg}};padding-left:{{e.indent}}"><span style="color:#8A9096">{{e.at}}</span> {{e.text}}</div></sc-for>
+</div></sc-if>
+</div></sc-for>
 </div>
 </sc-if>
 </div>
@@ -1012,7 +1030,7 @@ class Component extends DCLogic {
     const tests = {}; QUADS.forEach(q => q.items.forEach(n => { tests[n] = (n === 'スモークテスト'); }));
     const t = () => Object.assign({}, tests);
     this.state = {
-      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', showArchived:false, intro:null, confirmText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
+      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
       aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'aoai', status:'接続できています（12/15 に確かめた）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
@@ -1220,7 +1238,17 @@ class Component extends DCLogic {
       openMgmt: () => this.setState({historyOpen: true, mgmtTab:'general'}),
       navMgmtBg: st.historyOpen ? '#E7F5E9' : 'transparent', navMgmtFg: st.historyOpen ? '#237B31' : '#464D53',
       showArchived: st.showArchived, toggleArchived: () => this.setState({showArchived: !st.showArchived}),
-      mgmtIsGeneral: st.mgmtTab === 'general', mgmtIsHistory: st.mgmtTab === 'history',
+      mgmtIsGeneral: st.mgmtTab === 'general', mgmtIsHistory: st.mgmtTab === 'history', mgmtIsJobs: st.mgmtTab === 'jobs',
+      mgmtJobs: () => this.setState({mgmtTab:'jobs'}), mgmtJobsSel: st.mgmtTab === 'jobs' ? 'true' : 'false',
+      mgmtJobsLine: st.mgmtTab === 'jobs' ? '#298737' : 'transparent', mgmtJobsFg: st.mgmtTab === 'jobs' ? '#237B31' : '#464D53',
+      jobCount: 3,
+      jobs: [
+        {id:1, at:'2026-12-18 10:42', title:'AI がプロトタイプを作っています', state:'済み', stateFg:'#237B31', took:'3 分 12 秒', events:[['10:42:05','line','AI がプロトタイプを作っています'],['10:42:31','activity','読んでいます: docs/PRD.md'],['10:43:02','activity','探しています: **/*.html'],['10:44:10','activity','編集しています: prototype/index.html']]},
+        {id:2, at:'2026-12-18 10:20', title:'AI が企画書とインタビュー記録を作っています', state:'済み', stateFg:'#237B31', took:'1 分 40 秒', events:[['10:20:01','line','AI が企画書とインタビュー記録を作っています'],['10:20:30','activity','編集しています: docs/企画書.md']]},
+        {id:3, at:'2026-12-18 10:05', title:'内容をチェックしています', state:'失敗', stateFg:'#D91C0B', took:'0 分 20 秒', events:[]},
+      ].map(j => ({...j, open: st.jobOpen === j.id, expanded: st.jobOpen === j.id ? 'true' : 'false', mark: st.jobOpen === j.id ? '▼' : '▶',
+        toggle: () => this.setState({jobOpen: st.jobOpen === j.id ? null : j.id}),
+        events: j.events.length ? j.events.map(([at, lv, text]) => ({at, text, fg: lv === 'line' ? '#FFFFFF' : '#B5B8BA', indent: lv === 'line' ? '0' : '24px'})) : [{at:'', text:'細かい内容の記録はありません', fg:'#B5B8BA', indent:'0'}]})),
       mgmtGeneral: () => this.setState({mgmtTab:'general'}), mgmtHistory: () => this.setState({mgmtTab:'history'}),
       mgmtGeneralSel: st.mgmtTab === 'general' ? 'true' : 'false', mgmtHistorySel: st.mgmtTab === 'history' ? 'true' : 'false',
       mgmtGeneralLine: st.mgmtTab === 'general' ? '#298737' : 'transparent', mgmtHistoryLine: st.mgmtTab === 'history' ? '#298737' : 'transparent',

@@ -89,7 +89,7 @@ flowchart LR
 | ログイン | `backend/src/auth.ts` | パスワードのハッシュ（`node:crypto` の scrypt）、セッション、役割（業務担当者・管理者）の確かめ | 業務ルールの判定 |
 | 業務ロジック | `backend/src/store.ts` | 業務ルールの判定（BR-01〜BR-25）、ステップと段階の進め方、名称の解決と計算で求める値、1 つの操作を 1 つのトランザクションにまとめる指示 | SQL を書く、ファイルの形式を扱う、AI を呼ぶ |
 | データベース | `backend/src/db.ts` | データベースの接続（`DB_PATH`）、テーブルの作成、SQL、トランザクション、バックアップ | 業務ルールの判定 |
-| AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・配布版）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と処理数と作業の内容といまの作業を記録する。処理は区切りの名前で行を進め、予定にない区切りは行を足す（B-031）。% の分母は、同じ種類の処理の直近 10 回の処理数の平均（B-046） | 業務ルールの判定 |
+| AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・配布版）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と処理数と作業の内容といまの作業を記録し、作業の行に入るたびと道具を使うたびに `job_events` に 1 行足す（B-047）。処理は区切りの名前で行を進め、予定にない区切りは行を足す（B-031）。% の分母は、同じ種類の処理の直近 10 回の処理数の平均（B-046） | 業務ルールの判定 |
 | AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Anthropic（`anthropic.ts`。Claude Agent SDK）、AOAI（`aoai.ts`）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
@@ -144,7 +144,7 @@ sequenceDiagram
   R-->>FE: ⑥ 202（jobId）
   FE->>FE: ⑦ 処理中のモーダルを出し、1 秒ごとに GET /api/jobs/:jobId
   J->>A: ⑧ 選んだ AI サービスでエージェントを動かす（企画書・プロトタイプを読み、直す）
-  A->>W: ⑨ 作業場所のファイルを直す（コマンドは隔離のコンテナで）。区切りに入るたびと道具を使うたびに処理数と進み具合を、道具を使うたびに読み書き・検索している対象を jobs に書く
+  A->>W: ⑨ 作業場所のファイルを直す（コマンドは隔離のコンテナで）。区切りに入るたびと道具を使うたびに処理数と進み具合を、道具を使うたびに読み書き・検索している対象を jobs に書き、区切りと対象を job_events に足す
   J->>W: ⑩ コミットして push する（失敗したら作業場所を直前の履歴に戻す）
   J->>D: ⑪ トランザクション: 版を 1 つ上げ、履歴に 1 行、jobs を「済み」に
   FE->>R: ⑫ 済みを受けて GET /api/projects/:id（取り直す）
@@ -201,6 +201,8 @@ sequenceDiagram
 | 13 | `GET /api/jobs/:jobId` | AI の処理の進み具合 | — | 200 `JobView` | 404 |
 | 14 | `GET /api/projects/:id/history` | 履歴の一覧 | — | 200 `HistoryView[]` | 404 |
 | 15 | `POST /api/projects/:id/history/:historyId/restore` | この状態に戻す | — | 200 `ProjectView` | 403・404・409 |
+| 65 | `GET /api/projects/:id/jobs` | 処理の履歴の一覧（新しい順。FR-105。B-047） | — | 200 `JobSummary[]` | 404 |
+| 66 | `GET /api/projects/:id/jobs/:jobId/events` | 処理の細かい内容（起きた順。B-047） | — | 200 `JobEvent[]` | 404 |
 | 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
 | 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
 | 18 | `POST /api/projects/:id/interview/start` | 質問を開始する | — | 200 `InterviewView` | 403・422 |
