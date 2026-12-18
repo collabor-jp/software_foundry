@@ -38,7 +38,7 @@ flowchart LR
   be -->|"イメージを作って push・入れ替える"| app
   be --> ecr
   be --> sm
-  be -->|"API（AOAI か Anthropic）"| ai["AI サービス"]
+  be -->|"API（Microsoft Foundry か Anthropic）"| ai["AI サービス"]
   be <-->|git push・リポジトリを作る| gh["企業の GitHub"]
 ```
 
@@ -60,7 +60,7 @@ flowchart LR
 - 業務ルールの判定と、ID から名称を引く処理は、バックエンドだけで行う。フロントエンドは表示と入力の形の検査だけを行う
 - データの正は、データベース `data/app.db`（SQLite3）と、プロジェクトごとの GitHub のリポジトリ。データベースは利用者・プロジェクトの状態・履歴の目録・ステップの時間・設定を持ち、リポジトリはプロジェクトのファイルを持つ。1 つの操作で複数の表とリポジトリを変えるときは、リポジトリへの書き込みが済んでからデータベースを 1 つのトランザクションで更新する（途中で失敗したら、作業場所を直前の履歴に戻し、データベースは変えない）
 - 業務データ（Excel・CSV）は、ファクトリーにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ファクトリーが読むのは、一覧に出すシート・列の名前・行の数だけ
-- AI サービス: 設定で選んだ AOAI か Anthropic の API を、バックエンドの `ai/` から呼ぶ。ファクトリーが使う AI が Anthropic のときは Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす。AOAI のときは、同じ道具（ファイルの読み書き・コマンド）を持つ自前のエージェントの仕組みを `openai` のライブラリで動かす【推測】（PRD 1.10.）。Claude Code（CLI）は使わない
+- AI サービス: 設定で選んだ Microsoft Foundry か Anthropic の API を、バックエンドの `ai/` から呼ぶ。どちらも Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かし、接続先だけを SDK に渡す環境変数で切り替える（Anthropic: `ANTHROPIC_API_KEY`。Microsoft Foundry: `CLAUDE_CODE_USE_FOUNDRY=1`・`ANTHROPIC_FOUNDRY_BASE_URL`・`ANTHROPIC_FOUNDRY_API_KEY`）。モデルは SDK の `model` に渡す（Microsoft Foundry ではデプロイ名）。接続の確認は、Anthropic は `https://api.anthropic.com/v1/messages`、Microsoft Foundry は「ベース URL」の `/v1/messages` に短い問い合わせを送る（B-062）。Claude Code（CLI）は使わない
 - AI が作業するときのコマンド（`npm install`・テストなど）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `factory-preview-p{id}` で起動する（動いていればそのまま）
   - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）、画面と API を出すパスは環境変数 `BASE_PATH`（`/factory/preview/p{id}`。B-056）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
@@ -123,7 +123,7 @@ flowchart LR
 | 業務ロジック | `backend/src/store.ts` | 業務ルールの判定（BR-01〜BR-25）、ステップと段階の進め方、名称の解決と計算で求める値、1 つの操作を 1 つのトランザクションにまとめる指示 | SQL を書く、ファイルの形式を扱う、AI を呼ぶ |
 | データベース | `backend/src/db.ts` | データベースの接続（`DB_PATH`）、テーブルの作成、SQL、トランザクション、バックアップ | 業務ルールの判定 |
 | AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・デプロイ）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と処理数と作業の内容といまの作業を記録し、作業の行に入るたびと道具を使うたびに `job_events` に 1 行足す（B-047）。処理は区切りの名前で行を進め、予定にない区切りは行を足す（B-031）。% の分母は、同じ種類の処理の直近 10 回の処理数の平均（B-046） | 業務ルールの判定 |
-| AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Anthropic（`anthropic.ts`。Claude Agent SDK）、AOAI（`aoai.ts`）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
+| AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Claude Agent SDK でのエージェントの実行と接続の確認（`anthropic.ts`。Anthropic と Microsoft Foundry）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
 | プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、`/factory/preview/p{id}/` の中継（ログインの確かめと、外す見出し）、プロトタイプの配信 | 業務ルールの判定 |

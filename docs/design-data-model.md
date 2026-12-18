@@ -291,11 +291,9 @@ erDiagram
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
 | 対象 | `target` | 文字列 | 必須 | 主キー。`factory`（ファクトリーが使う AI）だけ。作ったアプリの中で使う AI はファクトリーで持たない（B-028。前に持っていた `app` の行と、その API キーのシークレットは、バックエンドを起動したときに消す） | factory |
-| 生成 AI | `provider` | 文字列 | 必須 | `aoai`・`anthropic` | anthropic |
-| エンドポイント | `endpoint` | 文字列 | AOAI のとき必須 | `https://` で始まる | https://contoso.openai.azure.com/ |
-| デプロイ名 | `deployment` | 文字列 | AOAI のとき必須 | — | gpt-factory |
-| API バージョン | `apiVersion` | 文字列 | AOAI のとき必須 | — | 2025-04-01-preview |
-| モデル | `model` | 文字列 | Anthropic のとき必須 | claude-opus-5-5・claude-sonnet-5-5・claude-haiku-5-5 | claude-opus-5-5 |
+| 生成 AI | `provider` | 文字列 | 必須 | `foundry`（Microsoft Foundry）・`anthropic`。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
+| ベース URL | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる | https://contoso.services.ai.azure.com/anthropic |
+| モデル | `model` | 文字列 | 必須 | Anthropic: claude-opus-5-5・claude-sonnet-5-5・claude-haiku-5-5。Microsoft Foundry: デプロイ名 | claude-opus-5-5 |
 | API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前。API キーの値はデータベースに持たない | factory/ai/factory |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users | 2・2026-12-01T09:00:00+09:00 |
 | 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存し直す・確かめて失敗すると空に戻す（空は「未確認」か「接続できませんでした」。BR-26） | 2026-12-01T09:05:00+09:00 |
@@ -499,18 +497,15 @@ CREATE TABLE app_paths (
 
 CREATE TABLE ai_settings (
   target TEXT PRIMARY KEY CHECK (target = 'factory'),
-  provider TEXT NOT NULL CHECK (provider IN ('aoai', 'anthropic')),
+  provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')),
   endpoint TEXT,
-  deployment TEXT,
-  api_version TEXT,
-  model TEXT,
+  model TEXT NOT NULL,
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
   verified_at TEXT,
   verify_error TEXT,
-  CHECK (provider <> 'aoai' OR (endpoint LIKE 'https://%' AND deployment IS NOT NULL AND api_version IS NOT NULL)),
-  CHECK (provider <> 'anthropic' OR model IS NOT NULL)
+  CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
 );
 ```
 
@@ -532,7 +527,7 @@ export type FindingKind = 'review' | 'test';
 export type FindingAction = 'fix' | 'skip';
 export type JobStatus = 'running' | 'done' | 'failed';
 export type AiTarget = 'factory' | 'app';
-export type AiProvider = 'aoai' | 'anthropic';
+export type AiProvider = 'foundry' | 'anthropic';
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
 
@@ -559,7 +554,7 @@ export interface Finding { id: number; projectId: number; round: number; kind: F
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface AppPath { id: number; path: string; projectId: number; createdBy: number; createdAt: string; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
-export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; deployment: string | null; apiVersion: string | null; model: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; model: string; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
@@ -622,7 +617,7 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; deployment?: string; apiVersion?: string; model?: string; }
+export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; model?: string; }
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 
 // ===== 共通（エラーの本文） =====

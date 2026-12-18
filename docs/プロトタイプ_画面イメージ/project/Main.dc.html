@@ -774,13 +774,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </label>
 </sc-for>
 </fieldset>
-<sc-if value="{{g.isAoai}}" hint-placeholder-val="{{ true }}">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">エンドポイント <input defaultValue="{{g.aoaiEndpoint}}" placeholder="https://（リソース名）.openai.azure.com/" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<sc-if value="{{g.isFoundry}}" hint-placeholder-val="{{ true }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ベース URL <input defaultValue="{{g.foundryUrl}}" placeholder="https://（リソース名）.services.ai.azure.com/anthropic" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">デプロイ名 <input defaultValue="{{g.aoaiDeploy}}" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API バージョン <input defaultValue="2025-04-01-preview" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-</div>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル（デプロイ名） <input defaultValue="claude-opus-5-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 </sc-if>
 <sc-if value="{{g.isAnthropic}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
@@ -1016,7 +1013,7 @@ class Component extends DCLogic {
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', confirmPwText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
-      aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'aoai', status:'接続できています（12/15 に確かめた）', ok:true}},
+      aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'foundry', status:'接続できています（12/15 に確かめた）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
         mk({id:'p1', name:'備品管理アプリ', folder:'equipment_inventory', owner:'佐藤 美咲', started:'2026-12-15', cur:2, protoSub:1, hours:[0.3,1.4,null,null,null,null], hasData:true,
@@ -1489,12 +1486,12 @@ class Component extends DCLogic {
       aiTargets: [['factory','ファクトリーが使う AI','要件定義書・設計書やアプリを作るときに使います']].map(t => {
         const c = st.aiCfg[t[0]];
         const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[t[0]] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
-        return {key:'ai-' + t[0], title:t[1], desc:t[2], isAoai: c.prov === 'aoai', isAnthropic: c.prov === 'anthropic',
-          aoaiEndpoint:'https://example-corp.openai.azure.com/', aoaiDeploy: t[0] === 'factory' ? 'gpt-factory' : 'gpt-app', secret:'••••••••••••',
+        return {key:'ai-' + t[0], title:t[1], desc:t[2], isFoundry: c.prov === 'foundry', isAnthropic: c.prov === 'anthropic',
+          foundryUrl:'https://example-corp.services.ai.azure.com/anthropic', secret:'••••••••••••',
           status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
-          provs: [['aoai','AOAI（Azure OpenAI）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], on: c.prov === p[0], border: c.prov === p[0] ? '#298737' : '#D8D9DA', bg: c.prov === p[0] ? '#E7F5E9' : '#FFFFFF',
+          provs: [['foundry','Microsoft Foundry（Azure 上の Claude）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], on: c.prov === p[0], border: c.prov === p[0] ? '#298737' : '#D8D9DA', bg: c.prov === p[0] ? '#E7F5E9' : '#FFFFFF',
             pick: () => setCfg({prov:p[0], status:'まだ確かめていません', ok:false})})),
-          test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', (c.prov === 'aoai' ? 'AOAI' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true}))),
+          test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', (c.prov === 'foundry' ? 'Microsoft Foundry' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true}))),
           save: () => this.askPw(() => this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）'))};
       }),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,

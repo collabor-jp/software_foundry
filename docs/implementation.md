@@ -15,8 +15,7 @@
 | ファイルの受け取り | `multer`（メモリに置く） | multipart のアップロードを、ディスクに保存せずに受け取れる |
 | 業務データを読む | `exceljs` | .xlsx と .csv のシート・列の名前・行の数を読める |
 | アプリ原案を読む | `mammoth`（.docx）・`pdf-parse`（.pdf） | AI に渡す文字を取り出す |
-| AI サービス（Anthropic） | `@anthropic-ai/claude-agent-sdk` | Claude Code と同じエージェントの仕組みを API から使える |
-| AI サービス（AOAI） | `openai`（`AzureOpenAI`） | AOAI の API を呼ぶ。エージェントの繰り返しは `backend/src/ai/aoai.ts` に自前で書く【推測】 |
+| AI サービス（Anthropic・Microsoft Foundry） | `@anthropic-ai/claude-agent-sdk` | Claude Code と同じエージェントの仕組みを API から使える。Microsoft Foundry の Claude にも、環境変数を切り替えるだけでつなげる（手順書が AOAI の環境で Claude Code を使うやり方と同じ。B-062） |
 | GitHub | `@octokit/rest` と git コマンド | リポジトリを作る（API）、コミット・push・前の状態に戻す（git） |
 | AWS | `@aws-sdk/client-s3`・`@aws-sdk/client-ecr`・`@aws-sdk/client-secrets-manager` | バックアップ、作ったアプリのイメージを ECR に push するためのログインのトークン（B-039）、API キーを持つ |
 | AI の作業の隔離 | Docker（サーバーに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
@@ -62,8 +61,7 @@ software_foundry/
 │       ├── aws.ts                 # S3・ECR・Secrets Manager（INFRA_MODE=local ではローカルで代わりをする）
 │       ├── ai/
 │       │   ├── provider.ts        # AI サービスの選択（AI_PROVIDER=fake でテスト用に差し替え）
-│       │   ├── anthropic.ts       # Claude Agent SDK
-│       │   ├── aoai.ts            # AOAI と自前のエージェントの繰り返し
+│       │   ├── anthropic.ts       # Claude Agent SDK（Anthropic と Microsoft Foundry）
 │       │   ├── fake.ts            # テスト用の偽の AI（決まった応答・届いた問い合わせの記録）
 │       │   └── prompts/           # 手順書のスキルを移したプロンプトとテンプレート
 │       ├── errors.ts              # エラーの種類
@@ -147,7 +145,7 @@ software_foundry/
   3. 0→1（FR-21〜FR-47）
   4. 1→10（FR-51〜FR-84）
   5. 10→100 と管理画面（FR-91〜FR-97・FR-05〜FR-08）
-  6. 本物の AI サービス（Anthropic・AOAI）と AWS（`INFRA_MODE=aws`）の接続、`infra/` の手順
+  6. 本物の AI サービス（Anthropic・Microsoft Foundry）と AWS（`INFRA_MODE=aws`）の接続、`infra/` の手順
 - 10→100 … `docs/backlog.md` の「機能の拡張」の項目を 1 つずつ進める。1 つの項目で、要件（PRD に FR・BR・AC を書き足す案を示して利用者の確認を得る）→ 設計（該当するドキュメントを先に直す）→ 実装とテスト → 利用者の受け入れ → バックログから削除してコミット、を 1 周する。次の項目は新しい会話で始める
 - 要件・設計を変えるとき … 初版（1→10）を作っている間は、範囲外のアイデアを `docs/backlog.md` に足すだけにする。初版の後（10→100）は、ドキュメントをいきなり直さず、まず `docs/backlog.md` に項目を起票してから、その項目として直す
 
@@ -164,7 +162,7 @@ software_foundry/
 
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129 |
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129・AC-130 |
 | `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-128 |
 | `e2e/perf.spec.ts` | AC-68 |
 | `tsc --noEmit` / `npm run build` | AC-72 |

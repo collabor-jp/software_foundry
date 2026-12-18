@@ -625,11 +625,10 @@ flowchart LR
 
 | 項目 | 入力部品 | 必須 | 入力の規則 | 入力エラーの文言 |
 |---|---|---|---|---|
-| 生成 AI | ラジオボタン（AOAI（Azure OpenAI）・Anthropic（Claude）） | 必須 | — | — |
-| エンドポイント（AOAI） | テキスト（https://（リソース名）.openai.azure.com/） | 必須 | `https://` で始まる URL | https:// で始まる URL を入れてください |
-| API キー（AOAI・Anthropic） | パスワード（伏せ字） | 必須（保存済みなら空のままでよい） | — | API キーを入れてください |
-| デプロイ名（AOAI） | テキスト | 必須 | 空にしない | デプロイ名を入れてください |
-| API バージョン（AOAI） | テキスト（既定 2025-04-01-preview） | 必須 | 空にしない | API バージョンを入れてください |
+| 生成 AI | ラジオボタン（Microsoft Foundry（Azure 上の Claude）・Anthropic（Claude）） | 必須 | — | — |
+| ベース URL（Microsoft Foundry） | テキスト（https://（リソース名）.services.ai.azure.com/anthropic） | 必須 | `https://` で始まる URL | https:// で始まる URL を入れてください |
+| API キー（Microsoft Foundry・Anthropic） | パスワード（伏せ字） | 必須（保存済みなら空のままでよい） | — | API キーを入れてください |
+| モデル（デプロイ名）（Microsoft Foundry） | テキスト（既定 claude-opus-5-5） | 必須 | 空にしない | モデル（デプロイ名）を入れてください |
 | モデル（Anthropic） | 選ぶ（claude-opus-5-5・claude-sonnet-5-5・claude-haiku-5-5） | 必須 | — | — |
 
 5. 操作
