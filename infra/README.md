@@ -8,7 +8,7 @@
 
 | もの | 用途 |
 |---|---|
-| EC2 1 台（Amazon Linux 2023・Node.js 22・git・Docker） | ファクトリーのバックエンドと画面、AI の作業の隔離のコンテナ |
+| EC2 1 台（Amazon Linux 2023・Docker と Compose のプラグイン・git） | ファクトリーのコンテナ（バックエンドと画面）、AI の作業とプレビューの隔離のコンテナ |
 | ALB（HTTPS。証明書は ACM） | 社内からの入口。ALB から EC2 の 3001 番へ |
 | S3 のバケット | 配布版（`releases/`）とデータベースのバックアップ（`backup/`） |
 | CodeBuild のプロジェクト（Windows のイメージ） | 配布版を作る（`infra/buildspec-windows.yml`） |
@@ -16,27 +16,33 @@
 | GitHub の Organization | プロジェクトごとのリポジトリ |
 | CloudWatch Logs | バックエンドのログ |
 
-EC2 の IAM ロールには、上の S3・CodeBuild・Secrets Manager を使う権限だけを付ける。
+EC2 の IAM ロールには、上の S3・CodeBuild・Secrets Manager を使う権限と、CloudWatch Logs に書く権限だけを付ける。
 
 ## 2. ファクトリーを置く
 
+ファクトリーは Docker Compose のコンテナで動かす（B-027。`compose.yaml`・`infra/factory.Dockerfile`）。サーバーに Node.js は要らない。
+
 ```sh
+sudo dnf install -y docker git
+sudo systemctl enable --now docker            # サーバーを起動し直しても Docker が動き、ファクトリーも起動し直す
+# Compose のプラグイン（Amazon Linux 2023 の docker には入っていない）を /usr/libexec/docker/cli-plugins/docker-compose に置く
 git clone （このリポジトリ） /opt/factory && cd /opt/factory
-npm install && (cd backend && npm install) && (cd frontend && npm install && npm run build)
 docker build -f infra/sandbox.Dockerfile -t factory-sandbox .
 docker network create factory-sandbox
 ```
 
 ## 3. 環境変数
 
+`/opt/factory/.env` に書く（`.gitignore` 済み）。API キー・トークンは書かない。
+
 | 変数 | 値 |
 |---|---|
 | `AI_PROVIDER` | `real` |
 | `INFRA_MODE` | `aws` |
 | `HOST` | `0.0.0.0`（ALB からだけ届くよう、セキュリティグループで絞る） |
-| `DB_PATH` | `/opt/factory/data/app.db` |
-| `WORK_DIR` | `/opt/factory/data` |
-| `AWS_REGION` | `ap-northeast-1` など |
+| `FACTORY_DATA` | `/opt/factory/data`（データベース・作業場所・バックアップ。ホストとコンテナで同じパスにする） |
+| `PREVIEW_DOMAIN` | プレビューの URL のドメイン |
+| `AWS_REGION` | `ap-northeast-1` など（ログを CloudWatch Logs のロググループ `factory` に送るのにも使う） |
 | `GITHUB_ORG` | GitHub の Organization の名前 |
 | `RELEASE_BUCKET` | S3 のバケットの名前 |
 | `CODEBUILD_PROJECT` | CodeBuild のプロジェクトの名前 |
@@ -46,9 +52,14 @@ API キー・トークンは環境変数やファイルに書かず、Secrets Ma
 ## 4. 起動
 
 ```sh
-cd /opt/factory/backend && npm run seed   # 最初の 1 回だけ。サンプルの利用者が入るので、管理者を登録した後に消す
-npm start                                  # systemd のサービスにして常に動かす
+cd /opt/factory
+docker compose up -d --build                         # イメージを作って起動する。止まったら Docker が起動し直す
+docker compose exec factory npm run seed             # 最初の 1 回だけ。サンプルの利用者が入るので、管理者を登録した後に消す
 ```
+
+- 新しい版にするとき: `git pull && docker compose up -d --build`
+- 止めるとき: `docker compose down`（データは `FACTORY_DATA` に残る）
+- 確かめるとき: ALB の URL でログインし、プロジェクトの「プレビューを開く ↗」で作ったアプリの画面が出ること（AC-96。自動のテストは開発のパソコンで流す。`docs/implementation.md` の「テストの方針」）
 
 ## 5. バックアップと戻し方
 

@@ -37,7 +37,7 @@
 - そのほか：`multer`・`exceljs`・`mammoth`・`pdf-parse`・`@octokit/rest`・AWS SDK（S3・CodeBuild・Secrets Manager）、AI の作業の隔離に Docker
 - データベース：SQLite3（`better-sqlite3`）。データは `data/app.db` の 1 ファイル。プロジェクトのファイルは、プロジェクトごとの GitHub のリポジトリ
 - テスト：Playwright（`@playwright/test`）
-- 実行環境：パソコンの Google Chrome。ファクトリーは企業ごとの AWS の環境（EC2 1 台・ALB の HTTPS）で動かす。開発時はバックエンド 3001（`127.0.0.1` で待ち受け）・フロントエンド 5173
+- 実行環境：パソコンの Google Chrome。ファクトリーは企業ごとの AWS の環境（EC2 1 台・ALB の HTTPS）で、Docker Compose のコンテナとして動かす（開発は `npm run dev`）。開発時はバックエンド 3001（`127.0.0.1` で待ち受け）・フロントエンド 5173
 
 ## 技術選定上の制約
 

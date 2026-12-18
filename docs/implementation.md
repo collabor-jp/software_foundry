@@ -20,6 +20,7 @@
 | GitHub | `@octokit/rest` と git コマンド | リポジトリを作る（API）、コミット・push・前の状態に戻す（git） |
 | AWS | `@aws-sdk/client-s3`・`@aws-sdk/s3-request-presigner`・`@aws-sdk/client-codebuild`・`@aws-sdk/client-secrets-manager` | 配布版・バックアップ・期限付きの URL、配布版を作る、API キーを持つ |
 | AI の作業の隔離 | Docker（サーバーに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
+| ファクトリーを動かす（AWS の環境） | Docker Compose（`compose.yaml`・`infra/factory.Dockerfile`） | サーバーに Node.js・依存関係・画面のビルド・systemd の設定を用意せずに、ファクトリーを起動し、止まったら起動し直せる（B-027）。開発は `npm run dev` のまま |
 | 配布版 | Electron と `electron-builder`（作ったアプリの側。ファクトリーの依存には入れない） | 作ったアプリを、開発環境のない PC でもダブルクリックで使える .exe にまとめる |
 
 - ライブラリのバージョンは、作成時点の最新の安定版を `package.json` と `package-lock.json` に固定する。独自の判断で上げない
@@ -82,14 +83,17 @@ software_foundry/
 │       ├── steps/                 # SC-02〜SC-12
 │       └── admin/                 # SC-13〜SC-15
 ├── infra/
+│   ├── factory.Dockerfile         # ファクトリーのコンテナ（Node.js・git・docker の CLI・ビルドした画面。B-027）
 │   ├── sandbox.Dockerfile         # AI の作業の隔離のコンテナ（Node.js・git・Playwright のブラウザ）
 │   ├── buildspec-windows.yml      # CodeBuild で配布版を作る手順
-│   └── README.md                  # 企業ごとの環境の作り方（EC2・ALB・S3・CodeBuild・Secrets Manager・GitHub の接続）
+│   └── README.md                  # 企業ごとの環境の作り方（EC2・Docker Compose・ALB・S3・CodeBuild・Secrets Manager・GitHub の接続）
 ├── shared/
 │   └── types.ts                   # 画面と API の共通の型
+├── compose.yaml                   # AWS の環境でファクトリーを動かす（docker.sock・host のネットワーク・data/ を同じパスで。B-027）
+├── .dockerignore                  # イメージに入れないもの（node_modules・data・.git など）
 ├── package.json                   # Playwright と、まとめて動かすスクリプト
 ├── playwright.config.ts
-├── .gitignore                     # node_modules/ dist/ data/app.db data/backup/ data/workspaces/ test-results/ playwright-report/ .work/
+├── .gitignore                     # node_modules/ dist/ data/app.db data/backup/ data/workspaces/ test-results/ playwright-report/ .work/ .env
 ├── README.md
 └── CLAUDE.md
 ```
@@ -107,6 +111,7 @@ software_foundry/
 | backend/ | `npm run seed` | `data/sample/seed.json` のサンプルデータを `DB_PATH` のデータベースに入れる（入っていれば消して入れ直す。`data/app.db` に入れるときは確かめてから） |
 | frontend/ | `npm run dev` | `vite`（`http://localhost:5173`、`strictPort: true`） |
 | frontend/ | `npm run build` | `tsc --noEmit && vite build` |
+| プロジェクト直下 | `docker compose up -d --build` | AWS の環境で、ファクトリーのイメージを作って起動する。設定は直下の `.env`（秘密の情報は書かない。`infra/README.md`）（B-027） |
 | プロジェクト直下 | `npx playwright test` | `webServer` で、一時のデータベース（`DB_PATH`）・偽の AI（`AI_PROVIDER=fake`）・ローカルの代わり（`INFRA_MODE=local`）を使うバックエンドとフロントエンドを起動し、`e2e/` のテストを実行して止める |
 
 | 環境変数 | 意味 | 既定 |
@@ -141,6 +146,7 @@ software_foundry/
 - AI サービスは偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘・テストの結果）を返し、届いた問い合わせを記録する。テストの中で、通らない受け入れ条件を返すなどの応答を選べる
 - プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ファクトリーが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
 - GitHub・S3・CodeBuild は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリと、ダミーの .exe を置くフォルダに代える
+- ファクトリーのコンテナ（AC-96）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、`docker compose up -d --build` から、ログインとプレビューの画面が出るまでを確かめる。host のネットワークを使うので、Docker Desktop では設定の「host networking」を有効にしておく（4.34 以上）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の「4. 起動」の確かめ方で確かめる
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
 | テストのファイル | 確かめる受け入れ条件 |
@@ -149,3 +155,4 @@ software_foundry/
 | `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94  |
 | `e2e/perf.spec.ts` | AC-68 |
 | `tsc --noEmit` / `npm run build` | AC-72 |
+| `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96 |
