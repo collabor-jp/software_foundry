@@ -204,14 +204,14 @@ sequenceDiagram
 | 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
 | 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
 | 18 | `POST /api/projects/:id/interview/start` | 質問を開始する | — | 200 `InterviewView` | 403・422 |
-| 19 | `POST /api/projects/:id/interview/answers` | 答える（選択肢は複数でもよい。BR-28。最後なら企画書を作る） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
+| 19 | `POST /api/projects/:id/interview/answers` | 答える（選択肢は複数でもよい。BR-28。すべてに答える前は、答えた質問の答え直しを受け付ける。BR-30。最後なら企画書を作る） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
 | 20 | `POST /api/projects/:id/prototype` | プロトタイプを作る | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
 | 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 22 | `POST /api/projects/:id/prototype/design-system` | デザインシステムを変える | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
 | 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ） | — | 200 HTML | 401・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
-| 25 | `POST /api/projects/:id/specs/answers` | 4. の足りない業務の判断に答える（2. と同じ答え方。BR-28） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
+| 25 | `POST /api/projects/:id/specs/answers` | 4. の足りない業務の判断に答える（2. と同じ答え方。BR-28・BR-30） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
 | 26 | `GET /api/projects/:id/reviews/:kind` | 4. の内容・5. の実装計画（`kind` は `specs`・`plan`） | — | 200 `ReviewItemView[]` | 404 |
 | 27 | `PUT /api/projects/:id/reviews/:kind/:index` | 直接内容を修正（全文を保存） | `FullTextInput` | 200 `ReviewItemView` | 400・403・422 |
 | 28 | `PUT /api/projects/:id/reviews/:kind/:index/check` | 内容を確認の ✓ | `CheckInput` | 200 `ReviewItemView` | 403・422 |
