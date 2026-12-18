@@ -143,7 +143,7 @@ erDiagram
 | カテゴリー | `category` | 文字列 | 必須 | 業務の流れ・業務ルール・初版の範囲・使う人と場面 | 業務の流れ |
 | 質問 | `text` | 文字列 | 必須 | — | 貸し出しの期限を過ぎたとき、誰に知らせますか？ |
 | 選択肢 | `options` | 文字列 | 必須 | JSON の文字列の配列（「未決事項にする」は画面が足さず、バックエンドが最後に足して返す） | ["借りた人","総務課の担当者","両方"] |
-| 答え | `answer` | 文字列 | 任意 | 空のあいだは答えていない | 両方 |
+| 答え | `answer` | 文字列 | 任意 | 空のあいだは答えていない。選んだ選択肢（選択肢の順）と自由記述を「、」でつないだもの（B-034） | 借りた人、総務課の担当者 |
 | 答えた日時 | `answeredAt` | 日時 | 任意 | — | 2026-12-15T10:02:00+09:00 |
 
 ### 履歴（history）
@@ -549,7 +549,7 @@ export interface PasswordInput { currentPassword: string; newPassword: string; }
 export interface ProjectNameInput { folder: string; appName: string; }
 export interface StageInput { next: 'review' | 'test' | 'release'; }
 export interface DensityInput { density: Density | null; }
-export interface AnswerInput { questionId: number; answer: string; }
+export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
 export interface DesignSystemInput { designSystem: DesignSystem; }
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }

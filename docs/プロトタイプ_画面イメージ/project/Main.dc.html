@@ -276,12 +276,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-size:15px;font-weight:bold;margin:2px 0 10px">{{qText}}</div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px">
 <sc-for list="{{qOpts}}" as="o" hint-placeholder-count="4">
-<button onClick="{{o.pick}}" style="text-align:left;background:#FFFFFF;border:1px solid {{o.border}};border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px;color:{{o.fg}}">{{o.label}}</button>
+<button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="text-align:left;background:{{o.bg}};border:1px solid {{o.border}};border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px;color:{{o.fg}}">{{o.label}}</button>
 </sc-for>
 </div>
-<div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-<input aria-label="自由に書いて答える" placeholder="自由に書いて答える（例: 1 と 2。加えて、期限が過ぎたら担当者にも知らせたい）" style="flex:1 1 auto;min-width:0;padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;min-height:40px;box-sizing:border-box">
-<button onClick="{{answerFree}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap">自由記述で回答</button>
+<div style="margin-top:16px;padding-top:12px;border-top:1px dashed #C6E5C9;display:flex;flex-direction:column;gap:8px">
+<button onClick="{{qUndecided.pick}}" aria-pressed="{{qUndecided.on}}" style="align-self:flex-start;text-align:left;background:{{qUndecided.bg}};border:1px solid {{qUndecided.border}};border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px;color:{{qUndecided.fg}}">未決事項にする</button>
+<div style="display:flex;gap:8px;align-items:center">
+<input aria-label="自由記述" value="{{qFree}}" onChange="{{setQFree}}" placeholder="選択肢にないときは、ここに書きます（選択肢と一緒でもよい）" style="flex:1 1 auto;min-width:0;padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;min-height:40px;box-sizing:border-box">
+<button onClick="{{answerNext}}" disabled="{{qEmpty}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap;opacity:{{qNextOpacity}}">次へ</button>
+</div>
 </div>
 </div>
 </sc-if>
@@ -1033,7 +1036,15 @@ class Component extends DCLogic {
 
     const QS = P.questions.length ? P.questions : QBANK.slice(0, 3);
     const Q = QS[Math.min(P.qi, QS.length - 1)];
-    const answer = (a) => this.upd(p => { p.answers = p.answers.concat([{q:Q.q, a}]); p.qi = p.qi + 1; if (p.qi >= p.questions.length) p.iv = 'done'; return this.addHist(p, '答えた: ' + a); }, P.qi + 1 >= P.questions.length ? {ivLogOpen:null} : null);
+    const answer = (a) => this.upd(p => { p.answers = p.answers.concat([{q:Q.q, a}]); p.qi = p.qi + 1; if (p.qi >= p.questions.length) p.iv = 'done'; return this.addHist(p, '答えた: ' + a); }, Object.assign({qPick:[], qFree:''}, P.qi + 1 >= P.questions.length ? {ivLogOpen:null} : null));
+    // 選択肢は複数選べる。「未決事項にする」は単独（BR-28）。選んでも進まず「次へ」で答える
+    const qPick = this.state.qPick || [], qFree = this.state.qFree || '';
+    const qUnd = qPick.includes('未決事項にする');
+    const togglePick = (o) => this.setState(o === '未決事項にする'
+      ? (qUnd ? {qPick:[]} : {qPick:['未決事項にする'], qFree:''})
+      : {qPick: qPick.includes(o) ? qPick.filter(x => x !== o) : qPick.filter(x => x !== '未決事項にする').concat([o])});
+    const pickStyle = (on, und) => ({on: on ? 'true' : 'false', bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : (und ? '#464D53' : '#08121A'), border: on ? '#298737' : (und ? '#B5B8BA' : '#7BC583')});
+    const qAnswerText = Q.opts.filter(o => qPick.includes(o)).concat(qUnd ? ['未決事項にする'] : []).concat(qFree.trim() ? [qFree.trim()] : []).join('、');
     const pickDensity = (i) => this.run('質問を組み立てています', ['アプリ原案と業務データを読み直しています','足りない項目を密度「' + DENS[i].label + '」の範囲に絞っています','似た項目を 1 問にまとめています','質問の一覧ができました'],
       () => this.upd(p => { p.density = i; p.questions = QBANK.slice(0, DENS[i].n).map(q => Object.assign({}, q)); p.iv = 'list'; return this.addHist(p, '密度を「' + DENS[i].label + '」にした'); }));
 
@@ -1195,8 +1206,11 @@ class Component extends DCLogic {
       qListView: QS.map((q, i) => ({no:i + 1, q:q.q, cat:q.cat, catBg: q.added ? '#237B31' : '#E7F5E9', catFg: q.added ? '#FFFFFF' : '#237B31'})),
       startInterview: () => this.upd(p => { p.iv = 'asking'; p.qi = 0; return this.addHist(p, '質問を開始した'); }),
       qNo: Math.min(P.qi + 1, QS.length), qTotal: QS.length, qAnswered: P.qi, qPct: Math.round(P.qi / QS.length * 100), qLeft: QS.length - P.qi, qText: Q.q, qCat: Q.cat,
-      qOpts: Q.opts.concat(['未決事項にする']).map((o, i) => ({label:o, border: i === Q.opts.length ? '#B5B8BA' : '#7BC583', fg: i === Q.opts.length ? '#464D53' : '#08121A', pick: () => answer(o)})),
-      answerFree: () => answer('（自由に書いた答え）'),
+      qOpts: Q.opts.map(o => Object.assign({label:o, pick: () => togglePick(o)}, pickStyle(qPick.includes(o), false))),
+      qUndecided: Object.assign({pick: () => togglePick('未決事項にする')}, pickStyle(qUnd, true)),
+      qFree, setQFree: (e) => { const v = e.target.value; this.setState(v.trim() ? {qFree:v, qPick:qPick.filter(x => x !== '未決事項にする')} : {qFree:v}); },
+      qEmpty: !qAnswerText, qNextOpacity: qAnswerText ? 1 : 0.4,
+      answerNext: () => { if (qAnswerText) answer(qAnswerText); },
       designSystems: DS.map((d, i) => ({name:d.name, by:d.by, url:d.url, on: P.ds === i ? 'true' : 'false', bg: P.ds === i ? '#E7F5E9' : '#FFFFFF', border: P.ds === i ? '#298737' : '#D8D9DA',
         pick: () => this.upd(p => { p.ds = i; return p; })})),
       openProto: () => this.say('プロトタイプを別のタブで開きます（画面イメージでは開きません）'),
