@@ -201,9 +201,9 @@ erDiagram
 | 種類 | `kind` | 文字列 | 必須 | `check`・`questions`・`proposal`・`prototype`・`specs`・`plan`・`build`・`previewFix`・`review`・`test`・`fix`・`release`・`improvePlan`・`improveBuild` | build |
 | 題 | `title` | 文字列 | 必須 | 処理中のモーダルのタイトル | AI がアプリを作っています |
 | 状態 | `status` | 文字列 | 必須 | `running`・`done`・`failed`。1 プロジェクトで `running` は 1 つだけ（BR-19） | running |
-| 進み具合 | `percent` | 整数 | 必須 | 0〜100。予定している時間のかかる区切りのうち、済んだ数の割合（FR-101） | 50 |
+| 進み具合 | `percent` | 整数 | 必須 | 0〜100。予定している時間のかかる区切りのうち済んだ数の割合。AI の呼び出しの区切りの中は、AI が立てた手順のうち済んだ数の割合を足す（FR-101） | 50 |
 | 作業の内容 | `lines` | 文字列 | 必須 | JSON の配列（文・状態・% の分母に数えるか）。処理の途中で行を足すことがある（B-031） | — |
-| いまの作業 | `activity` | 文字列 | 任意 | AI が読み書きしているファイル（「読んでいます: docs/PRD.md」など）。ファイルの中身は入れない（B-031） | 読んでいます: docs/PRD.md |
+| いまの作業 | `activity` | 文字列 | 任意 | AI が読み書き・検索している対象（「読んでいます: docs/PRD.md」「編集しています: app/server.js」「探しています: **/*.ts」）。ファイルの中身は入れない（B-031） | 読んでいます: docs/PRD.md |
 | 結果 | `result` | 文字列 | 任意 | JSON | — |
 | 誤り | `error` | 文字列 | 任意 | `failed` のときの理由 | — |
 | 始め・終わり | `startedAt`・`finishedAt` | 日時 | 必須・任意 | — | — |

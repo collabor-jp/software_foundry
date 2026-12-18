@@ -844,7 +844,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 進み具合（モーダル） -->
 <sc-if value="{{taskOpen}}" hint-placeholder-val="{{ false }}">
 <div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
-<div role="dialog" aria-modal="true" aria-labelledby="task-title" style="background:#FFFFFF;border-radius:16px;padding:0;width:420px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:14px;overflow:hidden">
+<div role="dialog" aria-modal="true" aria-labelledby="task-title" style="background:#FFFFFF;border-radius:16px;padding:0;width:560px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:14px;overflow:hidden">
 <div id="task-title" style="padding:14px 20px;border-bottom:1px solid #D8D9DA;background:#F5F6F6;font-size:16px;font-weight:bold">{{taskTitle}}</div>
 <div style="padding:24px 28px;display:flex;flex-direction:column;align-items:center;gap:14px">
 <div style="position:relative;width:120px;height:120px">
@@ -855,9 +855,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </svg>
 <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:bold">{{taskPct}}%</div>
 </div>
+<div style="font-size:13px;color:#686E73">{{taskElapsed}}</div>
 <div aria-live="polite" style="font-size:14px;color:#237B31;font-weight:bold;text-align:center">{{taskNow}}</div>
 <ul style="list-style:none;margin:0;padding:0;width:100%;display:flex;flex-direction:column;gap:4px;font-size:13px">
-<sc-for list="{{taskLines}}" as="l" hint-placeholder-count="3"><li style="color:{{l.fg}}">{{l.mark}} {{l.text}}</li></sc-for>
+<sc-for list="{{taskLines}}" as="l" hint-placeholder-count="3"><li style="color:{{l.fg}}">{{l.mark}} {{l.text}}<sc-if value="{{l.activity}}" hint-placeholder-val="{{ false }}"><div style="margin-left:18px;font-size:12px;font-weight:normal;color:#686E73">{{l.activity}}</div></sc-if></li></sc-for>
 </ul>
 <sc-if value="{{taskCanNext}}" hint-placeholder-val="{{ false }}"><div style="width:100%;display:flex;justify-content:flex-end"><button onClick="{{taskNext}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{taskNextLabel}}</button></div></sc-if>
 </div>
@@ -972,7 +973,8 @@ class Component extends DCLogic {
   phaseOf(p, i){ return STEPS[i].phase; }
   run(title, lines, done, nextLabel){
     clearInterval(this._iv);
-    this.setState({task:{title, lines, i:0, nextLabel, done}});
+    // B-031 終わっても閉じず、「OK」（または次へ進むボタン）を押して閉じる
+    this.setState({task:{title, lines, i:0, nextLabel: nextLabel || 'OK', done, started:Date.now()}});
     this._iv = setInterval(() => {
       const tk = this.state.task; if (!tk) { clearInterval(this._iv); return; }
       if (tk.i + 1 >= tk.lines.length) { clearInterval(this._iv); this.setState({task:Object.assign({}, tk, {i:tk.lines.length})}); if (!tk.nextLabel) setTimeout(() => { this.setState({task:null}); if (done) done(); }, 500); }
@@ -1369,7 +1371,9 @@ class Component extends DCLogic {
       taskNext: () => { const d = tk && tk.done; this.setState({task:null}); if (d) d(); },
       taskOpen: !!tk, taskTitle: tk ? tk.title : '', taskPct: pct, taskOffset: (314.16 * (1 - pct / 100)).toFixed(1),
       taskNow: tk ? (ti >= tn ? '終わりました' : tk.lines[ti] + '…') : '',
-      taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73')})) : [],
+      taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73'), activity: i === ti ? ['読んでいます: docs/PRD.md','探しています: **/*.ts','編集しています: app/server.js'][ti % 3] : ''})) : [],
+      // B-031 経過時間と、AI が読み書きしているファイル（いまの行の下）
+      taskElapsed: tk ? (s => '経過 ' + Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒')(Math.floor((Date.now() - tk.started) / 1000)) : '',
       adminTabs: [['usage','利用状況'],['ai','生成 AI の設定']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
       adminUsage: st.adminTab === 'usage', adminAi: st.adminTab === 'ai',
       aiTargets: [['factory','ファクトリーが使う AI','要件定義書・設計書やアプリを作るときに使います'],['app','作ったアプリの中で使う AI','業務担当者が作ったアプリが、業務の中で呼び出します']].map(t => {
