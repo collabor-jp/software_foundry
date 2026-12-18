@@ -14,6 +14,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     init.body = JSON.stringify(body);
     init.headers = { 'Content-Type': 'application/json' };
   }
+  // 前のエラーは、次に何かを変える操作を始めたときに消す（成功の知らせで上書きしないため。B-042）
+  if (method !== 'GET') window.dispatchEvent(new CustomEvent('factory:act'));
   let res: Response;
   try {
     res = await fetch(url, init);

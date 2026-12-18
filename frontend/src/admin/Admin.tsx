@@ -93,7 +93,7 @@ const TITLE: Record<AiTarget, [string, string]> = {
   factory: ['ファクトリーが使う AI', '要件定義書・設計書やアプリを作るときに使います'],
 };
 function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
-  const { fail, notify } = useApp();
+  const { fail } = useApp();
   const [f, setF] = useState<AiSettingInput>({ provider: s.provider, endpoint: s.endpoint ?? '', deployment: s.deployment ?? '', apiVersion: s.apiVersion ?? '2025-04-01-preview', model: s.model ?? 'claude-opus-5-5', apiKey: '' });
   const [status, setStatus] = useState<AiTestResult | null>(null);
   const [tried, setTried] = useState(false);
@@ -117,7 +117,6 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
       } else {
         // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（BR-26）
         await api.put(`/admin/ai-settings/${s.target}`, body);
-        notify('success', '生成 AI の設定を保存しました');
         await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
         setStatus(null);
         onSaved();
@@ -175,7 +174,7 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
 }
 
 function Users() {
-  const { fail, notify } = useApp();
+  const { fail } = useApp();
   const [list, setList] = useState<UserView[]>([]);
   const [loginId, setLoginId] = useState('');
   const [name, setName] = useState('');
@@ -193,7 +192,6 @@ function Users() {
     setBusy(true);
     try {
       setCreated(await api.post<UserCreated>('/admin/users', { loginId, name: name.trim(), role }));
-      notify('success', '利用者を登録しました');
       setLoginId(''); setName(''); setRole('member'); setTried(false);
       load();
     } catch (e) { fail(e); }

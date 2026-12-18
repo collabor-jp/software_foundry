@@ -5,7 +5,7 @@ import { Button, Check, Dialog, Stepper, Tabs, useApp } from '../components/ui';
 
 // 作った文書と計画を、全文・サマリのタブで見て、直接か生成 AI に頼んで直す（4. の 4 つの内容と 5. の実装計画で共通。FR-20）
 export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: ReviewKind; reload: () => Promise<void>; last: { label: string; onClick: () => void; disabled: boolean } }) {
-  const { fail, run, notify } = useApp();
+  const { fail, run } = useApp();
   const [items, setItems] = useState<ReviewItemView[]>([]);
   const [idx, setIdx] = useState(0);
   const [view, setView] = useState<'full' | 'summary'>('summary');
@@ -47,7 +47,6 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
     setBusy(true);
     try {
       await api.put(`/projects/${p.id}/reviews/${kind}/${idx}`, { full });
-      notify('success', `${it.title}を保存しました`);
     } catch (e) { fail(e); }
     setBusy(false);
     await after();
@@ -57,7 +56,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
     const r = await run(kind === 'specs' ? 'AI が修正内容を考えています' : 'AI が実装計画を直しています', () => api.post(`/projects/${p.id}/reviews/${kind}/${idx}/${kind === 'specs' ? 'proposals' : 'fixes'}`, { text: ask.trim() }));
     setBusy(false);
     if (r && kind === 'specs') setProposal(((r as JobView).result?.proposal as ProposalView) ?? null);
-    else if (r) { setAsk(''); notify('success', '実装計画を直しました'); }
+    else if (r) setAsk('');
     await after();
   }
   async function apply() {
@@ -67,7 +66,6 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
       await api.post(`/projects/${p.id}/reviews/specs/${idx}/proposals/${proposal.id}/apply`);
       setProposal(null);
       setAsk('');
-      notify('success', `${it.title}に反映しました`);
     } catch (e) { fail(e); }
     setBusy(false);
     await after();

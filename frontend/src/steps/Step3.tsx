@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { DesignSystem, FixNeedsLayout } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Req, useApp } from '../components/ui';
-import type { StepProps } from '../projects/ProjectFrame';
+import { PrototypeLink, type StepProps } from '../projects/ProjectFrame';
 
 const SYSTEMS: { key: DesignSystem; name: string; by: string; url: string }[] = [
   { key: 'apple', name: 'Human Interface Guidelines', by: 'Apple', url: 'https://developer.apple.com/design/human-interface-guidelines' },
@@ -14,7 +14,7 @@ const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ス�
 
 // SC-05 3. プロトタイピング
 export function Step3({ p, reload }: StepProps) {
-  const { run, notify } = useApp();
+  const { run } = useApp();
   const [ds, setDs] = useState<DesignSystem | null>(p.designSystem);
   const [choosing, setChoosing] = useState(p.protoVersion === 0);
   const [text, setText] = useState('');
@@ -28,7 +28,7 @@ export function Step3({ p, reload }: StepProps) {
     const changing = p.protoVersion > 0;
     const r = await run('AI がプロトタイプを作っています', () => api.post(`/projects/${p.id}/prototype${changing ? '/design-system' : ''}`, { designSystem: ds }));
     setBusy(false);
-    if (r) { setChoosing(false); notify('success', changing ? `プロトタイプを直しました（版 ${p.protoVersion + 1}）` : `プロトタイプを作りました（版 1）`); }
+    if (r) setChoosing(false);
     await reload();
   }
   async function fix(layout?: string) {
@@ -37,10 +37,9 @@ export function Step3({ p, reload }: StepProps) {
     setBusy(false);
     if (r && 'needsLayout' in (r as object)) {
       setLayouts((r as FixNeedsLayout).suggested);
-      notify('info', '画面の要素が変わります。画面構成を選んでください');
       return;
     }
-    if (r) { setText(''); setLayouts(null); setAll(false); notify('success', `プロトタイプを直しました（版 ${p.protoVersion + 1}）`); }
+    if (r) { setText(''); setLayouts(null); setAll(false); }
     await reload();
   }
 
@@ -78,7 +77,7 @@ export function Step3({ p, reload }: StepProps) {
         </label>
         <div className="flex w-56 flex-col gap-2 pt-7">
           <Button ai disabled={!text.trim() || tooLong || busy || !!layouts} onClick={() => fix()}>プロトタイプの修正</Button>
-          {p.prototypeUrl && <a href={p.prototypeUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-full bg-selected font-bold text-green no-underline">プロトタイプを開く ↗</a>}
+          <PrototypeLink p={p} reload={reload} />
         </div>
       </div>
       {layouts && (

@@ -6,7 +6,7 @@ import { dateTime } from '../format';
 
 // SC-12 履歴（プロジェクトの管理のタブ。B-003）
 export function History({ p, onRestored }: { p: ProjectView; onRestored: () => Promise<void> }) {
-  const { fail, notify } = useApp();
+  const { fail } = useApp();
   const [rows, setRows] = useState<HistoryView[]>([]);
   const [target, setTarget] = useState<HistoryView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -17,7 +17,6 @@ export function History({ p, onRestored }: { p: ProjectView; onRestored: () => P
     setBusy(true);
     try {
       await api.post(`/projects/${p.id}/history/${target.id}/restore`);
-      notify('success', `${dateTime(target.at)} の状態に戻しました`);
       setTarget(null);
       await onRestored();
     } catch (e) {

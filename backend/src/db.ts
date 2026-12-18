@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS projects (
   folder TEXT NOT NULL DEFAULT '' CHECK (folder NOT GLOB '*[^A-Za-z0-9_-]*'),
   app_name TEXT NOT NULL DEFAULT '',
   owner_id INTEGER NOT NULL REFERENCES users(id),
-  started_on TEXT NOT NULL,
+  started_at TEXT NOT NULL,
   step INTEGER NOT NULL DEFAULT 1 CHECK (step BETWEEN 1 AND 6),
   stage INTEGER NOT NULL DEFAULT 0 CHECK (stage >= 0),
   checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
@@ -193,6 +193,10 @@ for (const c of ['verified_at', 'verify_error']) {
 }
 // 列を足す前に作ったデータベースにも、アーカイブした日時の列を足す（B-003）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'archived_at')) db.exec('ALTER TABLE projects ADD COLUMN archived_at TEXT');
+// 始めた日を日時で持つ（B-042）。前のデータベースの日付は 00:00 の日時に直す
+if ((db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'started_on')) {
+  db.exec("ALTER TABLE projects RENAME COLUMN started_on TO started_at; UPDATE projects SET started_at = started_at || 'T00:00:00+09:00' WHERE length(started_at) = 10");
+}
 // いまの作業の列を足す（B-031）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 

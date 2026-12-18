@@ -485,7 +485,6 @@ export type AiTarget = 'factory' | 'app';
 export type AiProvider = 'aoai' | 'anthropic';
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
-export type NoticeKind = 'error' | 'warning' | 'success' | 'info';
 
 export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; }
 export interface Project {
@@ -503,7 +502,7 @@ export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; i
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
 export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: % の分母に数える区切り（B-031）
-export interface JobResult { message?: string; notice?: NoticeKind; proposal?: ProposalView; [key: string]: unknown; }
+export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッターに出すエラー（MSG-E45。B-042）
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
@@ -594,7 +593,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 - アプリの中とデータベースでは、日付を `YYYY-MM-DD` の文字列で扱う
 - `Date` の `toISOString()` で日付の文字列を作らない。日本時間の日付が UTC に直されて 1 日前になる。年・月・日（`getFullYear()` / `getMonth()` / `getDate()`）から作る
 - 「今日」は、バックエンドの PC の日付（日本時間）から同じ方法で求める。期限などの判定もバックエンドで行う。サーバーのタイムゾーンは `Asia/Tokyo` にする
-- 日時は、同じく日本時間の `YYYY-MM-DDTHH:mm:ss+09:00` で持ち、画面には `YYYY-MM-DD HH:mm` で出す。一覧のカードの作成日時・最終更新は、バックエンドがこの形にして返す（B-042）
+- 日時は、同じく日本時間の `YYYY-MM-DDTHH:mm:ss+09:00` で持ち、画面には `YYYY-MM-DD HH:mm` で出す
 
 ### 計算で求める値（データには持たない）
 

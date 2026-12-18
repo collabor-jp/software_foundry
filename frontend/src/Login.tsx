@@ -4,7 +4,7 @@ import { api } from './api';
 import { Button, Req } from './components/ui';
 
 // SC-00 ログイン。仮のパスワードのとき（と、メニューから開いたとき）はパスワードの変更
-export function Login({ me, onDone, fail, change }: { me: Me | null; onDone: (m: Me, msg?: string) => void; fail: (e: unknown) => void; change?: boolean }) {
+export function Login({ me, onDone, fail, change }: { me: Me | null; onDone: (m: Me) => void; fail: (e: unknown) => void; change?: boolean }) {
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [current, setCurrent] = useState('');
@@ -27,7 +27,7 @@ export function Login({ me, onDone, fail, change }: { me: Me | null; onDone: (m:
     try {
       if (changing) {
         await api.post('/auth/password', { currentPassword: current, newPassword: next });
-        onDone(await api.get<Me>('/auth/me'), 'パスワードを変えました');
+        onDone(await api.get<Me>('/auth/me'));
       } else {
         onDone(await api.post<Me>('/auth/login', { loginId, password }));
       }

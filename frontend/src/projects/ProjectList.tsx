@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ProjectCard, ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, PhaseLabel, useApp } from '../components/ui';
+import { dateTime } from '../format';
 
 // SC-01 プロジェクトの一覧
 export function ProjectList() {
-  const { fail, navigate, notify } = useApp();
+  const { fail, navigate } = useApp();
   const [cards, setCards] = useState<ProjectCard[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [archived, setArchived] = useState(false); // FR-100 アーカイブを表示
@@ -15,7 +16,6 @@ export function ProjectList() {
   async function restore(c: ProjectCard) {
     try {
       await api.post(`/projects/${c.id}/restore`);
-      notify('success', `「${c.appName}」を一覧に戻しました`); // MSG-82
       load();
     } catch (e) {
       fail(e);
@@ -50,7 +50,10 @@ export function ProjectList() {
           <article key={c.id} className="rounded-xl border border-line bg-white p-5" data-testid="project-card">
             <PhaseLabel phase={c.phase} label={c.phaseLabel} />
             <h2 className="mb-0.5 mt-2 overflow-hidden text-ellipsis whitespace-nowrap text-[17px]">{c.appName}</h2>
-            <div className="text-[12px] text-sub">プロジェクト名 {c.folder || '（まだありません）'}・始めた日 {c.startedOn}</div>
+            {/* FR-11 1 行に 1 つ（B-042） */}
+            <div className="text-[12px] text-sub" data-testid="card-folder">プロジェクト名 {c.folder || '（まだありません）'}</div>
+            <div className="text-[12px] text-sub" data-testid="card-started">作成日時 {dateTime(c.startedAt)}</div>
+            <div className="text-[12px] text-sub" data-testid="card-updated">最終更新 {dateTime(c.updatedAt)}</div>
             <div className="my-3 flex gap-1" aria-label="進み具合">
               {c.stepsDone.map((d, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${d ? 'bg-primary' : i + 1 === c.step ? 'bg-progress' : 'bg-line'}`} />)}
             </div>

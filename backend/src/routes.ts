@@ -105,6 +105,7 @@ api.post('/projects/:id/interview/answers', h((u, req) => store.answer(u, id(req
 // ===== 3. プロトタイピング =====
 api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req), req.body?.designSystem)));
 api.post('/projects/:id/prototype/fixes', h((u, req) => store.fixPrototype(u, id(req), req.body?.text, req.body?.layout)));
+api.post('/projects/:id/prototype/opened', h((u, req) => store.openPrototype(u, id(req))));
 api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesignSystem(u, id(req), req.body?.designSystem)));
 
 // ===== 4. 要件定義・設計と 5. の実装計画 =====

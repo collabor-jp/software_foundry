@@ -51,7 +51,6 @@ export interface Progress {
   enter(text: string, counts?: boolean): Promise<void>;
   activity(text: string | null): Promise<void>;
   steps(done: number, total: number): Promise<void>; // AI が立てた作業の手順のうち済んだ数（区切りの中の進み具合）
-  setLast(text: string): Promise<void>;
 }
 
 // 処理中のモーダルに出す、いまの作業（ファイル名は作業場所からの相対パス。中身は出さない）

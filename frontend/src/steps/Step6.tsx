@@ -3,11 +3,11 @@ import type { BacklogView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Check, Dialog, Req, Tabs, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
-import { notifyBuilt, openPreview } from './Step5';
+import { openPreview } from './Step5';
 
 // SC-11 6. アプリ改善
 export function Step6({ p, reload }: StepProps) {
-  const { fail, run, notify } = useApp();
+  const { fail, run } = useApp();
   const [bl, setBl] = useState<BacklogView | null>(null);
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
@@ -20,7 +20,6 @@ export function Step6({ p, reload }: StepProps) {
     setBusy(true);
     try {
       const v = await api.post<BacklogView>(`/projects/${p.id}/backlog`, { text: text.trim() });
-      notify('success', `バックログに ${v.items[v.items.length - 1]?.no} を足しました`);
       setAdding(false);
       setText('');
       setBl(v);
@@ -71,7 +70,7 @@ export function Step6({ p, reload }: StepProps) {
 }
 
 function PlanStage({ p, reload }: StepProps) {
-  const { fail, run, notify } = useApp();
+  const { fail, run } = useApp();
   const imp = p.currentImprovement;
   const [view, setView] = useState<'full' | 'summary'>('summary');
   const [how, setHow] = useState<'direct' | 'ai'>('direct');
@@ -84,7 +83,7 @@ function PlanStage({ p, reload }: StepProps) {
 
   async function save() {
     setBusy(true);
-    try { await api.put(`/projects/${p.id}/improvements/${imp?.id}/plan`, { full }); notify('success', '計画を保存しました'); } catch (e) { fail(e); }
+    try { await api.put(`/projects/${p.id}/improvements/${imp?.id}/plan`, { full }); } catch (e) { fail(e); }
     setBusy(false);
     await reload();
   }
@@ -92,14 +91,13 @@ function PlanStage({ p, reload }: StepProps) {
     setBusy(true);
     const r = await run('AI が計画を直しています', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/plan/fixes`, { text: ask.trim() }));
     setBusy(false);
-    if (r) { setAsk(''); notify('success', '計画を直しました'); }
+    if (r) setAsk('');
     await reload();
   }
   async function approve() {
     setBusy(true);
-    const r = await run('AI が改善を作っています', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/approve`));
+    await run('AI が改善を作っています', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/approve`));
     setBusy(false);
-    notifyBuilt(notify, r, `${imp?.backlogNo} を作りました。プレビューで確かめてください`);
     await reload();
   }
 
@@ -131,7 +129,7 @@ function PlanStage({ p, reload }: StepProps) {
 }
 
 function BuiltStage({ p, reload }: StepProps) {
-  const { fail, notify, run } = useApp();
+  const { fail, run } = useApp();
   const imp = p.currentImprovement;
   const [next, setNext] = useState<'review' | 'another' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,7 +144,6 @@ function BuiltStage({ p, reload }: StepProps) {
     setBusy(true);
     try {
       await api.post(`/projects/${p.id}/improvements/${imp?.id}/next`, { next });
-      if (next === 'another') notify('success', `${imp?.backlogNo} をリリース待ちに入れました。次の 1 件を選びます`);
     } catch (e) { fail(e); }
     setBusy(false);
     await reload();

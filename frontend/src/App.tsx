@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { JobView, Me, NoticeKind } from '../../shared/types';
+import type { JobView, Me } from '../../shared/types';
 import { api, ApiError, isJob, waitJob } from './api';
 import { Ctx, Footer, JobModal, type AppCtx } from './components/ui';
 import { Header } from './components/Header';
@@ -24,7 +24,7 @@ function usePath(): [string, (p: string) => void] {
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [notice, setNotice] = useState<{ kind: NoticeKind; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null); // フッターはエラーだけ（B-042）
   const [job, setJob] = useState<{ title: string; view: JobView | null } | null>(null);
   const [path, navigate] = usePath();
 
@@ -35,10 +35,15 @@ export function App() {
     return () => window.removeEventListener('factory:logout', out);
   }, []);
 
-  const notify = useCallback((kind: NoticeKind, text: string) => setNotice({ kind, text }), []);
+  const showError = useCallback((text: string) => setError(text), []);
   const fail = useCallback((e: unknown) => {
     const err = e instanceof ApiError ? e : new ApiError(0, '処理に失敗しました。');
-    setNotice({ kind: 'error', text: err.details.length ? `${err.message}（${err.details.join('・')}）` : err.message });
+    setError(err.details.length ? `${err.message}（${err.details.join('・')}）` : err.message);
+  }, []);
+  useEffect(() => {
+    const clear = () => setError(null);
+    window.addEventListener('factory:act', clear);
+    return () => window.removeEventListener('factory:act', clear);
   }, []);
 
   const run = useCallback(async <T,>(title: string, call: () => Promise<T>, opts?: { modal?: boolean }): Promise<T | JobView | null> => {
@@ -50,9 +55,10 @@ export function App() {
       // FR-101 終わっても失敗しても、処理中のモーダルは「OK」を押すまで開いておく（結果は後ろの画面に出す）
       const done = await waitJob(out.jobId, (v) => setJob({ title, view: v }));
       if (done.status === 'failed') {
-        setNotice({ kind: 'error', text: done.error ?? 'AI の処理が途中で止まりました。もう一度お試しください。' });
+        setError(done.error ?? 'AI の処理が途中で止まりました。もう一度お試しください。');
         return null;
       }
+      if (done.result?.error) setError(done.result.error); // MSG-E45
       return done;
     } catch (e) {
       setJob(null);
@@ -62,7 +68,7 @@ export function App() {
   }, [fail]);
 
   const refreshMe = useCallback(() => { api.get<Me>('/auth/me').then(setMe, () => undefined); }, []);
-  const ctx = useMemo<AppCtx | null>(() => (me ? { me, notify, fail, run, navigate, refreshMe } : null), [me, notify, fail, run, navigate, refreshMe]);
+  const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, refreshMe } : null), [me, showError, fail, run, navigate, refreshMe]);
 
   // FR-09 生成 AI の接続が確認できていなければ、管理者は設定の「接続設定（AIプロバイダー）」を開く
   const adminBlocked = !!me && !me.mustChangePassword && me.role === 'admin' && !me.aiReady;
@@ -75,8 +81,8 @@ export function App() {
     return (
       <>
         <Header me={null} path={path} navigate={navigate} onLogout={() => setMe(null)} />
-        <Login me={me ?? null} onDone={(m, msg) => { setMe(m); if (msg) notify('success', msg); navigate('/'); }} fail={fail} />
-        <Footer notice={notice} />
+        <Login me={me ?? null} onDone={(m) => { setMe(m); navigate('/'); }} fail={fail} />
+        <Footer error={error} />
       </>
     );
   }
@@ -86,9 +92,9 @@ export function App() {
   const settingsMatch = /^\/settings(?:\/(\w+))?/.exec(path);
   return (
     <Ctx.Provider value={ctx}>
-      <Header me={me} path={path} navigate={navigate} onLogout={() => { setMe(null); setNotice(null); }} />
+      <Header me={me} path={path} navigate={navigate} onLogout={() => { setMe(null); setError(null); }} />
       <main className="mx-auto max-w-[1440px] px-6 pb-14 pt-6">
-        {path === '/password' ? <Login me={me} change fail={fail} onDone={(m, msg) => { setMe(m); if (msg) notify('success', msg); navigate('/'); }} />
+        {path === '/password' ? <Login me={me} change fail={fail} onDone={(m) => { setMe(m); navigate('/'); }} />
           : !me.aiReady && me.role !== 'admin' ? <div className="rounded-lg border border-warn bg-[#FFF6EB] px-4 py-3 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>
           : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} manage={!!projectMatch[2]} />
           : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'usage'} />
@@ -96,7 +102,7 @@ export function App() {
           : <ProjectList />}
       </main>
       {job && <JobModal job={job.view} title={job.title} onClose={() => setJob(null)} />}
-      <Footer notice={notice} />
+      <Footer error={error} />
     </Ctx.Provider>
   );
 }

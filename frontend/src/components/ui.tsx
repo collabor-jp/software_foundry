@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { JobView, Me, NoticeKind, Phase } from '../../../shared/types';
+import type { JobView, Me, Phase } from '../../../shared/types';
 import { PHASE_CLASS } from '../format';
 
 // ===== アプリ全体で使う状態（ログインしている人・知らせ・AI の処理） =====
 export interface AppCtx {
   me: Me;
-  notify: (kind: NoticeKind, text: string) => void;
+  showError: (text: string) => void; // フッターに出すのはエラーだけ（B-042）
   fail: (e: unknown) => void;
   // 操作を送り、202 なら処理中のモーダルを出して終わるまで待つ。失敗したら null
   run: <T>(title: string, call: () => Promise<T>, opts?: { modal?: boolean }) => Promise<T | JobView | null>; // modal: 処理の番号を待たずに、すぐ処理中のモーダルを出す
@@ -108,16 +108,14 @@ export function JobModal({ job, title, onClose }: { job: JobView | null; title: 
   );
 }
 
-const ICON: Record<NoticeKind, { mark: string; color: string }> = {
-  error: { mark: '×', color: '#D91C0B' }, warning: { mark: '!', color: '#B25E00' }, success: { mark: '✓', color: '#298737' }, info: { mark: 'i', color: '#0067C0' },
-};
-export function Footer({ notice }: { notice: { kind: NoticeKind; text: string } | null }) {
+// フッターはエラーの専用の場所。成功・お知らせ・注意は出さない（B-042）
+export function Footer({ error }: { error: string | null }) {
   return (
     <footer className="fixed inset-x-0 bottom-0 z-40 flex h-8 items-center justify-center gap-2 border-t border-line bg-white" role="status" data-testid="notice">
-      {notice && (
+      {error && (
         <>
-          <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[12px] font-bold text-white" style={{ background: ICON[notice.kind].color }}>{ICON[notice.kind].mark}</span>
-          <span className={`text-[13px] font-bold ${notice.kind === 'error' ? 'text-error' : ''}`} data-kind={notice.kind}>{notice.text}</span>
+          <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-error text-[12px] font-bold text-white">×</span>
+          <span className="text-[13px] font-bold text-error" data-kind="error">{error}</span>
         </>
       )}
     </footer>

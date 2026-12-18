@@ -74,7 +74,9 @@ function record(projectId: number, text: string): void {
   const sha = ws.commit(projectId, text);
   const snapshot = { step: p.step, stage: p.stage, checked: p.checked, density: p.density, designSystem: p.designSystem, protoVersion: p.protoVersion,
     previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, testRound: p.testRound };
-  data.insert('history', { projectId, at: nowIso(), step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
+  const now = nowIso();
+  data.insert('history', { projectId, at: now, step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
+  data.update('projects', { id: projectId }, { updatedAt: now }); // 一覧の最終更新（FR-11。B-042）
   ws.push(projectId);
 }
 
@@ -174,7 +176,7 @@ function card(p: Project): ProjectCard {
   const phase = phaseOf(p.step);
   const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${STAGES[p.step - 1][Math.min(p.stage, STAGES[p.step - 1].length - 1)]}` : 'これから始めます';
   return { id: p.id, folder: p.folder, appName: p.appName || '（アプリ名はまだありません）', phase, phaseLabel: PHASE_LABEL[phase], step: p.step, stepName: STEP_NAMES[p.step - 1],
-    stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedOn: p.startedOn };
+    stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedAt: p.startedAt, updatedAt: p.updatedAt };
 }
 
 // ===== アーカイブ（FR-99・FR-100・BR-27。B-003） =====
@@ -200,7 +202,7 @@ export function restoreProject(user: User, id: number): ProjectCard {
 
 export function createProject(user: User): ProjectView {
   const id = data.tx(() => {
-    const pid = data.insert('projects', { ownerId: user.id, startedOn: today(), updatedAt: nowIso() });
+    const pid = data.insert('projects', { ownerId: user.id, startedAt: nowIso(), updatedAt: nowIso() });
     startTime(pid, 1);
     return pid;
   });
@@ -264,14 +266,14 @@ export function check(user: User, id: number): number {
   if (errors.length) throw rule(MSG.E21, errors);
   if (data.find<Project>('projects', { folder: p.folder }).some((x) => x.id !== p.id)) throw rule(MSG.E22); // BR-03
   return startJob({ projectId: id, kind: 'check', title: '内容をチェックしています',
-    lines: aiLines('内容をチェックしています', '内容をチェックしました'),
+    lines: aiLines('内容をチェックしています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'estimate' }, progress, '内容をチェックしています');
       ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns }));
       const repoUrl = p.repoUrl ?? await ws.createRemote(id, p.folder);
       patch(p, { checked: true, repoUrl });
       record(id, '内容をチェックしました');
-      return { message: '内容をチェックしました。次のステップへ進めます', notice: 'success' };
+      return {};
     } });
 }
 
@@ -383,7 +385,7 @@ export function setDensity(user: User, id: number, density: Density | null): num
   if (!['min', 'std', 'full'].includes(density)) throw bad(MSG.E10, ['密度は min・std・full のどれかです']);
   const count = densityCounts(id)[density];
   return startJob({ projectId: id, kind: 'questions', title: '質問を作っています',
-    lines: aiLines('質問を作っています', '質問ができました'),
+    lines: aiLines('質問を作っています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'questions', count }, progress, '質問を作っています');
       data.tx(() => {
@@ -426,7 +428,7 @@ export function answer(user: User, id: number, questionId: number, ans: Partial<
   const qs = saveAnswer(p, 'interview', questionId, ans);
   if (qs.some((q) => q.answer === null)) return interviewOf(id, 'interview', p.density);
   return startJob({ projectId: id, kind: 'planningDocs', title: '企画書を作っています',
-    lines: aiLines('企画書を作っています', '企画書ができました'),
+    lines: aiLines('企画書を作っています'),
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'planningDocs', answers: qs.map((q) => ({ q: q.text, a: q.answer ?? '' })) }, progress, '企画書を作っています');
       record(id, `企画インタビューに答えました（${qs.length} 問）。企画書の初期版とインタビュー記録を作りました`);
@@ -438,12 +440,12 @@ export function answer(user: User, id: number, questionId: number, ans: Partial<
 function protoJob(p: Project, ds: DesignSystem, text: string, fix?: string, layout?: string): number {
   const version = p.protoVersion + 1;
   return startJob({ projectId: p.id, kind: 'prototype', title: p.protoVersion ? 'AI がプロトタイプを直しています' : 'AI がプロトタイプを作っています',
-    lines: aiLines(p.protoVersion ? 'AI がプロトタイプを直しています' : 'AI がプロトタイプを作っています', `プロトタイプの版 ${version} ができました`),
+    lines: aiLines(p.protoVersion ? 'AI がプロトタイプを直しています' : 'AI がプロトタイプを作っています'),
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'prototype', designSystem: ds, version, fix, layout }, progress, p.protoVersion ? 'AI がプロトタイプを直しています' : 'AI がプロトタイプを作っています');
-      patch(p, { protoVersion: version, designSystem: ds, stage: 1 });
+      patch(p, { protoVersion: version, designSystem: ds, stage: 1, previewOpened: false }); // FR-47 新しい版は、まだ開いていない
       record(p.id, `プロトタイプの版 ${version}（${text}）`);
-      return { message: fix ? `プロトタイプを直しました（版 ${version}）` : `プロトタイプを作りました（版 ${version}）`, notice: 'success' };
+      return {};
     } });
 }
 function checkDs(ds: string): DesignSystem {
@@ -472,6 +474,15 @@ export function fixPrototype(user: User, id: number, text: string, layout?: stri
   if (!p.designSystem) throw rule(MSG.E23, ['デザインシステムを選んで、プロトタイプを作ってから直してください']); // BR-29 決まった値で補わない
   return protoJob(p, p.designSystem, t, t, layout);
 }
+// FR-47 3. で、いまの版のプロトタイプを開いたことを記録する。確かめただけなので、最終更新は変えない（B-042）
+export function openPrototype(user: User, id: number): ProjectView {
+  const p = own(user, id);
+  at(p, 3);
+  if (!p.protoVersion) throw rule(MSG.E23);
+  data.update('projects', { id }, { previewOpened: true });
+  return projectView(user, data.findOne<Project>('projects', { id }) as Project);
+}
+
 export function changeDesignSystem(user: User, id: number, ds: string): number {
   const p = own(user, id);
   at(p, 3);
@@ -487,7 +498,7 @@ function writeItems(p: Project, kind: ReviewKind, items: { title: string; path: 
 }
 function specsDocsJob(p: Project): number {
   return startJob({ projectId: p.id, kind: 'specs', title: 'AI が要件定義書・設計書を作っています',
-    lines: aiLines('AI が要件定義書・設計書を作っています', '要件定義書・設計書ができました'),
+    lines: aiLines('AI が要件定義書・設計書を作っています'),
     run: async (progress) => {
       const answers = data.find<Question>('questions', { projectId: p.id, scene: 'specs' }, 'no').map((q) => ({ q: q.text, a: q.answer ?? '' }));
       if (answers.length) ws.write(p.id, 'docs/質疑の記録.md', `# 質疑の記録\n\n| 質問 | 答え |\n|---|---|\n${answers.map((a) => `| ${a.q} | ${a.a} |`).join('\n')}\n`);
@@ -503,7 +514,7 @@ export function generateSpecs(user: User, id: number): number {
   if (data.count('review_items', { projectId: id, kind: 'specs' })) throw rule(MSG.E23, ['要件定義書・設計書はもうできています']);
   if (data.count('questions', { projectId: id, scene: 'specs' })) return specsDocsJob(p);
   return startJob({ projectId: id, kind: 'specsQuestions', title: 'AI が足りない業務の判断を洗い出しています',
-    lines: aiLines('AI が足りない業務の判断を洗い出しています', '洗い出しました'),
+    lines: aiLines('AI が足りない業務の判断を洗い出しています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'specsQuestions' }, progress, 'AI が足りない業務の判断を洗い出しています');
       const qs = (out.questions ?? []).slice(0, MAX_SPEC_QUESTIONS); // 10 問まで
@@ -514,7 +525,7 @@ export function generateSpecs(user: User, id: number): number {
         return {};
       }
       data.tx(() => qs.forEach((q, i) => data.insert('questions', { projectId: id, scene: 'specs', no: i + 1, category: q.category, text: q.text, options: q.options })));
-      return { message: `足りない業務の判断が ${qs.length} 問あります。答えてください`, notice: 'info' };
+      return {};
     } });
 }
 export function answerSpecs(user: User, id: number, questionId: number, ans: Partial<AnswerInput>): number | InterviewView {
@@ -575,7 +586,7 @@ export function propose(user: User, id: number, idx: number, ask: string): numbe
   const a = (ask ?? '').trim();
   if (!a) throw bad(MSG.E10, ['業務に合わないところを入れてください']);
   return startJob({ projectId: id, kind: 'proposal', title: 'AI が修正内容を考えています',
-    lines: aiLines('AI が修正内容を考えています', '修正内容の提案ができました'),
+    lines: aiLines('AI が修正内容を考えています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'proposal', title: it.title, section: itemFull(id, it), ask: a }, progress, 'AI が修正内容を考えています');
       const pid = data.insert('proposals', { reviewItemId: it.id, ask: a, changes: out.changes ?? [], status: 'proposed' });
@@ -605,7 +616,7 @@ export function makePlan(user: User, id: number): number {
   at(p, 5, [0]);
   if (data.count('review_items', { projectId: id, kind: 'plan' })) throw rule(MSG.E23, ['実装計画はもうできています']);
   return startJob({ projectId: id, kind: 'plan', title: 'AI が実装計画を立てています',
-    lines: aiLines('AI が実装計画を立てています', '実装計画ができました'),
+    lines: aiLines('AI が実装計画を立てています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'plan' }, progress, 'AI が実装計画を立てています');
       data.tx(() => writeItems(p, 'plan', out.items ?? []));
@@ -621,14 +632,14 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
   const a = (ask ?? '').trim();
   if (!a) throw bad(MSG.E10, ['直したいことを入れてください']);
   return startJob({ projectId: id, kind: 'planFix', title: 'AI が実装計画を直しています',
-    lines: aiLines('AI が実装計画を直しています', '実装計画を直しました'),
+    lines: aiLines('AI が実装計画を直しています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'sectionFix', title: it.title, section: itemFull(id, it), ask: a }, progress, 'AI が実装計画を直しています');
       const [file, heading] = splitPath(it.path);
       ws.writeSection(id, file, heading, out.full!); // normalize で確かめた（BR-29）
       data.update('review_items', { id: it.id }, { checked: false });
       record(id, `実装計画の${it.title}を直しました（生成 AI に依頼: ${a}）`);
-      return { message: '実装計画を直しました', notice: 'success' };
+      return {};
     } });
 }
 
@@ -636,20 +647,16 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
 // FR-64 AI に作らせ、プレビューを起動して確かめる。起動しなければ、コンテナのログを AI に渡して直させる（3 回まで）
 // AI の道具はファイルの読み書きだけで、AI は自分で起動を確かめられないため。起動したかを返す
 const APP_FIX_TRIES = 3;
-const NOT_STARTED = 'アプリを作りましたが、プレビューが起動しません。直したいことに「プレビューが起動しない」と書いて直してください'; // MSG-35
 // FR-101 処理中のモーダルの行。起動しないときの直し直しは、そのときに行を足す
 const STARTING = 'プレビューを起動しています';
-const buildLines = (aiLine: string) => [counted(aiLine), counted(STARTING), 'プレビューを起動しました'];
+const buildLines = (aiLine: string) => [counted(aiLine), counted(STARTING)];
 async function buildApp(p: Project, note: string, progress: Progress, aiLine: string): Promise<boolean> {
   await runAi(aiProject(p), { kind: 'build', note }, progress, aiLine);
   for (let i = 0; ; i++) {
     await progress.enter(i === 0 ? STARTING : `プレビューを起動し直しています（${i} 回目）`, true);
     const err = await restartPreview(p);
     if (err === null) return true;
-    if (i === APP_FIX_TRIES) {
-      await progress.setLast('プレビューが起動しませんでした');
-      return false;
-    }
+    if (i === APP_FIX_TRIES) return false;
     log(`プレビューが起動しないので、AI に直させます project=${p.id} ${i + 1} 回目`, 'ai');
     await runAi(aiProject(p), { kind: 'build', note: `プレビューが起動しませんでした（app/ で npm ci && npm start）。次のコンテナのログを読んで、起動するように直す。\n${err}` }, progress, `AI がプレビューを直しています（${i + 1} 回目）`);
   }
@@ -673,7 +680,7 @@ export function build(user: User, id: number): number {
       }
       patch(p, { stage: 2, previewOpened: false });
       record(id, '初版を作りました');
-      return started ? { message: '初版ができました。プレビューで触って確かめてください', notice: 'success' } : { message: NOT_STARTED, notice: 'warning' };
+      return started ? {} : { error: MSG.E45 };
     } });
 }
 
@@ -697,7 +704,7 @@ export function fixPreview(user: User, id: number, text: string): number {
       const started = await buildApp(p, `直したこと: ${t}`, progress, 'AI がプレビューを直しています');
       patch(p, { previewOpened: false }); // BR-09 直した後は、もう一度開くまで押せない
       record(id, `プレビューを直しました（${t}）`);
-      return started ? { message: 'プレビューを直しました。もう一度開いて確かめてください', notice: 'success' } : { message: NOT_STARTED, notice: 'warning' };
+      return started ? {} : { error: MSG.E45 };
     } });
 }
 
@@ -720,7 +727,7 @@ export function startReview(user: User, id: number): number {
   if (p.reviewRound && !roundDone(p, 'review')) throw rule(MSG.E23, ['いまのレビューの指摘を先に対処してください']);
   const round = data.maxOf('findings', 'round', { projectId: id, kind: 'review' }) + 1;
   return startJob({ projectId: id, kind: 'review', title: 'AI がレビューしています',
-    lines: aiLines('AI がレビューしています', 'レビューが終わりました'),
+    lines: aiLines('AI がレビューしています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'review' }, progress, 'AI がレビューしています');
       data.tx(() => {
@@ -740,7 +747,7 @@ export function startTests(user: User, id: number, tests: string[], limited: boo
   if (p.testRound && !roundDone(p, 'test')) throw rule(MSG.E23, ['いまのテストの結果を先に対処してください']);
   const round = data.maxOf('findings', 'round', { projectId: id, kind: 'test' }) + 1;
   return startJob({ projectId: id, kind: 'test', title: 'AI がテストしています',
-    lines: aiLines('AI がテストしています', 'テストが終わりました'),
+    lines: aiLines('AI がテストしています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, 'AI がテストしています');
       data.tx(() => {
@@ -771,7 +778,7 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
     chosen.set(f.id, a.action);
   }
   return startJob({ projectId: id, kind: 'fix', title: kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています',
-    lines: aiLines(kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています', '直しました'),
+    lines: aiLines(kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています'),
     run: async (progress) => {
       const fixes = open.filter((f) => chosen.get(f.id) === 'fix');
       const out = await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress, kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています');
@@ -785,9 +792,7 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
       }
       if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(f.code)).length }); // BR-13
       record(id, `${kind === 'review' ? 'レビューの指摘' : 'テストの結果'}を対処しました`);
-      return failing.size
-        ? { message: `通らない受け入れ条件が ${failing.size} 件あります。リリースの前に確かめてください`, notice: 'warning' }
-        : { message: '指摘を直しました', notice: 'success' };
+      return {}; // 通らない受け入れ条件の注意は、リリースの段階の画面に出す（BR-13。B-042）
     } });
 }
 
@@ -819,7 +824,7 @@ export function createRelease(user: User, id: number, input: ReleaseInput): numb
           throw e;
         }
         record(id, `配布版 ${version} を作りました`);
-        return { message: '配布版ができました。ダウンロードして確かめてください', notice: 'success' };
+        return {};
       } });
   } catch (e) {
     data.remove('releases', { id: rid });
@@ -866,13 +871,13 @@ export function addBacklogItem(user: User, id: number, text: string): BacklogVie
 }
 function improveJob(p: Project, imp: Improvement, fix?: string): number {
   return startJob({ projectId: p.id, kind: 'improvePlan', title: fix ? 'AI が計画を直しています' : 'AI が計画を立てています',
-    lines: aiLines(fix ? 'AI が計画を直しています' : 'AI が計画を立てています', '計画ができました'),
+    lines: aiLines(fix ? 'AI が計画を直しています' : 'AI が計画を立てています'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'improvePlan', backlogNo: imp.backlogNo, text: imp.text, fix }, progress, fix ? 'AI が計画を直しています' : 'AI が計画を立てています');
       data.update('improvements', { id: imp.id }, { planFull: out.planFull!, planFixes: fix ? imp.planFixes + 1 : imp.planFixes });
       if (!fix) patch(p, { stage: 1 });
       record(p.id, fix ? `${imp.backlogNo} の計画を直しました（${fix}）` : `${imp.backlogNo} に取り組みます（計画を立てました）`);
-      return fix ? { message: '計画を直しました', notice: 'success' } : {};
+      return {};
     } });
 }
 export function startImprovement(user: User, id: number, backlogNo: string): number {
@@ -924,7 +929,7 @@ export function approveImprovement(user: User, id: number, impId: number): numbe
       data.update('improvements', { id: i.id }, { status: 'built', checked: false, next: null });
       patch(p, { stage: 2, previewOpened: false });
       record(id, `${i.backlogNo} を作りました`);
-      return started ? { message: `${i.backlogNo} を作りました。プレビューで確かめてください`, notice: 'success' } : { message: NOT_STARTED, notice: 'warning' };
+      return started ? {} : { error: MSG.E45 };
     } });
 }
 export function checkImprovement(user: User, id: number, impId: number, checked: boolean): ImprovementView {
@@ -957,7 +962,7 @@ export function nextImprovement(user: User, id: number, impId: number, next: str
 
 // ===== 管理画面（FR-03・FR-05〜FR-08） =====
 export function usage(): UsageView {
-  const projects = data.find<Project>('projects', {}, 'started_on DESC, id DESC');
+  const projects = data.find<Project>('projects', {}, 'started_at DESC, id DESC');
   const totals = Array(6).fill(0) as number[];
   const releasedHours: number[] = [];
   const rows = projects.map((p) => {

@@ -473,7 +473,7 @@ test('AC-88 初版でプレビューが起動しなければ、直す行が足�
   await json(await api.post('/api/test/fake', { data: { brokenBuilds: 1 } }));
   const j = await done(api, await api.post(`/api/projects/${id}/build`));
   expect(j.lines.map((l) => l.text)).toEqual(['AI がアプリを作っています', 'プレビューを起動しています',
-    'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）', 'プレビューを起動しました']);
+    'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）']); // B-042 最後の結果の行は置かない
   expect(j.lines.filter((l) => l.counts).map((l) => l.text)).toEqual(['AI がアプリを作っています', 'プレビューを起動しています', 'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）']);
   expect(j.lines.every((l) => l.state === 'done')).toBe(true);
   expect(j.percent).toBe(100);

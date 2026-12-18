@@ -5,7 +5,7 @@ import type { StepProps } from '../projects/ProjectFrame';
 
 // SC-10 段階「リリース」
 export function ReleaseStage({ p, reload }: StepProps) {
-  const { run, notify, fail } = useApp();
+  const { run, fail } = useApp();
   const rel = p.currentRelease;
   const [tab, setTab] = useState<'windows' | 'aws'>('windows');
   const [displayName, setDisplayName] = useState(rel?.displayName ?? p.appName);
@@ -26,9 +26,8 @@ export function ReleaseStage({ p, reload }: StepProps) {
     setTried(true);
     if (Object.values(errs).some(Boolean)) return;
     setBusy(true);
-    const r = await run('配布版を作っています', () => api.post(`/projects/${p.id}/releases`, { target: 'windows', displayName: displayName.trim(), bucket, certificate: certificate.trim() || null, installDir: installDir.trim() }));
+    await run('配布版を作っています', () => api.post(`/projects/${p.id}/releases`, { target: 'windows', displayName: displayName.trim(), bucket, certificate: certificate.trim() || null, installDir: installDir.trim() }));
     setBusy(false);
-    if (r) notify('success', '配布版ができました。ダウンロードして確かめてください');
     await reload();
   }
   async function check(body: { checked?: boolean; acceptanceAck?: boolean }) {

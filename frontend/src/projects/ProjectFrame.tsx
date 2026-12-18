@@ -20,7 +20,7 @@ export interface StepProps { p: ProjectView; reload: () => Promise<void>; }
 
 // SC-02 プロジェクトの中（共通の枠）
 export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
-  const { fail, notify, navigate } = useApp();
+  const { fail, navigate } = useApp();
   const [p, setP] = useState<ProjectView | null>(null);
   const [folded, setFolded] = useState(false);
   const [confirm3, setConfirm3] = useState(false);
@@ -44,8 +44,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
     if (!p) return;
     setBusy(true);
     try {
-      const v = await api.post<ProjectView>(`/projects/${id}/advance`);
-      if (p.step >= 5) notify('success', `版 ${v.releasedVersion} をリリースしました`);
+      await api.post<ProjectView>(`/projects/${id}/advance`);
       setConfirm3(false);
       await reload();
     } catch (e) {
@@ -120,19 +119,31 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
 
       {confirm3 && (
         <Dialog title="プロトタイピングを終えますか？" actions={<><Button variant="gray" onClick={() => setConfirm3(false)}>もう少し直す</Button><Button onClick={advance} disabled={busy}>確認</Button></>}>
-          <dl className="m-0 grid grid-cols-[120px_1fr] gap-y-1">
-            <dt className="text-sub">版の数</dt><dd className="m-0">版 {p.protoVersion}</dd>
-            <dt className="text-sub">デザインシステム</dt><dd className="m-0">{p.designSystem ? DS[p.designSystem] : '—'}</dd>
-            <dt className="text-sub">直した回数</dt><dd className="m-0">{Math.max(p.protoVersion - 1, 0)} 回</dd>
-          </dl>
-          {p.prototypeUrl && <p className="mb-0"><a href={p.prototypeUrl} target="_blank" rel="noreferrer">プロトタイプを開く ↗</a></p>}
+          {/* FR-47 いまの版のプロトタイプを開いて確かめたかを主に示す（B-042） */}
+          {p.previewOpened
+            ? <p className="mt-0 font-bold text-primary" data-testid="proto-opened">✓ いまの版のプロトタイプを開いて確かめました</p>
+            : (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warn px-3.5 py-3" data-testid="proto-not-opened">
+                <span className="flex-1 font-bold text-warn-text">まだいまの版のプロトタイプを開いていません。開いて確かめてください</span>
+                <PrototypeLink p={p} reload={reload} />
+              </div>
+            )}
+          <p className="mb-0 text-[13px] text-sub">足りない機能や細かい直しは、4. 要件定義・設計や 10→100 で足せます。</p>
         </Dialog>
       )}
     </div>
   );
 }
 
-export const DS: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
+// FR-47 プロトタイプを別のタブで開き、いまの版を開いたことを記録する（B-042）
+export function PrototypeLink({ p, reload }: StepProps) {
+  const { fail } = useApp();
+  if (!p.prototypeUrl) return null;
+  return (
+    <a href={p.prototypeUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-full bg-selected px-4 font-bold text-green no-underline"
+      onClick={() => { if (!p.readOnly) api.post(`/projects/${p.id}/prototype/opened`).then(reload, fail); }}>プロトタイプを開く ↗</a>
+  );
+}
 
 function CheckButton({ p }: StepProps) {
   return <Button ai variant="secondary" disabled={p.readOnly} onClick={() => window.dispatchEvent(new CustomEvent('factory:check'))}>内容をチェックする ✓</Button>;

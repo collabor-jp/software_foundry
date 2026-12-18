@@ -40,14 +40,14 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
             {me.role === 'admin' && menu('設定', '/settings', path.startsWith('/settings'))}
           </nav>
           <div className="relative">
-            {/* B-037 人の形のアバター・名前・役割（日付は出さない） */}
-            <button type="button" onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-2 border-0 bg-transparent text-left text-[13px] leading-tight" aria-haspopup="menu" aria-expanded={open}>
+            {/* B-037 名前・役割（日付は出さない）と、その右に人の形のアバター（B-042） */}
+            <button type="button" onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-2 border-0 bg-transparent text-right text-[13px] leading-tight" aria-haspopup="menu" aria-expanded={open}>
+              <span>
+                <span className="block font-bold text-ink" data-testid="me-name">{me.name}</span>
+                <span className="block text-[12px] text-sub" data-testid="me-role">{me.role === 'admin' ? '管理者' : '業務担当者'}</span>
+              </span>
               <span aria-hidden="true" data-testid="avatar" className="flex h-8 w-8 items-center justify-center rounded-full bg-selected">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" className="text-green"><circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z" /></svg>
-              </span>
-              <span>
-                <span className="block font-bold text-ink">{me.name}</span>
-                <span className="block text-[12px] text-sub" data-testid="me-role">{me.role === 'admin' ? '管理者' : '業務担当者'}</span>
               </span>
             </button>
             {open && (

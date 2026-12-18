@@ -49,9 +49,9 @@ const setting = { target: 'factory', provider: 'anthropic', endpoint: null, depl
 for (const sp of seed.projects) {
   let clock = new Date(`${sp.startedOn}T09:00:00+09:00`).getTime();
   const at = () => nowIso(new Date(clock));
-  const id = insert('projects', { folder: sp.folder, appName: sp.appName, ownerId: userIds.get(sp.owner), startedOn: sp.startedOn, updatedAt: at() });
+  const id = insert('projects', { folder: sp.folder, appName: sp.appName, ownerId: userIds.get(sp.owner), startedAt: at(), updatedAt: at() });
   const p = () => find<Project>('projects', { id })[0];
-  const ai = (task: AiTask) => fake.run(setting, '', { id, folder: sp.folder, appName: sp.appName, designSystem: p().designSystem, protoVersion: p().protoVersion }, task, '', { enter: async () => undefined, activity: async () => undefined, setLast: async () => undefined, steps: async () => undefined });
+  const ai = (task: AiTask) => fake.run(setting, '', { id, folder: sp.folder, appName: sp.appName, designSystem: p().designSystem, protoVersion: p().protoVersion }, task, '', { enter: async () => undefined, activity: async () => undefined, steps: async () => undefined });
   const record = (text: string) => {
     const pr = p();
     const sha = ws.commit(id, text);

@@ -8,7 +8,7 @@ const WORD = 'アーカイブ';
 
 // SC-17 プロジェクトの管理（「一般」「履歴」のタブ。B-003）
 export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void> }) {
-  const { fail, notify, navigate } = useApp();
+  const { fail, navigate } = useApp();
   const [tab, setTab] = useState<'general' | 'history'>('general');
   const [confirm, setConfirm] = useState(false);
   const [word, setWord] = useState('');
@@ -19,7 +19,6 @@ export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: ()
     setBusy(true);
     try {
       await api.post(`/projects/${p.id}/archive`);
-      notify('success', `「${name}」をアーカイブしました。一覧の「アーカイブを表示」から戻せます`); // MSG-81
       navigate('/');
     } catch (e) {
       fail(e);

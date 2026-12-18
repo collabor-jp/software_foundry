@@ -11,7 +11,7 @@ const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
 
 // SC-03 1. 情報入力
 export function Step1({ p, reload }: StepProps) {
-  const { fail, run, notify } = useApp();
+  const { fail, run } = useApp();
   const [folder, setFolder] = useState(p.folder);
   const [appName, setAppName] = useState(p.appName);
   const [showReq, setShowReq] = useState(false);
@@ -20,8 +20,7 @@ export function Step1({ p, reload }: StepProps) {
     const on = async () => {
       setShowReq(true);
       if (!(await save(folder.trim(), appName.trim()))) return;
-      const r = await run('内容をチェックしています', () => api.post(`/projects/${p.id}/check`));
-      if (r) notify('success', '内容をチェックしました。次のステップへ進めます');
+      await run('内容をチェックしています', () => api.post(`/projects/${p.id}/check`));
       await reload();
     };
     window.addEventListener('factory:check', on);
@@ -84,7 +83,7 @@ export function Step1({ p, reload }: StepProps) {
 }
 
 function Drop({ p, kind, title, hint, accept, reload }: { p: ProjectView; kind: FileKind; title: string; hint: string; accept: string; reload: () => Promise<void> }) {
-  const { fail, notify } = useApp();
+  const { fail } = useApp();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -96,8 +95,7 @@ function Drop({ p, kind, title, hint, accept, reload }: { p: ProjectView; kind: 
     for (const f of Array.from(list)) form.append('files', f, f.name);
     setBusy(true);
     try {
-      const out = await api.upload<ProjectFileView[]>(`/projects/${p.id}/files`, form);
-      notify('success', `${title}を置きました（${out.filter((f) => f.kind === kind).length} 件）`);
+      await api.upload<ProjectFileView[]>(`/projects/${p.id}/files`, form);
       await reload();
     } catch (e) {
       fail(e);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { JobView, PreviewView, ReviewItemView } from '../../../shared/types';
+import type { PreviewView, ReviewItemView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Req, useApp, type AppCtx } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
@@ -7,7 +7,7 @@ import { DocReview } from './DocReview';
 
 // SC-07 5. アプリ作成（実装計画・アプリ作成・動作確認）
 export function Step5({ p, reload }: StepProps) {
-  const { fail, run, notify } = useApp();
+  const { fail, run } = useApp();
   const [items, setItems] = useState<ReviewItemView[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
@@ -26,9 +26,8 @@ export function Step5({ p, reload }: StepProps) {
   }
   async function build() {
     setBusy(true);
-    const r = await run('AI がアプリを作っています', () => api.post(`/projects/${p.id}/build`));
+    await run('AI がアプリを作っています', () => api.post(`/projects/${p.id}/build`));
     setBusy(false);
-    notifyBuilt(notify, r, '初版ができました。プレビューで触って確かめてください');
     await reload();
   }
   async function fixPreview() {
@@ -36,7 +35,6 @@ export function Step5({ p, reload }: StepProps) {
     const r = await run('AI がプレビューを直しています', () => api.post(`/projects/${p.id}/preview/fixes`, { text: text.trim() }));
     setBusy(false);
     if (r) setText('');
-    notifyBuilt(notify, r, 'プレビューを直しました。もう一度開いて確かめてください');
     await reload();
   }
   async function ok() {
@@ -61,14 +59,6 @@ export function Step5({ p, reload }: StepProps) {
   }
   if (p.stage === 1) return <p className="text-sub">AI がアプリを作っています。終わるまでお待ちください。</p>;
   return <PreviewCheck p={p} reload={reload} text={text} setText={setText} onFix={fixPreview} onOk={ok} busy={busy} />;
-}
-
-// AI が作り終えた知らせ。プレビューが起動しないままなら、バックエンドが返す注意（MSG-35）を出す（FR-64）
-export function notifyBuilt(notify: AppCtx['notify'], r: unknown, success: string) {
-  if (!r) return;
-  const res = (r as JobView).result;
-  if (res?.notice === 'warning' && res.message) notify('warning', res.message);
-  else notify('success', success);
 }
 
 // B-026 プレビューのコンテナを起動して（処理中のモーダル）、返った URL を別のタブで開く

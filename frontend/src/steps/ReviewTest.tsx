@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { FindingAction, FindingKind, FindingView, JobView } from '../../../shared/types';
+import type { FindingAction, FindingKind, FindingView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Check, Empty, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
@@ -16,21 +16,16 @@ function useFindings(p: StepProps['p'], kind: FindingKind) {
 
 // 指摘の表（番号・内容・理由・対処）。レビューとテストで共通
 function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }: StepProps & { kind: FindingKind; list: FindingView[]; load: () => Promise<void>; done: boolean; nextLabel: string; onNext: () => void }) {
-  const { run, notify } = useApp();
+  const { run } = useApp();
   const [actions, setActions] = useState<Record<number, FindingAction>>({});
   const [busy, setBusy] = useState(false);
   const choose = (f: FindingView) => actions[f.id] ?? f.action;
 
   async function apply() {
     setBusy(true);
-    const r = await run(kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています',
+    await run(kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています',
       () => api.post(`/projects/${p.id}/findings/apply`, { kind, actions: list.filter((f) => f.editable).map((f) => ({ id: f.id, action: choose(f) })) }));
     setBusy(false);
-    if (r) {
-      const res = (r as JobView).result;
-      if (res?.notice === 'warning' && res.message) notify('warning', res.message);
-      else notify('success', '指摘を直しました');
-    }
     setActions({});
     await load();
     await reload();
