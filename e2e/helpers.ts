@@ -36,7 +36,8 @@ export async function json<T>(res: Awaited<ReturnType<APIRequestContext['get']>>
 // 202 の処理が終わるまで待つ
 export async function waitJob(api: APIRequestContext, res: Awaited<ReturnType<APIRequestContext['post']>>): Promise<JobView> {
   const { jobId } = await json<{ jobId: number }>(res, 202);
-  for (let i = 0; i < 200; i++) {
+  // AI が作る処理は、プレビューのコンテナの起動を確かめるので長くかかる（FR-64）
+  for (const until = Date.now() + 90_000; Date.now() < until;) {
     const j = await json<JobView>(await api.get(`/api/jobs/${jobId}`));
     if (j.status !== 'running') return j;
     await new Promise((r) => setTimeout(r, 100));

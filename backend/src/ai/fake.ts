@@ -4,9 +4,10 @@ import * as ws from '../workspace.js';
 import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; dropCategory: boolean; }
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; dropCategory: boolean; brokenBuilds: number; }
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, dropCategory: false };
+// brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, dropCategory: false, brokenBuilds: 0 };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string }[] = [];
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -29,9 +30,26 @@ function proto(p: AiProject, ds: string, version: number, note: string): string 
 <tbody><tr><td>ノート PC 01</td><td>佐藤 美咲</td><td>2026-12-24</td></tr></tbody></table><p>${note}</p></body></html>\n`;
 }
 
-function app(p: AiProject, note: string): string {
-  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${p.appName}</title></head>
-<body style="font-family:sans-serif;margin:24px"><h1>${p.appName}</h1><p>作ったアプリのプレビュー</p><p id="note">${note}</p></body></html>\n`;
+// 作ったアプリ：AI への指示の決まり（app/ に置き、npm start で PORT の番号で待ち受ける）どおりの、依存関係のない小さな Node.js のアプリ
+const SERVER = `const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+http.createServer((req, res) => {
+  const rel = decodeURIComponent((req.url || '/').split('?')[0]);
+  const file = path.join(__dirname, 'public', rel.endsWith('/') ? rel + 'index.html' : rel);
+  if (!file.startsWith(path.join(__dirname, 'public')) || !fs.existsSync(file)) { res.writeHead(404); res.end('not found'); return; }
+  res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+}).listen(Number(process.env.PORT || 3000), '0.0.0.0');
+`;
+function writeApp(p: AiProject, note: string, broken: boolean): void {
+  // 起動しないアプリは、本物でよくある、ビルドの誤りで npm start が止まるもの
+  const start = broken ? 'node -e "console.error(\'error during build: Cannot convert undefined or null to object\'); process.exit(1)"' : 'node server.js';
+  ws.write(p.id, 'app/package.json', `${JSON.stringify({ name: 'app', private: true, scripts: { start, test: 'node -e ""' } }, null, 2)}\n`);
+  ws.write(p.id, 'app/server.js', SERVER);
+  ws.write(p.id, 'app/public/index.html', `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${p.appName}</title></head>
+<body style="font-family:sans-serif;margin:24px"><h1>${p.appName}</h1><p>作ったアプリのプレビュー</p><p id="note">${note}</p></body></html>\n`);
 }
 
 function specsDocs(p: AiProject): void {
@@ -106,7 +124,9 @@ export const fake: AiRunner = {
         ] };
       }
       case 'build': {
-        ws.write(p.id, 'app/index.html', app(p, task.note));
+        const broken = fakeOptions.brokenBuilds > 0;
+        if (broken) fakeOptions.brokenBuilds--;
+        writeApp(p, task.note.split('\n')[0], broken);
         ws.write(p.id, 'e2e/acceptance.spec.ts', '// 受け入れ条件のテスト\n');
         return {};
       }

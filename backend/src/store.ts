@@ -10,9 +10,10 @@ import { display, hoursBetween, nowIso, today } from './dates.js';
 import { bad, conflict, forbidden, notFound, rule } from './errors.js';
 import { checkDraft, readSheets, safeName, validate, type Upload } from './files.js';
 import { startJob } from './jobs.js';
+import { log } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
-import { startPreview, stopPreview } from './preview.js';
+import { restartPreview, startPreview, stopPreview } from './preview.js';
 import { aiReady, recordVerify, runAi, settingOf, testConnection } from './ai/provider.js';
 import { putSecret, getSecret } from './aws.js';
 import { hashPassword, temporaryPassword } from './auth.js';
@@ -593,6 +594,21 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
 }
 
 // ===== 5. アプリ作成（FR-63〜FR-66） =====
+// FR-64 AI に作らせ、プレビューを起動して確かめる。起動しなければ、コンテナのログを AI に渡して直させる（3 回まで）
+// AI の道具はファイルの読み書きだけで、AI は自分で起動を確かめられないため。起動したかを返す
+const APP_FIX_TRIES = 3;
+const NOT_STARTED = 'アプリを作りましたが、プレビューが起動しません。直したいことに「プレビューが起動しない」と書いて直してください'; // MSG-35
+async function buildApp(p: Project, note: string, progress: (i: number) => Promise<void>): Promise<boolean> {
+  await runAi(aiProject(p), { kind: 'build', note }, progress);
+  for (let i = 0; ; i++) {
+    const err = await restartPreview(p);
+    if (err === null) return true;
+    if (i === APP_FIX_TRIES) return false;
+    log(`プレビューが起動しないので、AI に直させます project=${p.id} ${i + 1} 回目`, 'ai');
+    await runAi(aiProject(p), { kind: 'build', note: `プレビューが起動しませんでした（app/ で npm ci && npm start）。次のコンテナのログを読んで、起動するように直す。\n${err}` }, progress);
+  }
+}
+
 export function build(user: User, id: number): number {
   const p = own(user, id);
   at(p, 5, [0]);
@@ -602,16 +618,16 @@ export function build(user: User, id: number): number {
   return startJob({ projectId: id, kind: 'build', title: 'AI がアプリを作っています',
     lines: ['作業の環境を用意しました', 'データの取り込みを作っています', '画面を作っています', '業務ルールを作っています', '受け入れ条件のテストを作っています', 'プレビューを起動しました'],
     run: async (progress) => {
+      let started: boolean;
       try {
-        await runAi(aiProject(p), { kind: 'build', note: '初版' }, progress);
+        started = await buildApp(p, '初版', progress);
       } catch (e) {
         patch(p, { stage: 0 });
         throw e;
       }
       patch(p, { stage: 2, previewOpened: false });
-      stopPreview(id, 'アプリを作り直したため');
       record(id, '初版を作りました');
-      return { message: '初版ができました。プレビューで触って確かめてください', notice: 'success' };
+      return started ? { message: '初版ができました。プレビューで触って確かめてください', notice: 'success' } : { message: NOT_STARTED, notice: 'warning' };
     } });
 }
 
@@ -632,11 +648,10 @@ export function fixPreview(user: User, id: number, text: string): number {
   if (!t) throw bad(MSG.E10, ['直したいことを入れてください']);
   return startJob({ projectId: id, kind: 'previewFix', title: 'AI がプレビューを直しています', lines: ['直したいことを読んでいます', '直しています', 'テストを流しています', 'プレビューを起動し直しました'],
     run: async (progress) => {
-      await runAi(aiProject(p), { kind: 'build', note: `直したこと: ${t}` }, progress);
+      const started = await buildApp(p, `直したこと: ${t}`, progress);
       patch(p, { previewOpened: false }); // BR-09 直した後は、もう一度開くまで押せない
-      stopPreview(id, 'アプリを直したため');
       record(id, `プレビューを直しました（${t}）`);
-      return { message: 'プレビューを直しました。もう一度開いて確かめてください', notice: 'success' };
+      return started ? { message: 'プレビューを直しました。もう一度開いて確かめてください', notice: 'success' } : { message: NOT_STARTED, notice: 'warning' };
     } });
 }
 
@@ -851,12 +866,11 @@ export function approveImprovement(user: User, id: number, impId: number): numbe
   return startJob({ projectId: id, kind: 'improveBuild', title: 'AI が改善を作っています', lines: ['要件定義書・設計書を直しています', 'アプリを直しています', '受け入れ条件のテストを足しています', 'プレビューを起動し直しました'],
     run: async (progress) => {
       ws.write(id, `.factory/plans/${i.backlogNo}.md`, i.planFull);
-      await runAi(aiProject(p), { kind: 'build', note: `${i.backlogNo} ${i.text}` }, progress);
+      const started = await buildApp(p, `${i.backlogNo} ${i.text}`, progress);
       data.update('improvements', { id: i.id }, { status: 'built', checked: false, next: null });
       patch(p, { stage: 2, previewOpened: false });
-      stopPreview(id, 'アプリを直したため');
       record(id, `${i.backlogNo} を作りました`);
-      return { message: `${i.backlogNo} を作りました。プレビューで確かめてください`, notice: 'success' };
+      return started ? { message: `${i.backlogNo} を作りました。プレビューで確かめてください`, notice: 'success' } : { message: NOT_STARTED, notice: 'warning' };
     } });
 }
 export function checkImprovement(user: User, id: number, impId: number, checked: boolean): ImprovementView {

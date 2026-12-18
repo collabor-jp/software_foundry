@@ -5,7 +5,8 @@ import type { AiProject, AiTask } from '../types.js';
 // 作ったアプリの決まり（B-026）。プレビューは app/ だけを入れたコンテナで `npm ci && npm start` を動かし、テストは `npm test` で流す
 const APP_RULES = [
   '\n# 作ったアプリの決まり（守らないとプレビューが起動しない）',
-  '- アプリのファイルは、すべて app/ の下に置く（app/package.json と app/package-lock.json を必ず作る）',
+  '- アプリのファイルは、すべて app/ の下に置く（app/package.json を必ず作る。app/package-lock.json は手で書かない。ファクトリーがコンテナの npm install で作る）',
+  '- 依存関係は、組み合わせて動く版にそろえる（例: tailwindcss と @tailwindcss/vite は同じ版）。AI はコマンドを動かせないので、ファクトリーがコンテナで起動して確かめ、起動しなければログを渡して直させる',
   '- `npm start` で、環境変数 PORT の番号（なければ 3000）で、0.0.0.0 で待ち受ける。画面と API を同じ番号で出し、URL は / から始める',
   '- `npm test` で受け入れ条件のテストを流す（Playwright を使うときは、ブラウザはコンテナに入っているものを使う）',
   '- 動かしているあいだに書くデータは app/data/ に置く。初めに入れる業務データは、app/ の下に写して使う（app/ の外は読めない）',

@@ -3,7 +3,7 @@ import type { BacklogView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Check, Dialog, Req, Tabs, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
-import { openPreview } from './Step5';
+import { notifyBuilt, openPreview } from './Step5';
 
 // SC-11 6. アプリ改善
 export function Step6({ p, reload }: StepProps) {
@@ -99,7 +99,7 @@ function PlanStage({ p, reload }: StepProps) {
     setBusy(true);
     const r = await run('AI が改善を作っています', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/approve`));
     setBusy(false);
-    if (r) notify('success', `${imp?.backlogNo} を作りました。プレビューで確かめてください`);
+    notifyBuilt(notify, r, `${imp?.backlogNo} を作りました。プレビューで確かめてください`);
     await reload();
   }
 

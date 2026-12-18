@@ -1,11 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import type { Project, User } from '../../shared/types.js';
 import { currentUser } from './auth.js';
-import { AI_PROVIDER, INFRA_MODE, PORT, PREVIEW_DOMAIN, PREVIEW_IDLE_MINUTES, PREVIEW_MAX, SANDBOX_IMAGE } from './config.js';
+import { INFRA_MODE, PORT, PREVIEW_DOMAIN, PREVIEW_IDLE_MINUTES, PREVIEW_MAX, SANDBOX_IMAGE } from './config.js';
 import * as data from './db.js';
 import { conflict } from './errors.js';
 import { log, logError, run } from './log.js';
@@ -47,46 +46,17 @@ const tokens = new Map<string, { projectId: number; exp: number }>();
 const sessions = new Map<string, { projectId: number; exp: number }>();
 const starting = new Map<number, Promise<number>>();
 
-// 偽の AI のときは、Docker の代わりに app/ をそのまま配る小さなサーバーで動かす（テストを Docker なしで流すため）
-const fakeServers = new Map<number, http.Server>();
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
-
-interface Runner {
-  start(projectId: number): Promise<number>;
-  stop(projectId: number): void;
-  stopAll(): void;
-}
-
-const fakeRunner: Runner = {
-  async start(projectId) {
-    const root = path.join(ws.dir(projectId), 'app');
-    if (!fs.existsSync(path.join(root, 'index.html'))) throw conflict(MSG.E44, ['app/index.html がありません']);
-    const server = http.createServer((req, res) => {
-      const rel = decodeURIComponent((req.url ?? '/').split('?')[0]);
-      const file = path.resolve(root, `.${rel.endsWith('/') ? `${rel}index.html` : rel}`);
-      if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.writeHead(404); res.end('not found'); return; }
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
-      fs.createReadStream(file).pipe(res);
-    });
-    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-    fakeServers.set(projectId, server);
-    return (server.address() as { port: number }).port;
-  },
-  stop(projectId) {
-    fakeServers.get(projectId)?.close();
-    fakeServers.delete(projectId);
-  },
-  stopAll() {
-    for (const id of [...fakeServers.keys()]) this.stop(id);
-  },
-};
-
 const docker = (args: string[]) => run('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const nameOf = (projectId: number) => `factory-preview-p${projectId}`;
 
-const dockerRunner: Runner = {
-  async start(projectId) {
-    if (!ws.exists(projectId, 'app/package.json')) throw conflict(MSG.E44, ['作ったアプリに app/package.json がありません']);
+// 起動できなかったときの誤り。log はコンテナのログの最後（AI に渡して直させる。FR-64）
+type StartError = Error & { log?: string };
+const failed = (reason: string, tail = ''): StartError => Object.assign(conflict(MSG.E44, [reason]), { log: tail });
+
+// テストでも同じ Docker のコンテナで動かす（docs/implementation.md 5.5.）
+const runner = {
+  async start(projectId: number): Promise<number> {
+    if (!ws.exists(projectId, 'app/package.json')) throw failed('作ったアプリに app/package.json がありません', 'app/package.json がありません');
     ws.ensureIgnore(projectId);
     const name = nameOf(projectId);
     try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
@@ -101,17 +71,17 @@ const dockerRunner: Runner = {
       if (docker(['inspect', '-f', '{{.State.Running}}', name]) !== 'true') {
         let tail = '';
         // 作ったアプリの誤りは stderr に出るので、stdout とまとめて取る（名前はこちらで決めた文字だけ）
-        try { tail = run('sh', ['-c', `docker logs --tail 40 ${name} 2>&1`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { /* ログが取れなくてもよい */ }
+        try { tail = run('sh', ['-c', `docker logs --tail 60 ${name} 2>&1`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { /* ログが取れなくてもよい */ }
         log(`プレビューのコンテナが止まりました project=${projectId}\n${tail}`, 'error');
         try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
-        throw conflict(MSG.E44, ['作ったアプリが起動しませんでした。管理画面のコンソールに理由があります']);
+        throw failed('作ったアプリが起動しませんでした。管理画面のコンソールに理由があります', tail);
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
     try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
-    throw conflict(MSG.E44, [`${START_TIMEOUT_MS / 1000} 秒たっても応答がありません`]);
+    throw failed(`${START_TIMEOUT_MS / 1000} 秒たっても応答がありません`, `${START_TIMEOUT_MS / 1000} 秒たっても PORT の番号で応答がありません`);
   },
-  stop(projectId) {
+  stop(projectId: number) {
     try { docker(['rm', '-f', nameOf(projectId)]); } catch { /* なければよい */ }
   },
   stopAll() {
@@ -121,8 +91,6 @@ const dockerRunner: Runner = {
     } catch (e) { logError('プレビューのコンテナを止める', e); }
   },
 };
-
-const runner: Runner = AI_PROVIDER === 'fake' ? fakeRunner : dockerRunner;
 
 function answers(port: number): Promise<boolean> {
   return new Promise((ok) => {
@@ -139,8 +107,8 @@ export function stopPreview(projectId: number, why: string): void {
   log(`プレビューを止めました project=${projectId}（${why}）`);
 }
 
-// 起動し（動いていればそのまま）、1 回だけ・60 秒だけ使える合言葉を付けた URL を返す（BR-02 は呼ぶ側で確かめる）
-export async function startPreview(p: Project): Promise<string> {
+// 起動する（動いていればそのまま）
+async function ensureRunning(p: Project): Promise<void> {
   if (!running.has(p.id)) {
     let wait = starting.get(p.id);
     if (!wait) {
@@ -161,6 +129,22 @@ export async function startPreview(p: Project): Promise<string> {
       starting.delete(p.id);
     }
   }
+}
+
+// FR-64 AI が作り終えたら、起動し直して確かめる。起動したらそのまま動かし、起動しなければコンテナのログを返す
+export async function restartPreview(p: Project): Promise<string | null> {
+  stopPreview(p.id, 'アプリを作り直したため');
+  try {
+    await ensureRunning(p);
+    return null;
+  } catch (e) {
+    return (e as StartError).log || (e as Error).message;
+  }
+}
+
+// 起動し（動いていればそのまま）、1 回だけ・60 秒だけ使える合言葉を付けた URL を返す（BR-02 は呼ぶ側で確かめる）
+export async function startPreview(p: Project): Promise<string> {
+  await ensureRunning(p);
   const token = crypto.randomBytes(24).toString('base64url');
   tokens.set(token, { projectId: p.id, exp: Date.now() + 60_000 });
   return `${originOf(p)}/__factory/enter?token=${token}`;

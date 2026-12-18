@@ -335,9 +335,9 @@ flowchart LR
 | 5. を開く | AI が実装計画を立てる（処理中のモーダル「AI が実装計画を立てています」） | `POST /api/projects/:id/plan` | 作る機能 |
 | 保存する・計画の修正 | 全文を保存する・AI が計画を直す | `PUT /api/projects/:id/reviews/plan/:index`・`POST /api/projects/:id/reviews/plan/:index/fixes` | ✓ が外れる。履歴に残る |
 | 内容を確認 | ✓ を付ける・外す | `PUT /api/projects/:id/reviews/plan/:index/check` | — |
-| この実装計画で作る | AI が初版を作り、プレビューを起動する（処理中のモーダル「AI がアプリを作っています」） | `POST /api/projects/:id/build` | 段階「動作確認」。MSG-31 |
+| この実装計画で作る | AI が初版を作り、プレビューを起動して確かめる。起動しなければ、ログを AI に渡して直させる（3 回まで。FR-64）（処理中のモーダル「AI がアプリを作っています」） | `POST /api/projects/:id/build` | 段階「動作確認」。MSG-31（起動しないままなら MSG-35） |
 | プレビューを開く ↗ | プレビューのコンテナを起動し（起動を待つあいだは処理中のモーダル「プレビューを起動しています」）、開いたことを記録して、返った URL を別のタブで開く | `POST /api/projects/:id/preview/opened` | 「プレビューの動作確認（OK）」が押せる。起動できないときは MSG-E44 |
-| プレビューの修正 | AI が直してプレビューを起動し直す（処理中のモーダル） | `POST /api/projects/:id/preview/fixes` | もう一度開くまで「プレビューの動作確認（OK）」は押せない |
+| プレビューの修正 | AI が直してプレビューを起動し直し、起動しなければ直させる（処理中のモーダル。FR-64） | `POST /api/projects/:id/preview/fixes` | もう一度開くまで「プレビューの動作確認（OK）」は押せない。MSG-32（起動しないままなら MSG-35） |
 | プレビューの動作確認（OK） | 段階「レビュー」へ | `POST /api/projects/:id/stage`（`next: review`） | SC-08 |
 
 画面イメージとの違い: なし。
@@ -449,7 +449,7 @@ flowchart LR
 | ＋ バックログの追加 | ダイアログ（「バックログの追加」。「やめる」「追加する」）で足す | `POST /api/projects/:id/backlog` | 表に B 番号付きで足す（MSG-51） |
 | これに取り組む | AI が計画を立てる（処理中のモーダル） | `POST /api/projects/:id/improvements` | 2 段目 |
 | 保存する・計画の修正 | 計画を直す | `PUT /api/projects/:id/improvements/:impId/plan`・`POST /api/projects/:id/improvements/:impId/plan/fixes` | 直した回数が増える。履歴に残る |
-| この計画で進める | AI が要件定義書・設計書を直し、アプリを作り、プレビューを起動し直す（処理中のモーダル） | `POST /api/projects/:id/improvements/:impId/approve` | 3 段目 |
+| この計画で進める | AI が要件定義書・設計書を直し、アプリを作り、プレビューを起動し直す。起動しなければ直させる（処理中のモーダル。FR-64）。起動しないままなら MSG-35 | `POST /api/projects/:id/improvements/:impId/approve` | 3 段目 |
 | プレビューを開く ↗ | プレビューのコンテナを起動し（処理中のモーダル）、開いたことを記録して別のタブで開く | `POST /api/projects/:id/preview/opened` | ✓ を付けられる。起動できないときは MSG-E44 |
 | プレビューで動きを確かめた | ✓ を付ける・外す（外すと選んだ段階も外す） | `PUT /api/projects/:id/improvements/:impId/check` | — |
 | 選んだ段階へ進む | 「レビューとテストへ進む」なら SC-08、「次の修正に取り組む」なら 1 段目（リリース待ちに入れる） | `POST /api/projects/:id/improvements/:impId/next` | SC-08 か 1 段目 |
@@ -584,6 +584,7 @@ flowchart LR
 | MSG-32 | 成功 | プレビューを直しました。もう一度開いて確かめてください | プレビューの修正 |
 | MSG-33 | 成功 | 指摘を直しました | レビュー・テストの「修正する」 |
 | MSG-34 | 注意 | 通らない受け入れ条件が N 件あります。リリースの前に確かめてください | テストの後も受け入れ条件が通らない |
+| MSG-35 | 注意 | アプリを作りましたが、プレビューが起動しません。直したいことに「プレビューが起動しない」と書いて直してください | AI に 3 回直させてもプレビューが起動しない（FR-64） |
 | MSG-41 | 成功 | 配布版ができました。ダウンロードして確かめてください | 配布版を作った |
 | MSG-42 | 成功 | 版 vN.N.N をリリースしました | リリースした |
 | MSG-51 | 成功 | バックログに B-NNN を足しました | バックログの追加 |

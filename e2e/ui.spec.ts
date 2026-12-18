@@ -608,6 +608,36 @@ test('AC-80 プレビューは 1 回だけの合言葉なしでは開けず、�
   await other.close();
 });
 
+test('AC-82 AI が作ったアプリが起動しないときは、ログを渡して直させ、プレビューを開くと画面が出る', async ({ page, context }) => {
+  const { api, id } = await openAt(page, 5);
+  await done(api, await api.post(`/api/projects/${id}/plan`));
+  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
+  await page.reload();
+  await json(await api.post('/api/test/fake', { data: { brokenBuilds: 1 } }));
+  await api.delete('/api/test/fake/calls');
+  await page.getByRole('button', { name: 'この実装計画で作る' }).click();
+  await expect(notice(page)).toContainText('初版ができました。プレビューで触って確かめてください', { timeout: 90_000 });
+  await expect(page.getByTestId('job-modal')).toHaveCount(0);
+  // 1 回目は起動しないアプリ。コンテナのログを渡して直させた
+  const calls = (await (await api.get('/api/test/fake/calls')).json()) as { kind: string; prompt: string }[];
+  const builds = calls.filter((c) => c.kind === 'build');
+  expect(builds).toHaveLength(2);
+  expect(builds[1].prompt).toContain('プレビューが起動しませんでした');
+  expect(builds[1].prompt).toContain('Cannot convert undefined or null to object');
+  const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
+  await tab.waitForURL(new RegExp(`^http://p${id}-[a-z0-9-]+\\.preview\\.localhost:3001/$`));
+  await expect(tab.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
+
+  // 3 回直しても起動しないときは、注意を出す（MSG-35）
+  await json(await api.post('/api/test/fake', { data: { brokenBuilds: 4 } }));
+  await page.getByLabel('プレビューで直したいこと').fill('色を変える');
+  await page.getByRole('button', { name: 'プレビューの修正' }).click();
+  await expect(notice(page)).toContainText('アプリを作りましたが、プレビューが起動しません', { timeout: 90_000 });
+  await expect(page.getByTestId('job-modal')).toHaveCount(0);
+  await json(await api.post('/api/test/fake', { data: { brokenBuilds: 0 } }));
+});
+
 test('AC-81 使われなかったプレビューは止まり、開き直すと起動し直す', async ({ page, context }) => {
   await openBuilt(page);
   const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
