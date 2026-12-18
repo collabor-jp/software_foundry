@@ -3,7 +3,8 @@ process.env.FAKE_DELAY_MS = '0';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AiSetting, Density, Project, Question, Step } from '../../shared/types.js';
-import { DB_PATH, INFRA_MODE, REMOTES, RELEASES, WORKSPACES } from './config.js';
+import { APPS_DIR, BASE_PATH, BUILDS_DIR, DB_PATH, INFRA_MODE, PROXY_DIR, REMOTES, WORKSPACES } from './config.js';
+import { removeAllApps } from './apps.js';
 import { db, find, insert, update } from './db.js';
 import { hashPassword } from './auth.js';
 import { putSecret } from './aws.js';
@@ -26,11 +27,15 @@ const seed = JSON.parse(fs.readFileSync(path.join(SAMPLE, 'seed.json'), 'utf8'))
   aiSettings?: (Partial<AiSetting> & { apiKey: string })[]; projects: SeedProject[];
 };
 
-const TABLES = ['proposals', 'review_items', 'findings', 'improvements', 'releases', 'step_times', 'history', 'questions', 'data_sheets', 'project_files', 'job_events', 'jobs', 'projects', 'ai_settings', 'sessions', 'users'];
+const TABLES = ['proposals', 'review_items', 'findings', 'improvements', 'releases', 'app_paths', 'step_times', 'history', 'questions', 'data_sheets', 'project_files', 'job_events', 'jobs', 'projects', 'ai_settings', 'sessions', 'users'];
 db.pragma('foreign_keys = OFF');
 for (const t of TABLES) db.prepare(`DELETE FROM ${t}`).run();
 db.pragma('foreign_keys = ON');
-for (const d of [WORKSPACES, REMOTES, RELEASES]) fs.rmSync(d, { recursive: true, force: true });
+// 前のデータベースの公開中のアプリも消す（B-039）
+removeAllApps();
+for (const d of [WORKSPACES, REMOTES, APPS_DIR, BUILDS_DIR]) fs.rmSync(d, { recursive: true, force: true });
+// 振り分けのフォルダはリバースプロキシがマウントしているので、フォルダは残して中身だけ消す（消すと、マウントが消したフォルダを指したままになる）
+for (const f of fs.existsSync(PROXY_DIR) ? fs.readdirSync(PROXY_DIR) : []) fs.rmSync(`${PROXY_DIR}/${f}`, { force: true });
 
 const userIds = new Map<string, number>();
 const pw = hashPassword(seed.password);
@@ -133,12 +138,11 @@ for (const sp of seed.projects) {
     continue;
   }
   for (const f of find<{ id: number }>('findings', { projectId: id })) update('findings', { id: f.id }, { result: '直しました' });
-  // 初版 v1.0.0 と改善 v1.1.0 をリリースした状態にする
+  // 初版 v1.0.0 と改善 v1.1.0 をデプロイしてリリースした状態にする（コンテナは起動しない。次に「デプロイする」と起動する。B-039）
+  const publicName = sp.folder.toLowerCase().replace(/_/g, '-');
+  update('projects', { id }, { publicName, publicPath: `${BASE_PATH}/apps/${publicName}` });
   for (const [i, v] of ['v1.0.0', 'v1.1.0'].entries()) {
-    const key = `releases/${sp.folder}/${sp.folder}-${v}.exe`;
-    fs.mkdirSync(path.join(RELEASES, path.dirname(key)), { recursive: true });
-    fs.writeFileSync(path.join(RELEASES, key), `MZ dummy installer ${sp.folder} ${v}\n`);
-    const rid = insert('releases', { projectId: id, version: v, target: 'windows', displayName: sp.appName, bucket: 'factory-release', installDir: `C:\\Program Files\\${sp.appName}`, s3Key: key, downloaded: true, checked: true, releasedAt: at() });
+    const rid = insert('releases', { projectId: id, version: v, imageTag: `${publicName}-${v}`, deployedAt: at(), opened: true, checked: true, releasedAt: at() });
     if (i === 0) {
       record(`版 ${v} をリリースしました`);
       nextStep(6);

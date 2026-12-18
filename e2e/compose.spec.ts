@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { done, driveTo, json, loginPage, TEST_DIR } from './helpers';
+import { done, driveTo, json, loginPage, publicNameOf, TEST_DIR } from './helpers';
 
-// AC-96・AC-117 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
+// AC-96・AC-117・AC-126 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
 // イメージのビルドに数分かかるので、COMPOSE_TEST=1 のときだけ流す（docs/implementation.md「テストの方針」）
 // EC2 と同じ Linux の Docker を、docker:dind のコンテナ（factory-linux）で作り、その中で compose.yaml を動かす。
 // Docker Desktop では、プレビューのコンテナを公開する 127.0.0.1 が Mac の側になり、host のネットワークのファクトリーから届かないため
@@ -18,8 +18,10 @@ const docker = (...args: string[]) => execFileSync('docker', args, { stdio: 'inh
 const inLinux = (script: string, env: Record<string, string> = {}) =>
   docker('exec', '-e', `FACTORY_DATA=${DATA}`, ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), HOST, 'sh', '-ec', script);
 const fromLinux = (script: string) => execFileSync('docker', ['exec', HOST, 'sh', '-ec', script], { encoding: 'utf8' }).trim();
+const COMPOSE = `docker compose -p factory-test --project-directory ${ROOT} -f $FACTORY_DATA/compose.yaml -f e2e/compose.test.yaml`;
+let images: Record<string, string> = {};
 
-test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
+test.describe('AC-96・AC-117・AC-126 ファクトリーのコンテナ', () => {
   test.skip(!process.env.COMPOSE_TEST, 'COMPOSE_TEST=1 のときだけ流す');
   test.use({ baseURL: `http://localhost:${PORT}/factory/` });
   test.setTimeout(5 * 60_000);
@@ -33,6 +35,7 @@ test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
     docker('run', '-d', '--privileged', '--name', HOST, '-v', 'factory-linux-docker:/var/lib/docker', '-v', `${ROOT}:${ROOT}`, '-w', ROOT, '-p', `${PORT}:${PORT}`, 'docker:29-dind');
     inLinux('until docker info >/dev/null 2>&1; do sleep 1; done');
     // 前の回のコンテナを消し、イメージを作ってレジストリに置く（infra/README.md の「2. イメージを作る」の代わり）
+    // 公開中のアプリのベースは、複数の OS 向けの node のイメージを写すとダイジェストが変わるので、この Linux 向けの 1 つにして置く
     inLinux(`docker rm -f $(docker ps -aq) 2>/dev/null || true
       docker run -d --name factory-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
       docker build -q -f infra/factory.Dockerfile -t ${REGISTRY}/factory:test .
@@ -40,11 +43,13 @@ test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
       docker build -q -f infra/proxy.Dockerfile -t ${REGISTRY}/factory-proxy:test .
       docker push -q ${REGISTRY}/factory:test
       docker push -q ${REGISTRY}/factory-sandbox:test
-      docker push -q ${REGISTRY}/factory-proxy:test`);
+      docker push -q ${REGISTRY}/factory-proxy:test
+      echo 'FROM node:22-bookworm-slim' | docker build -q -t ${REGISTRY}/factory-app-base:test -
+      docker push -q ${REGISTRY}/factory-app-base:test`);
     const digest = (name: string) => fromLinux(`docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' ${REGISTRY}/${name}:test | grep '^${REGISTRY}/${name}@'`);
-    const images = { FACTORY_IMAGE: digest('factory'), SANDBOX_IMAGE: digest('factory-sandbox'), PROXY_IMAGE: digest('factory-proxy') };
+    images = { FACTORY_IMAGE: digest('factory'), SANDBOX_IMAGE: digest('factory-sandbox'), PROXY_IMAGE: digest('factory-proxy'), APP_BASE_IMAGE: digest('factory-app-base') };
     // サーバーに残っていないイメージを、レジストリから取るところから確かめる
-    inLinux(`docker image rm -f ${REGISTRY}/factory:test ${REGISTRY}/factory-sandbox:test ${REGISTRY}/factory-proxy:test $FACTORY_IMAGE $SANDBOX_IMAGE $PROXY_IMAGE >/dev/null`, images);
+    inLinux(`docker image rm -f ${REGISTRY}/factory:test ${REGISTRY}/factory-sandbox:test ${REGISTRY}/factory-proxy:test ${REGISTRY}/factory-app-base:test node:22-bookworm-slim $FACTORY_IMAGE $SANDBOX_IMAGE $PROXY_IMAGE $APP_BASE_IMAGE >/dev/null`, images);
     // AC-117 外への通信を止める。新しく外へ出る接続は、dind 自身（ファクトリーは host のネットワーク）からも、その中のコンテナからも断る。
     // レジストリは dind の中なので届き、手元のブラウザからの接続（入ってくるもの）は届く
     inLinux(`iptables -I OUTPUT 1 -o eth0 -m conntrack --ctstate NEW -j REJECT
@@ -54,7 +59,7 @@ test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
     inLinux(`docker network inspect factory-sandbox >/dev/null 2>&1 || docker network create factory-sandbox
       docker pull -q $FACTORY_IMAGE >/dev/null
       docker run --rm --entrypoint cat $FACTORY_IMAGE /app/compose.yaml > $FACTORY_DATA/compose.yaml
-      C="docker compose -p factory-test --project-directory ${ROOT} -f $FACTORY_DATA/compose.yaml -f e2e/compose.test.yaml"
+      C="${COMPOSE}"
       $C --profile pull pull
       $C up -d
       $C exec -T factory npm run seed`, images);
@@ -79,5 +84,29 @@ test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
     await tab.waitForURL(`http://localhost:${PORT}/factory/preview/p${id}/`);
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
+  });
+
+  test('AC-126 リバースプロキシを通した公開中のアプリへの要求に、ファクトリーのクッキーが届かない。ファクトリーを止めても、公開中のアプリは応答する', async ({ page }) => {
+    await loginPage(page, 'sato');
+    const api = page.request;
+    const id = await driveTo(api, 6); // リリースの段階でデプロイする（ベースのイメージも、外に出ずにレジストリから取る）
+    const url = `http://localhost:${PORT}/factory/apps/${publicNameOf(id)}/`;
+    const echo = await fetch(`${url}echo`, { headers: { cookie: 'factory_session=secret-session; inner=1' } });
+    expect(echo.status).toBe(200);
+    const body = await echo.text();
+    expect(body).toContain('inner=1');
+    expect(body).not.toContain('factory_session');
+    expect(echo.headers.get('service-worker-allowed')).toBeNull();
+    expect(echo.headers.get('clear-site-data')).toBeNull();
+    // ファクトリーを止めても応答し、起動し直した後も応答する
+    inLinux(`${COMPOSE} stop factory`, images);
+    try {
+      expect((await fetch(url)).status).toBe(200);
+      expect((await fetch(`http://localhost:${PORT}/factory/api/health`)).ok).toBe(false);
+    } finally {
+      inLinux(`${COMPOSE} start factory`, images);
+    }
+    await expect.poll(async () => { try { return (await fetch(`http://localhost:${PORT}/factory/api/health`)).status; } catch { return 0; } }, { timeout: 60_000 }).toBe(200);
+    expect((await fetch(url)).status).toBe(200);
   });
 });

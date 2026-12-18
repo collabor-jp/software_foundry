@@ -18,6 +18,7 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
+  publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときに入る。BR-15・BR-34。B-039）
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
 }
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
@@ -32,7 +33,8 @@ export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts:
 export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッターに出すエラー（MSG-E45。B-042）
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
-export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
+export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; } // imageTag が空なら B-039 より前の配布版
+export interface AppPath { id: number; path: string; projectId: number; createdBy: number; createdAt: string; } // 管理者が登録したアプリのパス（BR-35。B-039）
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
 export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; deployment: string | null; apiVersion: string | null; model: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
@@ -41,13 +43,15 @@ export type Phase = '0→1' | '1→10' | '10→100';
 export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
-export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }
+export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; url: string | null; } // url: 公開した URL（デプロイの後）
+export interface PublishChoices { publicName: string; appsBase: string; paths: string[]; locked: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。appsBase は既定のパスの前の部分（/factory/apps/）、paths は登録されたパス（locked なら使っているパス）
+export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; }
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
 export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02
 export interface ProjectView extends Project {
   ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
-  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null;
+  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publish: PublishChoices;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
@@ -87,7 +91,7 @@ export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
-export interface ReleaseInput { target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; }
+export interface ReleaseInput { publicName: string; publicPath: string; } // publicPath が空なら既定の /factory/apps/{publicName}
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }
 export interface ImprovementInput { backlogNo: string; }
@@ -96,6 +100,7 @@ export interface ImprovementNextInput { next: string; }
 export interface ReauthInput { password: string; }
 export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; deployment?: string; apiVersion?: string; model?: string; }
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
+export interface AppPathInput extends ReauthInput { path: string; projectId: number; }
 
 // ===== 共通（エラーの本文） =====
 export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）

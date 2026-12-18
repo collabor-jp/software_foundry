@@ -5,6 +5,9 @@ data/app.db*
 data/backup/
 data/workspaces/
 data/remotes/
+data/apps/
+data/builds/
+data/proxy/
 data/releases/
 data/test/
 test-results/

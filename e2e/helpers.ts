@@ -142,10 +142,16 @@ export async function reviewAndTest(api: APIRequestContext, id: number, failing:
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));
 }
 
+// B-039 デプロイして、公開した URL を開き、確かめてリリースする。公開する URL の名前は、初めては app-p{ID}、2 回目からは前のまま
+export const publicNameOf = (id: number) => `app-p${id}`;
+export async function deploy(api: APIRequestContext, id: number): Promise<ReleaseView> {
+  const p = await project(api, id);
+  await done(api, await api.post(`api/projects/${id}/releases`, { data: { publicName: p.publish.locked ? p.publish.publicName : publicNameOf(id), publicPath: p.publish.locked ? p.publish.paths[0] : '' } }));
+  return (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
+}
 export async function release(api: APIRequestContext, id: number): Promise<ProjectView> {
-  await done(api, await api.post(`api/projects/${id}/releases`, { data: { target: 'windows', displayName: '備品管理アプリ', bucket: 'factory-release', certificate: null, installDir: '%LOCALAPPDATA%\\Programs' } }));
-  const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
-  expect((await api.get(`api/projects/${id}/releases/${rel.id}/download`)).status()).toBe(200);
+  const rel = await deploy(api, id);
+  await json(await api.post(`api/projects/${id}/releases/${rel.id}/opened`));
   await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true, acceptanceAck: true } }));
   return json<ProjectView>(await api.post(`api/projects/${id}/advance`));
 }

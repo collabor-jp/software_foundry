@@ -27,7 +27,8 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full の JSON で返す。',
   plan: '要件定義書・設計書から実装計画を立て、docs/実装計画.md に書く。作る機能・作らないもの・未決事項の扱いの 3 つのサマリを items の JSON で返す。',
   build: '実装計画と要件定義書・設計書のとおりに、アプリを作る（直す）。受け入れ条件のテストも作る。' + APP_RULES,
-  review: 'コードのレビューとセキュリティのレビューをし、指摘を findings の JSON で返す（番号は SR-n・CR-n）。',
+  // B-039 公開中のアプリはファクトリーと同じオリジンで社内の誰でも開くので、ファクトリーの API を呼んでいないかを確かめる（docs/security.md 7.1.）
+  review: 'コードのレビューとセキュリティのレビューをし、指摘を findings の JSON で返す（番号は SR-n・CR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。',
   test: '選んだテストを作って流し、通らなかったものを findings の JSON で返す（受け入れ条件は AC-n で isAcceptance を true）。',
   fix: '対処が「修正」の指摘を直し、受け入れテストを流し直す。まだ通らない受け入れ条件の番号を failing の JSON で返す。',
   improvePlan: 'バックログの 1 件について、要件定義書・設計書を先に直す計画を planFull の JSON で返す。',

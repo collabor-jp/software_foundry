@@ -5,7 +5,10 @@ export const DB_PATH = path.resolve(process.env.DB_PATH ?? '../data/app.db');
 export const WORK_DIR = path.resolve(process.env.WORK_DIR ?? '../data');
 export const WORKSPACES = path.join(WORK_DIR, 'workspaces');
 export const REMOTES = path.join(WORK_DIR, 'remotes');
-export const RELEASES = path.join(WORK_DIR, 'releases');
+// B-039 公開中のアプリのデータ・イメージを作る場所・リバースプロキシに読ませる振り分け
+export const APPS_DIR = path.join(WORK_DIR, 'apps');
+export const BUILDS_DIR = path.join(WORK_DIR, 'builds');
+export const PROXY_DIR = path.join(WORK_DIR, 'proxy');
 export const BACKUP_DIR = path.join(WORK_DIR, 'backup');
 export const LOG_FILE = path.join(WORK_DIR, 'backend.log');
 export const AI_PROVIDER = process.env.AI_PROVIDER ?? 'real';
@@ -29,8 +32,13 @@ export const PREVIEW_IDLE_MINUTES = Number(process.env.PREVIEW_IDLE_MINUTES ?? 6
 export const PREVIEW_MAX = 10;
 // B-055 AWS の環境では ECR のイメージをダイジェストで渡す（infra/README.md）
 export const SANDBOX_IMAGE = process.env.SANDBOX_IMAGE || 'factory-sandbox';
+// データベースのバックアップを置く S3 のバケット（名前は配布版を置いていたときのまま。B-039）
 export const RELEASE_BUCKET = process.env.RELEASE_BUCKET ?? 'factory-release';
-export const CODEBUILD_PROJECT = process.env.CODEBUILD_PROJECT ?? 'factory-windows-build';
+// B-039 公開中のアプリ：ベースのイメージ・ECR のリポジトリ・リバースプロキシのコンテナの名前（なければ開発。振り分けを書かない）・待ち受けの番号の始まり
+export const APP_BASE_IMAGE = process.env.APP_BASE_IMAGE || 'node:22-bookworm-slim';
+export const APP_REPOSITORY = process.env.APP_REPOSITORY ?? '';
+export const PROXY_CONTAINER = process.env.PROXY_CONTAINER ?? '';
+export const APP_PORT_BASE = 4000;
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024; // BR-22【推測】
 export const SESSION_HOURS = 8; // 【推測】

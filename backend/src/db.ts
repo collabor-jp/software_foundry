@@ -9,6 +9,21 @@ export const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
+// リリース（デプロイした版。B-039）。前のデータベースを移すときにも使う
+const NEW_RELEASES = `CREATE TABLE releases (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  version TEXT NOT NULL CHECK (version GLOB 'v[0-9]*.[0-9]*.[0-9]*'),
+  image_tag TEXT,
+  deployed_at TEXT,
+  opened INTEGER NOT NULL DEFAULT 0 CHECK (opened IN (0, 1)),
+  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+  acceptance_ack INTEGER NOT NULL DEFAULT 0 CHECK (acceptance_ack IN (0, 1)),
+  released_at TEXT,
+  UNIQUE (project_id, version),
+  CHECK (checked = 0 OR opened = 1)
+);`;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
@@ -39,6 +54,8 @@ CREATE TABLE IF NOT EXISTS projects (
   preview_opened INTEGER NOT NULL DEFAULT 0 CHECK (preview_opened IN (0, 1)),
   failing_acceptance INTEGER NOT NULL DEFAULT 0 CHECK (failing_acceptance >= 0),
   released_version TEXT,
+  public_name TEXT,
+  public_path TEXT,
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
@@ -86,22 +103,13 @@ CREATE TABLE IF NOT EXISTS history (
   snapshot TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS history_project_at ON history(project_id, at DESC);
-CREATE TABLE IF NOT EXISTS releases (
+${NEW_RELEASES.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS')}
+CREATE TABLE IF NOT EXISTS app_paths (
   id INTEGER PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE,
   project_id INTEGER NOT NULL REFERENCES projects(id),
-  version TEXT NOT NULL CHECK (version GLOB 'v[0-9]*.[0-9]*.[0-9]*'),
-  target TEXT NOT NULL CHECK (target IN ('windows')),
-  display_name TEXT NOT NULL,
-  bucket TEXT NOT NULL,
-  certificate TEXT,
-  install_dir TEXT NOT NULL,
-  s3_key TEXT,
-  downloaded INTEGER NOT NULL DEFAULT 0 CHECK (downloaded IN (0, 1)),
-  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
-  acceptance_ack INTEGER NOT NULL DEFAULT 0 CHECK (acceptance_ack IN (0, 1)),
-  released_at TEXT,
-  UNIQUE (project_id, version),
-  CHECK (checked = 0 OR downloaded = 1)
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS improvements (
   id INTEGER PRIMARY KEY,
@@ -221,15 +229,32 @@ if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x
 // 「内容を確認」の ✓ をなくした（B-054）。前のデータベースからも列を消す
 if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).some((x) => x.name === 'checked')) db.exec('ALTER TABLE review_items DROP COLUMN checked');
 
+// 配布版をやめ、リリースはデプロイだけにした（B-039）。前のデータベースの releases から配布版の列を消し、公開する URL の名前とパスの列を足す
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'public_name')) db.exec('ALTER TABLE projects ADD COLUMN public_name TEXT; ALTER TABLE projects ADD COLUMN public_path TEXT');
+if ((db.prepare('PRAGMA table_info(releases)').all() as { name: string }[]).some((x) => x.name === 'target')) {
+  // improvements が releases を参照するので、作り直すあいだは外部キーの確かめを止める（トランザクションの外でしか変えられない）
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    // 新しい表を別の名前で作ってから名前を変える（前の表の名前を変えると、improvements の参照もその名前に書き換わるため）
+    db.exec(`${NEW_RELEASES.replace('CREATE TABLE releases', 'CREATE TABLE releases_new')};
+      INSERT INTO releases_new (id, project_id, version, opened, checked, acceptance_ack, released_at)
+        SELECT id, project_id, version, downloaded, checked, acceptance_ack, released_at FROM releases;
+      DROP TABLE releases;
+      ALTER TABLE releases_new RENAME TO releases;`);
+  })();
+  db.pragma('foreign_keys = ON');
+}
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
+
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'downloaded', 'acceptanceAck', 'isAcceptance']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'opened', 'acceptanceAck', 'isAcceptance']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings' | 'app_paths';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;
@@ -332,6 +357,7 @@ export function deleteProjectRows(projectId: number): void {
       'DELETE FROM step_times WHERE project_id = ?',
       'DELETE FROM improvements WHERE project_id = ?',
       'DELETE FROM releases WHERE project_id = ?',
+      'DELETE FROM app_paths WHERE project_id = ?',
       'DELETE FROM history WHERE project_id = ?',
       'DELETE FROM questions WHERE project_id = ?',
       'DELETE FROM project_files WHERE project_id = ?', // data_sheets は ON DELETE CASCADE で消える

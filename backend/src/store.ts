@@ -1,5 +1,5 @@
 import type {
-  AiSettingInput, AiSettingView, AnswerInput, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiSettingInput, AiSettingView, AnswerInput, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile,
   ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
@@ -15,6 +15,7 @@ import { log, logError } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
+import { DEPLOY_LINES, deploy, retireApp, startApp, stopApp, urlOf } from './apps.js';
 import { aiReady, recordVerify, runAi, settingOf, testConnection } from './ai/provider.js';
 import { putSecret, getSecret } from './aws.js';
 import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
@@ -28,7 +29,7 @@ const STAGES: string[][] = [[], ['密度を選ぶ', '質問を確かめて更新
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
 const TEST_GUIDE = '全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
-const RELEASE_GUIDE = 'リリースする先のタブで必要な情報を入れ、「配布版を作る」を押します。できたらダウンロードして起動して確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
+const RELEASE_GUIDE = '公開する URL の名前とパスを確かめて「デプロイする」を押します。できたら「開く ↗」で公開した URL を開いて確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
 const GUIDES: string[][] = [[''],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
@@ -52,8 +53,8 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
     done: '最後の「未決事項・【推測】」まで進んだら' },
   { summary: 'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。',
     flow: [{ name: '実装計画', text: '作る機能・作らないもの・未決事項の扱いを確かめます' }, { name: 'アプリ作成', text: 'AI がアプリを作ります' }, { name: '動作確認', text: 'プレビューを開いて動きを確かめます' },
-      { name: 'レビュー', text: 'AI がコードとセキュリティを確かめ、指摘を直します' }, { name: 'テスト', text: 'AI がテストを作って流し、通らないところを直します' }, { name: 'リリース', text: '配布版を作り、起動して確かめてからリリースします' }],
-    done: '配布版を確かめてリリースしたら' },
+      { name: 'レビュー', text: 'AI がコードとセキュリティを確かめ、指摘を直します' }, { name: 'テスト', text: 'AI がテストを作って流し、通らないところを直します' }, { name: 'リリース', text: 'デプロイして、公開した URL を開いて確かめてからリリースします' }],
+    done: '公開した URL を確かめてリリースしたら' },
   { summary: '使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。',
     flow: [{ name: '取り組む 1 件を選ぶ', text: 'バックログから 1 件を選びます' }, { name: '計画を承認する', text: 'AI が出す直し方の計画を確かめます' }, { name: '作って確かめる', text: 'AI が直したものを、プレビューで確かめます' },
       { name: 'レビュー', text: SAME_AS_5 }, { name: 'テスト', text: SAME_AS_5 }, { name: 'リリース', text: SAME_AS_5 }],
@@ -64,7 +65,9 @@ const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タ
 const DS_NAME: Record<DesignSystem, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 const FOLDER_RE = /^[A-Za-z0-9_-]+$/;
 const APPNAME_BAD = /[\\/:*?"<>|]/;
-const BUCKET_RE = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const PUBLIC_NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34
+const PUBLIC_NAME_RULE = '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
+const APP_PATH_RE = /^\/[a-z0-9][a-z0-9-]{1,29}$/; // BR-35
 
 export const phaseOf = (step: number): Phase => (step <= 3 ? '0→1' : step <= 5 ? '1→10' : '10→100');
 const aiProject = (p: Project): AiProject => ({ id: p.id, folder: p.folder, appName: p.appName, designSystem: p.designSystem, protoVersion: p.protoVersion });
@@ -154,16 +157,25 @@ function canAdvance(p: Project): boolean {
     case 4: return p.stage === 3 && data.count('review_items', { projectId: p.id, kind: 'specs' }) === 4; // BR-06 最後の内容まで進んだ
     default: {
       const rel = currentRelease(p);
-      return p.stage === 5 && !!rel && !!rel.s3Key && rel.checked && (p.failingAcceptance === 0 || rel.acceptanceAck);
+      return p.stage === 5 && !!rel && !!rel.imageTag && rel.checked && (p.failingAcceptance === 0 || rel.acceptanceAck);
     }
   }
 }
 
 function releaseView(p: Project, r: Release): ReleaseView {
-  const first = !data.find<Release>('releases', { projectId: p.id }).some((x) => x.releasedAt);
+  // FR-84 前にデプロイしてリリースした版があれば、前の版のデータが残っていることも確かめる（B-039 より前の配布版は数えない）
+  const deployedBefore = data.find<Release>('releases', { projectId: p.id }).some((x) => x.id < r.id && x.releasedAt && x.imageTag);
   const failing = roundFindings(p, 'test').filter((f) => f.isAcceptance && f.result === '直せませんでした').map((f) => ({ ...f, editable: false, categoryName: categoryOf(f) }));
-  return { ...r, locked: true, failingAcceptance: failing, fileName: r.s3Key ? r.s3Key.split('/').pop() ?? '' : '',
-    checkLabel: first ? '配布版を起動して確かめた' : '起動して、前の版のデータが残っていることを確かめた' };
+  return { ...r, failingAcceptance: failing, url: r.imageTag ? urlOf(p) : null,
+    checkLabel: deployedBefore ? '開いて、前の版のデータが残っていることを確かめた' : '公開した URL を開いて確かめた' };
+}
+
+// FR-81 リリースの段階の欄。初めてデプロイした後は、前の値を変えられない形で出す（BR-15）
+function publishChoices(p: Project): PublishChoices {
+  if (p.publicName && p.publicPath) return { publicName: p.publicName, appsBase: `${BASE_PATH}/apps/`, paths: [p.publicPath], locked: true };
+  const name = p.folder.toLowerCase().replace(/_/g, '-');
+  return { publicName: PUBLIC_NAME_RE.test(name) ? name : '', appsBase: `${BASE_PATH}/apps/`, locked: false,
+    paths: data.find<AppPath>('app_paths', { projectId: p.id }, 'id').map((a) => a.path) };
 }
 
 function improvementView(i: Improvement): ImprovementView {
@@ -182,7 +194,7 @@ export function projectView(user: User, p: Project): ProjectView {
     readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[guideIdx] ?? guides[0] ?? '',
     previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `${BASE_PATH}/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
-    currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null,
+    currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publish: publishChoices(p),
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
     pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? checkErrors(p) : [], aiReady: aiReady(),
     intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
@@ -220,11 +232,13 @@ export function archiveProject(user: User, id: number, password: unknown): void 
   if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
   requireReauth(user, password); // BR-33
   stopPreview(id, 'アーカイブしたため');
+  stopApp(id); // BR-27 公開中のアプリを止める（データは残す。B-039）
   data.update('projects', { id }, { archivedAt: nowIso() });
 }
 export function restoreProject(user: User, id: number): ProjectCard {
   const p = ownedForArchive(user, id);
   data.update('projects', { id }, { archivedAt: null, updatedAt: nowIso() });
+  if (p.archivedAt) startApp(id); // BR-27 公開中のアプリを動かし直す（B-039）
   return card({ ...p, archivedAt: null });
 }
 
@@ -234,10 +248,18 @@ export async function deleteProject(user: User, id: number, password: unknown): 
   if (!p.archivedAt) throw conflict(MSG.E46);
   if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
   requireReauth(user, password); // BR-33
+  const stamp = nowIso().slice(0, 19).replace(/[-:T]/g, '');
+  // 公開中のアプリは消し、作ったアプリのデータはフォルダの名前を変えて残す。変えられなければ何も消さない（B-039）
+  try {
+    retireApp(p, stamp);
+  } catch (e) {
+    logError(`作ったアプリのデータのフォルダの名前を変えられませんでした project=${id}`, e);
+    throw upstream(MSG.E09, [e instanceof Error ? e.message : String(e)]);
+  }
   stopPreview(id, '削除したため');
   if (p.repoUrl) {
     try {
-      await ws.retireRemote(p.folder, `${p.folder}-deleted-${nowIso().slice(0, 19).replace(/[-:T]/g, '')}`);
+      await ws.retireRemote(p.folder, `${p.folder}-deleted-${stamp}`);
     } catch (e) {
       logError(`リポジトリの名前を変えられませんでした project=${id}`, e);
       throw upstream(MSG.E47, [e instanceof Error ? e.message : String(e)]);
@@ -870,34 +892,39 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
     } });
 }
 
-// ===== リリース（FR-81〜FR-84・BR-15・BR-16） =====
+// ===== リリース（FR-81〜FR-84・BR-15・BR-16・BR-34。B-039） =====
+// 作ったアプリをファクトリーの EC2 の上にデプロイし、公開した URL を開いて確かめてからリリースする
 export function createRelease(user: User, id: number, input: ReleaseInput): number {
   const p = own(user, id);
   atStage(p, 5);
-  if (currentRelease(p)) throw rule(MSG.E25);
-  if (input?.target !== 'windows') throw rule(MSG.E23, ['初版で作れるのは Windows の配布版だけです（AWS へのデプロイは 10→100）']);
-  const details: string[] = [];
-  const name = (input.displayName ?? '').trim();
-  if (!name) details.push('アプリの表示名を入れてください');
-  else if (APPNAME_BAD.test(name)) details.push(APPNAME_RULE);
-  if (!BUCKET_RE.test(input.bucket ?? '')) details.push('S3 のバケットの名前の形にしてください');
-  if (!(input.installDir ?? '').trim()) details.push('インストール先を入れてください');
-  if (details.length) throw bad(MSG.E10, details);
+  if (currentRelease(p)) throw rule(MSG.E25); // BR-15 デプロイした版は、リリースするまでもう一度デプロイしない
+  const publicName = String(input?.publicName ?? '').trim();
+  const asked = String(input?.publicPath ?? '').trim().replace(/\/$/, '');
+  const publicPath = asked || `${BASE_PATH}/apps/${publicName}`;
+  if (p.publicName && (publicName !== p.publicName || publicPath !== p.publicPath)) throw rule(MSG.E25); // BR-15 初めてデプロイした後は変えない
+  if (!p.publicName) {
+    const details: string[] = []; // BR-34
+    if (!PUBLIC_NAME_RE.test(publicName)) details.push(PUBLIC_NAME_RULE);
+    else if (data.count('projects', { publicName })) details.push('この名前はほかのプロジェクトが使っています');
+    if (asked && !data.count('app_paths', { projectId: id, path: asked })) details.push('公開するパスは、既定のパスか、管理者がこのプロジェクトに登録したパスを選んでください');
+    if (details.length) throw rule(MSG.E10, details);
+  }
   const version = nextVersion(id);
-  const rid = data.insert('releases', { projectId: id, version, target: 'windows', displayName: name, bucket: input.bucket, certificate: input.certificate || null, installDir: input.installDir.trim() });
+  const rid = data.insert('releases', { projectId: id, version });
   try {
-    return startJob({ projectId: id, kind: 'release', noAi: true, title: '配布版の作成', lines: [counted('配布版の作成と S3 への保存')],
+    return startJob({ projectId: id, kind: 'release', noAi: true, title: 'アプリのデプロイ', failMessage: MSG.E50, lines: DEPLOY_LINES.map(counted),
       run: async (progress) => {
         try {
-          await progress.enter('配布版の作成と S3 への保存', true);
-          const { buildRelease } = await import('./aws.js');
-          const key = await buildRelease(id, p.folder, version, input.bucket, ws.dir(id));
-          data.update('releases', { id: rid }, { s3Key: key });
+          const tag = await deploy({ ...p, publicName, publicPath }, version, (line) => progress.enter(line, true));
+          data.tx(() => {
+            if (!p.publicName) patch(p, { publicName, publicPath });
+            data.update('releases', { id: rid }, { imageTag: tag, deployedAt: nowIso() });
+          });
         } catch (e) {
           data.remove('releases', { id: rid });
           throw e;
         }
-        record(id, `配布版 ${version} を作りました`);
+        record(id, `${version} をデプロイしました（${publicPath}/）`);
         return {};
       } });
   } catch (e) {
@@ -909,19 +936,20 @@ export function releasesOf(user: User, id: number): ReleaseView[] {
   const p = getProject(user, id, false);
   return data.find<Release>('releases', { projectId: id }, 'id DESC').map((r) => releaseView(p, r));
 }
-export function markDownloaded(user: User, id: number, rid: number): Release {
+// BR-15 「開く ↗」で公開した URL を開いたことを記録する（読むだけで開いた人は記録しない）
+export function markOpened(user: User, id: number, rid: number): ReleaseView {
   const p = getProject(user, id, false);
   const r = data.findOne<Release>('releases', { id: rid, projectId: id });
-  if (!r || !r.s3Key) throw notFound(MSG.E06);
-  if (p.ownerId === user.id) data.update('releases', { id: rid }, { downloaded: true });
-  return r;
+  if (!r || !r.imageTag) throw notFound(MSG.E06);
+  if (p.ownerId === user.id) data.update('releases', { id: rid }, { opened: true });
+  return releaseView(p, data.findOne<Release>('releases', { id: rid }) as Release);
 }
 export function checkRelease(user: User, id: number, rid: number, input: { checked?: boolean; acceptanceAck?: boolean }): ReleaseView {
   const p = own(user, id);
   atStage(p, 5);
   const r = data.findOne<Release>('releases', { id: rid, projectId: id });
   if (!r || r.releasedAt) throw notFound(MSG.E06);
-  if (input.checked && !r.downloaded) throw rule(MSG.E23, ['配布版をダウンロードしてから確かめてください']); // BR-15
+  if (input.checked && !r.opened) throw rule(MSG.E23, ['公開した URL を開いてから確かめてください']); // BR-15
   data.update('releases', { id: rid }, { checked: input.checked ?? r.checked, acceptanceAck: input.acceptanceAck ?? r.acceptanceAck });
   return releaseView(p, data.findOne<Release>('releases', { id: rid }) as Release);
 }
@@ -1127,6 +1155,34 @@ export function addUser(input: Omit<UserInput, 'password'>, beforeInsert: () => 
   const pw = temporaryPassword();
   const id = data.insert('users', { loginId, name, role: input.role, passwordHash: hashPassword(pw), mustChangePassword: true, createdOn: today() });
   return { user: users().find((u) => u.id === id) as UserView, temporaryPassword: pw };
+}
+
+// ===== アプリのパス（FR-110・BR-35。B-039） =====
+export function appPaths(): AppPathView[] {
+  return data.find<AppPath>('app_paths', {}, 'id').map((a) => {
+    const p = data.findOne<Project>('projects', { id: a.projectId }) as Project;
+    return { ...a, projectName: p.appName || p.folder, ownerName: userName(p.ownerId), inUse: p.publicPath === a.path };
+  });
+}
+export function addAppPath(user: User, input: AppPathInput): AppPathView {
+  const path = String(input?.path ?? '').trim().replace(/\/$/, '');
+  if (!APP_PATH_RE.test(path)) throw rule(MSG.E10, ['/ で始まる英小文字・数字・- の 1 階層にしてください']);
+  if (path === BASE_PATH) throw rule(MSG.E10, [`${BASE_PATH} の下は登録できません`]);
+  const p = data.findOne<Project>('projects', { id: Number(input?.projectId) });
+  if (!p || p.archivedAt) throw notFound(MSG.E06);
+  if (data.count('app_paths', { path })) throw rule(MSG.E10, ['このパスはもう登録されています']);
+  requireReauth(user, input.password); // BR-33
+  const id = data.insert('app_paths', { path, projectId: p.id, createdBy: user.id, createdAt: nowIso() });
+  log(`アプリのパスを登録しました path=${path} project=${p.id}`);
+  return appPaths().find((a) => a.id === id) as AppPathView;
+}
+export function removeAppPath(user: User, pathId: number, password: unknown): void {
+  const a = data.findOne<AppPath>('app_paths', { id: pathId });
+  if (!a) throw notFound(MSG.E06);
+  if (data.count('projects', { publicPath: a.path })) throw conflict(MSG.E49);
+  requireReauth(user, password); // BR-33
+  data.remove('app_paths', { id: pathId });
+  log(`アプリのパスを解除しました path=${a.path}`);
 }
 
 export function shiftOpenStep(projectId: number, minutes: number): void {

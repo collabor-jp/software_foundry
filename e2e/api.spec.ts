@@ -2,8 +2,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, TEST_DIR, makeXlsx, done, driveTo, improve, json, login, project, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI } from './helpers';
+import type { AiSettingView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
+import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -127,18 +127,101 @@ test('AC-11 6. の作って確かめるで、リリースの段階を指定す�
   expect((await project(api, id)).stage).toBe(2);
 });
 
-test('AC-14 配布版を作った後の変更と、ダウンロードの前の「確かめた」は 422', async () => {
+test('AC-14 初めてデプロイした後に公開する URL の名前を変えると 422。URL を開く前の「確かめた」は 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 'release');
-  const body = { target: 'windows', displayName: '備品管理アプリ', bucket: 'factory-release', certificate: null, installDir: '%LOCALAPPDATA%\\Programs' };
-  await done(api, await api.post(`api/projects/${id}/releases`, { data: body }));
-  const res = await api.post(`api/projects/${id}/releases`, { data: { ...body, displayName: '別の名前' } });
+  const rel = await deploy(api, id);
+  // デプロイした版は、リリースするまでもう一度デプロイしない（BR-15）
+  const res = await api.post(`api/projects/${id}/releases`, { data: { publicName: publicNameOf(id), publicPath: '' } });
   expect(res.status()).toBe(422);
   expect((await res.json()).error).toBe('作った後は、この情報は変えられません');
-  const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
-  expect(rel.displayName).toBe('備品管理アプリ');
   expect((await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } })).status()).toBe(422);
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
+  await json(await api.post(`api/projects/${id}/releases/${rel.id}/opened`));
+  await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } }));
+  await json(await api.post(`api/projects/${id}/advance`));
+  // 2 回目のリリースで、公開する URL の名前を変えると 422
+  const imp = await improve(api, id, 'B-001');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, id, 0, 'release');
+  const renamed = await api.post(`api/projects/${id}/releases`, { data: { publicName: `${publicNameOf(id)}-x`, publicPath: '' } });
+  expect(renamed.status()).toBe(422);
+  expect((await renamed.json()).error).toBe('作った後は、この情報は変えられません');
+  expect((await project(api, id)).publicName).toBe(publicNameOf(id));
+});
+
+test('AC-129 大文字を含む名前・ほかのプロジェクトが使っている名前・登録していないパスでデプロイすると 422', async () => {
+  const api = await login('sato');
+  const first = await driveTo(api, 6);
+  const id = await driveTo(api, 'release');
+  for (const data of [{ publicName: 'Bihin', publicPath: '' }, { publicName: publicNameOf(first), publicPath: '' }, { publicName: publicNameOf(id), publicPath: '/kintai' }]) {
+    const res = await api.post(`api/projects/${id}/releases`, { data });
+    expect(res.status(), JSON.stringify(data)).toBe(422);
+  }
+  expect((await project(api, id)).currentRelease).toBeNull();
+});
+
+test('AC-124 デプロイすると URL で作ったアプリが応答し、2 回目にデプロイした後も 1 回目の版で書いたデータが残る', async () => {
+  test.setTimeout(180_000);
+  const api = await login('sato');
+  const id = await driveTo(api, 6);
+  const v1 = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
+  expect(v1.imageTag).toBe(`${publicNameOf(id)}-v1.0.0`);
+  const url = `http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/`;
+  expect(v1.url).toBe(url);
+  expect((await fetch(url)).status).toBe(200);
+  expect(await (await fetch(`${url}count`)).text()).toBe('1');
+  // 改善を 1 件デプロイする（前の版のデータが残っていることを確かめる文になる。FR-84）
+  const imp = await improve(api, id, 'B-001');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, id, 0, 'release');
+  const v2 = await deploy(api, id);
+  expect(v2.imageTag).toBe(`${publicNameOf(id)}-v1.1.0`);
+  expect(v2.checkLabel).toBe('開いて、前の版のデータが残っていることを確かめた');
+  expect(await (await fetch(`${url}count`)).text()).toBe('2');
+  expect(fs.readFileSync(path.join(TEST_DIR, 'apps', publicNameOf(id), 'count.txt'), 'utf8')).toBe('2');
+});
+
+test('AC-125 アーカイブすると公開中のアプリが止まり、戻すと応答する。削除するとデータのフォルダが名前を変えて残る', async () => {
+  test.setTimeout(180_000);
+  const api = await login('sato');
+  const id = await driveTo(api, 6);
+  const url = `http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/`;
+  expect(await (await fetch(`${url}count`)).text()).toBe('1');
+  expect((await api.post(`api/projects/${id}/archive`, { data: { password: PASSWORD } })).status()).toBe(204);
+  await expect(fetch(url)).rejects.toThrow();
+  await json(await api.post(`api/projects/${id}/restore`));
+  await expect.poll(async () => { try { return (await fetch(`${url}count`)).status; } catch { return 0; } }, { timeout: 30_000 }).toBe(200);
+  expect((await api.post(`api/projects/${id}/archive`, { data: { password: PASSWORD } })).status()).toBe(204);
+  expect((await api.delete(`api/projects/${id}`, { data: { password: PASSWORD } })).status()).toBe(204);
+  const apps = fs.readdirSync(path.join(TEST_DIR, 'apps'));
+  expect(apps).not.toContain(publicNameOf(id));
+  const kept = apps.filter((n) => new RegExp(`^${publicNameOf(id)}-deleted-\\d{14}$`).test(n));
+  expect(kept).toHaveLength(1);
+  expect(Number(fs.readFileSync(path.join(TEST_DIR, 'apps', kept[0], 'count.txt'), 'utf8'))).toBeGreaterThanOrEqual(2);
+  await expect(fetch(url)).rejects.toThrow();
+});
+
+test('AC-127 パスの登録は管理者だけ。/factory の下・登録済みのパスは 422、公開中のアプリが使っているパスの解除は 409', async () => {
+  test.setTimeout(180_000);
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 'release');
+  const path1 = `/k${Date.now().toString(36)}`;
+  expect((await api.post('api/admin/app-paths', { data: { path: path1, projectId: id, password: PASSWORD } })).status()).toBe(403);
+  expect((await admin.post('api/admin/app-paths', { data: { path: '/factory/x', projectId: id, password: PASSWORD } })).status()).toBe(422);
+  expect((await admin.post('api/admin/app-paths', { data: { path: '/factory', projectId: id, password: PASSWORD } })).status()).toBe(422);
+  expect((await admin.post('api/admin/app-paths', { data: { path: path1, projectId: id } })).status()).toBe(422); // BR-33
+  const added = await json<AppPathView>(await admin.post('api/admin/app-paths', { data: { path: path1, projectId: id, password: PASSWORD } }), 201);
+  expect((await admin.post('api/admin/app-paths', { data: { path: path1, projectId: id, password: PASSWORD } })).status()).toBe(422);
+  expect((await project(api, id)).publish.paths).toEqual([path1]);
+  // 登録したパスでデプロイすると、そのパスで公開し、解除できなくなる
+  await done(api, await api.post(`api/projects/${id}/releases`, { data: { publicName: publicNameOf(id), publicPath: path1 } }));
+  const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
+  expect(rel.url).toBe(`http://localhost:${4000 + id}${path1}/`);
+  expect((await fetch(rel.url as string)).status).toBe(200);
+  expect((await json<AppPathView[]>(await admin.get('api/admin/app-paths'))).find((a) => a.id === added.id)?.inUse).toBe(true);
+  expect((await admin.delete(`api/admin/app-paths/${added.id}`, { data: { password: PASSWORD } })).status()).toBe(409);
 });
 
 test('AC-15・AC-66 v1.0.0 の後に改善をリリースすると v1.1.0。リリース待ちとまとめて版に入る', async () => {
@@ -451,10 +534,9 @@ test('AC-12 の前提（API）: 通らない受け入れ条件があると、確
   const id = await driveTo(api, 'release', { failing: 1 });
   const p = await project(api, id);
   expect(p.failingAcceptance).toBe(1);
-  await done(api, await api.post(`api/projects/${id}/releases`, { data: { target: 'windows', displayName: '備品管理アプリ', bucket: 'factory-release', certificate: null, installDir: 'C:\\apps' } }));
-  const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
+  const rel = await deploy(api, id);
   expect(rel.failingAcceptance.map((f) => f.code)).toEqual(['AC-1']);
-  await api.get(`api/projects/${id}/releases/${rel.id}/download`);
+  await json(await api.post(`api/projects/${id}/releases/${rel.id}/opened`));
   await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } }));
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
   await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { acceptanceAck: true } }));

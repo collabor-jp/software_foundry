@@ -198,7 +198,7 @@ software_foundry/
 
 - テストは Playwright で書き、e2e/ に置く。受け入れ条件（AC）とテストの対応は docs/implementation.md「テストの方針」
 - テストは一時のデータベース（環境変数 `DB_PATH`）で行い、サンプルデータ（`data/sample/seed.json`）を入れてから始める。`data/app.db` とサンプルを変えない
-- AI サービスは偽の AI（`AI_PROVIDER=fake`）、GitHub・S3・CodeBuild はローカルの代わり（`INFRA_MODE=local`）で確かめる。テストから本物の AI サービスと AWS を呼ばない
+- AI サービスは偽の AI（`AI_PROVIDER=fake`）、GitHub・S3・ECR はローカルの代わり（`INFRA_MODE=local`）で確かめる。テストから本物の AI サービスと AWS を呼ばない
 - プレビューは、テストでも本物と同じ Docker のコンテナで起動する（`factory-sandbox` のイメージとネットワークが要る。infra/README.md）。Docker の代わりの仕組みでは、コンテナでだけ起きる起動の失敗を見落としたため
 - 業務ルール（BR）を変更した場合は、そのルールのテストを追加・更新する
 - テストが失敗したときは、テストを書き換えて通さない。原因を報告してから直す

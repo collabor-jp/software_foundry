@@ -213,7 +213,7 @@ Resources:
       ToPort: 80
       DestinationSecurityGroupId: !Ref InstanceSecurityGroup
 
-  # イメージ・配布版とバックアップ・ログ
+  # イメージ・バックアップ・ログ
   FactoryRepository:
     Type: AWS::ECR::Repository
     Properties:
@@ -229,6 +229,18 @@ Resources:
     Properties:
       RepositoryName: factory-proxy
       EmptyOnDelete: true
+  # B-039 公開中のアプリ: ベースのイメージ（開発者が写す）と、ファクトリーが作って push するイメージ
+  AppBaseRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-app-base
+      EmptyOnDelete: true
+  AppsRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-apps
+      EmptyOnDelete: true
+  # データベースのバックアップ（名前は配布版を置いていたときのまま。B-039）
   ReleaseBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -243,7 +255,7 @@ Resources:
       LogGroupName: factory
       RetentionInDays: 30
 
-  # EC2 の IAM ロール: SSM で入る・ECR から取る（push はしない）・S3・Secrets Manager・CloudWatch Logs だけ（docs/security.md 7.4.）
+  # EC2 の IAM ロール: SSM で入る・ECR から取る（push は factory-apps だけ）・S3・Secrets Manager・CloudWatch Logs だけ（docs/security.md 7.4.）
   InstanceRole:
     Type: AWS::IAM::Role
     Properties:
@@ -262,7 +274,10 @@ Resources:
               - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: '*' }
               - Effect: Allow
                 Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
-                Resource: [!GetAtt FactoryRepository.Arn, !GetAtt SandboxRepository.Arn, !GetAtt ProxyRepository.Arn]
+                Resource: [!GetAtt FactoryRepository.Arn, !GetAtt SandboxRepository.Arn, !GetAtt ProxyRepository.Arn, !GetAtt AppBaseRepository.Arn, !GetAtt AppsRepository.Arn]
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:InitiateLayerUpload, ecr:UploadLayerPart, ecr:CompleteLayerUpload, ecr:PutImage]
+                Resource: !GetAtt AppsRepository.Arn
               - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject]
                 Resource: !Sub ${ReleaseBucket.Arn}/*
@@ -300,6 +315,32 @@ Resources:
           apt-get install -y docker.io docker-compose-v2 amazon-ecr-credential-helper
           systemctl enable --now docker
           mkdir -p /root/.docker && echo '{"credsStore":"ecr-login"}' > /root/.docker/config.json
+
+  # B-039 公開中のアプリのデータ（EBS の上の data/apps/）を守るため、EC2 のボリュームのスナップショットを毎日取り、7 日分残す
+  SnapshotRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: dlm.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+  SnapshotPolicy:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: factory-verify daily snapshot (B-039)
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt SnapshotRole.Arn
+      PolicyDetails:
+        PolicyType: EBS_SNAPSHOT_MANAGEMENT
+        ResourceTypes: [INSTANCE]
+        TargetTags: [{ Key: Name, Value: factory-verify }]
+        Schedules:
+          - Name: daily
+            CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ['18:00'] } # UTC。日本時間の 3 時
+            RetainRule: { Count: 7 }
+            CopyTags: true
 
   Alb:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
@@ -362,6 +403,11 @@ Outputs:
     Value: !GetAtt SandboxRepository.RepositoryUri
   ProxyRepositoryUri:
     Value: !GetAtt ProxyRepository.RepositoryUri
+  AppBaseRepositoryUri:
+    Value: !GetAtt AppBaseRepository.RepositoryUri
+  AppsRepositoryUri:
+    Description: .env の APP_REPOSITORY に書く（B-039）
+    Value: !GetAtt AppsRepository.RepositoryUri
   ReleaseBucket:
     Value: !Ref ReleaseBucket
   SessionCommand:

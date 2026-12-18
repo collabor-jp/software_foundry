@@ -1,10 +1,8 @@
-import fs from 'node:fs';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import type { Density, FileKind, ReviewKind, User } from '../../shared/types.js';
-import { AI_PROVIDER, INFRA_MODE, MAX_FILE_BYTES } from './config.js';
+import { AI_PROVIDER, MAX_FILE_BYTES } from './config.js';
 import * as auth from './auth.js';
-import * as aws from './aws.js';
 import { AppError, tooLarge, bad } from './errors.js';
 import { getJob } from './jobs.js';
 import { consoleAfter, logError } from './log.js';
@@ -140,14 +138,7 @@ api.get('/projects/:id/findings', h((u, req) => store.findingsOf(u, id(req))));
 api.post('/projects/:id/findings/apply', h((u, req) => store.applyFindings(u, id(req), req.body?.kind, req.body?.actions)));
 api.get('/projects/:id/releases', h((u, req) => store.releasesOf(u, id(req))));
 api.post('/projects/:id/releases', h((u, req) => store.createRelease(u, id(req), req.body)));
-api.get('/projects/:id/releases/:releaseId/download', h(async (u, req, res) => {
-  const r = store.markDownloaded(u, id(req), id(req, 'releaseId'));
-  const key = r.s3Key as string;
-  if (INFRA_MODE === 'aws') { res.redirect(await aws.downloadUrl(r.bucket, key)); return; }
-  const file = aws.localReleaseFile(key);
-  if (!fs.existsSync(file)) throw new AppError(404, MSG.E06);
-  await new Promise<void>((resolve, reject) => res.download(file, key.split('/').pop() ?? 'app.exe', (err) => (err ? reject(err) : resolve())));
-}));
+api.post('/projects/:id/releases/:releaseId/opened', h((u, req) => store.markOpened(u, id(req), id(req, 'releaseId')))); // BR-15
 api.put('/projects/:id/releases/:releaseId/check', h((u, req) => store.checkRelease(u, id(req), id(req, 'releaseId'), req.body ?? {})));
 
 // ===== 6. アプリ改善 =====
@@ -168,6 +159,10 @@ api.put('/admin/ai-settings/:target', h((u, req) => store.saveAiSetting(u, Strin
 api.post('/admin/ai-settings/:target/test', h((u, req) => store.testAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
 api.get('/admin/users', h(() => store.users(), { admin: true }));
 api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
+// FR-110 アプリのパス（B-039）
+api.get('/admin/app-paths', h(() => store.appPaths(), { admin: true }));
+api.post('/admin/app-paths', h((u, req) => store.addAppPath(u, req.body ?? {}), { admin: true, status: 201 }));
+api.delete('/admin/app-paths/:pathId', h((u, req) => store.removeAppPath(u, id(req, 'pathId'), req.body?.password), { admin: true }));
 
 api.use((_req, res) => res.status(404).json({ error: MSG.E06 }));
 

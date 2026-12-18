@@ -84,7 +84,8 @@ const runner = {
   },
 };
 
-function answers(port: number): Promise<boolean> {
+// 待ち受けの番号に応答があるか（公開中のアプリの起動の確かめにも使う。B-039）
+export function answers(port: number): Promise<boolean> {
   return new Promise((ok) => {
     const r = http.get({ host: '127.0.0.1', port, path: '/', timeout: 2000 }, (res) => { res.resume(); ok(true); });
     r.on('error', () => ok(false));

@@ -567,7 +567,7 @@ export interface Me { id: number; name: string; role: Role; mustChangePassword: 
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; url: string | null; } // url は公開した URL（デプロイの後）
-export interface PublishChoices { publicName: string; paths: string[]; locked: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）
+export interface PublishChoices { publicName: string; appsBase: string; paths: string[]; locked: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。appsBase は既定のパスの前の部分（/factory/apps/）、paths は登録されたパス（locked なら使っているパス）
 export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; }
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
 export interface ProjectView extends Project {
@@ -614,7 +614,7 @@ export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
-export interface ReleaseInput { publicName: string; publicPath: string; }
+export interface ReleaseInput { publicName: string; publicPath: string; } // publicPath が空なら既定の /factory/apps/{publicName}
 export interface AppPathInput extends ReauthInput { path: string; projectId: number; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }

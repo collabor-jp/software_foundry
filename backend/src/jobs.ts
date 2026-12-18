@@ -14,7 +14,8 @@ export interface JobSpec {
   title: string;
   lines: (string | JobLine)[]; // 文字列はすぐ終わる区切り。処理数に数える区切りは counted() で渡す
   run: (progress: Progress) => Promise<JobResult>;
-  noAi?: boolean; // AI を使わない処理（配布版を作る）
+  noAi?: boolean; // AI を使わない処理（デプロイする）
+  failMessage?: string; // 失敗したときの文（既定は MSG-E31。デプロイは MSG-E50。B-039）
 }
 
 // FR-101 入ると処理数に 1 つ数える区切り（AI の呼び出し・コンテナの処理）
@@ -37,7 +38,7 @@ export function enterFile(lines: JobLine[], activity: string): JobLine[] {
 // FR-101 同じ種類の処理がまだ終わっていないときの分母（処理数の目安。B-046）
 const FIRST_TOTAL: Record<string, number> = {
   check: 10, questions: 10, planningDocs: 20, prototype: 30, specsQuestions: 20, specs: 40, proposal: 10,
-  plan: 20, planFix: 20, build: 60, previewFix: 30, review: 20, test: 20, fix: 30, release: 1, improvePlan: 20, improveBuild: 60,
+  plan: 20, planFix: 20, build: 60, previewFix: 30, review: 20, test: 20, fix: 30, release: 3, improvePlan: 20, improveBuild: 60,
 };
 const RECENT = 10; // 平均を取る回数。AI の設定を変えたときに、前の数に引きずられないようにする
 
@@ -106,7 +107,7 @@ export function startJob(spec: JobSpec): number {
       // 途中で失敗したら、作業場所を直前の履歴に戻し、プロジェクトのステップ・段階は変えない
       try { ws.discard(spec.projectId); } catch { /* 作業場所がまだないとき */ }
       const reason = (e as { message?: string }).message ?? '';
-      data.update('jobs', { id }, { status: 'failed', error: `${MSG.E31}（${reason}）`, finishedAt: nowIso() });
+      data.update('jobs', { id }, { status: 'failed', error: `${spec.failMessage ?? MSG.E31}（${reason}）`, finishedAt: nowIso() });
       logError(`処理が失敗しました job=${id} project=${spec.projectId} kind=${spec.kind}`, e);
       if (!spec.noAi) void verifyAll().catch(() => undefined); // FR-09 接続できなくなっていないか確かめ直す
     }

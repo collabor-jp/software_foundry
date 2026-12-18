@@ -16,6 +16,8 @@ services:
       INFRA_MODE: aws
       # B-056 リバースプロキシからだけ受ける
       HOST: 127.0.0.1
+      # B-039 公開中のアプリの振り分けを書いたら、このコンテナに HUP を送って読み直させる
+      PROXY_CONTAINER: factory-proxy
       DB_PATH: ${FACTORY_DATA:-/opt/factory/data}/app.db
       WORK_DIR: ${FACTORY_DATA:-/opt/factory/data}
     volumes:
@@ -32,11 +34,15 @@ services:
   # B-056 社内の ALB から EC2 の 80 番で受け、ファクトリーに振り分ける。ファクトリーを更新して起動し直しても止まらない
   proxy:
     image: ${PROXY_IMAGE:?.env に PROXY_IMAGE（ECR のイメージのダイジェスト）を書いてください}
+    container_name: factory-proxy
     network_mode: host
     restart: unless-stopped
     environment:
       FACTORY_PORT: ${PORT:-3001}
       BASE_PATH: ${BASE_PATH:-/factory}
+    volumes:
+      # B-039 ファクトリーが書く、公開中のアプリへの振り分け
+      - ${FACTORY_DATA:-/opt/factory/data}/proxy:/etc/nginx/apps:ro
     logging:
       driver: awslogs
       options:
@@ -46,4 +52,8 @@ services:
   # 隔離のコンテナはファクトリーがそのつど起動するので、ここでは ECR から取るだけ（profile pull。up では起動しない）
   sandbox:
     image: ${SANDBOX_IMAGE:?.env に SANDBOX_IMAGE（ECR のイメージのダイジェスト）を書いてください}
+    profiles: [pull]
+  # B-039 公開中のアプリのベースのイメージ（Node の小さなイメージ）。ファクトリーがデプロイのときに使うので、取るだけ
+  app-base:
+    image: ${APP_BASE_IMAGE:?.env に APP_BASE_IMAGE（ECR のイメージのダイジェスト）を書いてください}
     profiles: [pull]

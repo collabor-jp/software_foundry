@@ -1,6 +1,19 @@
 # リバースプロキシの設定（B-056・docs/design-architecture.md 3.1.）
-# 社内の共有の ALB から、パス BASE_PATH（/factory）で受け、ファクトリーに振り分ける。作ったアプリへの振り分けは B-039 で足す
+# 社内の共有の ALB から、パス BASE_PATH（/factory）で受け、ファクトリーに振り分ける
+# 公開中のアプリへの振り分けは、ファクトリーがデプロイのときに /etc/nginx/apps/p{ID}.conf に書き、HUP で読み直させる（B-039）
 # nginx の公式のイメージが、起動するときに ${...} を環境変数（PROXY_PORT・FACTORY_PORT・BASE_PATH）に置き換える
+
+# 公開中のアプリに、ファクトリーのログインのクッキー（factory_session）を送らない（docs/security.md 7.1.）
+# 同じ名前のクッキーが 2 つ来ても（アプリが自分のパスで同じ名前を付けたとき）残らないよう、2 回外す
+map $http_cookie $app_cookie_1 {
+  default $http_cookie;
+  "~^(?<a>(?:[^;]*;\s*)*?)factory_session=[^;]*(?:;\s*)?(?<b>.*)$" "$a$b";
+}
+map $app_cookie_1 $app_cookie {
+  default $app_cookie_1;
+  "~^(?<a>(?:[^;]*;\s*)*?)factory_session=[^;]*(?:;\s*)?(?<b>.*)$" "$a$b";
+}
+
 server {
   listen ${PROXY_PORT};
   server_tokens off;
@@ -19,6 +32,8 @@ server {
     # 「プレビューを開く ↗」は、プレビューのコンテナの起動（最長 180 秒）を待ってから応答する
     proxy_read_timeout 300s;
   }
+  # 公開中のアプリ（/factory/apps/名前/ と、アプリのために取ったパス。B-039）
+  include /etc/nginx/apps/*.conf;
   # 割り当てられていないパスは返さない
   location / {
     return 404;

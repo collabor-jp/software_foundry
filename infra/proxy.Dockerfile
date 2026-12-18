@@ -2,4 +2,6 @@
 # 開発のパソコンで linux/amd64 向けに作って ECR に置き、AWS の環境で compose.yaml から動かす（infra/README.md）
 FROM nginx:1.27-alpine
 COPY infra/nginx.conf.template /etc/nginx/templates/default.conf.template
+# 公開中のアプリの振り分けは、ファクトリーが書くフォルダ（data/proxy/）をここにマウントする（B-039）
+RUN mkdir -p /etc/nginx/apps
 ENV PROXY_PORT=80 FACTORY_PORT=3001 BASE_PATH=/factory

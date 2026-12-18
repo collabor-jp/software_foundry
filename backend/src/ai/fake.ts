@@ -50,6 +50,17 @@ http.createServer((req, res) => {
     res.end(req.headers.cookie || '');
     return;
   }
+  // AC-124 のテストのために、data/ に数を書いて返す（公開中のアプリでは、版をまたいで残る）
+  if (rel === '/count') {
+    const dir = path.join(__dirname, 'data');
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'count.txt');
+    const n = (fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0) + 1;
+    fs.writeFileSync(f, String(n));
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end(String(n));
+    return;
+  }
   const file = path.join(__dirname, 'public', rel.endsWith('/') ? rel + 'index.html' : rel);
   if (!file.startsWith(path.join(__dirname, 'public')) || !fs.existsSync(file)) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
