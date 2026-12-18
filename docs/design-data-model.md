@@ -29,7 +29,7 @@ erDiagram
 |---|---|---|---|---|---|
 | 利用者 | `users` | `User` | マスタ | 読む・追加（管理者）・更新（パスワード） | 3 |
 | セッション | `sessions` | — | トランザクション | 追加・削除 | 0 |
-| プロジェクト | `projects` | `Project` | トランザクション | 読む・追加・更新 | 4 |
+| プロジェクト | `projects` | `Project` | トランザクション | 読む・追加・更新・削除（BR-32） | 4 |
 | プロジェクトのファイル | `project_files` | `ProjectFile` | トランザクション | 読む・追加 | 6 |
 | 業務データのシート | `data_sheets` | `DataSheet` | トランザクション | 読む・追加 | 3 |
 | 質問と答え | `questions` | `Question` | トランザクション | 読む・追加・更新 | 12 |
@@ -114,7 +114,7 @@ erDiagram
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
-| アーカイブした日時 | `archivedAt` | 日時 | 任意 | 空ならアーカイブしていない。空でなければ一覧に出さず、開けない（BR-27。B-003） | 2026-12-18T10:20:00+09:00 |
+| アーカイブした日時 | `archivedAt` | 日時 | 任意 | 空ならアーカイブしていない。空でなければ、一覧には「アーカイブしたプロジェクトを表示」のときだけ出し、開けない（BR-27。B-003・B-051） | 2026-12-18T10:20:00+09:00 |
 
 ### プロジェクトのファイル（project_files）・業務データのシート（data_sheets）
 
@@ -539,7 +539,7 @@ export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: s
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
 export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
-export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; }
+export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
@@ -611,6 +611,8 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 3. 名前の重複: 同じ種類で同じファイル名なら置き換える（前のファイルは履歴から戻せる）
 
 書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、配布版（S3）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
+
+プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。S3 の配布版は消さない
 
 データベースのバックアップと戻し方・引き継ぎ:
 

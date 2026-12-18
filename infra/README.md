@@ -12,7 +12,7 @@
 | ALB（HTTPS。証明書は ACM） | 社内からの入口。ALB から EC2 の 3001 番へ |
 | S3 のバケット | 配布版（`releases/`）とデータベースのバックアップ（`backup/`） |
 | CodeBuild のプロジェクト（Windows のイメージ） | 配布版を作る（`infra/buildspec-windows.yml`） |
-| Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`） |
+| Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32） |
 | GitHub の Organization | プロジェクトごとのリポジトリ |
 | CloudWatch Logs | バックエンドのログ |
 

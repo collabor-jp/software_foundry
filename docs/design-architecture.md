@@ -188,11 +188,12 @@ sequenceDiagram
 | 2 | `POST /api/auth/logout` | ログアウト | — | 204 | — |
 | 3 | `GET /api/auth/me` | ログインしている人 | — | 200 `Me` | 401 |
 | 4 | `POST /api/auth/password` | パスワードの変更 | `PasswordInput` | 204 | 400・401 |
-| 5 | `GET /api/projects` | 自分のプロジェクトの一覧。`?archived=1` でアーカイブしたものだけ（B-003） | — | 200 `ProjectCard[]` | 401 |
+| 5 | `GET /api/projects` | 自分のプロジェクトの一覧。`?archived=1` でアーカイブしたものも含める（B-003・B-051） | — | 200 `ProjectCard[]` | 401 |
 | 6 | `POST /api/projects` | 新しいプロジェクト | — | 201 `ProjectView` | 401 |
 | 7 | `GET /api/projects/:id` | プロジェクトを開く（管理者は読むだけ）。アーカイブしたものは開けない（BR-27） | — | 200 `ProjectView` | 404 |
 | 61 | `POST /api/projects/:id/archive` | アーカイブする（BR-27。B-003） | — | 204 | 403（管理者）・404・409 |
 | 62 | `POST /api/projects/:id/restore` | アーカイブから戻す（BR-27。B-003） | — | 200 `ProjectCard` | 403・404 |
+| 67 | `DELETE /api/projects/:id` | アーカイブしたプロジェクトを削除する。GitHub のリポジトリは名前を変えて残す（BR-32。B-051） | — | 204 | 403（管理者）・404・409（アーカイブしていない・AI の処理中）・502（リポジトリの名前を変えられない） |
 | 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名 | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
 | 10 | `POST /api/projects/:id/check` | 内容をチェックする | — | 202 `JobRef` | 403・422 |

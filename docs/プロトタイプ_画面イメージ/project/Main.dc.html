@@ -64,14 +64,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <h1 style="margin:0;font-size:24px">プロジェクト</h1>
 <p style="margin:4px 0 0;color:#464D53">アプリ原案と業務データから、業務アプリを作ります。プロジェクトを開くと、いまのステップから続けられます。</p>
 </div>
-<label style="display:flex;align-items:center;gap:6px;font-size:14px;min-height:40px;cursor:pointer"><input type="checkbox" checked="{{showArchived}}" onChange="{{toggleArchived}}" style="width:20px;height:20px;accent-color:#298737">アーカイブを表示</label>
+<label style="display:flex;align-items:center;gap:6px;font-size:14px;min-height:40px;cursor:pointer"><input type="checkbox" checked="{{showArchived}}" onChange="{{toggleArchived}}" style="width:20px;height:20px;accent-color:#298737">アーカイブしたプロジェクトを表示</label>
 <button onClick="{{newProject}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">＋ 新しいプロジェクト</button>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px">
 <sc-for list="{{myProjects}}" as="p" hint-placeholder-count="3">
 <div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px">
 <div style="display:flex;flex-direction:column;align-items:flex-start;gap:8px">
+<div style="display:flex;gap:6px">
 <span style="background:{{p.phaseBg}};color:{{p.phaseFg}};font-size:12px;font-weight:bold;padding:3px 10px;border-radius:999px;white-space:nowrap">{{p.phaseLabel}}</span>
+<sc-if value="{{p.archived}}" hint-placeholder-val="{{ false }}"><span style="background:#D8D9DA;color:#464D53;font-size:12px;font-weight:bold;padding:3px 10px;border-radius:999px;white-space:nowrap">アーカイブ済み</span></sc-if>
+</div>
 <div>
 <div style="font-size:17px;font-weight:bold">{{p.name}}</div>
 <div style="font-size:12px;color:#464D53">プロジェクト名 {{p.folder}}</div>
@@ -86,7 +89,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-size:13px;margin-top:8px">いまのステップ: <b>{{p.curLabel}}</b></div>
 <div style="font-size:12px;color:#464D53">{{p.note}}</div>
 </div>
-<button onClick="{{p.open}}" style="align-self:flex-start;background:#E7F5E9;color:#237B31;border:none;border-radius:999px;padding:8px 18px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">{{p.openLabel}}</button>
+<div style="display:flex;gap:8px;align-self:flex-start">
+<button onClick="{{p.open}}" style="background:#E7F5E9;color:#237B31;border:none;border-radius:999px;padding:8px 18px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">{{p.openLabel}}</button>
+<sc-if value="{{p.archived}}" hint-placeholder-val="{{ false }}"><button onClick="{{p.remove}}" style="background:#FFFFFF;border:2px solid #D91C0B;color:#D91C0B;border-radius:999px;padding:8px 18px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">削除</button></sc-if>
+</div>
 </div>
 </sc-for>
 </div>
@@ -164,7 +170,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="border:1px solid #F2B8B2;border-radius:12px;padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
 <div style="flex:1 1 320px">
 <div style="font-size:15px;font-weight:bold">アーカイブ</div>
-<div style="font-size:13px;color:#464D53;margin-top:4px">要らなくなったプロジェクトを一覧に出さなくします。データと GitHub のリポジトリは消えず、一覧の「アーカイブを表示」から戻せます。</div>
+<div style="font-size:13px;color:#464D53;margin-top:4px">要らなくなったプロジェクトを一覧に出さなくします。データと GitHub のリポジトリは消えず、一覧の「アーカイブしたプロジェクトを表示」から戻せます。</div>
 </div>
 <button onClick="{{archive}}" style="background:#FFFFFF;border:2px solid #D91C0B;color:#D91C0B;border-radius:999px;padding:8px 20px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">アーカイブ</button>
 </div>
@@ -1087,15 +1093,18 @@ class Component extends DCLogic {
     const phaseColors = [{bg:'#E7F5E9', fg:'#237B31'},{bg:'#F0F7E6', fg:'#477D00'},{bg:'#EBECED', fg:'#394148'}];
     const curPhase = this.phaseOf(P, P.cur);
     const doneOf = (p, i) => i < p.cur;
-    const myProjects = st.projects.filter(p => p.owner === me && !!p.archived === st.showArchived).map(p => {
+    const myProjects = st.projects.filter(p => p.owner === me && (st.showArchived || !p.archived)).map(p => {
       const ph = this.phaseOf(p, p.cur);
       return { name:p.name || '（アプリ名を入れてください）', folder:p.folder || '—', started:p.started, updated:p.started + ' 18:30',
         phaseLabel: PHASES[ph].label + ' ' + PHASES[ph].title, phaseBg:phaseColors[ph].bg, phaseFg:phaseColors[ph].fg,
         curLabel: (p.cur + 1) + '. ' + STEPS[p.cur].name,
         note: p.released ? ('リリース済み ' + p.version + (p.loop ? '・改善を続けています' : '')) : 'まだリリースしていません',
         segs: STEPS.map((s, i) => ({bg: doneOf(p, i) ? '#298737' : (i === p.cur ? '#7BC583' : '#D8D9DA')})),
-        openLabel: p.archived ? '戻す' : '選択',
-        open: () => p.archived ? (this.setState({projects: st.projects.map(x => x.id === p.id ? Object.assign({}, x, {archived:false}) : x)}), this.say('「' + p.name + '」を一覧に戻しました'))
+        archived: !!p.archived, openLabel: p.archived ? '通常のプロジェクトに戻す' : '選択',
+        remove: () => this.setState({confirmText:'', confirm:{title:'プロジェクトの削除', body:'削除すると元に戻せません。ファクトリーからプロジェクトのデータが消えます。GitHub のリポジトリは「' + (p.folder || 'プロジェクト名') + '-deleted-日時」に名前を変えて残します。',
+          items:['アプリ名: ' + (p.name || '—'), 'プロジェクト名: ' + (p.folder || '—')], ok:'削除', cancel:'キャンセル', danger:true, typed: p.folder || '削除',
+          run: () => { this.setState({projects: this.state.projects.filter(x => x.id !== p.id)}); this.say('「' + p.name + '」を削除しました'); }}}),
+        open: () => p.archived ? (this.setState({projects: st.projects.map(x => x.id === p.id ? Object.assign({}, x, {archived:false}) : x)}), this.say('「' + p.name + '」を通常のプロジェクトに戻しました'))
           : this.setState({view:'project', pid:p.id, ivLogOpen:null, fullOpen:false, chatOpen:false, pickLayout:false, historyOpen:false}) };
     });
 
@@ -1252,9 +1261,9 @@ class Component extends DCLogic {
       mgmtGeneralSel: st.mgmtTab === 'general' ? 'true' : 'false', mgmtHistorySel: st.mgmtTab === 'history' ? 'true' : 'false',
       mgmtGeneralLine: st.mgmtTab === 'general' ? '#298737' : 'transparent', mgmtHistoryLine: st.mgmtTab === 'history' ? '#298737' : 'transparent',
       mgmtGeneralFg: st.mgmtTab === 'general' ? '#237B31' : '#464D53', mgmtHistoryFg: st.mgmtTab === 'history' ? '#237B31' : '#464D53',
-      archive: () => this.setState({confirmText:'', confirm:{title:'プロジェクトをアーカイブしますか？', body:'一覧に出さなくなります。データと GitHub のリポジトリは消えず、一覧の「アーカイブを表示」から戻せます。',
+      archive: () => this.setState({confirmText:'', confirm:{title:'プロジェクトのアーカイブ', body:'一覧に出さなくなります。データと GitHub のリポジトリは消えず、一覧の「アーカイブしたプロジェクトを表示」から戻せます。',
         items:['アプリ名: ' + (P.name || '—'), 'プロジェクト名: ' + (P.folder || '—')], ok:'アーカイブ', cancel:'キャンセル', danger:true, typed:'アーカイブ',
-        run: () => { this.setState({projects: st.projects.map(x => x.id === P.id ? Object.assign({}, x, {archived:true}) : x), view:'projects', historyOpen:false}); this.say('「' + P.name + '」をアーカイブしました。一覧の「アーカイブを表示」から戻せます'); }}}),
+        run: () => { this.setState({projects: st.projects.map(x => x.id === P.id ? Object.assign({}, x, {archived:true}) : x), view:'projects', historyOpen:false}); this.say('「' + P.name + '」をアーカイブしました。一覧の「アーカイブしたプロジェクトを表示」から戻せます'); }}}),
       historyBtnBg: st.historyOpen ? '#298737' : '#FFFFFF', historyBtnFg: st.historyOpen ? '#FFFFFF' : '#237B31',
       hasStepper: SUBS[vs].length > 0, stepper: stepperView,
       subDesc: (vs === 2 && subActive === 0 && P.protoVer > 0) ? 'デザインシステムを選び直します。直した内容はそのまま残り、デザインシステムだけが変わります（作り直しにはなりません）。'
