@@ -58,6 +58,9 @@ flowchart LR
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
   - テスト（AI がアプリを直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す
   - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
+- 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
+- AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: []` で呼び、作業場所の上のフォルダとサーバーの利用者の設定・CLAUDE.md・スキルを読ませない。Glob の `pattern` と Grep の `glob` も、作業場所の外を指すもの（絶対パス・`..`）は断る
+- 作業場所の使い回しをしない（BR-29）: 新しいプロジェクトの作業場所 `data/workspaces/p{id}` が残っていたら、`data/workspaces/.orphaned/p{id}-日時` に移してから作る。`INFRA_MODE=local` のリポジトリの代わり `data/remotes/{プロジェクト名}.git` が、リポジトリをまだ作っていないプロジェクトで残っていたら、同じように `data/remotes/.orphaned/` に移す。データベースだけを作り直したときに、前のプロジェクトのファイルが新しいプロジェクトに出て AI に渡るのを防ぐ
 - 配布版: AWS CodeBuild の Windows の環境で、作ったアプリを Electron の実行ファイル（.exe）にまとめ、S3 に置く【推測】。ダウンロードは、期限付きの URL で行う
 - 採らなかった案:
   - Claude Code（CLI）を裏で動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
@@ -295,4 +298,16 @@ AI の処理の進み具合（成功）:
 
 - `log.ts` が、ログのファイルへの書き出しと同時に、直近の 2,000 行をメモリに持ち、番号を振る（`ConsoleLine`）。バックエンドを再起動すると消える
 - 記録する処理: 受けた API（`http`）、AI の処理の始まり・終わり・失敗と、AI が使った道具の名前と対象のファイル名（`ai`）、`git`・`docker` など実行したコマンドと終了コード（`cmd`）、誤りの文とスタックトレース（`error`）
-- AI の結果は、使う前に形を確かめる（`ai/normalize.ts`）。足りない項目は既定の値で補い、使えない項目は捨てて、その数を `ai` の行に出す
+- AI の結果は、使う前に形を確かめる（`ai/normalize.ts`）。使えない項目は捨てて、その数を `ai` の行に出す。処理ごとに要る項目（下の表）が欠けているか空なら、既定の値で補わず、「AI の結果に（項目）がありませんでした」を理由に処理を失敗にする（MSG-E31。BR-29）。質問の `category` だけは、表示の分類なので補う
+
+| 処理 | 要る項目 |
+|---|---|
+| estimate（内容をチェックする） | `unknowns` |
+| questions（企画インタビューの質問） | `questions`（1 問以上） |
+| specsQuestions（足りない業務の判断） | `questions`（0 問でもよい） |
+| specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上） |
+| proposal（修正内容の提案） | `changes`・`full` |
+| sectionFix（実装計画を直す） | `full` |
+| review・test | `findings`（0 件でもよい） |
+| fix（指摘を直す） | `failing`（0 件でもよい） |
+| improvePlan（改善の計画） | `planFull` |

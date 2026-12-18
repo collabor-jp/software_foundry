@@ -37,8 +37,6 @@ docker network create factory-sandbox
 
 | 変数 | 値 |
 |---|---|
-| `AI_PROVIDER` | `real` |
-| `INFRA_MODE` | `aws` |
 | `HOST` | `0.0.0.0`（ALB からだけ届くよう、セキュリティグループで絞る） |
 | `FACTORY_DATA` | `/opt/factory/data`（データベース・作業場所・バックアップ。ホストとコンテナで同じパスにする） |
 | `PREVIEW_DOMAIN` | プレビューの URL のドメイン |
@@ -47,6 +45,8 @@ docker network create factory-sandbox
 | `RELEASE_BUCKET` | S3 のバケットの名前 |
 | `CODEBUILD_PROJECT` | CodeBuild のプロジェクトの名前 |
 
+`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。
+
 API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「設定」の「接続設定（AIプロバイダー）」から入れる）。
 
 ## 4. 起動
@@ -54,7 +54,7 @@ API キー・トークンは環境変数やファイルに書かず、Secrets Ma
 ```sh
 cd /opt/factory
 docker compose up -d --build                         # イメージを作って起動する。止まったら Docker が起動し直す
-docker compose exec factory npm run seed             # 最初の 1 回だけ。サンプルの利用者が入るので、管理者を登録した後に消す
+docker compose exec factory npm run create-admin -- admin 管理者の氏名   # 最初の 1 回だけ。仮のパスワードが出るので、それでログインして変える（FR-102）
 ```
 
 - 新しい版にするとき: `git pull && docker compose up -d --build`
