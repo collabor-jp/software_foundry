@@ -202,8 +202,9 @@ erDiagram
 | 種類 | `kind` | 文字列 | 必須 | `check`・`questions`・`proposal`・`prototype`・`specs`・`plan`・`build`・`previewFix`・`review`・`test`・`fix`・`release`・`improvePlan`・`improveBuild` | build |
 | 題 | `title` | 文字列 | 必須 | 処理中のモーダルのタイトル | AI がアプリを作っています |
 | 状態 | `status` | 文字列 | 必須 | `running`・`done`・`failed`。1 プロジェクトで `running` は 1 つだけ（BR-19） | running |
-| 進み具合 | `percent` | 整数 | 必須 | 0〜100。予定している時間のかかる区切りのうち済んだ数の割合。AI の呼び出しの区切りの中は、AI が立てた手順のうち済んだ数の割合を足す（FR-101） | 50 |
-| 作業の内容 | `lines` | 文字列 | 必須 | JSON の配列（文・状態・% の分母に数えるか）。処理の途中で行を足すことがある（B-031） | — |
+| 進み具合 | `percent` | 整数 | 必須 | 0〜100。処理数 ÷ 同じ種類の成功した直近 10 回の処理数の平均（初めてなら種類ごとの目安の数）。終わるまでは 99 まで（FR-101。B-046） | 50 |
+| 処理数 | `count` | 整数 | 必須 | 0 以上。既定 0。時間がかかる区切りに入るたびと、AI が道具を使うたびに 1 つ増やす（B-046） | 24 |
+| 作業の内容 | `lines` | 文字列 | 必須 | JSON の配列（文・状態・処理数に数えるか）。処理の途中で行を足すことがある（B-031） | — |
 | いまの作業 | `activity` | 文字列 | 任意 | AI が読み書き・検索している対象（「読んでいます: docs/PRD.md」「編集しています: app/server.js」「探しています: **/*.ts」）。ファイルの中身は入れない（B-031） | 読んでいます: docs/PRD.md |
 | 結果 | `result` | 文字列 | 任意 | JSON | — |
 | 誤り | `error` | 文字列 | 任意 | `failed` のときの理由 | — |
@@ -408,6 +409,7 @@ CREATE TABLE jobs (
   title TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
   percent INTEGER NOT NULL DEFAULT 0 CHECK (percent BETWEEN 0 AND 100),
+  count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
   lines TEXT NOT NULL DEFAULT '[]',
   result TEXT,
   error TEXT,
@@ -503,9 +505,9 @@ export interface StepTime { id: number; projectId: number; step: Step; improveme
 export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
-export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: % の分母に数える区切り（B-031）
+export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）
 export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッターに出すエラー（MSG-E45。B-042）
-export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
+export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
