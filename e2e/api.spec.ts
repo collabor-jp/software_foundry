@@ -198,16 +198,29 @@ test('AC-18 AI の処理が動いているあいだに別の処理を始める�
   await waitJob(api, first);
 });
 
-test('AC-19 業務担当者の管理画面の API は 403。設定の応答に API キーの値は入らない', async () => {
+test('AC-19 業務担当者の管理画面と設定の API は 403。設定の応答に API キーの値は入らない', async () => {
   const sato = await login('sato');
-  for (const url of ['/api/admin/usage', '/api/admin/ai-settings', '/api/admin/users']) expect((await sato.get(url)).status()).toBe(403);
+  for (const url of ['/api/admin/usage', '/api/admin/console', '/api/admin/ai-settings', '/api/admin/users']) expect((await sato.get(url)).status()).toBe(403);
   expect((await sato.put('/api/admin/ai-settings/factory', { data: { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
   const admin = await login('yamamoto');
-  await saveAi(admin, 'app', { provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'secret-key-value-123' });
-  const text = await (await admin.get('/api/admin/ai-settings')).text();
-  expect(text).not.toContain('secret-key-value-123');
-  expect(text).not.toContain('sample-key');
-  expect((JSON.parse(text) as AiSettingView[]).every((s) => s.hasKey)).toBe(true);
+  try {
+    await saveAi(admin, 'factory', { provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'secret-key-value-123' });
+    const text = await (await admin.get('/api/admin/ai-settings')).text();
+    expect(text).not.toContain('secret-key-value-123');
+    expect(text).not.toContain('sample-key');
+    expect((JSON.parse(text) as AiSettingView[]).every((s) => s.hasKey)).toBe(true);
+  } finally {
+    await saveAi(admin, 'factory', SAMPLE_AI.factory);
+  }
+});
+
+test('AC-95 生成 AI の設定はファクトリーが使う AI の 1 つだけで、作ったアプリの中で使う AI（app）は 404', async () => {
+  const admin = await login('yamamoto');
+  const list = await json<AiSettingView[]>(await admin.get('/api/admin/ai-settings'));
+  expect(list.map((s) => s.target)).toEqual(['factory']);
+  const app = { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'app-key' };
+  expect((await admin.put('/api/admin/ai-settings/app', { data: app })).status()).toBe(404);
+  expect((await admin.post('/api/admin/ai-settings/app/test', { data: app })).status()).toBe(404);
 });
 
 test('AC-20 同じログイン ID の利用者は 422', async () => {
@@ -381,11 +394,12 @@ test('AC-70 .exe は 400、21 MB の Excel は 413。何も置かれない', asy
 test('AC-71 ログにパスワード・API キー・業務データのセルの値が出ない', async () => {
   const logFile = path.join(TEST_DIR, 'backend.log');
   const admin = await login('yamamoto');
-  await saveAi(admin, 'app', { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'log-check-key-987' });
+  await saveAi(admin, 'factory', { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'log-check-key-987' });
   const api = await login('sato');
   const id = await driveTo(api, 1);
   await json(await upload(api, id, 'data', [{ name: '秘密.xlsx', buffer: makeXlsx([['氏名'], ['ログに出ない値-XYZ']]) }]), 201);
   await done(api, await api.post(`/api/projects/${id}/check`));
+  await saveAi(admin, 'factory', SAMPLE_AI.factory);
   const log = fs.readFileSync(logFile, 'utf8');
   for (const s of ['sample-pass-1234', 'log-check-key-987', 'sample-key', 'ログに出ない値-XYZ', 'プロジェクター 01']) expect(log).not.toContain(s);
 });
@@ -438,15 +452,15 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   const admin = await login('yamamoto');
   const id = await driveTo(api, 1);
   try {
-    await json(await admin.put('/api/admin/ai-settings/app', { data: { ...SAMPLE_AI.app, apiKey: 'bad-key-77' } }));
+    await json(await admin.put('/api/admin/ai-settings/factory', { data: { ...SAMPLE_AI.factory, apiKey: 'bad-key-77' } }));
     await json(await api.post('/api/test/verify-all'));
-    const app = (await json<AiSettingView[]>(await admin.get('/api/admin/ai-settings'))).find((s) => s.target === 'app');
-    expect(app?.verifiedAt).toBeNull();
-    expect(app?.verifyError).toContain('API キーが正しくありません');
+    const factory = (await json<AiSettingView[]>(await admin.get('/api/admin/ai-settings'))).find((s) => s.target === 'factory');
+    expect(factory?.verifiedAt).toBeNull();
+    expect(factory?.verifyError).toContain('API キーが正しくありません');
     expect((await api.post(`/api/projects/${id}/check`)).status()).toBe(409);
     expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(false);
   } finally {
-    await saveAi(admin, 'app', SAMPLE_AI.app);
+    await saveAi(admin, 'factory', SAMPLE_AI.factory);
   }
   expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(true);
 });

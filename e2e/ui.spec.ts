@@ -112,7 +112,7 @@ test.describe('ログインと管理画面', () => {
 
   test('AC-24・AC-25 登録すると一覧に足され、仮のパスワードは 1 回だけ。仮のパスワードでは変更の画面', async ({ page, browser }) => {
     await loginPage(page, 'yamamoto');
-    await page.getByRole('button', { name: '管理画面' }).click();
+    await page.getByRole('button', { name: '設定', exact: true }).click();
     await page.getByRole('tab', { name: '利用者リスト' }).click();
     const id = uniq('user');
     await page.locator('input[name=newLoginId]').fill(id);
@@ -163,29 +163,33 @@ test.describe('ログインと管理画面', () => {
   });
 
   test('AC-27・AC-29 AOAI は 4 項目・Anthropic は 2 項目。保存後に開き直すと伏せ字', async ({ page }) => {
-    await as(page, 'yamamoto');
-    await page.goto('/admin/ai');
-    const card = page.getByTestId('ai-card-app');
-    await card.getByLabel('AOAI（Azure OpenAI）').click();
-    for (const l of ['エンドポイント', 'API キー', 'デプロイ名', 'API バージョン']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
-    await card.getByLabel('Anthropic（Claude）').click();
-    await expect(card.getByLabel('エンドポイント', { exact: true })).toHaveCount(0);
-    await expect(card.getByLabel('API キー', { exact: true })).toBeVisible();
-    await expect(card.getByLabel('モデル', { exact: true })).toBeVisible();
-    await card.getByLabel('AOAI（Azure OpenAI）').click();
-    await card.locator('input[name=app-endpoint]').fill('https://ui-test.openai.azure.com');
-    await card.locator('input[name=app-deployment]').fill('gpt-ui');
-    await card.locator('input[name=app-apiKey]').fill('ui-secret-key');
-    await card.getByRole('button', { name: '保存する' }).click();
-    await expect(notice(page)).toContainText('生成 AI の設定を保存しました');
-    await expect(page.getByTestId('ai-status-app')).toContainText('接続できました（'); // 保存した後に続けて確かめる（BR-26）
-    await page.reload();
-    const again = page.getByTestId('ai-card-app');
-    await expect(again.getByLabel('AOAI（Azure OpenAI）')).toBeChecked();
-    await expect(again.locator('input[name=app-endpoint]')).toHaveValue('https://ui-test.openai.azure.com');
-    await expect(again.locator('input[name=app-apiKey]')).toHaveValue('');
-    await expect(again.locator('input[name=app-apiKey]')).toHaveAttribute('placeholder', /●/);
-    await expect(page.locator('body')).not.toContainText('ui-secret-key');
+    const admin = await as(page, 'yamamoto');
+    try {
+      await page.goto('/settings/ai');
+      const card = page.getByTestId('ai-card-factory');
+      await card.getByLabel('AOAI（Azure OpenAI）').click();
+      for (const l of ['エンドポイント', 'API キー', 'デプロイ名', 'API バージョン']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
+      await card.getByLabel('Anthropic（Claude）').click();
+      await expect(card.getByLabel('エンドポイント', { exact: true })).toHaveCount(0);
+      await expect(card.getByLabel('API キー', { exact: true })).toBeVisible();
+      await expect(card.getByLabel('モデル', { exact: true })).toBeVisible();
+      await card.getByLabel('AOAI（Azure OpenAI）').click();
+      await card.locator('input[name=factory-endpoint]').fill('https://ui-test.openai.azure.com');
+      await card.locator('input[name=factory-deployment]').fill('gpt-ui');
+      await card.locator('input[name=factory-apiKey]').fill('ui-secret-key');
+      await card.getByRole('button', { name: '保存する' }).click();
+      await expect(notice(page)).toContainText('生成 AI の設定を保存しました');
+      await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（'); // 保存した後に続けて確かめる（BR-26）
+      await page.reload();
+      const again = page.getByTestId('ai-card-factory');
+      await expect(again.getByLabel('AOAI（Azure OpenAI）')).toBeChecked();
+      await expect(again.locator('input[name=factory-endpoint]')).toHaveValue('https://ui-test.openai.azure.com');
+      await expect(again.locator('input[name=factory-apiKey]')).toHaveValue('');
+      await expect(again.locator('input[name=factory-apiKey]')).toHaveAttribute('placeholder', /●/);
+      await expect(page.locator('body')).not.toContainText('ui-secret-key');
+    } finally {
+      await saveAi(admin, 'factory', SAMPLE_AI.factory);
+    }
   });
 });
 
@@ -666,7 +670,7 @@ test('AC-67 幅 1280px で、各画面が横にはみ出さない', async ({ pag
   await page.setViewportSize({ width: 1280, height: 900 });
   const api = await as(page, 'yamamoto');
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  for (const url of ['/', '/admin/usage', '/admin/ai', '/admin/users']) {
+  for (const url of ['/', '/admin/usage', '/admin/console', '/settings/ai', '/settings/users']) {
     await page.goto(url);
     await page.waitForLoadState('networkidle');
     expect(await overflow(), url).toBeLessThanOrEqual(0);
@@ -696,13 +700,13 @@ test('読むだけで開いたときは、操作のボタンを押せない（FR
 
 test('AC-78 接続が確認できていないと、管理者は「接続設定（AIプロバイダー）」が開いて「プロジェクト」を押せず、業務担当者は知らせだけ', async ({ page, browser }) => {
   const admin = await login('yamamoto');
-  await json(await admin.put('/api/admin/ai-settings/app', { data: SAMPLE_AI.app }));
+  await json(await admin.put('/api/admin/ai-settings/factory', { data: SAMPLE_AI.factory }));
   try {
     await loginPage(page, 'yamamoto', undefined, false);
-    await expect(page).toHaveURL(/\/admin\/ai$/);
+    await expect(page).toHaveURL(/\/settings\/ai$/);
     await expect(page.getByTestId('ai-setup')).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeDisabled();
-    await expect(page.getByTestId('ai-status-app')).toHaveText('未確認');
+    await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認');
 
     const other = await browser.newPage();
     await loginPage(other, 'sato', undefined, false);
@@ -710,26 +714,48 @@ test('AC-78 接続が確認できていないと、管理者は「接続設定�
     await expect(other.getByRole('button', { name: '選択' })).toHaveCount(0);
     await other.close();
 
-    await page.getByTestId('ai-card-app').getByRole('button', { name: '接続を確かめる' }).click();
-    await expect(page.getByTestId('ai-status-app')).toContainText('接続できました（');
+    await page.getByTestId('ai-card-factory').getByRole('button', { name: '接続を確かめる' }).click();
+    await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
     await expect(page.getByTestId('ai-setup')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
   } finally {
-    await saveAi(admin, 'app', SAMPLE_AI.app);
+    await saveAi(admin, 'factory', SAMPLE_AI.factory);
   }
 });
 
-test('管理画面のタブは 接続設定・利用者リスト・コンソール・利用状況 の順で、コンソールに処理が流れる（SC-13〜SC-16・FR-10）', async ({ page }) => {
+test('AC-94 管理者にだけ「管理画面」（利用状況・コンソール）と「設定」（接続設定・利用者リスト）が出て、コンソールに処理が流れる（FR-10）', async ({ page, browser }) => {
   await loginPage(page, 'yamamoto');
-  await page.getByRole('button', { name: '管理画面' }).click();
+  const menu = page.getByRole('navigation', { name: 'メニュー' });
+  await menu.getByRole('button', { name: '管理画面' }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト', 'コンソール', '利用状況']);
+  await expect(page.getByRole('heading', { name: '管理画面', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveText(['利用状況', 'コンソール']);
+  await expect(page.getByRole('tab', { name: '利用状況' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('usage-table')).toBeVisible();
+  await menu.getByRole('button', { name: '設定' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト']);
   await expect(page.getByRole('tab', { name: '接続設定（AIプロバイダー）' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('tab', { name: 'コンソール' }).click();
-  await expect(page.getByTestId('console').locator('[data-kind=http]').first()).toBeVisible();
+  await expect(page.getByTestId(/^ai-card-/)).toHaveCount(1);
+  await expect(page.getByTestId('ai-card-factory')).toBeVisible();
   await page.getByRole('tab', { name: '利用者リスト' }).click();
+  await expect(page.getByTestId('users')).toBeVisible();
+  await menu.getByRole('button', { name: '管理画面' }).click();
   await page.getByRole('tab', { name: 'コンソール' }).click();
   await expect(page.getByTestId('console')).toContainText('GET /api/admin/users → 200');
+
+  const other = await browser.newPage();
+  await loginPage(other, 'sato');
+  const otherMenu = other.getByRole('navigation', { name: 'メニュー' });
+  await expect(otherMenu.getByRole('button', { name: '管理画面' })).toHaveCount(0);
+  await expect(otherMenu.getByRole('button', { name: '設定' })).toHaveCount(0);
+  for (const url of ['/admin', '/settings']) {
+    await other.goto(url);
+    await expect(other.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+    await expect(other.getByRole('tab')).toHaveCount(0);
+  }
+  await other.close();
 });
 
 // 5. の「動作確認」まで進めて開く（B-026 のテスト用）

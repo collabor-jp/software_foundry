@@ -8,7 +8,7 @@ export type ReviewKind = 'specs' | 'plan';
 export type FindingKind = 'review' | 'test';
 export type FindingAction = 'fix' | 'skip';
 export type JobStatus = 'running' | 'done' | 'failed';
-export type AiTarget = 'factory' | 'app';
+export type AiTarget = 'factory'; // B-028 作ったアプリの中で使う AI は持たない
 export type AiProvider = 'aoai' | 'anthropic';
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
@@ -39,7 +39,7 @@ export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: s
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; aiReady: boolean; } // aiReady: 2 つの生成 AI の接続を確かめてある（BR-26）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedOn: string; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }

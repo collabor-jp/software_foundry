@@ -979,15 +979,16 @@ export function usage(): UsageView {
   };
 }
 
+// B-028 ファクトリーが使う AI だけを返す（作ったアプリの中で使う AI は、作ったアプリの側で持つ）
 export function aiSettings(): AiSettingView[] {
-  return (['factory', 'app'] as AiTarget[]).map((target) => {
+  return (['factory'] as AiTarget[]).map((target) => {
     const s = data.findOne<AiSetting & { secretRef?: string }>('ai_settings', { target });
     const { secretRef: _ref, ...rest } = s ?? { target, provider: 'anthropic' as const, endpoint: null, deployment: null, apiVersion: null, model: 'claude-opus-5-5', updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
     return { ...rest, hasKey: !!s };
   });
 }
 function checkAiInput(target: string, input: AiSettingInput, needKey: boolean): void {
-  if (target !== 'factory' && target !== 'app') throw notFound(MSG.E06);
+  if (target !== 'factory') throw notFound(MSG.E06); // B-028
   const d: string[] = [];
   if (input.provider === 'aoai') {
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');

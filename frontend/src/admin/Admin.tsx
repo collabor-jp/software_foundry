@@ -6,15 +6,28 @@ import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
-// SC-13〜SC-16 管理画面（タブは 接続設定・利用者リスト・コンソール・利用状況 の順）
+// SC-13・SC-16 管理画面（タブは 利用状況・コンソール の順。B-028）
 export function Admin({ tab }: { tab: string }) {
   const { navigate } = useApp();
-  const t = (['ai', 'users', 'console', 'usage'].includes(tab) ? tab : 'ai') as 'ai' | 'users' | 'console' | 'usage';
+  const t = tab === 'console' ? 'console' : 'usage';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">管理画面</h1>
-      <Tabs label="管理画面" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }, { key: 'console', label: 'コンソール' }, { key: 'usage', label: '利用状況' }]} />
-      <div className="mt-4">{t === 'usage' ? <Usage /> : t === 'ai' ? <AiSettings /> : t === 'console' ? <Console /> : <Users />}</div>
+      <Tabs label="管理画面" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'usage', label: '利用状況' }, { key: 'console', label: 'コンソール' }]} />
+      <div className="mt-4">{t === 'usage' ? <Usage /> : <Console />}</div>
+    </section>
+  );
+}
+
+// SC-14・SC-15 設定（タブは 接続設定・利用者リスト の順。B-028）
+export function Settings({ tab }: { tab: string }) {
+  const { navigate } = useApp();
+  const t = tab === 'users' ? 'users' : 'ai';
+  return (
+    <section>
+      <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
+      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }]} />
+      <div className="mt-4">{t === 'ai' ? <AiSettings /> : <Users />}</div>
     </section>
   );
 }
@@ -67,8 +80,8 @@ function AiSettings() {
   const ready = list.every((s) => s.verifiedAt);
   return (
     <div>
-      {!ready && <div className="mb-3 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">2 つの生成 AI の接続を確かめると、プロジェクトを使えるようになります。</div>}
-      <p className="mt-0 text-sub">ファクトリーが使う AI と、作ったアプリの中で使う AI を選び、接続の情報を入れます。</p>
+      {!ready && <div className="mb-3 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">生成 AI の接続を確かめると、プロジェクトを使えるようになります。</div>}
+      <p className="mt-0 text-sub">ファクトリーが使う生成 AI を選び、接続の情報を入れます。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
       <div className="grid grid-cols-2 gap-4">
         {list.map((s) => <AiCard key={`${s.target}-${s.updatedAt}-${s.verifiedAt}-${s.verifyError}`} s={s} onSaved={load} />)}
       </div>
@@ -78,7 +91,6 @@ function AiSettings() {
 
 const TITLE: Record<AiTarget, [string, string]> = {
   factory: ['ファクトリーが使う AI', '要件定義書・設計書やアプリを作るときに使います'],
-  app: ['作ったアプリの中で使う AI', '業務担当者が作ったアプリが、業務の中で呼び出します'],
 };
 function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
   const { fail, notify } = useApp();

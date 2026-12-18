@@ -9,7 +9,7 @@ import { log, logError } from './log.js';
 import { previewHost, servePreview, startPreviewSweeper } from './preview.js';
 import { api } from './routes.js';
 import { uploadBackup } from './aws.js';
-import { verifyAll } from './ai/provider.js';
+import { dropAppSetting, verifyAll } from './ai/provider.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -46,7 +46,7 @@ if (INFRA_MODE === 'aws' && fs.existsSync(dist)) {
 failRunningJobs();
 startPreviewSweeper();
 // FR-09 起動したときに、生成 AI の接続を確かめ直す
-void verifyAll().catch((e) => logError('生成 AI の接続の確かめ', e));
+void dropAppSetting().then(verifyAll).catch((e) => logError('生成 AI の接続の確かめ', e));
 
 // 1 日に 1 回、期限が切れたログインを消し、データベースのバックアップを作る（docs/design-data-model.md）
 async function daily(): Promise<void> {

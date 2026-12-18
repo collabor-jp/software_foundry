@@ -6,7 +6,7 @@ import { Header } from './components/Header';
 import { Login } from './Login';
 import { ProjectList } from './projects/ProjectList';
 import { ProjectFrame } from './projects/ProjectFrame';
-import { Admin } from './admin/Admin';
+import { Admin, Settings } from './admin/Admin';
 
 function usePath(): [string, (p: string) => void] {
   const [path, setPath] = useState(window.location.pathname);
@@ -64,10 +64,10 @@ export function App() {
   const refreshMe = useCallback(() => { api.get<Me>('/auth/me').then(setMe, () => undefined); }, []);
   const ctx = useMemo<AppCtx | null>(() => (me ? { me, notify, fail, run, navigate, refreshMe } : null), [me, notify, fail, run, navigate, refreshMe]);
 
-  // FR-09 生成 AI の接続が確認できていなければ、管理者は「接続設定（AIプロバイダー）」を開く
+  // FR-09 生成 AI の接続が確認できていなければ、管理者は設定の「接続設定（AIプロバイダー）」を開く
   const adminBlocked = !!me && !me.mustChangePassword && me.role === 'admin' && !me.aiReady;
   useEffect(() => {
-    if (adminBlocked && path !== '/admin/ai' && path !== '/password') { window.history.replaceState(null, '', '/admin/ai'); navigate('/admin/ai'); }
+    if (adminBlocked && path !== '/settings/ai' && path !== '/password') { window.history.replaceState(null, '', '/settings/ai'); navigate('/settings/ai'); }
   }, [adminBlocked, path, navigate]);
 
   if (me === undefined) return null;
@@ -83,6 +83,7 @@ export function App() {
 
   const projectMatch = /^\/projects\/(\d+)(\/manage)?/.exec(path);
   const adminMatch = /^\/admin(?:\/(\w+))?/.exec(path);
+  const settingsMatch = /^\/settings(?:\/(\w+))?/.exec(path);
   return (
     <Ctx.Provider value={ctx}>
       <Header me={me} path={path} navigate={navigate} onLogout={() => { setMe(null); setNotice(null); }} />
@@ -90,7 +91,8 @@ export function App() {
         {path === '/password' ? <Login me={me} change fail={fail} onDone={(m, msg) => { setMe(m); if (msg) notify('success', msg); navigate('/'); }} />
           : !me.aiReady && me.role !== 'admin' ? <div className="rounded-lg border border-warn bg-[#FFF6EB] px-4 py-3 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>
           : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} manage={!!projectMatch[2]} />
-          : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'ai'} />
+          : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'usage'} />
+          : settingsMatch && me.role === 'admin' ? <Settings tab={settingsMatch[1] ?? 'ai'} />
           : <ProjectList />}
       </main>
       {job && <JobModal job={job.view} title={job.title} onClose={() => setJob(null)} />}

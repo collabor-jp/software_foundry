@@ -171,7 +171,7 @@ CREATE TABLE IF NOT EXISTS findings (
   CHECK (is_acceptance = 0 OR action = 'fix')
 );
 CREATE TABLE IF NOT EXISTS ai_settings (
-  target TEXT PRIMARY KEY CHECK (target IN ('factory', 'app')),
+  target TEXT PRIMARY KEY CHECK (target = 'factory'), -- B-028 作ったアプリの中で使う AI は持たない（前に作ったデータベースの行は起動したときに消す）
   provider TEXT NOT NULL CHECK (provider IN ('aoai', 'anthropic')),
   endpoint TEXT,
   deployment TEXT,

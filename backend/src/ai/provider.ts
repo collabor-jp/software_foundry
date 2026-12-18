@@ -1,7 +1,7 @@
 import type { AiSetting, AiTarget } from '../../../shared/types.js';
 import { AI_PROVIDER } from '../config.js';
 import * as data from '../db.js';
-import { getSecret } from '../aws.js';
+import { deleteSecret, getSecret } from '../aws.js';
 import { conflict } from '../errors.js';
 import { MSG } from '../messages.js';
 import { nowIso } from '../dates.js';
@@ -35,11 +35,9 @@ export async function runAi(project: AiProject, task: AiTask, progress: Progress
   return normalize(task, await runner(s).run(s, key, project, task, prompt, progress));
 }
 
-const TARGETS: AiTarget[] = ['factory', 'app'];
-
-// BR-26 2 つの生成 AI の設定が、どちらも接続できたと記録されているか
+// BR-26 ファクトリーが使う生成 AI の設定が、接続できたと記録されているか
 export function aiReady(): boolean {
-  return TARGETS.every((target) => !!data.findOne<AiSetting>('ai_settings', { target })?.verifiedAt);
+  return !!data.findOne<AiSetting>('ai_settings', { target: 'factory' })?.verifiedAt;
 }
 export function requireAiReady(): void {
   if (!aiReady()) throw conflict(MSG.E43);
@@ -50,16 +48,23 @@ export function recordVerify(target: AiTarget, r: { ok: boolean; message: string
   data.update('ai_settings', { target }, { verifiedAt: r.ok ? nowIso() : null, verifyError: r.ok ? null : r.message });
 }
 
-// FR-09 保存してある 2 つの設定の接続を確かめ直す（起動したとき・AI の処理が失敗したとき）
+// FR-09 保存してある設定の接続を確かめ直す（起動したとき・AI の処理が失敗したとき）
 export async function verifyAll(): Promise<void> {
-  for (const target of TARGETS) {
-    const s = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target });
-    if (!s) continue;
-    let r: { ok: boolean; message: string };
-    try { r = await testConnection(s, await getSecret(s.secretRef)); } catch (e) { r = { ok: false, message: (e as Error).message }; }
-    recordVerify(target, r);
-    log(`ai verify target=${target} ok=${r.ok}`);
-  }
+  const s = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target: 'factory' });
+  if (!s) return;
+  let r: { ok: boolean; message: string };
+  try { r = await testConnection(s, await getSecret(s.secretRef)); } catch (e) { r = { ok: false, message: (e as Error).message }; }
+  recordVerify('factory', r);
+  log(`ai verify target=factory ok=${r.ok}`);
+}
+
+// B-028 作ったアプリの中で使う AI の設定はファクトリーで持たない。前に保存した行と API キーを、起動したときに消す
+export async function dropAppSetting(): Promise<void> {
+  const s = data.findOne<{ secretRef: string }>('ai_settings', { target: 'app' });
+  if (!s) return;
+  await deleteSecret(s.secretRef);
+  data.remove('ai_settings', { target: 'app' });
+  log('ai_settings の app の設定を消しました（B-028）');
 }
 
 export async function testConnection(s: AiSetting, apiKey: string): Promise<{ ok: boolean; message: string }> {

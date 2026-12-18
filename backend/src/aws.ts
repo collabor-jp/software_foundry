@@ -3,7 +3,7 @@ import path from 'node:path';
 import { CodeBuildClient, StartBuildCommand, BatchGetBuildsCommand } from '@aws-sdk/client-codebuild';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { GetSecretValueCommand, PutSecretValueCommand, CreateSecretCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { GetSecretValueCommand, PutSecretValueCommand, CreateSecretCommand, DeleteSecretCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { CODEBUILD_PROJECT, INFRA_MODE, RELEASES, WORK_DIR } from './config.js';
 
 // INFRA_MODE=local では、S3・CodeBuild・Secrets Manager の代わりにローカルのフォルダを使う
@@ -34,6 +34,17 @@ export async function putSecret(name: string, value: string): Promise<void> {
   } catch {
     await client.send(new CreateSecretCommand({ Name: name, SecretString: value }));
   }
+}
+
+export async function deleteSecret(name: string): Promise<void> {
+  if (INFRA_MODE !== 'aws') {
+    const all = readLocalSecrets();
+    if (!(name in all)) return;
+    delete all[name];
+    fs.writeFileSync(localSecrets, JSON.stringify(all), { mode: 0o600 });
+    return;
+  }
+  await new SecretsManagerClient({ region }).send(new DeleteSecretCommand({ SecretId: name, ForceDeleteWithoutRecovery: true }));
 }
 
 // 配布版（.exe）を作り、S3 に置く。返すのは置き場のキー

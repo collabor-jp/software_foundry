@@ -41,7 +41,7 @@ docker network create factory-sandbox
 | `RELEASE_BUCKET` | S3 のバケットの名前 |
 | `CODEBUILD_PROJECT` | CodeBuild のプロジェクトの名前 |
 
-API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、管理画面の「生成 AI の設定」から入れる）。
+API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「設定」の「接続設定（AIプロバイダー）」から入れる）。
 
 ## 4. 起動
 
