@@ -24,6 +24,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .t td{padding:10px 12px;border-bottom:1px solid #EBECED;vertical-align:top;background:#FFFFFF}
 .t tbody tr:last-child td{border-bottom:none}
 @keyframes spin{to{transform:rotate(360deg)}}
+@keyframes confetti{0%{transform:translate(0,0) rotate(0);opacity:1}45%{transform:translate(var(--dx),var(--up)) rotate(calc(var(--r) * .5));opacity:1}100%{transform:translate(calc(var(--dx) * 1.4),calc(var(--up) + 260px)) rotate(var(--r));opacity:0}}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </helmet>
@@ -135,7 +136,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </nav>
 
 <!-- 中: いまのステップ -->
-<section style="flex:1 1 480px;min-width:0;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;height:calc(100vh - 137px);box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
+<section style="position:relative;flex:1 1 480px;min-width:0;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;height:calc(100vh - 137px);box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
+<!-- 次へ進めるようになったときの紙吹雪（B-045。枠の下端の、ステップの番号の数だけの箇所から吹き出す。操作は止めない） -->
+<sc-if value="{{confettiOn}}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position:absolute;inset:0;z-index:20;pointer-events:none;overflow:hidden">
+<sc-for list="{{confettiPieces}}" as="cf" hint-placeholder-count="24"><span style="position:absolute;bottom:0;left:{{cf.x}};width:{{cf.w}};height:{{cf.h}};background:{{cf.c}};--dx:{{cf.dx}};--up:{{cf.up}};--r:{{cf.r}};animation:confetti 2.4s cubic-bezier(.2,.7,.4,1) {{cf.delay}} both"></span></sc-for>
+</div>
+</sc-if>
 <div style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:24px">
 <sc-if value="{{historyOpen}}" hint-placeholder-val="{{ false }}">
 <div aria-label="プロジェクトの管理">
@@ -1042,6 +1049,11 @@ class Component extends DCLogic {
       else this.setState({task:Object.assign({}, tk, {i:tk.i + 1})});
     }, 900);
   }
+  // B-045 紙吹雪を出して、2.5 秒で消す（画面イメージでは 1. のチェックで見せる）
+  confetti(n){
+    const cs = ['#298737','#8BC34A','#FFC107','#FF7043','#29B6F6','#AB47BC'], out = [];
+    for (let k = 0; k < n; k++) for (let i = 0; i < 24; i++) { const a = (Math.random() - .5) * 1.4; out.push({x: ((k + 1) * 100 / (n + 1)) + '%', w: (6 + Math.floor(Math.random() * 5)) + 'px', h: (6 + Math.floor(Math.random() * 5)) + 'px', c: cs[i % cs.length], dx: Math.round(Math.sin(a) * 260) + 'px', up: -Math.round(220 + Math.random() * 200) + 'px', r: Math.round(360 + Math.random() * 540) + 'deg', delay: Math.round(Math.random() * 120) + 'ms'}); }
+    clearTimeout(this._cf); this.setState({confetti:out}); this._cf = setTimeout(() => this.setState({confetti:null}), 2500); }
   stream(lines, done){
     clearInterval(this._lg); let k = 0; const pid = this.state.pid;
     this._lg = setInterval(() => {
@@ -1234,6 +1246,8 @@ class Component extends DCLogic {
           () => this.upd(p => { p.cur = h.step; p.hours = p.hours.map((x, i) => i >= h.step ? null : x); if (h.step < 5) p.loop = false; return this.addHist(p, '履歴から「' + h.text + '」の状態に戻した'); }, {historyOpen:false}))}}) }; }),
       navOpen: st.navOpen, navClosed: !st.navOpen, navWidth: st.navOpen ? '280px' : '64px', toggleNav: () => this.setState({navOpen: !st.navOpen}),
       phases, railSteps,
+      // B-045 次へ進めるようになったときの紙吹雪（ステップの番号の数だけの箇所から）
+      confettiOn: !!st.confetti, confettiPieces: st.confetti || [],
       introOpen: !!st.intro, introTitle: (vs + 1) + '. ' + STEPS[vs].name + 'を始めます', introSummary: INTROS[vs].summary, introDone: INTROS[vs].done,
       introFlow: INTROS[vs].flow.map((f, i, a) => ({no: i + 1, name: f[0], text: f[1], line: i < a.length - 1 ? '#E7F5E9' : 'transparent'})),
       introOk: st.intro === 'again' ? '閉じる' : '始める', introClose: () => this.setState({intro:null}), introAgain: () => this.setState({intro:'again'}),
@@ -1410,7 +1424,7 @@ class Component extends DCLogic {
         if (blockMsg) { this.setState({footErr:true}); return; }
         const cur = P.cur;
         this.run('「' + STEPS[cur].name + '」の内容をチェックしています', ['入力した内容を確かめています'].concat(STEPS[cur].work),
-          () => { this.upd(p => { p.checked = true; return this.addHist(p, STEPS[cur].name + 'の内容をチェックした'); }, {footErr:false}, true); });
+          () => { this.upd(p => { p.checked = true; return this.addHist(p, STEPS[cur].name + 'の内容をチェックした'); }, {footErr:false}, true); this.confetti(cur + 1); });
       },
       protoSub0: P.protoSub === 0, protoSub1: P.protoSub === 1,
       protoMade: P.protoVer > 0,
