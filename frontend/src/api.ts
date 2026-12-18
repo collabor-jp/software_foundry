@@ -1,7 +1,11 @@
 import type { ApiErrorBody, JobRef, JobView } from '../../shared/types';
 
+// B-056 画面・API は、社内の ALB で割り当てられたパス（例: /factory）の下にある
+export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+const API = `${BASE}/api`;
+
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public details: string[] = []) {
+  constructor(public status: number, message: string, public details: string[] = [], public field?: ApiErrorBody['field']) {
     super(message);
   }
 }
@@ -22,22 +26,22 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   } catch {
     throw new ApiError(0, '処理に失敗しました。（サーバーにつながりません）');
   }
-  if (res.status === 401 && url !== '/api/auth/login') window.dispatchEvent(new CustomEvent('factory:logout'));
+  if (res.status === 401 && url !== `${API}/auth/login`) window.dispatchEvent(new CustomEvent('factory:logout'));
   if (!res.ok) {
     const b = (await res.json().catch(() => ({ error: '処理に失敗しました。' }))) as ApiErrorBody;
-    throw new ApiError(res.status, b.error, b.details ?? []);
+    throw new ApiError(res.status, b.error, b.details ?? [], b.field);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 
 export const api = {
-  get: <T>(url: string) => request<T>('GET', `/api${url}`),
-  post: <T>(url: string, body?: unknown) => request<T>('POST', `/api${url}`, body ?? {}),
-  put: <T>(url: string, body?: unknown) => request<T>('PUT', `/api${url}`, body ?? {}),
-  patch: <T>(url: string, body?: unknown) => request<T>('PATCH', `/api${url}`, body ?? {}),
-  delete: <T>(url: string) => request<T>('DELETE', `/api${url}`),
-  upload: <T>(url: string, form: FormData) => request<T>('POST', `/api${url}`, form),
+  get: <T>(url: string) => request<T>('GET', `${API}${url}`),
+  post: <T>(url: string, body?: unknown) => request<T>('POST', `${API}${url}`, body ?? {}),
+  put: <T>(url: string, body?: unknown) => request<T>('PUT', `${API}${url}`, body ?? {}),
+  patch: <T>(url: string, body?: unknown) => request<T>('PATCH', `${API}${url}`, body ?? {}),
+  delete: <T>(url: string, body?: unknown) => request<T>('DELETE', `${API}${url}`, body),
+  upload: <T>(url: string, form: FormData) => request<T>('POST', `${API}${url}`, form),
 };
 
 export const isJob = (x: unknown): x is JobRef => typeof x === 'object' && x !== null && 'jobId' in x;

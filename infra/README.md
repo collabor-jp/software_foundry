@@ -4,7 +4,7 @@
 
 | デプロイ先 | 作る人 | 中身 |
 |---|---|---|
-| 検証用の環境 | 開発者（別のアカウント。`infra/verify-env.yaml` の CloudFormation で作り、使わないときは消す） | 社内の環境と同じ制約（internal の ALB・プライベートのサブネット・外への通信を 80・443 番だけに絞る・SSM だけで入る）で、開発と動作確認に使う |
+| 検証用の環境 | 開発者（別のアカウント。`infra/verify-env.yaml` の CloudFormation で作り、使わないときは消す） | 社内の環境と同じ制約（internal の ALB をパス `/factory` で使う・プライベートのサブネット・外への通信を 80・443 番だけに絞る・SSM だけで入る）で、開発と動作確認に使う |
 | 社内の環境 | IT 部門（社内のアカウント） | 業務担当者が使う。検証用の環境で確かめたイメージだけを動かす |
 
 イメージは、開発のパソコンで作って検証用の環境の ECR に置き、検証用の環境で確かめてから、開発者が同じダイジェストのまま社内の ECR に写す。サーバーは ECR から取って起動するだけで、npm・Docker Hub・mcr に届かなくてよい。
@@ -15,16 +15,16 @@
 
 | もの | 用途 |
 |---|---|
-| EC2 1 台（Ubuntu 24.04・x86_64・メモリ 16GB・EBS 100GiB） | ファクトリーのコンテナ（バックエンドと画面）、AI の作業とプレビューの隔離のコンテナ |
-| ECR のリポジトリ `factory`・`factory-sandbox` | ファクトリーと隔離のコンテナのイメージ（B-055） |
-| ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。ALB から EC2 の 3001 番へ。ヘルスチェックは `/api/health` |
+| EC2 1 台（Ubuntu 24.04・x86_64・メモリ 16GB・EBS 100GiB） | リバースプロキシ（nginx）とファクトリー（バックエンドと画面）のコンテナ、AI の作業とプレビューの隔離のコンテナ |
+| ECR のリポジトリ `factory`・`factory-sandbox`・`factory-proxy` | ファクトリー・隔離のコンテナ・リバースプロキシのイメージ（B-055・B-056） |
+| ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。社内のほかのアプリと共有の ALB・ホスト名・HTTPS のリスナーに、ルール（パス `/factory` と `/factory/*`）を 1 つだけ IT 部門に申請し、EC2 の 80 番（リバースプロキシ）に送る。ヘルスチェックは `/factory/api/health`。ALB のセキュリティグループの送信のルールがアプリごとに絞られている環境では、EC2 の 80 番への送信のルールも申請する（B-056） |
 | S3 のバケット | 配布版（`releases/`）とデータベースのバックアップ（`backup/`） |
 | CodeBuild のプロジェクト（Windows のイメージ） | 配布版を作る（`infra/buildspec-windows.yml`）。検証用の環境には作らない（B-039 で配布版をやめるため） |
 | Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32） |
 | GitHub の Organization | プロジェクトごとのリポジトリ（検証用の環境では、検証用の Organization） |
 | CloudWatch Logs | バックエンドのログ（ロググループ `factory`） |
 
-EC2 の IAM ロールには、SSM で入る権限（`AmazonSSMManagedInstanceCore`）、上の S3・CodeBuild・Secrets Manager を使う権限、CloudWatch Logs に書く権限、ECR の 2 つのリポジトリから取る権限（`ecr:GetAuthorizationToken`・`ecr:BatchGetImage`・`ecr:GetDownloadUrlForLayer`）だけを付ける。push の権限は付けない。SSH（22 番）は開けない。
+EC2 の IAM ロールには、SSM で入る権限（`AmazonSSMManagedInstanceCore`）、上の S3・CodeBuild・Secrets Manager を使う権限、CloudWatch Logs に書く権限、ECR の 3 つのリポジトリから取る権限（`ecr:GetAuthorizationToken`・`ecr:BatchGetImage`・`ecr:GetDownloadUrlForLayer`）だけを付ける。push の権限は付けない。SSH（22 番）は開けない。
 
 ## 2. イメージを作る（開発のパソコン）
 
@@ -36,8 +36,10 @@ TAG=$(git rev-parse --short HEAD)
 aws ecr get-login-password --profile （検証用のプロファイル） | docker login -u AWS --password-stdin $VERIFY
 docker buildx build --platform linux/amd64 --provenance=false -f infra/factory.Dockerfile -t $VERIFY/factory:$TAG --push .
 docker buildx build --platform linux/amd64 --provenance=false -f infra/sandbox.Dockerfile -t $VERIFY/factory-sandbox:$TAG --push .
+docker buildx build --platform linux/amd64 --provenance=false -f infra/proxy.Dockerfile -t $VERIFY/factory-proxy:$TAG --push .
 docker buildx imagetools inspect $VERIFY/factory:$TAG           # Digest: の sha256:… を控える
 docker buildx imagetools inspect $VERIFY/factory-sandbox:$TAG
+docker buildx imagetools inspect $VERIFY/factory-proxy:$TAG
 ```
 
 サーバーの `.env` には、タグではなく、控えたダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。
@@ -50,11 +52,11 @@ aws cloudformation deploy --profile （検証用のプロファイル） --stack
 aws cloudformation describe-stacks --profile （検証用のプロファイル） --stack-name factory-verify --query 'Stacks[0].Outputs'
 ```
 
-- VPC・サブネット・NAT・VPC エンドポイント・internal の ALB・EC2・IAM ロール・ECR の 2 つのリポジトリ・S3 のバケットを作る。EC2 には Docker・Compose・`amazon-ecr-credential-helper` を入れておく（UserData）
+- VPC・サブネット・NAT・VPC エンドポイント・internal の ALB（パス `/factory` と `/factory/*` のルールで EC2 の 80 番へ送る。ほかのパスは 404）・EC2・IAM ロール・ECR の 3 つのリポジトリ・S3 のバケットを作る。EC2 には Docker・Compose・`amazon-ecr-credential-helper` を入れておく（UserData）
 - ALB の証明書は、パラメーター `CertificateArn` に ACM の証明書を渡すと HTTPS で受ける。空なら HTTP の 80 番で受ける（ALB は internal で、届くのは SSM のポートフォワードを使う開発者だけのため）
 - ECR のリポジトリは作った後に空なので、続けて「2. イメージを作る」で push してから、「4. ファクトリーを置く」に進む
 - 使わないときは、S3 のバケットを空にしてから（`aws s3 rm s3://（出力の ReleaseBucket） --recursive`）、`aws cloudformation delete-stack --profile （検証用のプロファイル） --stack-name factory-verify` で消す（ECR のイメージも消える。NAT と VPC エンドポイントは動かしておくだけで費用がかかる）
-- 手元のブラウザから入るときは、SSM のポートフォワードで ALB につなぐ（出力の `PortForwardCommand`）。`http://localhost:8080` を開く
+- 手元のブラウザから入るときは、SSM のポートフォワードで ALB につなぐ（出力の `PortForwardCommand`）。`http://localhost:8080/factory/` を開く
 
 ## 4. ファクトリーを置く（サーバー）
 
@@ -84,15 +86,14 @@ sudo docker network create factory-sandbox
 |---|---|
 | `FACTORY_IMAGE` | ファクトリーのイメージ（`（ECR）/factory@sha256:…`。B-055） |
 | `SANDBOX_IMAGE` | 隔離のコンテナのイメージ（`（ECR）/factory-sandbox@sha256:…`。B-055） |
-| `HOST` | `0.0.0.0`（ALB からだけ届くよう、セキュリティグループで絞る） |
+| `PROXY_IMAGE` | リバースプロキシのイメージ（`（ECR）/factory-proxy@sha256:…`。B-056） |
 | `FACTORY_DATA` | `/opt/factory/data`（データベース・作業場所・バックアップ。ホストとコンテナで同じパスにする） |
-| `PREVIEW_DOMAIN` | プレビューの URL のドメイン（検証用の環境は `localhost`。ポートフォワードの `http://p番号-プロジェクト名.preview.localhost:8080` で開く） |
 | `AWS_REGION` | `ap-northeast-1` など（ログを CloudWatch Logs のロググループ `factory` に送るのにも使う） |
 | `GITHUB_ORG` | GitHub の Organization の名前 |
 | `RELEASE_BUCKET` | S3 のバケットの名前 |
 | `CODEBUILD_PROJECT` | CodeBuild のプロジェクトの名前（検証用の環境では書かない） |
 
-`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。
+`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。ファクトリーは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パスは `/factory`（`BASE_PATH`）のまま変えない（画面はイメージを作るときのパスで作るため。B-056）。
 
 API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「設定」の「接続設定（AIプロバイダー）」から入れる）。
 
@@ -100,13 +101,13 @@ API キー・トークンは環境変数やファイルに書かず、Secrets Ma
 
 ```sh
 cd /opt/factory
-sudo docker compose --profile pull pull                  # ファクトリーと隔離のコンテナのイメージを ECR から取る
+sudo docker compose --profile pull pull                  # ファクトリー・リバースプロキシ・隔離のコンテナのイメージを ECR から取る
 sudo docker compose up -d                                # 起動する。止まったら Docker が起動し直す
 sudo docker compose exec factory npm run create-admin -- admin 管理者の氏名   # 最初の 1 回だけ。仮のパスワードが出るので、それでログインして変える（FR-102）
 ```
 
 - 止めるとき: `sudo docker compose down`（データは `FACTORY_DATA` に残る）
-- 確かめるとき: ALB の URL でログインし、プロジェクトの「プレビューを開く ↗」で作ったアプリの画面が出ること（AC-96。自動のテストは開発のパソコンで流す。`docs/implementation.md` の「テストの方針」）
+- 確かめるとき: ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、プロジェクトの「プレビューを開く ↗」で作ったアプリの画面が出ること（AC-96。自動のテストは開発のパソコンで流す。`docs/implementation.md` の「テストの方針」）
 
 ## 7. 社内の環境に出す（開発者）
 
@@ -115,7 +116,7 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 ```sh
 CORP=（社内のアカウント ID）.dkr.ecr.ap-northeast-1.amazonaws.com
 aws ecr get-login-password --profile （社内のプロファイル） | docker login -u AWS --password-stdin $CORP
-for NAME in factory factory-sandbox; do
+for NAME in factory factory-sandbox factory-proxy; do
   DIGEST=（2. で控えた $NAME の sha256:…）
   docker pull --platform linux/amd64 $VERIFY/$NAME@$DIGEST
   docker tag $VERIFY/$NAME@$DIGEST $CORP/$NAME:$TAG
@@ -123,7 +124,7 @@ for NAME in factory factory-sandbox; do
 done
 ```
 
-社内のサーバーでは、`.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE` を社内の ECR の同じダイジェストに書き、「4. ファクトリーを置く」の `compose.yaml` の取り出しと「6. 起動」を行う。
+社内のサーバーでは、`.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE`・`PROXY_IMAGE` を社内の ECR の同じダイジェストに書き、「4. ファクトリーを置く」の `compose.yaml` の取り出しと「6. 起動」を行う。
 
 ## 8. 新しい版にする
 

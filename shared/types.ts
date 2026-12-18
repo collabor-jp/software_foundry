@@ -92,11 +92,13 @@ export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean;
 export interface BacklogInput { text: string; }
 export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
-export interface AiSettingInput { provider: AiProvider; endpoint?: string; apiKey?: string; deployment?: string; apiVersion?: string; model?: string; }
-export interface UserInput { loginId: string; name: string; role: Role; }
+// BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
+export interface ReauthInput { password: string; }
+export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; deployment?: string; apiVersion?: string; model?: string; }
+export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 
 // ===== 共通（エラーの本文） =====
-export interface ApiErrorBody { error: string; details?: string[]; }
+export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）
 
 // ===== バックエンドの処理の記録（管理画面「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';

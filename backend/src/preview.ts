@@ -1,17 +1,16 @@
-import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import type { Project, User } from '../../shared/types.js';
-import { currentUser } from './auth.js';
-import { INFRA_MODE, PORT, PREVIEW_DOMAIN, PREVIEW_IDLE_MINUTES, PREVIEW_MAX, SANDBOX_IMAGE } from './config.js';
+import { COOKIE as AUTH_COOKIE, currentUser } from './auth.js';
+import { BASE_PATH, PREVIEW_IDLE_MINUTES, PREVIEW_MAX, SANDBOX_IMAGE } from './config.js';
 import * as data from './db.js';
 import { conflict } from './errors.js';
 import { log, logError, run } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
 
-// ===== プロトタイプ（/preview/:id/prototype/）。作った人と管理者だけが開ける =====
+// ===== プロトタイプ（/factory/preview/:id/prototype/）。作った人と管理者だけが開ける =====
 export function servePreview(req: Request, res: Response): void {
   const user = currentUser(req) as User | undefined;
   const id = Number(req.params.id);
@@ -25,25 +24,18 @@ export function servePreview(req: Request, res: Response): void {
     res.status(404).send('まだできていません');
     return;
   }
-  res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data:; frame-ancestors 'none'");
+  // B-056 同じオリジンなので、AI が作った画面からファクトリーの API を呼ばせない
+  res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data:; connect-src 'none'; form-action 'none'; frame-ancestors 'none'");
   res.type('html').send(html);
 }
 
 // ===== 作ったアプリのプレビュー（B-026・FR-64） =====
-// プロジェクトごとの Docker のコンテナで動かし、p{id}-{プロジェクト名}.preview.{ドメイン} への接続を中継する
-// （ホスト名に _ と大文字は使えないので、小文字にして _ を - に替え、重ならないよう先頭に p{id} を付ける）
-const COOKIE = 'factory_preview';
-const SESSION_MS = 8 * 3_600_000;
+// プロジェクトごとの Docker のコンテナで動かし、/factory/preview/p{id}/ への接続を中継する（B-056）
 const START_TIMEOUT_MS = 180_000;
-const label = (p: Project) => `p${p.id}-${p.folder.toLowerCase().replace(/_/g, '-')}`;
-const hostOf = (p: Project) => `${label(p)}.preview.${PREVIEW_DOMAIN}`;
-const originOf = (p: Project) => (INFRA_MODE === 'aws' ? `https://${hostOf(p)}` : `http://${hostOf(p)}:${PORT}`);
-const HOST_RE = new RegExp(`^p(\\d+)-[a-z0-9-]+\\.preview\\.${PREVIEW_DOMAIN.replace(/\./g, '\\.')}$`);
+const pathOf = (projectId: number) => `${BASE_PATH}/preview/p${projectId}`;
 
 interface Running { port: number; lastUsed: number; }
 const running = new Map<number, Running>();
-const tokens = new Map<string, { projectId: number; exp: number }>();
-const sessions = new Map<string, { projectId: number; exp: number }>();
 const starting = new Map<number, Promise<number>>();
 
 const docker = (args: string[]) => run('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -62,7 +54,7 @@ const runner = {
     try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
     // 作業場所の app/ だけを入れる。メモリ 512MB・CPU 1 つまで。ホストの 127.0.0.1 の空いた番号にだけ公開する（docs/security.md 7.4.）
     docker(['run', '-d', '--name', name, '--memory', '512m', '--cpus', '1', '--network', 'factory-sandbox',
-      '-p', '127.0.0.1::3000', '-e', 'PORT=3000', '-v', `${path.join(ws.dir(projectId), 'app')}:/work`, '-w', '/work', SANDBOX_IMAGE,
+      '-p', '127.0.0.1::3000', '-e', 'PORT=3000', '-e', `BASE_PATH=${pathOf(projectId)}`, '-v', `${path.join(ws.dir(projectId), 'app')}:/work`, '-w', '/work', SANDBOX_IMAGE,
       'sh', '-c', '(npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npm start']);
     const port = Number(/:(\d+)\s*$/m.exec(docker(['port', name, '3000']))?.[1]);
     const until = Date.now() + START_TIMEOUT_MS;
@@ -142,46 +134,48 @@ export async function restartPreview(p: Project): Promise<string | null> {
   }
 }
 
-// 起動し（動いていればそのまま）、1 回だけ・60 秒だけ使える合言葉を付けた URL を返す（BR-02 は呼ぶ側で確かめる）
+// 起動し（動いていればそのまま）、開く URL を返す（BR-02 は呼ぶ側で確かめる）
 export async function startPreview(p: Project): Promise<string> {
   await ensureRunning(p);
-  const token = crypto.randomBytes(24).toString('base64url');
-  tokens.set(token, { projectId: p.id, exp: Date.now() + 60_000 });
-  return `${originOf(p)}/__factory/enter?token=${token}`;
+  return `${pathOf(p.id)}/`;
 }
 
-function cookieOf(req: Request): string | undefined {
-  return (req.headers.cookie ?? '').split(';').map((c) => c.trim().split('=')).find(([k]) => k === COOKIE)?.[1];
+// B-056 プレビュー（/factory/preview/p{id}/）への接続：ファクトリーのログインと BR-02 を確かめ、パスを変えずにコンテナへ中継する。
+// 同じオリジンなので、作ったアプリにファクトリーのクッキーを渡さず、ファクトリーに効く応答の見出しを外す（docs/security.md 7.1.）
+const ESCAPED_BASE = BASE_PATH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PREFIX_RE = new RegExp(`^${ESCAPED_BASE}/preview/p(\\d+)(/|\\?|$)`);
+const DROP_HEADERS = ['service-worker-allowed', 'clear-site-data'];
+
+function cookiePath(c: string): string | undefined {
+  return /;\s*path=([^;]*)/i.exec(c)?.[1]?.trim();
 }
 
-// プレビューのドメインへの接続：合言葉をクッキーに替え、クッキーを確かめてコンテナへ中継する
-export function previewHost(req: Request, res: Response, next: NextFunction): void {
-  const m = HOST_RE.exec(req.hostname ?? '');
+export function previewRelay(req: Request, res: Response, next: NextFunction): void {
+  const m = PREFIX_RE.exec(req.originalUrl);
   if (!m) { next(); return; }
   const projectId = Number(m[1]);
-  const notFound = () => { res.status(404).type('text').send('見つかりません。ファクトリーで「プレビューを開く ↗」を押してください'); };
-  if (req.path === '/__factory/enter') {
-    const t = tokens.get(String(req.query.token ?? ''));
-    tokens.delete(String(req.query.token ?? ''));
-    if (!t || t.projectId !== projectId || t.exp < Date.now()) { notFound(); return; }
-    const sid = crypto.randomBytes(24).toString('base64url');
-    sessions.set(sid, { projectId, exp: Date.now() + SESSION_MS });
-    res.cookie(COOKIE, sid, { httpOnly: true, secure: INFRA_MODE === 'aws', sameSite: 'lax', maxAge: SESSION_MS, path: '/' });
-    res.redirect(302, '/');
+  const prefix = `${BASE_PATH}/preview/p${projectId}/`;
+  const user = currentUser(req);
+  const p = data.findOne<Project>('projects', { id: projectId });
+  if (!user || !p || (p.ownerId !== user.id && user.role !== 'admin')) {
+    res.status(404).type('text').send('見つかりません。ファクトリーで「プレビューを開く ↗」を押してください');
     return;
   }
-  const s = sessions.get(cookieOf(req) ?? '');
-  if (!s || s.projectId !== projectId || s.exp < Date.now()) { notFound(); return; }
+  if (m[2] !== '/') { res.redirect(301, prefix); return; }
   const r = running.get(projectId);
   if (!r) { res.status(503).type('text').send('プレビューは止まっています。ファクトリーで「プレビューを開く ↗」を押してください'); return; }
   r.lastUsed = Date.now();
-  // ファクトリーのクッキーは、作ったアプリに渡さない
-  const cookie = (req.headers.cookie ?? '').split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith(`${COOKIE}=`)).join('; ');
+  const cookie = (req.headers.cookie ?? '').split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith(`${AUTH_COOKIE}=`)).join('; ');
   const headers: http.OutgoingHttpHeaders = { ...req.headers, host: `127.0.0.1:${r.port}` };
   delete headers.cookie;
   if (cookie) headers.cookie = cookie;
   const up = http.request({ host: '127.0.0.1', port: r.port, method: req.method, path: req.originalUrl, headers }, (ur) => {
-    res.writeHead(ur.statusCode ?? 502, ur.headers);
+    const out = { ...ur.headers };
+    for (const h of DROP_HEADERS) delete out[h];
+    // Path を書かない Set-Cookie は、そのリクエストのパスの下になるので、プレビューの外には届かない
+    const set = (ur.headers['set-cookie'] ?? []).filter((c) => { const cp = cookiePath(c); return cp === undefined || `${cp.replace(/\/$/, '')}/`.startsWith(prefix); });
+    if (set.length) out['set-cookie'] = set; else delete out['set-cookie'];
+    res.writeHead(ur.statusCode ?? 502, out);
     ur.pipe(res);
   });
   up.on('error', () => { if (!res.headersSent) res.status(502).type('text').send('プレビューに届きませんでした。ファクトリーで「プレビューを開く ↗」を押し直してください'); });
@@ -195,7 +189,5 @@ export function startPreviewSweeper(): void {
   setInterval(() => {
     const now = Date.now();
     for (const [id, r] of running) if (now - r.lastUsed > idleMs) stopPreview(id, `${PREVIEW_IDLE_MINUTES} 分使われなかったため`);
-    for (const [k, t] of tokens) if (t.exp < now) tokens.delete(k);
-    for (const [k, s] of sessions) if (s.exp < now) sessions.delete(k);
   }, Math.min(60_000, Math.max(1000, idleMs / 4))).unref();
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, BASE } from '../api';
 import { Button, Check, Req, Tabs, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 
@@ -68,7 +68,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
           <div className="w-64 pt-7">
             {!rel ? <Button onClick={make} disabled={busy || p.readOnly} className="w-full">配布版を作る</Button> : (
               <div className="flex flex-col gap-3">
-                <a href={`/api/projects/${p.id}/releases/${rel.id}/download`} download onClick={() => setTimeout(() => void reload(), 800)}
+                <a href={`${BASE}/api/projects/${p.id}/releases/${rel.id}/download`} download onClick={() => setTimeout(() => void reload(), 800)}
                   className="inline-flex h-10 items-center justify-center rounded-full bg-selected px-4 text-[13px] font-bold text-green no-underline" data-testid="download">⤓ {rel.fileName}</a>
                 <Check label={rel.checkLabel} checked={rel.checked} onChange={(v) => check({ checked: v })} disabled={!rel.downloaded || p.readOnly} hint="ダウンロードしてから付けられます" />
                 {!rel.downloaded && <span className="text-[12px] text-sub">ダウンロードしてから確かめます</span>}

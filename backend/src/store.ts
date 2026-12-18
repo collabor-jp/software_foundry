@@ -2,9 +2,9 @@ import type {
   AiSettingInput, AiSettingView, AnswerInput, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile,
   ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserView, AiSetting, FileKind, FixNeedsLayout,
+  ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
-import { ACCEPTANCE_TEST, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
+import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
 import { display, hoursBetween, nowIso, today } from './dates.js';
 import { bad, conflict, forbidden, notFound, rule, upstream } from './errors.js';
@@ -17,7 +17,7 @@ import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
 import { aiReady, recordVerify, runAi, settingOf, testConnection } from './ai/provider.js';
 import { putSecret, getSecret } from './aws.js';
-import { hashPassword, temporaryPassword } from './auth.js';
+import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
 
 // ===== 名前と固定の文 =====
@@ -180,7 +180,7 @@ export function projectView(user: User, p: Project): ProjectView {
   return {
     ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: STAGES[p.step - 1],
     readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[guideIdx] ?? guides[0] ?? '',
-    previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `/preview/${p.id}/prototype/` : null,
+    previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `${BASE_PATH}/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null,
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
@@ -214,10 +214,11 @@ function ownedForArchive(user: User, id: number): Project {
   if (p.ownerId !== user.id) throw user.role === 'admin' ? forbidden(MSG.E03) : notFound(MSG.E06);
   return p;
 }
-export function archiveProject(user: User, id: number): void {
+export function archiveProject(user: User, id: number, password: unknown): void {
   const p = ownedForArchive(user, id);
   if (p.archivedAt) return;
   if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
+  requireReauth(user, password); // BR-33
   stopPreview(id, 'アーカイブしたため');
   data.update('projects', { id }, { archivedAt: nowIso() });
 }
@@ -228,10 +229,11 @@ export function restoreProject(user: User, id: number): ProjectCard {
 }
 
 // BR-32 アーカイブしたものだけを削除する。リポジトリの名前を変えられなければ、何も消さない（FR-106。B-051）
-export async function deleteProject(user: User, id: number): Promise<void> {
+export async function deleteProject(user: User, id: number, password: unknown): Promise<void> {
   const p = ownedForArchive(user, id);
   if (!p.archivedAt) throw conflict(MSG.E46);
   if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
+  requireReauth(user, password); // BR-33
   stopPreview(id, '削除したため');
   if (p.repoUrl) {
     try {
@@ -392,11 +394,12 @@ export function historyList(user: User, id: number): HistoryView[] {
   return rows.map((h, i) => ({ ...h, phase: phaseOf(h.step), stepName: `${h.step}. ${STEP_NAMES[h.step - 1]}`, isLatest: i === 0 }));
 }
 
-export function restore(user: User, id: number, historyId: number): ProjectView {
+export function restore(user: User, id: number, historyId: number, password: unknown): ProjectView {
   const p = own(user, id);
   if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
   const h = data.findOne<HistoryEntry & { snapshot: Partial<Project> }>('history', { id: historyId, projectId: id });
   if (!h) throw notFound(MSG.E06);
+  requireReauth(user, password); // BR-33
   ws.restore(id, h.commitSha);
   stopPreview(id, '前の状態に戻したため');
   data.tx(() => {
@@ -760,7 +763,7 @@ export async function openPreview(user: User, id: number): Promise<{ url: string
   if (p.step === 5) at(p, 5, [2]);
   else if (p.step === 6) at(p, 6, [2]);
   else throw rule(MSG.E23);
-  const url = await startPreview(p); // B-026 コンテナで起動し、1 回だけの合言葉を付けた URL
+  const url = await startPreview(p); // B-026 コンテナで起動し、開く URL（B-056）
   patch(data.findOne<Project>('projects', { id }) as Project, { previewOpened: true });
   return { url };
 }
@@ -1081,15 +1084,17 @@ function checkAiInput(target: string, input: AiSettingInput, needKey: boolean): 
 export async function saveAiSetting(user: User, target: string, input: AiSettingInput): Promise<AiSettingView> {
   const existing = data.findOne<AiSetting>('ai_settings', { target });
   checkAiInput(target, input, !existing);
+  requireReauth(user, input.password); // BR-33
   const secretRef = `factory/ai/${target}`;
   if (input.apiKey) await putSecret(secretRef, input.apiKey);
   data.upsertAiSetting({ target, provider: input.provider, endpoint: input.provider === 'aoai' ? input.endpoint : null, deployment: input.provider === 'aoai' ? input.deployment : null,
     apiVersion: input.provider === 'aoai' ? input.apiVersion : null, model: input.provider === 'anthropic' ? input.model : null, secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）
   return aiSettings().find((s) => s.target === target) as AiSettingView;
 }
-export async function testAiSetting(target: string, input: AiSettingInput): Promise<{ ok: boolean; message: string }> {
+export async function testAiSetting(user: User, target: string, input: AiSettingInput): Promise<{ ok: boolean; message: string }> {
   const existing = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target });
   checkAiInput(target, input, !existing);
+  requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない
   const savedKey = existing ? await getSecret(existing.secretRef) : '';
   const key = input.apiKey || savedKey;
   const s: AiSetting = { target: target as AiTarget, provider: input.provider, endpoint: input.endpoint ?? null, deployment: input.deployment ?? null, apiVersion: input.apiVersion ?? null, model: input.model ?? null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
@@ -1105,7 +1110,11 @@ export async function testAiSetting(target: string, input: AiSettingInput): Prom
 export function users(): UserView[] {
   return data.find<User>('users', {}, 'id').map((u) => ({ id: u.id, loginId: u.loginId, name: u.name, role: u.role, createdOn: u.createdOn, status: u.mustChangePassword ? '仮のパスワード' : '使用中' }));
 }
-export function createUser(input: { loginId: string; name: string; role: Role }): UserCreated {
+export function createUser(user: User, input: UserInput): UserCreated {
+  return addUser(input, () => requireReauth(user, input.password)); // BR-33
+}
+// 最初の管理者（npm run create-admin。FR-102）は、ログインしている人がいないので、パスワードの入れ直しをしない
+export function addUser(input: Omit<UserInput, 'password'>, beforeInsert: () => void = () => undefined): UserCreated {
   const d: string[] = [];
   const loginId = (input.loginId ?? '').trim();
   const name = (input.name ?? '').trim();
@@ -1114,6 +1123,7 @@ export function createUser(input: { loginId: string; name: string; role: Role })
   if (input.role !== 'member' && input.role !== 'admin') d.push('役割を選んでください');
   if (d.length) throw bad(MSG.E10, d);
   if (data.findOne<User>('users', { loginId })) throw rule(MSG.E26); // BR-21
+  beforeInsert();
   const pw = temporaryPassword();
   const id = data.insert('users', { loginId, name, role: input.role, passwordHash: hashPassword(pw), mustChangePassword: true, createdOn: today() });
   return { user: users().find((u) => u.id === id) as UserView, temporaryPassword: pw };

@@ -1,4 +1,4 @@
-# AWS の環境で、ファクトリーをコンテナで動かす（B-027・B-055・docs/design-architecture.md 3.1.・infra/README.md）
+# AWS の環境で、ファクトリーとリバースプロキシをコンテナで動かす（B-027・B-055・B-056・docs/design-architecture.md 3.1.・infra/README.md）
 # イメージは ECR から取るだけで、サーバーではビルドしない。取るのは docker compose --profile pull pull、起動は docker compose up -d
 # 設定は同じフォルダの .env に書く（秘密の情報は書かない）。このファイルはイメージの /app/compose.yaml にも入る
 services:
@@ -14,6 +14,8 @@ services:
       # BR-29 .env の書き忘れで、開発の動き（INFRA_MODE=local のローカルの代わり）にならないよう、ここに書く
       AI_PROVIDER: real
       INFRA_MODE: aws
+      # B-056 リバースプロキシからだけ受ける
+      HOST: 127.0.0.1
       DB_PATH: ${FACTORY_DATA:-/opt/factory/data}/app.db
       WORK_DIR: ${FACTORY_DATA:-/opt/factory/data}
     volumes:
@@ -21,6 +23,20 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       # 隔離とプレビューのコンテナに渡す -v のパスはホストの Docker が読むので、ホストと同じパスにする
       - ${FACTORY_DATA:-/opt/factory/data}:${FACTORY_DATA:-/opt/factory/data}
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:-ap-northeast-1}
+        awslogs-group: factory
+        awslogs-create-group: "true"
+  # B-056 社内の ALB から EC2 の 80 番で受け、ファクトリーに振り分ける。ファクトリーを更新して起動し直しても止まらない
+  proxy:
+    image: ${PROXY_IMAGE:?.env に PROXY_IMAGE（ECR のイメージのダイジェスト）を書いてください}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      FACTORY_PORT: ${PORT:-3001}
+      BASE_PATH: ${BASE_PATH:-/factory}
     logging:
       driver: awslogs
       options:

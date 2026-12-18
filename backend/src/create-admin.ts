@@ -2,7 +2,7 @@
 // 使い方: npm run create-admin -- ログインID 氏名
 import { DB_PATH } from './config.js';
 import { find } from './db.js';
-import { createUser } from './store.js';
+import { addUser } from './store.js';
 
 const [loginId, ...names] = process.argv.slice(2);
 if (find('users', {}).length) {
@@ -10,7 +10,7 @@ if (find('users', {}).length) {
   process.exit(1);
 }
 try {
-  const { temporaryPassword } = createUser({ loginId: loginId ?? '', name: names.join(' '), role: 'admin' });
+  const { temporaryPassword } = addUser({ loginId: loginId ?? '', name: names.join(' '), role: 'admin' });
   console.log(`管理者 ${loginId} を作りました。仮のパスワード（この 1 回だけ出します）: ${temporaryPassword}`);
 } catch (e) {
   const err = e as { message?: string; details?: string[] };

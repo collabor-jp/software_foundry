@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ProjectCard, ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, PhaseLabel, useApp } from '../components/ui';
+import { Button, Dialog, PhaseLabel, useApp, usePassword } from '../components/ui';
 import { dateTime } from '../format';
 
 // SC-01 プロジェクトの一覧
@@ -12,6 +12,7 @@ export function ProjectList() {
   const [archived, setArchived] = useState(false); // FR-100 アーカイブしたプロジェクトも表示する
   const [removing, setRemoving] = useState<ProjectCard | null>(null); // FR-106 削除の確認のダイアログ
   const [word, setWord] = useState('');
+  const pw = usePassword(); // BR-33
   const load = useCallback(() => { api.get<ProjectCard[]>(`/projects${archived ? '?archived=1' : ''}`).then(setCards, fail); }, [fail, archived]);
   useEffect(load, [load]);
 
@@ -27,11 +28,11 @@ export function ProjectList() {
   async function remove(c: ProjectCard) {
     setBusy(true);
     try {
-      await api.delete(`/projects/${c.id}`);
+      await api.delete(`/projects/${c.id}`, { password: pw.password });
       setRemoving(null);
       load();
     } catch (e) {
-      fail(e);
+      pw.fail(e);
     } finally {
       setBusy(false);
     }
@@ -78,7 +79,7 @@ export function ProjectList() {
             <div className="text-[13px]">いまのステップ: {c.stepName}</div>
             <div className="text-[12px] text-sub">{c.note}</div>
             <div className="mt-3 flex justify-end gap-2">{c.archived
-              ? <><Button variant="secondary" onClick={() => restore(c)}>通常のプロジェクトに戻す</Button><Button variant="danger" onClick={() => { setWord(''); setRemoving(c); }}>削除</Button></>
+              ? <><Button variant="secondary" onClick={() => restore(c)}>通常のプロジェクトに戻す</Button><Button variant="danger" onClick={() => { setWord(''); pw.reset(); setRemoving(c); }}>削除</Button></>
               : <Button variant="secondary" onClick={() => navigate(`/projects/${c.id}`)}>選択</Button>}</div>
           </article>
         ))}
@@ -86,7 +87,7 @@ export function ProjectList() {
       {removing && (() => {
         const expected = removing.folder || '削除';
         return (
-          <Dialog title="プロジェクトの削除" actions={<><Button variant="gray" onClick={() => setRemoving(null)}>キャンセル</Button><Button variant="danger" onClick={() => remove(removing)} disabled={busy || word !== expected}>削除</Button></>}>
+          <Dialog title="プロジェクトの削除" actions={<><Button variant="gray" onClick={() => setRemoving(null)}>キャンセル</Button><Button variant="danger" onClick={() => remove(removing)} disabled={busy || word !== expected || !pw.password}>削除</Button></>}>
             <p className="mt-0">削除すると元に戻せません。ファクトリーからプロジェクトのデータが消えます。GitHub のリポジトリは「{removing.folder || 'プロジェクト名'}-deleted-日時」に名前を変えて残します。</p>
             <dl className="m-0 mb-3 grid grid-cols-[110px_1fr] gap-y-1">
               <dt className="text-sub">アプリ名</dt><dd className="m-0">{removing.appName}</dd>
@@ -96,6 +97,7 @@ export function ProjectList() {
               <span className="mb-1 block">確かめるため、「{expected}」と入れてください</span>
               <input type="text" value={word} onChange={(e) => setWord(e.target.value)} aria-label="確かめの言葉" className="w-full" />
             </label>
+            {pw.field}
           </Dialog>
         );
       })()}

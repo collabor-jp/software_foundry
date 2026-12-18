@@ -22,8 +22,9 @@ export const HOST = process.env.HOST ?? '127.0.0.1';
 export const PORT = Number(process.env.PORT ?? 3001);
 export const FAKE_DELAY_MS = Number(process.env.FAKE_DELAY_MS ?? 300);
 export const GITHUB_ORG = process.env.GITHUB_ORG ?? '';
-// B-026 プレビュー：URL のドメインと、使われないコンテナを止めるまでの分・同時に動かす数【推測】
-export const PREVIEW_DOMAIN = process.env.PREVIEW_DOMAIN ?? 'localhost';
+// B-056 社内の ALB で割り当てられたパス。画面・API・プレビューをこの下で出す（画面はビルドのときの同じ値で作る）
+export const BASE_PATH = (process.env.BASE_PATH ?? '/factory').replace(/\/$/, '');
+// B-026 プレビュー：使われないコンテナを止めるまでの分・同時に動かす数【推測】
 export const PREVIEW_IDLE_MINUTES = Number(process.env.PREVIEW_IDLE_MINUTES ?? 60);
 export const PREVIEW_MAX = 10;
 // B-055 AWS の環境では ECR のイメージをダイジェストで渡す（infra/README.md）

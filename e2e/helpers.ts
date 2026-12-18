@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
 import type { FindingView, JobView, ProjectView, ReviewItemView, InterviewView, BacklogView, ReleaseView } from '../shared/types';
 
-export const BASE = 'http://localhost:5173';
+export const BASE = 'http://localhost:5173/factory/'; // B-056 ファクトリーは /factory の下で動く
 export const PASSWORD = 'sample-pass-1234';
 export const SAMPLE = path.resolve('data/sample');
 export const TEST_DIR = path.resolve('data/test');
@@ -14,13 +14,13 @@ export const uniq = (prefix: string) => `${prefix}_${Date.now().toString(36)}${s
 
 export async function login(loginId: string, password = PASSWORD): Promise<APIRequestContext> {
   const ctx = await request.newContext({ baseURL: BASE });
-  const res = await ctx.post('/api/auth/login', { data: { loginId, password } });
+  const res = await ctx.post('api/auth/login', { data: { loginId, password } });
   expect(res.status(), await res.text()).toBe(200);
   return ctx;
 }
 
 export async function loginPage(page: Page, loginId: string, password = PASSWORD, toList = true): Promise<void> {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByLabel('ログイン ID').fill(loginId);
   await page.getByLabel('パスワード', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'ログイン' }).click();
@@ -38,7 +38,7 @@ export async function waitJob(api: APIRequestContext, res: Awaited<ReturnType<AP
   const { jobId } = await json<{ jobId: number }>(res, 202);
   // AI が作る処理は、プレビューのコンテナの起動を確かめるので長くかかる（FR-64）
   for (const until = Date.now() + 90_000; Date.now() < until;) {
-    const j = await json<JobView>(await api.get(`/api/jobs/${jobId}`));
+    const j = await json<JobView>(await api.get(`api/jobs/${jobId}`));
     if (j.status !== 'running') return j;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -52,21 +52,21 @@ export async function done(api: APIRequestContext, res: Awaited<ReturnType<APIRe
 
 // 生成 AI の設定を保存し、続けて接続を確かめる（保存すると「未確認」に戻るため。BR-26）
 export async function saveAi(admin: APIRequestContext, target: 'factory', data: Record<string, string>): Promise<void> {
-  await json(await admin.put(`/api/admin/ai-settings/${target}`, { data }));
-  const r = await json<{ ok: boolean }>(await admin.post(`/api/admin/ai-settings/${target}/test`, { data: { ...data, apiKey: undefined } }));
+  await json(await admin.put(`api/admin/ai-settings/${target}`, { data: { ...data, password: PASSWORD } })); // BR-33
+  const r = await json<{ ok: boolean }>(await admin.post(`api/admin/ai-settings/${target}/test`, { data: { ...data, apiKey: undefined, password: PASSWORD } }));
   if (!r.ok) throw new Error('接続を確かめられませんでした');
 }
 export const SAMPLE_AI = {
   factory: { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'sample-key' },
 };
 
-export const project = (api: APIRequestContext, id: number) => api.get(`/api/projects/${id}`).then((r) => json<ProjectView>(r));
+export const project = (api: APIRequestContext, id: number) => api.get(`api/projects/${id}`).then((r) => json<ProjectView>(r));
 
 export async function upload(api: APIRequestContext, id: number, kind: 'draft' | 'data', files: { name: string; buffer: Buffer; mimeType?: string }[]) {
   const form = new FormData();
   form.append('kind', kind);
   for (const f of files) form.append('files', new File([new Uint8Array(f.buffer)], f.name, { type: f.mimeType ?? 'application/octet-stream' }));
-  return api.post(`/api/projects/${id}/files`, { multipart: form });
+  return api.post(`api/projects/${id}/files`, { multipart: form });
 }
 export const sample = (name: string) => ({ name, buffer: fs.readFileSync(path.join(SAMPLE, name)) });
 
@@ -81,43 +81,43 @@ export type Target = 1 | 2 | 3 | 4 | 5 | 'review' | 'test' | 'release' | 6;
 // API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
 export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number } = {}): Promise<number> {
   const id = await drive(api, target, opts);
-  await json(await api.post(`/api/projects/${id}/intro`));
+  await json(await api.post(`api/projects/${id}/intro`));
   return id;
 }
 
 async function drive(api: APIRequestContext, target: Target, opts: { failing?: number }): Promise<number> {
-  const p = await json<ProjectView>(await api.post('/api/projects'), 201);
+  const p = await json<ProjectView>(await api.post('api/projects'), 201);
   const id = p.id;
-  await json(await api.patch(`/api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
+  await json(await api.patch(`api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
   await json(await upload(api, id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
   await json(await upload(api, id, 'data', [sample('備品台帳.csv'), sample('貸出記録.xlsx')]), 201);
   if (target === 1) return id;
-  await done(api, await api.post(`/api/projects/${id}/check`));
-  await json(await api.post(`/api/projects/${id}/advance`));
+  await done(api, await api.post(`api/projects/${id}/check`));
+  await json(await api.post(`api/projects/${id}/advance`));
   if (target === 2) return id;
-  await done(api, await api.post(`/api/projects/${id}/interview/density`, { data: { density: 'min' } }));
-  await json(await api.post(`/api/projects/${id}/interview/start`));
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`api/projects/${id}/interview/start`));
   for (;;) {
-    const iv = await json<InterviewView>(await api.get(`/api/projects/${id}/interview`));
+    const iv = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
     const q = iv.questions.find((x) => x.answer === null);
     if (!q) break;
-    const res = await api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } });
+    const res = await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } });
     if (res.status() === 202) await done(api, res);
     else await json(res);
   }
-  await json(await api.post(`/api/projects/${id}/advance`));
+  await json(await api.post(`api/projects/${id}/advance`));
   if (target === 3) return id;
-  await done(api, await api.post(`/api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
-  await json(await api.post(`/api/projects/${id}/advance`));
+  await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+  await json(await api.post(`api/projects/${id}/advance`));
   if (target === 4) return id;
-  await done(api, await api.post(`/api/projects/${id}/specs`));
-  await json(await api.put(`/api/projects/${id}/reviews/specs/current`, { data: { index: 3 } })); // BR-06 最後の内容まで進む
-  await json(await api.post(`/api/projects/${id}/advance`));
+  await done(api, await api.post(`api/projects/${id}/specs`));
+  await json(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 3 } })); // BR-06 最後の内容まで進む
+  await json(await api.post(`api/projects/${id}/advance`));
   if (target === 5) return id;
-  await done(api, await api.post(`/api/projects/${id}/plan`));
-  await done(api, await api.post(`/api/projects/${id}/build`));
-  await json(await api.post(`/api/projects/${id}/preview/opened`));
-  await json(await api.post(`/api/projects/${id}/stage`, { data: { next: 'review' } }));
+  await done(api, await api.post(`api/projects/${id}/plan`));
+  await done(api, await api.post(`api/projects/${id}/build`));
+  await json(await api.post(`api/projects/${id}/preview/opened`));
+  await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } }));
   if (target === 'review') return id;
   await reviewAndTest(api, id, opts.failing ?? 0, 'test');
   if (target === 'test') return id;
@@ -130,34 +130,34 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
 export async function reviewAndTest(api: APIRequestContext, id: number, failing: number, until: 'test' | 'release') {
   const p = await project(api, id);
   if (p.stage === 3) {
-    await done(api, await api.post(`/api/projects/${id}/review`));
-    await done(api, await api.post(`/api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } }));
-    await json(await api.post(`/api/projects/${id}/stage`, { data: { next: 'test' } }));
+    await done(api, await api.post(`api/projects/${id}/review`));
+    await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } }));
+    await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'test' } }));
   }
   if (until === 'test') return;
-  await json(await api.post('/api/test/fake', { data: { failingAfterFix: failing } }));
-  await done(api, await api.post(`/api/projects/${id}/tests`, { data: { tests: ['受け入れテスト（いつも含める）', 'スモークテスト'], limited: false } }));
-  await done(api, await api.post(`/api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }));
-  await json(await api.post('/api/test/fake', { data: { failingAfterFix: 0 } }));
-  await json(await api.post(`/api/projects/${id}/stage`, { data: { next: 'release' } }));
+  await json(await api.post('api/test/fake', { data: { failingAfterFix: failing } }));
+  await done(api, await api.post(`api/projects/${id}/tests`, { data: { tests: ['受け入れテスト（いつも含める）', 'スモークテスト'], limited: false } }));
+  await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }));
+  await json(await api.post('api/test/fake', { data: { failingAfterFix: 0 } }));
+  await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));
 }
 
 export async function release(api: APIRequestContext, id: number): Promise<ProjectView> {
-  await done(api, await api.post(`/api/projects/${id}/releases`, { data: { target: 'windows', displayName: '備品管理アプリ', bucket: 'factory-release', certificate: null, installDir: '%LOCALAPPDATA%\\Programs' } }));
-  const rel = (await json<ReleaseView[]>(await api.get(`/api/projects/${id}/releases`)))[0];
-  expect((await api.get(`/api/projects/${id}/releases/${rel.id}/download`)).status()).toBe(200);
-  await json(await api.put(`/api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true, acceptanceAck: true } }));
-  return json<ProjectView>(await api.post(`/api/projects/${id}/advance`));
+  await done(api, await api.post(`api/projects/${id}/releases`, { data: { target: 'windows', displayName: '備品管理アプリ', bucket: 'factory-release', certificate: null, installDir: '%LOCALAPPDATA%\\Programs' } }));
+  const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
+  expect((await api.get(`api/projects/${id}/releases/${rel.id}/download`)).status()).toBe(200);
+  await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true, acceptanceAck: true } }));
+  return json<ProjectView>(await api.post(`api/projects/${id}/advance`));
 }
 
 // 6. で、バックログの 1 件を選んで作り、確かめるところまで進める
 export async function improve(api: APIRequestContext, id: number, no: string) {
-  await done(api, await api.post(`/api/projects/${id}/improvements`, { data: { backlogNo: no } }));
+  await done(api, await api.post(`api/projects/${id}/improvements`, { data: { backlogNo: no } }));
   const imp = (await project(api, id)).currentImprovement;
   if (!imp) throw new Error('no improvement');
-  await done(api, await api.post(`/api/projects/${id}/improvements/${imp.id}/approve`));
-  await json(await api.post(`/api/projects/${id}/preview/opened`));
-  await json(await api.put(`/api/projects/${id}/improvements/${imp.id}/check`, { data: { checked: true } }));
+  await done(api, await api.post(`api/projects/${id}/improvements/${imp.id}/approve`));
+  await json(await api.post(`api/projects/${id}/preview/opened`));
+  await json(await api.put(`api/projects/${id}/improvements/${imp.id}/check`, { data: { checked: true } }));
   return imp.id;
 }
 

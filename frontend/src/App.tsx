@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { JobView, Me } from '../../shared/types';
-import { api, ApiError, isJob, waitJob } from './api';
+import { api, ApiError, BASE, isJob, waitJob } from './api';
 import { Ctx, Footer, JobModal, type AppCtx } from './components/ui';
 import { Header } from './components/Header';
 import { Login } from './Login';
@@ -8,15 +8,17 @@ import { ProjectList } from './projects/ProjectList';
 import { ProjectFrame } from './projects/ProjectFrame';
 import { Admin, Settings } from './admin/Admin';
 
+// 画面の中のパス（/projects/1 など）。URL では BASE（/factory）の下に置く（B-056）
+const here = () => window.location.pathname.slice(BASE.length) || '/';
 function usePath(): [string, (p: string) => void] {
-  const [path, setPath] = useState(window.location.pathname);
+  const [path, setPath] = useState(here);
   useEffect(() => {
-    const on = () => setPath(window.location.pathname);
+    const on = () => setPath(here());
     window.addEventListener('popstate', on);
     return () => window.removeEventListener('popstate', on);
   }, []);
   const navigate = useCallback((p: string) => {
-    window.history.pushState(null, '', p);
+    window.history.pushState(null, '', BASE + p);
     setPath(p);
   }, []);
   return [path, navigate];
@@ -74,7 +76,7 @@ export function App() {
   // FR-09 生成 AI の接続が確認できていなければ、管理者は設定の「接続設定（AIプロバイダー）」を開く
   const adminBlocked = !!me && !me.mustChangePassword && me.role === 'admin' && !me.aiReady;
   useEffect(() => {
-    if (adminBlocked && path !== '/settings/ai' && path !== '/password') { window.history.replaceState(null, '', '/settings/ai'); navigate('/settings/ai'); }
+    if (adminBlocked && path !== '/settings/ai' && path !== '/password') { window.history.replaceState(null, '', `${BASE}/settings/ai`); navigate('/settings/ai'); }
   }, [adminBlocked, path, navigate]);
 
   if (me === undefined) return null;

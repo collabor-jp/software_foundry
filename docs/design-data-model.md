@@ -596,7 +596,7 @@ export interface AiSettingInput extends ReauthInput { provider: AiProvider; endp
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 
 // ===== 共通（エラーの本文） =====
-export interface ApiErrorBody { error: string; details?: string[]; }
+export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）
 
 // ===== バックエンドの処理の記録（管理画面「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';

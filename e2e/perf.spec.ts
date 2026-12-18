@@ -15,13 +15,13 @@ db.transaction(()=>{for(let i=1;i<=Number(process.argv[3]);i++)ins.run(max+i,Num
 test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴・利用状況の表示と更新が 1 秒以内', async ({ page }) => {
   test.setTimeout(240_000);
   const api = page.request;
-  await api.post('/api/auth/login', { data: { loginId: 'sato', password: PASSWORD } });
+  await api.post('api/auth/login', { data: { loginId: 'sato', password: PASSWORD } });
   const id = await driveTo(api, 1);
-  const have = (await json<ProjectCard[]>(await api.get('/api/projects'))).length;
-  for (let i = have; i < 100; i++) await api.post('/api/projects');
-  const base = (await json<unknown[]>(await api.get(`/api/projects/${id}/history`))).length;
+  const have = (await json<ProjectCard[]>(await api.get('api/projects'))).length;
+  for (let i = have; i < 100; i++) await api.post('api/projects');
+  const base = (await json<unknown[]>(await api.get(`api/projects/${id}/history`))).length;
   addHistory(id, 1000);
-  expect((await json<ProjectCard[]>(await api.get('/api/projects'))).length).toBeGreaterThanOrEqual(100);
+  expect((await json<ProjectCard[]>(await api.get('api/projects'))).length).toBeGreaterThanOrEqual(100);
 
   const timed = async (label: string, fn: () => Promise<void>) => {
     const t = Date.now();
@@ -31,12 +31,12 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
     expect(ms, label).toBeLessThan(1000);
   };
 
-  await page.goto('/admin');
+  await page.goto('admin');
   await timed('プロジェクトの一覧の表示', async () => {
     await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' }).click();
     await expect(page.getByTestId('project-card')).toHaveCount(100, { timeout: 1000 });
   });
-  await page.goto(`/projects/${id}`);
+  await page.goto(`projects/${id}`);
   await expect(page.getByLabel('フェーズとステップ')).toBeVisible();
   await timed('履歴の表示', async () => {
     await page.getByRole('button', { name: 'プロジェクトの管理' }).click();
@@ -50,13 +50,13 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
     await expect(page.getByTestId('history').locator('tbody tr').first()).toBeVisible({ timeout: 1000 });
   });
   await timed('プロジェクトの一覧の更新（新しいプロジェクト）', async () => {
-    await page.goto('/');
+    await page.goto('./');
     await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
     await expect(page.locator('input[name=folder]')).toBeVisible({ timeout: 1000 });
   });
 
-  await api.post('/api/auth/login', { data: { loginId: 'yamamoto', password: PASSWORD } });
-  await page.goto('/');
+  await api.post('api/auth/login', { data: { loginId: 'yamamoto', password: PASSWORD } });
+  await page.goto('./');
   await timed('利用状況の表示', async () => {
     await page.getByRole('button', { name: '管理画面' }).click();
     await page.getByRole('tab', { name: '利用状況' }).click();

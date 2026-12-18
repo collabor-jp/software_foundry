@@ -14,12 +14,13 @@ export default defineConfig({
   workers: 1,
   timeout: 60_000,
   globalSetup: './e2e/global-setup.ts',
-  use: { baseURL: 'http://localhost:5173', browserName: 'chromium', viewport: { width: 1280, height: 900 } },
+  use: { baseURL: 'http://localhost:5173/factory/', // B-056 テストの goto と API は、ここからの相対で書く
+    browserName: 'chromium', viewport: { width: 1280, height: 900 } },
   // 利用者の環境（パソコンの Google Chrome）と同じブラウザで確かめる
   projects: [{ name: 'chrome', use: { browserName: 'chromium', channel: 'chrome' } }],
   // AC-96（e2e/compose.spec.ts）はコンテナのファクトリーを使うので、開発のサーバーを起動しない（B-027）
   webServer: process.env.COMPOSE_TEST ? [] : [
-    { command: 'npm run dev', cwd: './backend', url: 'http://127.0.0.1:3001/api/health', reuseExistingServer: false, env, stdout: 'pipe' },
-    { command: 'npm run dev', cwd: './frontend', url: 'http://localhost:5173', reuseExistingServer: false },
+    { command: 'npm run dev', cwd: './backend', url: 'http://127.0.0.1:3001/factory/api/health', reuseExistingServer: false, env, stdout: 'pipe' },
+    { command: 'npm run dev', cwd: './frontend', url: 'http://localhost:5173/factory/', reuseExistingServer: false },
   ],
 });

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { JobView, Me, Phase } from '../../../shared/types';
+import { ApiError } from '../api';
 import { PHASE_CLASS } from '../format';
 
 // ===== アプリ全体で使う状態（ログインしている人・知らせ・AI の処理） =====
@@ -52,6 +53,51 @@ export function Dialog({ title, children, actions, width = 480 }: { title: strin
         {actions && <div className="flex justify-end gap-2 px-6 pb-5">{actions}</div>}
       </div>
     </div>
+  );
+}
+
+// ===== BR-33・FR-108 パスワードの入れ直し（B-056） =====
+// パスワードの誤りはダイアログの欄の下に出し、ほかの誤りはフッターに出す
+export function usePassword() {
+  const { fail } = useApp();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  return {
+    password,
+    reset: () => { setPassword(''); setError(null); },
+    // 戻り値: パスワードの誤りだったか
+    fail: (e: unknown): boolean => {
+      if (e instanceof ApiError && e.field === 'password') { setError(e.message); return true; }
+      fail(e);
+      return false;
+    },
+    field: (
+      <label className="mt-3 block">
+        <span className="mb-1 block">確かめるため、ログインのパスワードを入れてください</span>
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label="パスワード" autoComplete="current-password" className="w-full" aria-invalid={!!error} />
+        {error && <span className="text-[13px] text-error">{error}</span>}
+      </label>
+    ),
+  };
+}
+
+// 確認のダイアログがない操作（利用者の登録・生成 AI の設定の保存・接続を確かめる）の前に出す
+export function PasswordDialog({ onCancel, onSubmit }: { onCancel: () => void; onSubmit: (password: string) => Promise<void> }) {
+  const pw = usePassword();
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true);
+    try {
+      await onSubmit(pw.password);
+    } catch (e) {
+      if (!pw.fail(e)) onCancel();
+    }
+    setBusy(false);
+  }
+  return (
+    <Dialog title="パスワードの確認" actions={<><Button variant="gray" onClick={onCancel}>キャンセル</Button><Button onClick={go} disabled={busy || !pw.password}>続ける</Button></>}>
+      {pw.field}
+    </Dialog>
   );
 }
 

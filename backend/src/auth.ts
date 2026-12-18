@@ -2,14 +2,16 @@ import { aiReady } from './ai/provider.js';
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { Me, User } from '../../shared/types.js';
-import { LOCK_MINUTES, LOGIN_MAX_FAIL, PASSWORD_MIN, SESSION_HOURS } from './config.js';
+import { BASE_PATH, INFRA_MODE, LOCK_MINUTES, LOGIN_MAX_FAIL, PASSWORD_MIN, SESSION_HOURS } from './config.js';
 import * as data from './db.js';
 import { nowIso } from './dates.js';
-import { bad, forbidden, unauthorized } from './errors.js';
+import { bad, forbidden, unauthorized, wrongPassword } from './errors.js';
 import { MSG } from './messages.js';
 
 type UserRow = User & { passwordHash: string };
 export const COOKIE = 'factory_session';
+// B-056 ファクトリーのパスの下だけに送る（同じホスト名の社内のほかのアプリには送らない）
+export const COOKIE_OPTIONS = { httpOnly: true, secure: INFRA_MODE === 'aws', sameSite: 'lax' as const, path: BASE_PATH };
 
 export function hashPassword(pw: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -42,6 +44,21 @@ export function login(loginId: string, password: string): { token: string; me: M
   const token = crypto.randomBytes(32).toString('hex');
   data.insert('sessions', { token, userId: user.id, expiresAt: nowIso(new Date(Date.now() + SESSION_HOURS * 3_600_000)) });
   return { token, me: toMe(user) };
+}
+
+// BR-33 元に戻せない操作と、権限・設定の操作の前に、パスワードを入れ直させる。プレビューや社内のほかのアプリの
+// JavaScript は同じオリジンでファクトリーの API を呼べるが、パスワードは知らないため（B-056）。誤りはログインの失敗と同じに数える
+export function requireReauth(user: User, password: unknown): void {
+  const row = data.findOne<UserRow>('users', { id: user.id });
+  const f = failures.get(user.loginId);
+  if (f && f.until > Date.now()) throw wrongPassword(MSG.E08);
+  if (typeof password !== 'string' || !password) throw wrongPassword(MSG.E48); // 入れていないだけなら、失敗に数えない
+  if (!row || !verify(password, row.passwordHash)) {
+    const n = (f?.n ?? 0) + 1;
+    failures.set(user.loginId, { n, until: n >= LOGIN_MAX_FAIL ? Date.now() + LOCK_MINUTES * 60_000 : 0 });
+    throw wrongPassword(MSG.E48);
+  }
+  failures.delete(user.loginId);
 }
 
 export function logout(token: string | undefined): void {

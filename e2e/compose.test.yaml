@@ -4,8 +4,7 @@ services:
     environment:
       AI_PROVIDER: fake
       INFRA_MODE: local
-      HOST: 0.0.0.0
-      PORT: "3101"
+      PORT: "3102"
       FAKE_DELAY_MS: "30"
       SEED_AI: /seed-ai.json
       # AWS の環境では .env から渡す。テストは .env を書かず、シェルの環境変数から渡す
@@ -14,5 +13,12 @@ services:
       - ./e2e/seed-ai.json:/seed-ai.json:ro
       # イメージにはサンプルデータを入れないので（BR-29）、テストのときだけ渡す
       - ./data/sample:/app/data/sample:ro
+    restart: "no"
+    logging: !reset null
+  # B-056 手元のブラウザ（dind が公開する 3101 番）から、リバースプロキシを通して入る
+  proxy:
+    environment:
+      PROXY_PORT: "3101"
+      FACTORY_PORT: "3102"
     restart: "no"
     logging: !reset null

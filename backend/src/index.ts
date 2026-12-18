@@ -1,12 +1,12 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import express from 'express';
-import { BACKUP_DAYS, BACKUP_DIR, HOST, INFRA_MODE, PORT, RELEASE_BUCKET } from './config.js';
+import { BACKUP_DAYS, BACKUP_DIR, BASE_PATH, HOST, INFRA_MODE, PORT, RELEASE_BUCKET } from './config.js';
 import { backupTo, deleteExpiredSessions } from './db.js';
 import { nowIso, today } from './dates.js';
 import { failRunningJobs } from './jobs.js';
 import { log, logError } from './log.js';
-import { previewHost, servePreview, startPreviewSweeper } from './preview.js';
+import { previewRelay, servePreview, startPreviewSweeper } from './preview.js';
 import { api } from './routes.js';
 import { uploadBackup } from './aws.js';
 import { dropAppSetting, verifyAll } from './ai/provider.js';
@@ -17,31 +17,43 @@ app.set('trust proxy', 1);
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
+  // B-056 同じホスト名のほかのページの枠の中に、ファクトリーを出させない
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   next();
 });
 // FR-10 受けた API を記録する（進み具合の取得とコンソール自身は、成功したときは出さない）
 app.use((req, res, next) => {
   const started = Date.now();
   res.on('finish', () => {
-    const quiet = req.method === 'GET' && /^\/api\/(jobs\/|admin\/console)/.test(req.originalUrl);
+    const quiet = req.method === 'GET' && req.originalUrl.startsWith(`${BASE_PATH}/api/`) && /^\/(jobs\/|admin\/console)/.test(req.originalUrl.slice(BASE_PATH.length + 4));
     if (quiet && res.statusCode < 400) return;
     log(`${req.method} ${req.originalUrl.split('?')[0]} → ${res.statusCode} (${Date.now() - started}ms)`, 'http');
   });
   next();
 });
-// B-026 プレビューのドメインへの接続は、作ったアプリのコンテナへ中継する（本文を読む前に）
-app.use(previewHost);
+// B-026 プレビューへの接続は、作ったアプリのコンテナへ中継する（本文を読む前に）
+app.use(previewRelay);
 app.use(express.json({ limit: '1mb' }));
-app.use('/api', api);
-app.get('/preview/:id/:kind', servePreview);
-app.get('/preview/:id/:kind/', servePreview);
+// B-056 画面・API・プロトタイプは、社内の ALB で割り当てられたパス（BASE_PATH）の下で出す
+const base = express.Router();
+base.use('/api', api);
+base.get('/preview/:id/:kind', servePreview);
+base.get('/preview/:id/:kind/', servePreview);
 
 // ビルドした画面（frontend/dist）があれば、同じサーバーから返す（AWS の環境とファクトリーのコンテナ。B-027）
 const dist = path.resolve('../frontend/dist');
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist));
-  app.get(/^(?!\/api|\/preview).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  base.use(express.static(dist));
+  base.get(/^(?!\/api|\/preview).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
+// 末尾の / なしは / 付きに移す（ALB のルールは /factory と /factory/* の両方。Express の get は両方に当たるので、ここで見分ける）
+app.use((req, res, next) => {
+  const u = req.originalUrl;
+  if (u === BASE_PATH || u.startsWith(`${BASE_PATH}?`)) { res.redirect(301, `${BASE_PATH}/${u.slice(BASE_PATH.length)}`); return; }
+  next();
+});
+app.use(BASE_PATH, base);
 
 failRunningJobs();
 startPreviewSweeper();

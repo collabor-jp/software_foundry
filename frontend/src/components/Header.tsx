@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../shared/types';
-import { api } from '../api';
+import { api, BASE } from '../api';
 
 // ヘッダー：ロゴ・名前・パンくずリスト（どの画面でも「› プロジェクト」。B-029）・メニュー・利用者
 export function Header({ me, path, navigate, onLogout, appName }: { me: Me | null; path: string; navigate: (p: string) => void; onLogout: () => void; appName?: string }) {
@@ -53,7 +53,7 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
             {open && (
               <div role="menu" className="absolute right-0 top-11 z-40 w-44 rounded-xl border border-line bg-white py-1 shadow-lg">
                 <button role="menuitem" type="button" className="block w-full cursor-pointer bg-transparent px-4 py-2 text-left" onClick={() => { setOpen(false); navigate('/password'); }}>パスワードの変更</button>
-                <button role="menuitem" type="button" className="block w-full cursor-pointer bg-transparent px-4 py-2 text-left" onClick={async () => { setOpen(false); await api.post('/auth/logout').catch(() => undefined); window.history.pushState(null, '', '/'); onLogout(); }}>ログアウト</button>
+                <button role="menuitem" type="button" className="block w-full cursor-pointer bg-transparent px-4 py-2 text-left" onClick={async () => { setOpen(false); await api.post('/auth/logout').catch(() => undefined); window.history.pushState(null, '', `${BASE}/`); onLogout(); }}>ログアウト</button>
               </div>
             )}
           </div>

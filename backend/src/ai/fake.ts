@@ -32,13 +32,24 @@ function proto(p: AiProject, ds: string, version: number, note: string): string 
 <tbody><tr><td>ノート PC 01</td><td>佐藤 美咲</td><td>2026-12-24</td></tr></tbody></table><p>${note}</p></body></html>\n`;
 }
 
-// 作ったアプリ：AI への指示の決まり（app/ に置き、npm start で PORT の番号で待ち受ける）どおりの、依存関係のない小さな Node.js のアプリ
+// 作ったアプリ：AI への指示の決まり（app/ に置き、npm start で PORT の番号で、BASE_PATH の下で待ち受ける）どおりの、依存関係のない小さな Node.js のアプリ
 const SERVER = `const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+const base = (process.env.BASE_PATH || '').replace(/[/]$/, '');
 http.createServer((req, res) => {
-  const rel = decodeURIComponent((req.url || '/').split('?')[0]);
+  const url = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (url === base) { res.writeHead(301, { location: base + '/' }); res.end(); return; }
+  if (!url.startsWith(base + '/')) { res.writeHead(404); res.end('not found'); return; }
+  const rel = url.slice(base.length);
+  // AC-123 のテストのために、ファクトリーに効く見出しを返し、届いたクッキーを返す（中継で外れることを確かめる）
+  if (rel === '/echo') {
+    res.writeHead(200, { 'content-type': 'text/plain', 'service-worker-allowed': '/', 'clear-site-data': '"cookies"',
+      'set-cookie': ['inner=1; Path=' + base + '/', 'outer=1; Path=/', 'nopath=1'] });
+    res.end(req.headers.cookie || '');
+    return;
+  }
   const file = path.join(__dirname, 'public', rel.endsWith('/') ? rel + 'index.html' : rel);
   if (!file.startsWith(path.join(__dirname, 'public')) || !fs.existsSync(file)) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });

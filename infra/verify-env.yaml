@@ -183,7 +183,7 @@ Resources:
       SecurityGroupIds: [!Ref EndpointSecurityGroup]
       ServiceName: !Sub com.amazonaws.${AWS::Region}.secretsmanager
 
-  # ALB の送信は EC2 の 3001 番だけ、EC2 の送信は 80・443 番だけ（80 番は Ubuntu のパッケージ）に絞る
+  # ALB の送信は EC2 の 80 番（リバースプロキシ。B-056）だけ、EC2 の送信は 80・443 番だけ（80 番は Ubuntu のパッケージ）に絞る
   AlbSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -200,7 +200,7 @@ Resources:
       GroupDescription: factory-verify EC2 (no SSH)
       VpcId: !Ref Vpc
       SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 3001, ToPort: 3001, SourceSecurityGroupId: !Ref AlbSecurityGroup }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, SourceSecurityGroupId: !Ref AlbSecurityGroup }
       SecurityGroupEgress:
         - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
         - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
@@ -209,8 +209,8 @@ Resources:
     Properties:
       GroupId: !Ref AlbSecurityGroup
       IpProtocol: tcp
-      FromPort: 3001
-      ToPort: 3001
+      FromPort: 80
+      ToPort: 80
       DestinationSecurityGroupId: !Ref InstanceSecurityGroup
 
   # イメージ・配布版とバックアップ・ログ
@@ -223,6 +223,11 @@ Resources:
     Type: AWS::ECR::Repository
     Properties:
       RepositoryName: factory-sandbox
+      EmptyOnDelete: true
+  ProxyRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-proxy
       EmptyOnDelete: true
   ReleaseBucket:
     Type: AWS::S3::Bucket
@@ -257,7 +262,7 @@ Resources:
               - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: '*' }
               - Effect: Allow
                 Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
-                Resource: [!GetAtt FactoryRepository.Arn, !GetAtt SandboxRepository.Arn]
+                Resource: [!GetAtt FactoryRepository.Arn, !GetAtt SandboxRepository.Arn, !GetAtt ProxyRepository.Arn]
               - Effect: Allow
                 Action: [s3:GetObject, s3:PutObject]
                 Resource: !Sub ${ReleaseBucket.Arn}/*
@@ -307,10 +312,11 @@ Resources:
     Properties:
       VpcId: !Ref Vpc
       Protocol: HTTP
-      Port: 3001
+      Port: 80
       TargetType: instance
-      HealthCheckPath: /api/health
+      HealthCheckPath: /factory/api/health
       Targets: [{ Id: !Ref Instance }]
+  # 社内の共有の ALB と同じく、ファクトリーにはパス /factory のルールだけを持たせ、ほかのパスは 404（B-056）
   HttpsListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Condition: HasCert
@@ -319,7 +325,15 @@ Resources:
       Protocol: HTTPS
       Port: 443
       Certificates: [{ CertificateArn: !Ref CertificateArn }]
-      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+      DefaultActions: [{ Type: fixed-response, FixedResponseConfig: { StatusCode: '404', ContentType: text/plain, MessageBody: not found } }]
+  HttpsFactoryRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: HasCert
+    Properties:
+      ListenerArn: !Ref HttpsListener
+      Priority: 10
+      Conditions: [{ Field: path-pattern, PathPatternConfig: { Values: [/factory, /factory/*] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
   HttpListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Condition: NoCert
@@ -327,7 +341,15 @@ Resources:
       LoadBalancerArn: !Ref Alb
       Protocol: HTTP
       Port: 80
-      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+      DefaultActions: [{ Type: fixed-response, FixedResponseConfig: { StatusCode: '404', ContentType: text/plain, MessageBody: not found } }]
+  HttpFactoryRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: NoCert
+    Properties:
+      ListenerArn: !Ref HttpListener
+      Priority: 10
+      Conditions: [{ Field: path-pattern, PathPatternConfig: { Values: [/factory, /factory/*] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
 
 Outputs:
   InstanceId:
@@ -338,10 +360,12 @@ Outputs:
     Value: !GetAtt FactoryRepository.RepositoryUri
   SandboxRepositoryUri:
     Value: !GetAtt SandboxRepository.RepositoryUri
+  ProxyRepositoryUri:
+    Value: !GetAtt ProxyRepository.RepositoryUri
   ReleaseBucket:
     Value: !Ref ReleaseBucket
   SessionCommand:
     Value: !Sub aws ssm start-session --target ${Instance}
   PortForwardCommand:
-    Description: 手元の http://localhost:8080 を ALB につなぐ（証明書なしのとき）
+    Description: 手元の http://localhost:8080 を ALB につなぐ（証明書なしのとき。http://localhost:8080/factory/ を開く）
     Value: !Sub aws ssm start-session --target ${Instance} --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters host=${Alb.DNSName},portNumber=80,localPortNumber=8080

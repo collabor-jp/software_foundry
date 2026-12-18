@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { HistoryView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, PhaseLabel, useApp } from '../components/ui';
+import { Button, Dialog, PhaseLabel, useApp, usePassword } from '../components/ui';
 import { dateTime } from '../format';
 
 // SC-12 履歴（プロジェクトの管理のタブ。B-003）
@@ -10,17 +10,18 @@ export function History({ p, onRestored }: { p: ProjectView; onRestored: () => P
   const [rows, setRows] = useState<HistoryView[]>([]);
   const [target, setTarget] = useState<HistoryView | null>(null);
   const [busy, setBusy] = useState(false);
+  const pw = usePassword(); // BR-33
   useEffect(() => { api.get<HistoryView[]>(`/projects/${p.id}/history`).then(setRows, fail); }, [p.id, fail]);
 
   async function restore() {
     if (!target) return;
     setBusy(true);
     try {
-      await api.post(`/projects/${p.id}/history/${target.id}/restore`);
+      await api.post(`/projects/${p.id}/history/${target.id}/restore`, { password: pw.password });
       setTarget(null);
       await onRestored();
     } catch (e) {
-      fail(e);
+      pw.fail(e);
     } finally {
       setBusy(false);
     }
@@ -40,14 +41,14 @@ export function History({ p, onRestored }: { p: ProjectView; onRestored: () => P
                 <td><PhaseLabel phase={h.phase} /></td>
                 <td>{h.stepName}</td>
                 <td>{h.text}</td>
-                <td className="text-right">{h.isLatest ? <span className="text-sub">いまの状態</span> : <Button variant="secondary" disabled={p.readOnly} onClick={() => setTarget(h)} className="h-8 px-3 text-[13px]">この状態に戻す</Button>}</td>
+                <td className="text-right">{h.isLatest ? <span className="text-sub">いまの状態</span> : <Button variant="secondary" disabled={p.readOnly} onClick={() => { pw.reset(); setTarget(h); }} className="h-8 px-3 text-[13px]">この状態に戻す</Button>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       {target && (
-        <Dialog title="この状態に戻しますか？" actions={<><Button variant="gray" onClick={() => setTarget(null)}>やめる</Button><Button variant="danger" onClick={restore} disabled={busy}>戻す</Button></>}>
+        <Dialog title="この状態に戻しますか？" actions={<><Button variant="gray" onClick={() => setTarget(null)}>やめる</Button><Button variant="danger" onClick={restore} disabled={busy || !pw.password}>戻す</Button></>}>
           <dl className="m-0 grid grid-cols-[90px_1fr] gap-y-1">
             <dt className="text-sub">日時</dt><dd className="m-0">{dateTime(target.at)}</dd>
             <dt className="text-sub">フェーズ</dt><dd className="m-0">{target.phase}</dd>
@@ -55,6 +56,7 @@ export function History({ p, onRestored }: { p: ProjectView; onRestored: () => P
             <dt className="text-sub">内容</dt><dd className="m-0">{target.text}</dd>
           </dl>
           <p className="mb-0 text-[13px] text-sub">この後の変更は、いまの状態から消えます。</p>
+          {pw.field}
         </Dialog>
       )}
     </div>

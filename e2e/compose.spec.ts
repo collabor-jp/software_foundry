@@ -21,7 +21,7 @@ const fromLinux = (script: string) => execFileSync('docker', ['exec', HOST, 'sh'
 
 test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
   test.skip(!process.env.COMPOSE_TEST, 'COMPOSE_TEST=1 のときだけ流す');
-  test.use({ baseURL: `http://localhost:${PORT}` });
+  test.use({ baseURL: `http://localhost:${PORT}/factory/` });
   test.setTimeout(5 * 60_000);
 
   test.beforeAll(async () => {
@@ -37,12 +37,14 @@ test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
       docker run -d --name factory-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
       docker build -q -f infra/factory.Dockerfile -t ${REGISTRY}/factory:test .
       docker build -q -f infra/sandbox.Dockerfile -t ${REGISTRY}/factory-sandbox:test .
+      docker build -q -f infra/proxy.Dockerfile -t ${REGISTRY}/factory-proxy:test .
       docker push -q ${REGISTRY}/factory:test
-      docker push -q ${REGISTRY}/factory-sandbox:test`);
+      docker push -q ${REGISTRY}/factory-sandbox:test
+      docker push -q ${REGISTRY}/factory-proxy:test`);
     const digest = (name: string) => fromLinux(`docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' ${REGISTRY}/${name}:test | grep '^${REGISTRY}/${name}@'`);
-    const images = { FACTORY_IMAGE: digest('factory'), SANDBOX_IMAGE: digest('factory-sandbox') };
+    const images = { FACTORY_IMAGE: digest('factory'), SANDBOX_IMAGE: digest('factory-sandbox'), PROXY_IMAGE: digest('factory-proxy') };
     // サーバーに残っていないイメージを、レジストリから取るところから確かめる
-    inLinux(`docker image rm -f ${REGISTRY}/factory:test ${REGISTRY}/factory-sandbox:test $FACTORY_IMAGE $SANDBOX_IMAGE >/dev/null`, images);
+    inLinux(`docker image rm -f ${REGISTRY}/factory:test ${REGISTRY}/factory-sandbox:test ${REGISTRY}/factory-proxy:test $FACTORY_IMAGE $SANDBOX_IMAGE $PROXY_IMAGE >/dev/null`, images);
     // AC-117 外への通信を止める。新しく外へ出る接続は、dind 自身（ファクトリーは host のネットワーク）からも、その中のコンテナからも断る。
     // レジストリは dind の中なので届き、手元のブラウザからの接続（入ってくるもの）は届く
     inLinux(`iptables -I OUTPUT 1 -o eth0 -m conntrack --ctstate NEW -j REJECT
@@ -57,7 +59,8 @@ test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
       $C up -d
       $C exec -T factory npm run seed`, images);
     for (const until = Date.now() + 60_000; ; await new Promise((r) => setTimeout(r, 1000))) {
-      try { if ((await fetch(`http://localhost:${PORT}/api/health`)).ok) break; } catch { /* まだ起動していない */ }
+      // B-056 リバースプロキシを通して、ALB のヘルスチェックと同じパスで確かめる
+      try { if ((await fetch(`http://localhost:${PORT}/factory/api/health`)).ok) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('ファクトリーのコンテナが応答しません');
     }
   });
@@ -70,11 +73,11 @@ test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
     await loginPage(page, 'sato'); // 画面もコンテナから配る
     const api = page.request;
     const id = await driveTo(api, 5);
-    await done(api, await api.post(`/api/projects/${id}/plan`));
-    await done(api, await api.post(`/api/projects/${id}/build`)); // AI の作業とプレビューのコンテナを、ホストの Docker で起動する
-    await page.goto(`/projects/${id}`);
+    await done(api, await api.post(`api/projects/${id}/plan`));
+    await done(api, await api.post(`api/projects/${id}/build`)); // AI の作業とプレビューのコンテナを、ホストの Docker で起動する
+    await page.goto(`projects/${id}`);
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
-    await tab.waitForURL(new RegExp(`\\.preview\\.localhost:${PORT}/$`));
+    await tab.waitForURL(`http://localhost:${PORT}/factory/preview/p${id}/`);
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
   });
 });

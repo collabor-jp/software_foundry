@@ -45,7 +45,7 @@ api.get('/health', (_req, res) => res.json({ ok: true }));
 api.post('/auth/login', (req, res, next) => {
   try {
     const { token, me } = auth.login(req.body?.loginId, req.body?.password);
-    res.cookie(auth.COOKIE, token, { httpOnly: true, secure: INFRA_MODE === 'aws', sameSite: 'lax', maxAge: 8 * 3_600_000, path: '/' });
+    res.cookie(auth.COOKIE, token, { ...auth.COOKIE_OPTIONS, maxAge: 8 * 3_600_000 });
     res.json(me);
   } catch (e) {
     next(e);
@@ -64,7 +64,7 @@ if (AI_PROVIDER === 'fake') {
 }
 
 api.use(auth.requireLogin);
-api.post('/auth/logout', (req, res) => { auth.logout(auth.tokenOf(req)); res.clearCookie(auth.COOKIE, { path: '/' }); res.status(204).end(); });
+api.post('/auth/logout', (req, res) => { auth.logout(auth.tokenOf(req)); res.clearCookie(auth.COOKIE, auth.COOKIE_OPTIONS); res.status(204).end(); });
 api.get('/auth/me', h((u) => auth.toMe(u), { allowMustChange: true }));
 api.post('/auth/password', h((u, req) => { auth.changePassword(u, req.body?.currentPassword, req.body?.newPassword); }, { allowMustChange: true }));
 
@@ -92,13 +92,13 @@ api.get('/jobs/:jobId', h((u, req) => {
   store.getProjectView(u, j.projectId); // 見られるプロジェクトの処理だけ
   return j;
 }));
-api.post('/projects/:id/archive', h((u, req) => { store.archiveProject(u, id(req)); }));
+api.post('/projects/:id/archive', h((u, req) => { store.archiveProject(u, id(req), req.body?.password); }));
 api.post('/projects/:id/restore', h((u, req) => store.restoreProject(u, id(req))));
-api.delete('/projects/:id', h((u, req) => store.deleteProject(u, id(req))));
+api.delete('/projects/:id', h((u, req) => store.deleteProject(u, id(req), req.body?.password)));
 api.get('/projects/:id/jobs', h((u, req) => store.jobList(u, id(req))));
 api.get('/projects/:id/jobs/:jobId/events', h((u, req) => store.jobEvents(u, id(req), id(req, 'jobId'))));
 api.get('/projects/:id/history', h((u, req) => store.historyList(u, id(req))));
-api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'))));
+api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'), req.body?.password)));
 
 // ===== 2. 企画インタビュー =====
 api.get('/projects/:id/interview', h((u, req) => store.interview(u, id(req))));
@@ -165,16 +165,16 @@ api.get('/admin/usage', h(() => store.usage(), { admin: true }));
 api.get('/admin/console', h((_u, req) => consoleAfter(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
 api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
 api.put('/admin/ai-settings/:target', h((u, req) => store.saveAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
-api.post('/admin/ai-settings/:target/test', h((_u, req) => store.testAiSetting(String(req.params.target), req.body ?? {}), { admin: true }));
+api.post('/admin/ai-settings/:target/test', h((u, req) => store.testAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
 api.get('/admin/users', h(() => store.users(), { admin: true }));
-api.post('/admin/users', h((_u, req) => store.createUser(req.body ?? {}), { admin: true, status: 201 }));
+api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
 
 api.use((_req, res) => res.status(404).json({ error: MSG.E06 }));
 
 // エラーは { error, details } の形で返す。予期しないエラーは中身を返さず、ログに種類だけを出す
 api.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof AppError) {
-    res.status(err.status).json({ error: err.message, details: err.details });
+    res.status(err.status).json({ error: err.message, details: err.details, field: err.field });
     return;
   }
   if ((err as { type?: string }).type === 'entity.too.large') { res.status(413).json({ error: MSG.E12 }); return; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
-import { api } from '../api';
-import { Button, Card, Dialog, Req, Tabs, useApp } from '../components/ui';
+import { api, BASE } from '../api';
+import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
@@ -54,7 +54,7 @@ function Usage() {
           <tbody>
             {u.rows.map((r) => (
               <tr key={r.projectId}>
-                <td><a href={`/projects/${r.projectId}`} onClick={(e) => { e.preventDefault(); navigate(`/projects/${r.projectId}`); }}>{r.appName}</a></td>
+                <td><a href={`${BASE}/projects/${r.projectId}`} onClick={(e) => { e.preventDefault(); navigate(`/projects/${r.projectId}`); }}>{r.appName}</a></td>
                 <td>{r.ownerName}</td>
                 {r.cells.map((c, i) => (
                   <td key={i} className={`text-right ${c.inProgress ? 'font-bold text-green' : c.slow ? 'font-bold text-error' : c.hours === null ? 'text-faint' : ''}`}>
@@ -93,38 +93,35 @@ const TITLE: Record<AiTarget, [string, string]> = {
   factory: ['ファクトリーが使う AI', '要件定義書・設計書やアプリを作るときに使います'],
 };
 function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
-  const { fail } = useApp();
-  const [f, setF] = useState<AiSettingInput>({ provider: s.provider, endpoint: s.endpoint ?? '', deployment: s.deployment ?? '', apiVersion: s.apiVersion ?? '2025-04-01-preview', model: s.model ?? 'claude-opus-5-5', apiKey: '' });
+  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ provider: s.provider, endpoint: s.endpoint ?? '', deployment: s.deployment ?? '', apiVersion: s.apiVersion ?? '2025-04-01-preview', model: s.model ?? 'claude-opus-5-5', apiKey: '' });
   const [status, setStatus] = useState<AiTestResult | null>(null);
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const set = (k: keyof AiSettingInput, v: string) => setF({ ...f, [k]: v });
+  const [asking, setAsking] = useState<'test' | 'save' | null>(null); // BR-33 パスワードを入れ直してから送る
+  const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
   const errs: Record<string, string> = f.provider === 'aoai'
     ? { endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください', deployment: f.deployment?.trim() ? '' : 'デプロイ名を入れてください', apiVersion: f.apiVersion?.trim() ? '' : 'API バージョンを入れてください' }
     : {};
   errs.apiKey = s.hasKey || f.apiKey ? '' : 'API キーを入れてください';
   const ok = Object.values(errs).every((e) => !e);
 
-  async function send(kind: 'test' | 'save') {
+  function ask(kind: 'test' | 'save') {
     setTried(true);
-    if (!ok) return;
-    setBusy(true);
-    try {
-      const body = { ...f, apiKey: f.apiKey || undefined };
-      if (kind === 'test') {
-        setStatus(await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, body));
-        onSaved();
-      } else {
-        // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（BR-26）
-        await api.put(`/admin/ai-settings/${s.target}`, body);
-        await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
-        setStatus(null);
-        onSaved();
-      }
-    } catch (e) { fail(e); }
-    setBusy(false);
+    if (ok) setAsking(kind);
   }
-  const input = (label: string, k: keyof AiSettingInput, type = 'text', placeholder = '') => (
+  async function send(kind: 'test' | 'save', password: string) {
+    const body: AiSettingInput = { ...f, apiKey: f.apiKey || undefined, password };
+    if (kind === 'test') {
+      setStatus(await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, body));
+    } else {
+      // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（BR-26）
+      await api.put(`/admin/ai-settings/${s.target}`, body);
+      await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
+      setStatus(null);
+    }
+    setAsking(null);
+    onSaved();
+  }
+  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => (
     <label className="mb-3 block">
       <span className="mb-1 block font-bold">{label}<Req /></span>
       <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.target}-${k}`} />
@@ -165,10 +162,11 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
         <span className={`text-[13px] font-bold ${(status ? status.ok : s.verifiedAt) ? 'text-green' : (status || s.verifyError) ? 'text-error' : 'text-sub'}`} data-testid={`ai-status-${s.target}`}>{status ? (status.ok ? (s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : '接続できました（保存すると使えるようになります）') : status.message)
           : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => send('test')} disabled={busy}>接続を確かめる</Button>
-          <Button onClick={() => send('save')} disabled={busy}>保存する</Button>
+          <Button variant="secondary" onClick={() => ask('test')} disabled={!!asking}>接続を確かめる</Button>
+          <Button onClick={() => ask('save')} disabled={!!asking}>保存する</Button>
         </div>
       </div>
+      {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
     </Card>
   );
 }
@@ -181,21 +179,20 @@ function Users() {
   const [role, setRole] = useState<Role>('member');
   const [tried, setTried] = useState(false);
   const [created, setCreated] = useState<UserCreated | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false); // BR-33 パスワードを入れ直してから登録する
   const load = useCallback(() => { api.get<UserView[]>('/admin/users').then(setList, fail); }, [fail]);
   useEffect(load, [load]);
   const errs = { loginId: /^[A-Za-z0-9_.@-]{3,64}$/.test(loginId) ? '' : '半角英数字と _ - . @ で 3〜64 文字にしてください', name: name.trim() && name.trim().length <= 50 ? '' : '氏名を入れてください' };
 
-  async function add() {
+  function ask() {
     setTried(true);
-    if (errs.loginId || errs.name) return;
-    setBusy(true);
-    try {
-      setCreated(await api.post<UserCreated>('/admin/users', { loginId, name: name.trim(), role }));
-      setLoginId(''); setName(''); setRole('member'); setTried(false);
-      load();
-    } catch (e) { fail(e); }
-    setBusy(false);
+    if (!errs.loginId && !errs.name) setAsking(true);
+  }
+  async function add(password: string) {
+    setCreated(await api.post<UserCreated>('/admin/users', { loginId, name: name.trim(), role, password }));
+    setAsking(false);
+    setLoginId(''); setName(''); setRole('member'); setTried(false);
+    load();
   }
 
   return (
@@ -220,9 +217,10 @@ function Users() {
                 <label key={k} className="flex cursor-pointer items-center gap-1.5"><input type="radio" name="role" className="accent-primary" checked={role === k} onChange={() => setRole(k)} />{l}</label>
               ))}
             </div></div>
-          <div className="pt-7"><Button onClick={add} disabled={busy}>登録する</Button></div>
+          <div className="pt-7"><Button onClick={ask} disabled={asking}>登録する</Button></div>
         </div>
       </Card>
+      {asking && <PasswordDialog onCancel={() => setAsking(false)} onSubmit={add} />}
       {created && (
         <Dialog title="仮のパスワード" actions={<Button onClick={() => setCreated(null)}>閉じる</Button>}>
           <p className="mt-0">{created.user.name}（{created.user.loginId}）の仮のパスワードです。この画面を閉じると、もう表示できません。</p>
