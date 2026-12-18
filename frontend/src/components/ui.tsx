@@ -77,10 +77,12 @@ export function JobModal({ job, title, onClose }: { job: JobView | null; title: 
         <div className="relative h-[120px] w-[120px]">
           <svg width="120" height="120" viewBox="0 0 120 120" aria-label={`${pct}%`} role="img">
             <circle cx="60" cy="60" r="50" fill="none" stroke="#E7F5E9" strokeWidth="10" />
-            {/* 進み具合が変わらないあいだも、処理が止まっていないことを示す、回り続ける弧 */}
-            <g className="animate-spin [animation-duration:1.2s]" style={{ transformOrigin: '60px 60px' }} data-testid="job-spinner">
-              <circle cx="60" cy="60" r="58" fill="none" stroke="#298737" strokeWidth="3" strokeLinecap="round" strokeDasharray="60 305" opacity="0.55" />
-            </g>
+            {/* 進み具合が変わらないあいだも、処理が止まっていないことを示す、回り続ける弧。終わったら消す（B-037） */}
+            {!finished && (
+              <g className="animate-spin [animation-duration:1.2s]" style={{ transformOrigin: '60px 60px' }} data-testid="job-spinner">
+                <circle cx="60" cy="60" r="58" fill="none" stroke="#298737" strokeWidth="3" strokeLinecap="round" strokeDasharray="60 305" opacity="0.55" />
+              </g>
+            )}
             <circle cx="60" cy="60" r="50" fill="none" stroke="#298737" strokeWidth="10" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 60 60)" style={{ transition: 'stroke-dashoffset .6s' }} />
           </svg>
           <div className="absolute inset-0 flex items-center justify-center text-[22px] font-bold">{pct}%</div>

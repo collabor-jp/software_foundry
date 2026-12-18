@@ -4,8 +4,8 @@ import { api } from '../api';
 import { Req, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 
-const FOLDER_HINT = '半角英数字と _・- だけ（空白・日本語は使わない）';
-const APP_HINT = '空にしない。\\ / : * ? " < > | を含めない';
+const FOLDER_HINT = '半角英数字と _・- のみ（空白・日本語は利用不可）';
+const APP_HINT = '\\ / : * ? " < > | は含められません';
 const FOLDER_ERR = '半角英数字と _・- だけにしてください（空白・日本語は使えません）';
 const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
 
@@ -63,8 +63,8 @@ export function Step1({ p, reload }: StepProps) {
         </label>
       </div>
       <div className="mb-5 grid grid-cols-2 gap-5">
-        <Drop p={p} kind="draft" title="アプリ原案" hint=".docx・.pdf・.md（いくつでも。20 MB まで）" accept=".docx,.pdf,.md" reload={reload} />
-        <Drop p={p} kind="data" title="業務データ" hint=".xlsx・.csv（いくつでも。20 MB まで）" accept=".xlsx,.csv" reload={reload} />
+        <Drop p={p} kind="draft" title="アプリ原案" hint=".docx・.pdf・.md（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".docx,.pdf,.md" reload={reload} />
+        <Drop p={p} kind="data" title="業務データ" hint=".xlsx・.csv（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".xlsx,.csv" reload={reload} />
       </div>
       <h3 className="mb-2 text-[15px]">アップロード済みファイル</h3>
       {files.length === 0 ? <p className="text-faint">ファイルはありません</p> : (

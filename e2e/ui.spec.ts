@@ -110,6 +110,18 @@ test.describe('ログインと管理画面', () => {
     await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible();
   });
 
+  test('AC-98 ヘッダーにアバター・名前・役割が出て、日付は出ない', async ({ page }) => {
+    await loginPage(page, 'sato');
+    const header = page.locator('header');
+    await expect(header.getByTestId('avatar')).toBeVisible();
+    await expect(header.getByRole('button', { name: /佐藤 美咲/ })).toContainText('業務担当者');
+    await expect(header).not.toContainText('今日');
+    await page.getByRole('button', { name: /佐藤 美咲/ }).click();
+    await page.getByRole('menuitem', { name: 'ログアウト' }).click();
+    await loginPage(page, 'yamamoto');
+    await expect(header.getByRole('button', { name: /山本 直樹/ })).toContainText('管理者');
+  });
+
   test('AC-24・AC-25 登録すると一覧に足され、仮のパスワードは 1 回だけ。仮のパスワードでは変更の画面', async ({ page, browser }) => {
     await loginPage(page, 'yamamoto');
     await page.getByRole('button', { name: '設定', exact: true }).click();
@@ -579,7 +591,7 @@ test('AC-87・AC-90 処理中は最後の行が「いま」にならず、読み
   }
 });
 
-test('AC-89 処理が終わっても失敗しても、「OK」を押すまで処理中のモーダルは閉じない', async ({ page }) => {
+test('AC-89・AC-97 処理が終わっても失敗しても、「OK」を押すまで処理中のモーダルは閉じず、回る弧は消える', async ({ page }) => {
   const { api } = await openAt(page, 5);
   await page.removeLocatorHandler(jobOk(page));
   const modal = page.getByTestId('job-modal');
@@ -588,6 +600,7 @@ test('AC-89 処理が終わっても失敗しても、「OK」を押すまで処
     await page.getByRole('button', { name: '実装計画を立てる' }).click();
     await expect(jobOk(page)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('job-error')).toContainText('偽の AI が失敗を返しました');
+    await expect(page.getByTestId('job-spinner')).toHaveCount(0); // AC-97 失敗しても回る弧は消える
     await page.waitForTimeout(1500);
     await expect(modal).toBeVisible();
     await jobOk(page).click();
@@ -599,6 +612,7 @@ test('AC-89 処理が終わっても失敗しても、「OK」を押すまで処
   await expect(jobOk(page)).toBeVisible({ timeout: 20_000 });
   await expect(modal.getByRole('img', { name: '100%' })).toBeVisible();
   await expect(modal.getByRole('listitem')).toHaveText(['✓AI が実装計画を立てています', '✓実装計画ができました']);
+  await expect(page.getByTestId('job-spinner')).toHaveCount(0); // AC-97 終わったら回る弧は消える
   await page.waitForTimeout(1500);
   await expect(modal).toBeVisible();
   await jobOk(page).click();

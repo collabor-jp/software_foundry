@@ -4,7 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { Me, User } from '../../shared/types.js';
 import { LOCK_MINUTES, LOGIN_MAX_FAIL, PASSWORD_MIN, SESSION_HOURS } from './config.js';
 import * as data from './db.js';
-import { nowIso, today } from './dates.js';
+import { nowIso } from './dates.js';
 import { bad, forbidden, unauthorized } from './errors.js';
 import { MSG } from './messages.js';
 
@@ -56,7 +56,7 @@ export function changePassword(user: User, current: string, next: string): void 
 }
 
 export function toMe(u: User): Me {
-  return { id: u.id, name: u.name, role: u.role, mustChangePassword: u.mustChangePassword, today: today(), aiReady: aiReady() };
+  return { id: u.id, name: u.name, role: u.role, mustChangePassword: u.mustChangePassword, aiReady: aiReady() };
 }
 
 function cookieToken(req: Request): string | undefined {

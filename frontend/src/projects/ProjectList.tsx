@@ -38,7 +38,6 @@ export function ProjectList() {
       <div className="mb-5 flex items-end justify-between">
         <div>
           <h1 className="m-0 text-[24px]">プロジェクト</h1>
-          <p className="m-0 mt-1 text-sub">アプリ原案と業務データから、業務アプリを作り、使い始め、改善し続けます。</p>
         </div>
         <div className="flex items-center gap-4">
           <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="h-5 w-5 accent-primary" />アーカイブを表示</label>
