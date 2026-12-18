@@ -7,11 +7,11 @@ import type {
 import { ACCEPTANCE_TEST, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
 import { display, hoursBetween, nowIso, today } from './dates.js';
-import { bad, conflict, forbidden, notFound, rule } from './errors.js';
+import { bad, conflict, forbidden, notFound, rule, upstream } from './errors.js';
 import { checkDraft, readSheets, safeName, validate, type Upload } from './files.js';
 import { aiLines, counted, startJob } from './jobs.js';
 import type { Progress } from './ai/types.js';
-import { log } from './log.js';
+import { log, logError } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
@@ -195,14 +195,15 @@ export function getProjectView(user: User, id: number): ProjectView {
 }
 
 // ===== プロジェクト（FR-11〜FR-13） =====
-export function listProjects(user: User, archived = false): ProjectCard[] {
-  return data.find<Project>('projects', { ownerId: user.id }, 'updated_at DESC').filter((p) => !!p.archivedAt === archived).map(card);
+// FR-100 アーカイブしたものも含めるときは、ほかのカードと一緒に並べる（B-051）
+export function listProjects(user: User, withArchived = false): ProjectCard[] {
+  return data.find<Project>('projects', { ownerId: user.id }, 'updated_at DESC').filter((p) => withArchived || !p.archivedAt).map(card);
 }
 function card(p: Project): ProjectCard {
   const phase = phaseOf(p.step);
   const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${STAGES[p.step - 1][Math.min(p.stage, STAGES[p.step - 1].length - 1)]}` : 'これから始めます';
   return { id: p.id, folder: p.folder, appName: p.appName || '（アプリ名はまだありません）', phase, phaseLabel: PHASE_LABEL[phase], step: p.step, stepName: STEP_NAMES[p.step - 1],
-    stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedAt: p.startedAt, updatedAt: p.updatedAt };
+    stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedAt: p.startedAt, updatedAt: p.updatedAt, archived: !!p.archivedAt };
 }
 
 // ===== アーカイブ（FR-99・FR-100・BR-27。B-003） =====
@@ -224,6 +225,25 @@ export function restoreProject(user: User, id: number): ProjectCard {
   const p = ownedForArchive(user, id);
   data.update('projects', { id }, { archivedAt: null, updatedAt: nowIso() });
   return card({ ...p, archivedAt: null });
+}
+
+// BR-32 アーカイブしたものだけを削除する。リポジトリの名前を変えられなければ、何も消さない（FR-106。B-051）
+export async function deleteProject(user: User, id: number): Promise<void> {
+  const p = ownedForArchive(user, id);
+  if (!p.archivedAt) throw conflict(MSG.E46);
+  if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
+  stopPreview(id, '削除したため');
+  if (p.repoUrl) {
+    try {
+      await ws.retireRemote(p.folder, `${p.folder}-deleted-${nowIso().slice(0, 19).replace(/[-:T]/g, '')}`);
+    } catch (e) {
+      logError(`リポジトリの名前を変えられませんでした project=${id}`, e);
+      throw upstream(MSG.E47, [e instanceof Error ? e.message : String(e)]);
+    }
+  }
+  data.deleteProjectRows(id);
+  ws.removeDir(id);
+  log(`プロジェクトを削除しました project=${id}`);
 }
 
 export function createProject(user: User): ProjectView {

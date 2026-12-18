@@ -10,4 +10,5 @@ export const forbidden = (m: string) => new AppError(403, m);
 export const notFound = (m: string) => new AppError(404, m);
 export const conflict = (m: string, d?: string[]) => new AppError(409, m, d);
 export const tooLarge = (m: string) => new AppError(413, m);
+export const upstream = (m: string, d?: string[]) => new AppError(502, m, d);
 export const rule = (m: string, d?: string[]) => new AppError(422, m, d);

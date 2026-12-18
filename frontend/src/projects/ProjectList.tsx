@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ProjectCard, ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, PhaseLabel, useApp } from '../components/ui';
+import { Button, Dialog, PhaseLabel, useApp } from '../components/ui';
 import { dateTime } from '../format';
 
 // SC-01 プロジェクトの一覧
@@ -9,7 +9,9 @@ export function ProjectList() {
   const { fail, navigate } = useApp();
   const [cards, setCards] = useState<ProjectCard[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [archived, setArchived] = useState(false); // FR-100 アーカイブを表示
+  const [archived, setArchived] = useState(false); // FR-100 アーカイブしたプロジェクトも表示する
+  const [removing, setRemoving] = useState<ProjectCard | null>(null); // FR-106 削除の確認のダイアログ
+  const [word, setWord] = useState('');
   const load = useCallback(() => { api.get<ProjectCard[]>(`/projects${archived ? '?archived=1' : ''}`).then(setCards, fail); }, [fail, archived]);
   useEffect(load, [load]);
 
@@ -19,6 +21,19 @@ export function ProjectList() {
       load();
     } catch (e) {
       fail(e);
+    }
+  }
+
+  async function remove(c: ProjectCard) {
+    setBusy(true);
+    try {
+      await api.delete(`/projects/${c.id}`);
+      setRemoving(null);
+      load();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -40,15 +55,18 @@ export function ProjectList() {
           <h1 className="m-0 text-[24px]">プロジェクト</h1>
         </div>
         <div className="flex items-center gap-4">
-          <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="h-5 w-5 accent-primary" />アーカイブを表示</label>
+          <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="h-5 w-5 accent-primary" />アーカイブしたプロジェクトを表示</label>
           <Button onClick={create} disabled={busy}>＋ 新しいプロジェクト</Button>
         </div>
       </div>
-      {cards && cards.length === 0 && <p className="text-faint">{archived ? 'アーカイブしたプロジェクトはありません。' : 'まだプロジェクトがありません。「＋ 新しいプロジェクト」から始めます。'}</p>}
+      {cards && cards.length === 0 && <p className="text-faint">まだプロジェクトがありません。「＋ 新しいプロジェクト」から始めます。</p>}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
         {cards?.map((c) => (
           <article key={c.id} className="rounded-xl border border-line bg-white p-5" data-testid="project-card">
-            <PhaseLabel phase={c.phase} label={c.phaseLabel} />
+            <div className="flex flex-wrap gap-1.5">
+              <PhaseLabel phase={c.phase} label={c.phaseLabel} />
+              {c.archived && <span className="inline-block rounded-full bg-line px-2.5 py-0.5 text-[12px] font-bold text-sub">アーカイブ済み</span>}
+            </div>
             <h2 className="mb-0.5 mt-2 overflow-hidden text-ellipsis whitespace-nowrap text-[17px]">{c.appName}</h2>
             {/* FR-11 1 行に 1 つ（B-042） */}
             <div className="text-[12px] text-sub" data-testid="card-folder">プロジェクト名 {c.folder || '（まだありません）'}</div>
@@ -59,12 +77,28 @@ export function ProjectList() {
             </div>
             <div className="text-[13px]">いまのステップ: {c.stepName}</div>
             <div className="text-[12px] text-sub">{c.note}</div>
-            <div className="mt-3 flex justify-end">{archived
-              ? <Button variant="secondary" onClick={() => restore(c)}>戻す</Button>
+            <div className="mt-3 flex justify-end gap-2">{c.archived
+              ? <><Button variant="secondary" onClick={() => restore(c)}>通常のプロジェクトに戻す</Button><Button variant="danger" onClick={() => { setWord(''); setRemoving(c); }}>削除</Button></>
               : <Button variant="secondary" onClick={() => navigate(`/projects/${c.id}`)}>選択</Button>}</div>
           </article>
         ))}
       </div>
+      {removing && (() => {
+        const expected = removing.folder || '削除';
+        return (
+          <Dialog title="プロジェクトの削除" actions={<><Button variant="gray" onClick={() => setRemoving(null)}>キャンセル</Button><Button variant="danger" onClick={() => remove(removing)} disabled={busy || word !== expected}>削除</Button></>}>
+            <p className="mt-0">削除すると元に戻せません。ファクトリーからプロジェクトのデータが消えます。GitHub のリポジトリは「{removing.folder || 'プロジェクト名'}-deleted-日時」に名前を変えて残します。</p>
+            <dl className="m-0 mb-3 grid grid-cols-[110px_1fr] gap-y-1">
+              <dt className="text-sub">アプリ名</dt><dd className="m-0">{removing.appName}</dd>
+              <dt className="text-sub">プロジェクト名</dt><dd className="m-0">{removing.folder || '—'}</dd>
+            </dl>
+            <label className="block">
+              <span className="mb-1 block">確かめるため、「{expected}」と入れてください</span>
+              <input type="text" value={word} onChange={(e) => setWord(e.target.value)} aria-label="確かめの言葉" className="w-full" />
+            </label>
+          </Dialog>
+        );
+      })()}
     </section>
   );
 }

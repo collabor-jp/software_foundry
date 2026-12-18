@@ -560,6 +560,33 @@ test('AC-84 アーカイブは作った人だけ、AI の処理中は 409、ア�
   expect((await api.get(`/api/projects/${id}`)).status()).toBe(200);
 });
 
+test('AC-112 削除は作った人がアーカイブしたものだけ。削除すると開けず一覧・利用状況から消え、リポジトリは名前を変えて残り、同じ名前で作り直せる', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2); // リポジトリは「内容をチェックする」で作る
+  const folder = (await project(api, id)).folder;
+  expect((await api.delete(`/api/projects/${id}`)).status()).toBe(409); // アーカイブしていない
+  expect((await api.post(`/api/projects/${id}/archive`)).status()).toBe(204);
+  expect((await (await login('tanaka')).delete(`/api/projects/${id}`)).status()).toBe(404); // BR-02
+  const admin = await login('yamamoto');
+  expect((await admin.delete(`/api/projects/${id}`)).status()).toBe(403);
+  const commits = Number(git(remote(folder), ['rev-list', '--count', 'main']));
+  expect((await api.delete(`/api/projects/${id}`)).status()).toBe(204);
+  expect((await api.get(`/api/projects/${id}`)).status()).toBe(404);
+  expect((await json<{ id: number }[]>(await api.get('/api/projects?archived=1'))).some((c) => c.id === id)).toBe(false);
+  expect((await json<UsageView>(await admin.get('/api/admin/usage'))).rows.some((r) => r.projectId === id)).toBe(false);
+  // リポジトリは中身ごと「プロジェクト名-deleted-日時」に残る
+  expect(fs.existsSync(remote(folder))).toBe(false);
+  const kept = fs.readdirSync(path.dirname(remote(folder))).filter((n) => new RegExp(`^${folder}-deleted-\\d{14}\\.git$`).test(n));
+  expect(kept).toHaveLength(1);
+  expect(Number(git(path.join(path.dirname(remote(folder)), kept[0]), ['rev-list', '--count', 'main']))).toBe(commits);
+  // 同じプロジェクト名で作り直せる
+  const p = await json<ProjectView>(await api.post('/api/projects'), 201);
+  await json(await api.patch(`/api/projects/${p.id}`, { data: { folder, appName: '備品管理アプリ' } }));
+  await json(await upload(api, p.id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
+  await done(api, await api.post(`/api/projects/${p.id}/check`));
+  expect(fs.existsSync(remote(folder))).toBe(true);
+});
+
 test('AC-79 AI の処理が失敗すると、コンソールに失敗とスタックトレースと実行したコマンドが出る。業務担当者は 403', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');

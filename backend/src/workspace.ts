@@ -127,6 +127,21 @@ export async function createRemote(projectId: number, folder: string): Promise<s
   return bare;
 }
 
+// BR-32 プロジェクトを削除するとき、リポジトリは消さずに名前を変えて残し、同じプロジェクト名を空ける（B-051）
+export async function retireRemote(folder: string, newName: string): Promise<void> {
+  if (INFRA_MODE === 'aws') {
+    const octokit = new Octokit({ auth: await getSecret('factory/github') });
+    await octokit.repos.update({ owner: GITHUB_ORG, repo: folder, name: newName });
+    return;
+  }
+  const bare = path.join(REMOTES, `${folder}.git`);
+  if (fs.existsSync(bare)) fs.renameSync(bare, path.join(REMOTES, `${newName}.git`));
+}
+
+export function removeDir(projectId: number): void {
+  fs.rmSync(dir(projectId), { recursive: true, force: true });
+}
+
 export function remoteFiles(folder: string): string[] {
   const bare = path.join(REMOTES, `${folder}.git`);
   if (!fs.existsSync(bare)) return [];

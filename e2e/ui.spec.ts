@@ -783,7 +783,7 @@ test('AC-85 一覧と管理画面でもパンくずリストに「› プロジ�
   await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
 });
 
-test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブすると一覧から消え、「アーカイブを表示」から戻せる', async ({ page }) => {
+test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブすると一覧から消え、「アーカイブしたプロジェクトを表示」でほかのカードと一緒に出て戻せる', async ({ page }) => {
   const { id } = await openAt(page, 1);
   const folder = (await (await page.request.get(`/api/projects/${id}`)).json()).folder as string;
   await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
@@ -791,9 +791,10 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/, '処理の履歴']);
   await expect(page.getByRole('tab', { name: '一般' })).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('manage').getByRole('button', { name: 'アーカイブ' }).click();
-  const dialog = page.getByRole('dialog', { name: 'プロジェクトをアーカイブしますか？' });
+  const dialog = page.getByRole('dialog', { name: 'プロジェクトのアーカイブ' });
   const ok = dialog.getByRole('button', { name: 'アーカイブ' });
   await expect(ok).toBeDisabled();
+  await expect(dialog.getByLabel('確かめの言葉')).toHaveCSS('border-top-style', 'solid'); // 欄の枠線が見える（B-051）
   await dialog.getByLabel('確かめの言葉').fill('削除');
   await expect(ok).toBeDisabled();
   await dialog.getByLabel('確かめの言葉').fill('アーカイブ');
@@ -803,15 +804,40 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   const card = page.getByTestId('project-card').filter({ hasText: folder });
   await expect(page.getByTestId('project-card').first()).toBeVisible();
   await expect(card).toHaveCount(0);
-  await page.getByLabel('アーカイブを表示').check();
+  const others = await page.getByTestId('project-card').count();
+  await page.getByLabel('アーカイブしたプロジェクトを表示').check();
   await expect(card).toHaveCount(1);
-  await card.getByRole('button', { name: '戻す' }).click();
-  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId('project-card')).toHaveCount(others + 1); // ほかのカードと一緒に出る
+  await expect(card.getByText('アーカイブ済み')).toBeVisible();
+  await expect(card.getByRole('button', { name: '選択' })).toHaveCount(0);
+  await card.getByRole('button', { name: '通常のプロジェクトに戻す' }).click();
+  await expect(card.getByText('アーカイブ済み')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: '選択' })).toBeVisible();
   await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
-  await page.getByLabel('アーカイブを表示').uncheck();
+  await page.getByLabel('アーカイブしたプロジェクトを表示').uncheck();
   await expect(card.getByRole('button', { name: '選択' })).toBeVisible();
   await card.getByRole('button', { name: '選択' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
+});
+
+test('AC-113 削除の確認のダイアログでプロジェクト名を入れるまで「削除」を押せず、削除するとカードが消える', async ({ page }) => {
+  const { id } = await openAt(page, 1);
+  const folder = (await (await page.request.get(`/api/projects/${id}`)).json()).folder as string;
+  expect((await page.request.post(`/api/projects/${id}/archive`)).status()).toBe(204);
+  await page.goto('/');
+  await page.getByLabel('アーカイブしたプロジェクトを表示').check();
+  const card = page.getByTestId('project-card').filter({ hasText: folder });
+  await card.getByRole('button', { name: '削除' }).click();
+  const dialog = page.getByRole('dialog', { name: 'プロジェクトの削除' });
+  const ok = dialog.getByRole('button', { name: '削除' });
+  await expect(ok).toBeDisabled();
+  await dialog.getByLabel('確かめの言葉').fill('削除');
+  await expect(ok).toBeDisabled();
+  await dialog.getByLabel('確かめの言葉').fill(folder);
+  await ok.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toHaveCount(0);
+  await expect(notice(page)).toBeEmpty();
 });
 
 test('AC-111 プロトタイプを作った後、処理の履歴に題が出て、押すと作業の行と対象が入れ子で出て、もう一度押すと閉じる', async ({ page }) => {

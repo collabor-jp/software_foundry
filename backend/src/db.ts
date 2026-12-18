@@ -318,6 +318,26 @@ export function remove(table: Table, where: Row): number {
   return db.prepare(`DELETE FROM ${table}${w.sql}`).run(...w.params).changes;
 }
 
+// BR-32 プロジェクトを削除する。外部キーの向きに合わせて、参照する側の行から消す（B-051）
+export function deleteProjectRows(projectId: number): void {
+  tx(() => {
+    for (const sql of [
+      'DELETE FROM job_events WHERE job_id IN (SELECT id FROM jobs WHERE project_id = ?)',
+      'DELETE FROM jobs WHERE project_id = ?',
+      'DELETE FROM proposals WHERE review_item_id IN (SELECT id FROM review_items WHERE project_id = ?)',
+      'DELETE FROM review_items WHERE project_id = ?',
+      'DELETE FROM findings WHERE project_id = ?',
+      'DELETE FROM step_times WHERE project_id = ?',
+      'DELETE FROM improvements WHERE project_id = ?',
+      'DELETE FROM releases WHERE project_id = ?',
+      'DELETE FROM history WHERE project_id = ?',
+      'DELETE FROM questions WHERE project_id = ?',
+      'DELETE FROM project_files WHERE project_id = ?', // data_sheets は ON DELETE CASCADE で消える
+      'DELETE FROM projects WHERE id = ?',
+    ]) db.prepare(sql).run(projectId);
+  });
+}
+
 export function upsertAiSetting(row: Row): void {
   const r = toDb(row);
   const keys = Object.keys(r);
