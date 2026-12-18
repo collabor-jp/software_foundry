@@ -111,6 +111,7 @@ erDiagram
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
+| アーカイブした日時 | `archivedAt` | 日時 | 任意 | 空ならアーカイブしていない。空でなければ一覧に出さず、開けない（BR-27。B-003） | 2026-12-18T10:20:00+09:00 |
 
 ### プロジェクトのファイル（project_files）・業務データのシート（data_sheets）
 
