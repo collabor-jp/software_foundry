@@ -34,7 +34,7 @@
 - フロントエンド：React + TypeScript（Vite）、Tailwind CSS v4（`@tailwindcss/vite`）。他の UI ライブラリは使わない
 - バックエンド：Node.js + TypeScript（Express）、REST API（`/api/...`）、開発時の実行は `tsx watch`
 - AI サービス：`@anthropic-ai/claude-agent-sdk`（Anthropic）・`openai`（AOAI）。テストでは偽の AI（`AI_PROVIDER=fake`）
-- そのほか：`multer`・`exceljs`・`mammoth`・`pdf-parse`・`@octokit/rest`・AWS SDK（S3・CodeBuild・Secrets Manager）、AI の作業の隔離に Docker
+- そのほか：`multer`・`exceljs`・`mammoth`・`pdf-parse`・`@octokit/rest`・AWS SDK（S3・ECR・Secrets Manager）、AI の作業の隔離に Docker
 - データベース：SQLite3（`better-sqlite3`）。データは `data/app.db` の 1 ファイル。プロジェクトのファイルは、プロジェクトごとの GitHub のリポジトリ
 - テスト：Playwright（`@playwright/test`）
 - 実行環境：パソコンの Google Chrome。ファクトリーは企業ごとの AWS の環境（EC2 1 台・社内の共有の ALB の HTTPS のパス `/factory`・リバースプロキシの nginx）で、Docker Compose のコンテナとして動かす（開発は `npm run dev`）。開発時はバックエンド 3001（`127.0.0.1` で待ち受け）・フロントエンド 5173

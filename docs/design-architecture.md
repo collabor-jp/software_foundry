@@ -6,7 +6,7 @@
 flowchart LR
   user["業務担当者・管理者<br/>（Google Chrome）"] -->|HTTPS| alb
   subgraph aws["企業ごとの AWS の環境"]
-    alb["社内の共有のロードバランサー（ALB）<br/>HTTPS 443・/factory と /factory/*"]
+    alb["社内の共有のロードバランサー（ALB）<br/>HTTPS 443・/factory と /factory/*<br/>（と、アプリのために取ったパス）"]
     subgraph ec2["ファクトリーのサーバー（EC2 1 台・Docker）"]
       rp["リバースプロキシ<br/>（nginx のコンテナ）:80"]
       subgraph fc["ファクトリーのコンテナ（Docker Compose）"]
@@ -16,24 +16,27 @@ flowchart LR
       ws[("作業場所<br/>data/workspaces/プロジェクト名/")]
       sandbox["AI の作業の隔離環境<br/>（Docker のコンテナ）"]
       pv["プレビュー<br/>（プロジェクトごとの Docker のコンテナ）"]
+      app["公開中のアプリ<br/>（プロジェクトごとの Docker のコンテナ）"]
+      appdata[("作ったアプリのデータ<br/>data/apps/公開する URL の名前/")]
     end
-    s3[("S3<br/>配布版・DB のバックアップ")]
-    cb["CodeBuild（Windows）<br/>配布版を作る"]
+    s3[("S3<br/>DB のバックアップ")]
     sm["Secrets Manager<br/>API キー・GitHub のトークン"]
-    ecr[("ECR<br/>ファクトリー・隔離・リバースプロキシのイメージ")]
+    ecr[("ECR<br/>ファクトリー・隔離・リバースプロキシのイメージ<br/>作ったアプリのイメージ（factory-apps）")]
   end
   dev["開発のパソコン"] -->|"イメージを作って push（検証用の環境）<br/>確かめたダイジェストを写す（社内の環境）"| ecr
   ecr -->|docker compose pull| ec2
   alb --> rp
   rp -->|"/factory/（/factory/preview/p番号/ を含む）"| be
+  rp -->|"/factory/apps/名前/・取ったパス"| app
+  app <--> appdata
   be <-->|SQL・トランザクション| db
   be <--> ws
   be -->|コマンドを渡す| sandbox
   sandbox <--> ws
   be -->|起動・停止・中継| pv
   be --> s3
-  be --> cb
-  cb --> s3
+  be -->|"イメージを作って push・入れ替える"| app
+  be --> ecr
   be --> sm
   be -->|"API（AOAI か Anthropic）"| ai["AI サービス"]
   be <-->|git push・リポジトリを作る| gh["企業の GitHub"]
@@ -48,7 +51,7 @@ flowchart LR
   - データのフォルダ（`/opt/factory/data`）は、ホストと同じパスでマウントする。隔離とプレビューのコンテナに渡す `-v 作業場所:/work` のパスは、ホストの Docker が読むため
   - 止まったら Docker が起動し直す（`restart: unless-stopped`）。ログは Docker の `awslogs` で CloudWatch Logs に送る
 - パスとリバースプロキシ（B-056）: 社内の ALB は、1 つの社内のホスト名・1 つの HTTPS 443 のリスナーを、アプリごとのパスで分けて共有し、パスをそのまま転送する。ファクトリーには `/factory` と `/factory/*` のルールを 1 つだけ申請し、EC2 の 80 番に送る
-  - EC2 の上では、リバースプロキシ（nginx）のコンテナが 80 番で受け、`/factory/` をバックエンド（`127.0.0.1:3001`）に送る。`/factory` は `/factory/` に移し、ほかのパスは 404 を返す。作ったアプリへの振り分け（`/factory/apps/<アプリ名>/` と、アプリのために取ったパス）は B-039 で足す。ファクトリーを更新して起動し直しても、リバースプロキシとその下のアプリは止まらない
+  - EC2 の上では、リバースプロキシ（nginx）のコンテナが 80 番で受け、`/factory/` をバックエンド（`127.0.0.1:3001`）に送る。`/factory` は `/factory/` に移し、ほかのパスは 404 を返す。作ったアプリへの振り分け（`/factory/apps/<公開する URL の名前>/` と、アプリのために取ったパス）は、ファクトリーがデプロイのときに書く（下の「作ったアプリの公開」。B-039）。ファクトリーを更新して起動し直しても、リバースプロキシとその下のアプリは止まらない
   - イメージは `infra/proxy.Dockerfile`（nginx の公式のイメージに `infra/nginx.conf` を入れたもの）で作り、ファクトリー・隔離のコンテナと同じように ECR に置いて、`.env` の `PROXY_IMAGE` にダイジェストで書く。ネットワークはホストと同じ（`network_mode: host`）
   - バックエンドは、環境変数 `BASE_PATH`（`/factory`）の下で、画面・API・プレビュー・プロトタイプを出す。AWS の環境でも `127.0.0.1` で待ち受け、リバースプロキシからだけ受ける。ログインのクッキーの Path は `BASE_PATH`。ALB のヘルスチェックは `/factory/api/health`（ログインなしで 200）
   - 開発のパソコンでは、リバースプロキシを使わず、Vite が `/factory/` で画面を出し、`/factory/api` と `/factory/preview` をバックエンドに転送する（`http://localhost:5173/factory/`）。本番と同じパスで確かめるため
@@ -73,7 +76,14 @@ flowchart LR
 - 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
 - AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: []` で呼び、作業場所の上のフォルダとサーバーの利用者の設定・CLAUDE.md・スキルを読ませない。Glob の `pattern` と Grep の `glob` も、作業場所の外を指すもの（絶対パス・`..`）は断る
 - 作業場所の使い回しをしない（BR-29）: 新しいプロジェクトの作業場所 `data/workspaces/p{id}` が残っていたら、`data/workspaces/.orphaned/p{id}-日時` に移してから作る。`INFRA_MODE=local` のリポジトリの代わり `data/remotes/{プロジェクト名}.git` が、リポジトリをまだ作っていないプロジェクトで残っていたら、同じように `data/remotes/.orphaned/` に移す。データベースだけを作り直したときに、前のプロジェクトのファイルが新しいプロジェクトに出て AI に渡るのを防ぐ
-- 配布版: AWS CodeBuild の Windows の環境で、作ったアプリを Electron の実行ファイル（.exe）にまとめ、S3 に置く【推測】。ダウンロードは、期限付きの URL で行う
+- 作ったアプリの公開（リリース。B-039）: 「デプロイする」で、作ったアプリをファクトリーの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する。検証を挟まず本番に直接出す（検証はプレビューが受け持つ）
+  - イメージを作る: 作業場所の `app/` を、`node_modules/` と `data/` を除いて `data/builds/p{id}/` に写し、ベースのイメージ（`APP_BASE_IMAGE`。Node の小さなイメージ。AWS の環境では ECR に写したもの）のコンテナを隔離のネットワーク `factory-sandbox` で起動して、そこで `npm ci`（なければ `npm install`）を流す（プレビューと同じ依存関係を、ベースのイメージと同じ OS で入れる）。続けて、ファクトリーが決めた Dockerfile（`FROM APP_BASE_IMAGE`・写したフォルダを `/app` に入れる・`USER node`・`npm start`）で `docker build` する（ビルドの中では外に出ない）
+  - ECR に置く: `{APP_REPOSITORY}:{publicName}-{version}` のタグで push する。ECR にログインするトークンは `@aws-sdk/client-ecr` の `GetAuthorizationToken` で取る。`INFRA_MODE=local` では push せず、ローカルのイメージのタグにする
+  - 入れ替える: コンテナ `factory-app-p{id}` を、新しいイメージで起動し直す。待ち受けの番号は `PORT`（3000）、パスは `BASE_PATH`（`publicPath`）。ホストの `127.0.0.1:{4000 + プロジェクト ID}` にだけ公開し、作ったアプリのデータ `data/apps/{publicName}/` をコンテナの `/app/data` にマウントする（作ったアプリの決まり「書くデータは app/data/ に置く」のまま、版をまたいで残る）。メモリ 512MB・CPU 1 つまで、ネットワークは `factory-sandbox`、`--restart unless-stopped`（ファクトリーやホストを起動し直しても動く）。180 秒のうちに応答しなければ、前の版のイメージで起動し直し、MSG-E50 を返す（コンテナのログの最後はコンソールに出す）
+  - 振り分ける: ファクトリーが、リバースプロキシに読ませるフォルダ（`data/proxy/`。リバースプロキシのコンテナの `/etc/nginx/apps/`）に `p{id}.conf`（`location {publicPath}/` を `127.0.0.1:{4000 + ID}` に送る。`{publicPath}` は `{publicPath}/` に移す）を書き、`docker kill -s HUP {PROXY_CONTAINER}` で読み直させる。`PROXY_CONTAINER` がないとき（`npm run dev`）は振り分けを書かず、公開した URL は `http://localhost:{4000 + ID}{publicPath}/` にする（作ったアプリは `BASE_PATH` の下で動くので、中継なしで開ける）
+  - 振り分けで守ること（`docs/security.md` 7.1.）: 作ったアプリに送る `Cookie` からファクトリーのログインのクッキー（`factory_session`）を外す。作ったアプリの応答から `Service-Worker-Allowed`・`Clear-Site-Data` を外し、`Set-Cookie` の Path を `{publicPath}/` に書き換える（プレビューの中継と同じ）。ファクトリーのログインは確かめない（社内のネットワークから誰でも届く。利用者の答え 2026-12-19）
+  - アーカイブ・削除（BR-27・BR-32）: アーカイブで `docker stop`、戻すと `docker start`。削除では、コンテナと振り分けを消し、データのフォルダの名前を変えて残す（`docs/design-data-model.md` 4.4.）。ECR のイメージは消さない。履歴から戻しても、公開中のアプリは変えない（次のデプロイで入れ替わる）
+  - コンテナの状態はデータベースに持たず、Docker から読む。版は `releases.imageTag` に持つ
 - 採らなかった案:
   - Claude Code（CLI）を裏で動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
   - 複数の企業で 1 つの環境を共有する … 質疑の記録 #5 で企業ごとに分けると決めた
@@ -92,7 +102,11 @@ flowchart LR
   - リバースプロキシに Caddy を使う … HTTPS は ALB が受けるので、Caddy の自動の HTTPS が要らず、IT 部門になじみのある nginx にした（B-056）
   - プレビューの JavaScript がファクトリーの API を呼ぶのを、`Referer` や独自の見出しで見分けて断る … 同じオリジンの JavaScript は、`fetch` の `referrer` も見出しも自由に付けられ、見分けられないため（B-056）
   - データベースを RDS（PostgreSQL）にする … 1 つの環境は数十人で、サーバー 1 台の SQLite で足りるため（`docs/implementation.md` の「採らなかった技術」）
-  - Mac の配布版（.app） … 作らない（質疑の記録 #8）
+  - 配布版（Windows の .exe・Mac の .app）をリリースにする … 作ったアプリに Electron の入口を足す処理が要り、AWS でも本物ができず複雑になるため。リリースは AWS の Web へのデプロイだけにした（B-039。Mac は先に質疑の記録 #8 で作らないと決めた）
+  - 作ったアプリへの接続を、プレビューと同じようにファクトリーが中継する … ファクトリーを更新して起動し直すあいだ、公開中のアプリに届かなくなるため（B-039）
+  - 作ったアプリを ECS（Fargate）や別の EC2 で動かす … 数十件のアプリでは、ファクトリーの EC2 の Docker で足り、ネットワークと権限の申請が増えないため。データは SQLite（ファイル）のまま EBS に持つ。RDS は ECS に移すと決めたときに一緒に考える（B-039）
+  - 作ったアプリのイメージに `npm ci` を `docker build` の中で流す … ビルドは隔離のネットワークにつなげず、外への出口を絞れないため（B-039）
+  - 作ったアプリを、ファクトリーと別のホスト名にする（B-039 で考え直した）… 公開したアプリは社内の誰でも（管理者も）開くので、プレビューより同じオリジンの危険が大きい。それでも、社内の ALB の決まりで今は分けられないため、危険を受け入れ、別のホスト名を IT 部門に聞く（B-057。`docs/security.md` 7.1.）
 
 ## 3.2. 構成要素と責務
 
@@ -108,12 +122,13 @@ flowchart LR
 | ログイン | `backend/src/auth.ts` | パスワードのハッシュ（`node:crypto` の scrypt）、セッション、役割（業務担当者・管理者）の確かめ | 業務ルールの判定 |
 | 業務ロジック | `backend/src/store.ts` | 業務ルールの判定（BR-01〜BR-25）、ステップと段階の進め方、名称の解決と計算で求める値、1 つの操作を 1 つのトランザクションにまとめる指示 | SQL を書く、ファイルの形式を扱う、AI を呼ぶ |
 | データベース | `backend/src/db.ts` | データベースの接続（`DB_PATH`）、テーブルの作成、SQL、トランザクション、バックアップ | 業務ルールの判定 |
-| AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・配布版）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と処理数と作業の内容といまの作業を記録し、作業の行に入るたびと道具を使うたびに `job_events` に 1 行足す（B-047）。処理は区切りの名前で行を進め、予定にない区切りは行を足す（B-031）。% の分母は、同じ種類の処理の直近 10 回の処理数の平均（B-046） | 業務ルールの判定 |
+| AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・デプロイ）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と処理数と作業の内容といまの作業を記録し、作業の行に入るたびと道具を使うたびに `job_events` に 1 行足す（B-047）。処理は区切りの名前で行を進め、予定にない区切りは行を足す（B-031）。% の分母は、同じ種類の処理の直近 10 回の処理数の平均（B-046） | 業務ルールの判定 |
 | AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Anthropic（`anthropic.ts`。Claude Agent SDK）、AOAI（`aoai.ts`）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
 | プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、`/factory/preview/p{id}/` の中継（ログインの確かめと、外す見出し）、プロトタイプの配信 | 業務ルールの判定 |
-| AWS | `backend/src/aws.ts` | S3（配布版・バックアップ・期限付きの URL）、CodeBuild（配布版を作る）、Secrets Manager（API キー） | 業務ルールの判定 |
+| 公開中のアプリ | `backend/src/apps.ts` | 作ったアプリのイメージを作る・ECR に置く・コンテナを入れ替える・止める・動かし直す・消す、リバースプロキシの振り分けを書いて読み直させる（B-039） | 業務ルールの判定 |
+| AWS | `backend/src/aws.ts` | S3（バックアップ）、ECR（ログインのトークン）、Secrets Manager（API キー） | 業務ルールの判定 |
 | メッセージ | `backend/src/messages.ts` | エラーの文言 | — |
 
 ## 3.3. 処理の流れ
@@ -252,9 +267,9 @@ sequenceDiagram
 | 37 | `POST /api/projects/:id/tests` | 選んだテストを始める | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
 | 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
-| 40 | `GET /api/projects/:id/releases` | 配布版の一覧 | — | 200 `ReleaseView[]` | 404 |
-| 41 | `POST /api/projects/:id/releases` | 配布版を作る | `ReleaseInput` | 202 `JobRef` | 400・403・409・422 |
-| 42 | `GET /api/projects/:id/releases/:releaseId/download` | ダウンロード（期限付きの URL へ転送） | — | 302 | 403・404 |
+| 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
+| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。失敗したら前の版のまま。処理の結果に MSG-E50） | `ReleaseInput` | 202 `JobRef` | 400・403・409・422 |
+| 42 | `POST /api/projects/:id/releases/:releaseId/opened` | 公開した URL を開いたことを記録する（BR-15。B-039） | — | 200 `ReleaseView` | 403・404 |
 | 43 | `PUT /api/projects/:id/releases/:releaseId/check` | 確かめた・通らない受け入れ条件を確かめた | `ReleaseCheckInput` | 200 `ReleaseView` | 403・422 |
 | 44 | `GET /api/projects/:id/backlog` | バックログとリリース待ちの修正 | — | 200 `BacklogView` | 404 |
 | 45 | `POST /api/projects/:id/backlog` | バックログの追加 | `BacklogInput` | 201 `BacklogView` | 400・403・422 |
@@ -270,6 +285,9 @@ sequenceDiagram
 | 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
+| 68 | `GET /api/admin/app-paths` | アプリのパスの一覧（FR-110。B-039） | — | 200 `AppPathView[]` | 403 |
+| 69 | `POST /api/admin/app-paths` | アプリのパスを登録する（BR-35） | `AppPathInput`（`password` を含む。BR-33） | 201 `AppPathView` | 400・403・404（プロジェクト）・422 |
+| 70 | `DELETE /api/admin/app-paths/:pathId` | アプリのパスを解除する（BR-35） | `ReauthInput`（BR-33） | 204 | 403・404・409（公開中のアプリが使っている）・422（パスワード） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
 | 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10） | — | 200 `ConsoleLine[]` | 403 |
 

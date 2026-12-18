@@ -18,7 +18,8 @@ erDiagram
   PROJECTS ||--o{ JOBS : "AI の処理"
   JOBS ||--o{ JOB_EVENTS : "細かい内容"
   PROJECTS ||--o{ FINDINGS : "指摘"
-  PROJECTS ||--o{ RELEASES : "配る"
+  PROJECTS ||--o{ RELEASES : "デプロイする"
+  PROJECTS ||--o{ APP_PATHS : "使うパス"
   PROJECTS ||--o{ IMPROVEMENTS : "改善"
   IMPROVEMENTS ||--o{ STEP_TIMES : "改善 1 件の時間"
   RELEASES ||--o{ IMPROVEMENTS : "まとめて出す"
@@ -40,7 +41,8 @@ erDiagram
 | AI の処理 | `jobs` | `Job` | トランザクション | 読む・追加・更新 | 0 |
 | 処理の細かい内容 | `job_events` | `JobEvent` | トランザクション | 読む・追加 | 0 |
 | 指摘 | `findings` | `Finding` | トランザクション | 読む・追加・更新 | 6 |
-| 配布版 | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
+| リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
+| アプリのパス | `app_paths` | `AppPath` | マスタ | 読む・追加・削除（管理者。BR-35） | 0 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
 | AI サービスの設定 | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | 1 |
 
@@ -111,6 +113,8 @@ erDiagram
 | いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
+| 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに入り、その後は変えない（BR-15）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
+| 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、その後は変えない。`/factory/apps/{publicName}` か、`app_paths` のそのプロジェクトのパス。末尾の `/` は付けない（B-039） | /kintai |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
@@ -239,20 +243,33 @@ erDiagram
 | 結果 | `result` | 文字列 | 任意 | 直しました・修正しないことにしました（バックログに記録しました）・直せませんでした | 直しました |
 | 記録した B 番号 | `backlogNo` | 文字列 | 任意 | `skip` のとき | B-004 |
 
-### 配布版（releases）
+### リリース（releases）
+
+デプロイした版を 1 行ずつ持つ。B-039 より前の配布版（.exe）の行は、起動のときに、配布版の列（表示名・置き場・証明書・インストール先・`s3Key`）を消した形に移す（版の番号・確かめた・リリースした日時は残し、`downloaded` を `opened` に、`imageTag` は空にする）。
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| 配布版 ID | `id` | 整数 | 必須 | 主キー | 1 |
+| リリース ID | `id` | 整数 | 必須 | 主キー | 1 |
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
 | 版の番号 | `version` | 文字列 | 必須 | `vN.N.N`。プロジェクトの中で一意（BR-16） | v1.0.0 |
-| リリースする先 | `target` | 文字列 | 必須 | `windows`（`aws` は B-039） | windows |
-| アプリの表示名・置き場・証明書・インストール先 | `displayName`・`bucket`・`certificate`・`installDir` | 文字列 | 必須・必須・任意・必須 | 作った後は変えない（BR-15） | 備品管理アプリ・factory-release・—・%LOCALAPPDATA%\Programs |
-| ファイル | `s3Key` | 文字列 | 任意 | 作った後に入る | releases/equipment_inventory/v1.0.0.exe |
-| ダウンロードした | `downloaded` | 真偽 | 必須 | — | 1 |
-| 確かめた | `checked` | 真偽 | 必須 | ダウンロードの後だけ 1（BR-15） | 1 |
+| イメージのタグ | `imageTag` | 文字列 | 任意 | デプロイが終わると入る。`{publicName}-{version}`。ECR のリポジトリ `factory-apps` のタグ（`INFRA_MODE=local` ではローカルのイメージのタグ）。空なら B-039 より前の配布版 | kintai-shukei-v1.0.0 |
+| デプロイした日時 | `deployedAt` | 日時 | 任意 | デプロイが終わると入る | 2026-12-17T14:50:00+09:00 |
+| 開いた | `opened` | 真偽 | 必須 | 「開く ↗」で公開した URL を開いた | 1 |
+| 確かめた | `checked` | 真偽 | 必須 | 開いた後だけ 1（BR-15） | 1 |
 | 通らない受け入れ条件を確かめた | `acceptanceAck` | 真偽 | 必須 | BR-13 | 0 |
 | リリースした日時 | `releasedAt` | 日時 | 任意 | — | 2026-12-17T15:00:00+09:00 |
+
+### アプリのパス（app_paths）
+
+管理者が登録した、IT 部門に申請して取ったパス（FR-110・BR-35。B-039）。
+
+| 列名 | キー | 型 | 必須 | 制約 | 例 |
+|---|---|---|---|---|---|
+| アプリのパス ID | `id` | 整数 | 必須 | 主キー | 1 |
+| パス | `path` | 文字列 | 必須 | `/` で始まる英小文字・数字・`-` の 1 階層（2〜30 文字。末尾の `/` は付けない）。`/factory` とその下は不可。一意（BR-35） | /kintai |
+| プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 4 |
+| 登録した人 | `createdBy` | 整数 | 必須 | 外部キー → users（管理者） | 1 |
+| 登録した日時 | `createdAt` | 日時 | 必須 | — | 2026-12-19T10:00:00+09:00 |
 
 ### 改善（improvements）
 
@@ -267,7 +284,7 @@ erDiagram
 | 計画を直した回数 | `planFixes` | 整数 | 必須 | 0 以上 | 1 |
 | プレビューで動きを確かめた | `checked` | 真偽 | 必須 | 開いた後だけ 1（BR-14） | 0 |
 | 次に進む段階 | `next` | 文字列 | 任意 | `review`・`another`（次の修正に取り組む）。`checked` が 0 なら空（BR-12・BR-14） | review |
-| 配布版 ID | `releaseId` | 整数 | 任意 | 外部キー → releases（まとめて出した版） | — |
+| リリース ID | `releaseId` | 整数 | 任意 | 外部キー → releases（まとめて出した版） | — |
 
 ### AI サービスの設定（ai_settings）
 
@@ -320,6 +337,8 @@ CREATE TABLE projects (
   preview_opened INTEGER NOT NULL DEFAULT 0 CHECK (preview_opened IN (0, 1)),
   failing_acceptance INTEGER NOT NULL DEFAULT 0 CHECK (failing_acceptance >= 0),
   released_version TEXT,
+  public_name TEXT CHECK (public_name IS NULL OR (public_name GLOB '[a-z][a-z0-9-]*' AND public_name NOT GLOB '*[^a-z0-9-]*' AND length(public_name) BETWEEN 3 AND 30)),
+  public_path TEXT CHECK ((public_name IS NULL) = (public_path IS NULL)),
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
@@ -327,6 +346,8 @@ CREATE TABLE projects (
   intro_seen TEXT NOT NULL DEFAULT '[]'
 );
 CREATE UNIQUE INDEX projects_folder ON projects(folder) WHERE folder <> '';
+CREATE UNIQUE INDEX projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL;
+CREATE UNIQUE INDEX projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL;
 
 CREATE TABLE project_files (
   id INTEGER PRIMARY KEY,
@@ -458,18 +479,22 @@ CREATE TABLE releases (
   id INTEGER PRIMARY KEY,
   project_id INTEGER NOT NULL REFERENCES projects(id),
   version TEXT NOT NULL CHECK (version GLOB 'v[0-9]*.[0-9]*.[0-9]*'),
-  target TEXT NOT NULL CHECK (target IN ('windows')),
-  display_name TEXT NOT NULL,
-  bucket TEXT NOT NULL,
-  certificate TEXT,
-  install_dir TEXT NOT NULL,
-  s3_key TEXT,
-  downloaded INTEGER NOT NULL DEFAULT 0 CHECK (downloaded IN (0, 1)),
+  image_tag TEXT,
+  deployed_at TEXT,
+  opened INTEGER NOT NULL DEFAULT 0 CHECK (opened IN (0, 1)),
   checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
   acceptance_ack INTEGER NOT NULL DEFAULT 0 CHECK (acceptance_ack IN (0, 1)),
   released_at TEXT,
   UNIQUE (project_id, version),
-  CHECK (checked = 0 OR downloaded = 1)
+  CHECK (checked = 0 OR opened = 1)
+);
+
+CREATE TABLE app_paths (
+  id INTEGER PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE CHECK (path GLOB '/[a-z0-9]*' AND substr(path, 2) NOT GLOB '*[^a-z0-9-]*' AND length(path) BETWEEN 3 AND 31 AND path <> '/factory'),
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE ai_settings (
@@ -516,6 +541,7 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
+  publicName: string | null; publicPath: string | null;
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
 }
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
@@ -530,7 +556,8 @@ export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts:
 export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッターに出すエラー（MSG-E45。B-042）
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
-export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
+export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
+export interface AppPath { id: number; path: string; projectId: number; createdBy: number; createdAt: string; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
 export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; deployment: string | null; apiVersion: string | null; model: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
@@ -539,12 +566,14 @@ export type Phase = '0→1' | '1→10' | '10→100';
 export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
-export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }
+export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; url: string | null; } // url は公開した URL（デプロイの後）
+export interface PublishChoices { publicName: string; paths: string[]; locked: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）
+export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; }
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
 export interface ProjectView extends Project {
   ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
-  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null;
+  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publish: PublishChoices;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
@@ -585,7 +614,8 @@ export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
-export interface ReleaseInput { target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; }
+export interface ReleaseInput { publicName: string; publicPath: string; }
+export interface AppPathInput extends ReauthInput { path: string; projectId: number; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }
 export interface ImprovementInput { backlogNo: string; }
@@ -611,14 +641,15 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 2. 読めるか: Excel はシートごとに 1 行目を列の名前、2 行目からを行として数える。CSV は UTF-8（BOM 付きでもよい）か Shift_JIS として読む。読めなければ 400（MSG-E13）。アプリ原案は、AI に渡す文字を取り出せるか（.docx・.pdf）を確かめる
 3. 名前の重複: 同じ種類で同じファイル名なら置き換える（前のファイルは履歴から戻せる）
 
-書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、配布版（S3）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
+書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
 
-プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。S3 の配布版は消さない
+プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分けを消す。(3) では `app_paths` のそのプロジェクトの行も消す。ECR のイメージと、名前を変えたデータのフォルダは消さない
 
 データベースのバックアップと戻し方・引き継ぎ:
 
 - 毎日 1 回、`better-sqlite3` の `backup()` で `data/backup/app-YYYY-MM-DD.db` を作り、S3 に送る。S3 には 30 日分残す【推測】（PRD 1.10.）。アプリからバックアップを削除しない（S3 のライフサイクルで消す）
 - 戻すときは、ファクトリーを止めて、S3 のバックアップを `data/app.db` に置き換えてから起動する。プロジェクトのファイルは GitHub にあるので、作業場所は起動のときにリポジトリから複製し直す
+- 公開中のアプリのデータ（`data/apps/{publicName}/`。作ったアプリが SQLite などのファイルで持つ）は、データベースのバックアップに入れず、EC2 の EBS のスナップショットを毎日取って守る（Amazon Data Lifecycle Manager。7 日分【推測】）。戻すときは、スナップショットから作ったボリュームのそのフォルダを写し、そのアプリをデプロイし直す（B-039）
 - 業務担当者が異動・退職したときは、プロジェクトのリポジトリを引き継ぐ（企画書 6.）。ファクトリーの中で作った人を変える機能は作らない（B-002 の利用者の管理で扱う）
 - 採らなかった方法: プロジェクトのファイルをデータベースに入れる … 引き継ぎとローカルでの開発に GitHub を使う（企画書 6.）ので、ファイルは 1 か所（リポジトリ）にする
 
@@ -638,7 +669,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 終えたステップ（`stepsDone`） | `step` より小さいステップは完了 | SC-01・SC-02 |
 | 密度ごとの質問の数（`densityCounts`） | 1. のチェックで AI が見積もった、分からない項目の数から求める（最小 ≤ 標準 ≤ しっかり） | SC-04 |
 | 残りの質問の数（`left`） | 質問の数 − 答えた数 | SC-04 |
-| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. はチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階で `checked` の配布版があり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
+| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. はチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階で `checked` のリリースがあり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
 | 読むだけ（`readOnly`） | 開いた人が作った人でなく、管理者のとき | SC-02 |
 | 次の版の番号（`nextVersion`） | 初めては v1.0.0。それ以降は、最後の版の 2 けた目を 1 つ上げ、3 けた目を 0 にする（BR-16） | SC-10 |
 | ステップの時間（`hours`） | プロジェクト・ステップごとの `endedAt − startedAt` の合計（時間、小数 1 けた）。`endedAt` が空の行があれば進行中 | SC-13 |
@@ -646,7 +677,9 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 初版をリリースしたプロジェクト（`releasedCount`） | `releases` に `releasedAt` のある行があるプロジェクトの数 | SC-13 |
 | リリースまでの時間（平均）（`avgReleaseHours`） | 初版をリリースしたプロジェクトの、ステップ 1.〜5. の時間の合計の平均 | SC-13 |
 | いちばん時間がかかっているステップ（`slowestStep`） | 全プロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
-| 確かめる文（`checkLabel`） | 初めてのリリースは「配布版を起動して確かめた」、2 回目からは「起動して、前の版のデータが残っていることを確かめた」 | SC-10 |
+| 確かめる文（`checkLabel`） | 前にデプロイした版（`imageTag` があり `releasedAt` がある行）がなければ「公開した URL を開いて確かめた」、あれば「開いて、前の版のデータが残っていることを確かめた」 | SC-10 |
+| 公開した URL（`url`） | `PROXY_CONTAINER` があれば（AWS の環境・Compose のテスト）`{publicPath}/`、なければ（`npm run dev`）`http://localhost:{4000 + プロジェクト ID}{publicPath}/` | SC-10 |
+| 公開する URL の名前の既定（`publish.publicName`） | `publicName` があればそれ、なければプロジェクト名を英小文字にし、`_` を `-` にしたもの | SC-10 |
 | 次の B 番号 | プロジェクトの `docs/backlog.md` と `findings.backlogNo`・`improvements.backlogNo` の最大番号 + 1（BR-17） | SC-11・SC-08・SC-09 |
 | 分類の名前（`categoryName`） | レビューの指摘で、番号が SR で始まれば「セキュリティレビュー」、それ以外は「コードレビュー」。テストの指摘は空（B-030） | SC-08 |
 | 説明を自動で出すか（`showIntro`） | 開いた人が作った人で、`introSeen` にいまのステップがない（BR-31） | SC-02 |
