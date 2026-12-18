@@ -37,7 +37,7 @@
 - そのほか：`multer`・`exceljs`・`mammoth`・`pdf-parse`・`@octokit/rest`・AWS SDK（S3・CodeBuild・Secrets Manager）、AI の作業の隔離に Docker
 - データベース：SQLite3（`better-sqlite3`）。データは `data/app.db` の 1 ファイル。プロジェクトのファイルは、プロジェクトごとの GitHub のリポジトリ
 - テスト：Playwright（`@playwright/test`）
-- 実行環境：パソコンの Google Chrome。ファクトリーは企業ごとの AWS の環境（EC2 1 台・ALB の HTTPS）で、Docker Compose のコンテナとして動かす（開発は `npm run dev`）。開発時はバックエンド 3001（`127.0.0.1` で待ち受け）・フロントエンド 5173
+- 実行環境：パソコンの Google Chrome。ファクトリーは企業ごとの AWS の環境（EC2 1 台・社内の共有の ALB の HTTPS のパス `/factory`・リバースプロキシの nginx）で、Docker Compose のコンテナとして動かす（開発は `npm run dev`）。開発時はバックエンド 3001（`127.0.0.1` で待ち受け）・フロントエンド 5173
 
 ## 技術選定上の制約
 
@@ -221,10 +221,10 @@ software_foundry/
 ## 起動と停止
 
 - バックエンド：backend/ で `npm run dev`（http://127.0.0.1:3001）
-- フロントエンド：frontend/ で `npm run dev`（http://localhost:5173）
+- フロントエンド：frontend/ で `npm run dev`（http://localhost:5173/factory/）
 - 停止：それぞれ起動したターミナルで Ctrl + C
 - ポートが使用中の場合は別のポートで起動せず、使用中のプロセスを停止してから起動する
-- 「アプリを起動」と言われたら：3001・5173 番ポートを使用中のプロセスがあれば停止し、backend/ と frontend/ の `npm run dev` をバックグラウンドで起動する。両方が応答することを確認してから、http://localhost:5173 を案内する
+- 「アプリを起動」と言われたら：3001・5173 番ポートを使用中のプロセスがあれば停止し、backend/ と frontend/ の `npm run dev` をバックグラウンドで起動する。両方が応答することを確認してから、http://localhost:5173/factory/ を案内する
 - 「アプリを停止」と言われたら：3001・5173 番ポートで動いているプロセス（npm の子プロセスを含む）を停止し、ポートが解放されたことを確認する
 - AWS の環境の作り方と配り方は infra/README.md（企業ごとに 1 つ）
 

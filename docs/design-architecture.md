@@ -6,8 +6,9 @@
 flowchart LR
   user["業務担当者・管理者<br/>（Google Chrome）"] -->|HTTPS| alb
   subgraph aws["企業ごとの AWS の環境"]
-    alb["ロードバランサー（ALB）<br/>HTTPS 443"]
+    alb["社内の共有のロードバランサー（ALB）<br/>HTTPS 443・/factory と /factory/*"]
     subgraph ec2["ファクトリーのサーバー（EC2 1 台・Docker）"]
+      rp["リバースプロキシ<br/>（nginx のコンテナ）:80"]
       subgraph fc["ファクトリーのコンテナ（Docker Compose）"]
         be["バックエンド<br/>Express + TypeScript<br/>:3001（画面の配信を含む）"]
       end
@@ -19,12 +20,12 @@ flowchart LR
     s3[("S3<br/>配布版・DB のバックアップ")]
     cb["CodeBuild（Windows）<br/>配布版を作る"]
     sm["Secrets Manager<br/>API キー・GitHub のトークン"]
-    ecr[("ECR<br/>ファクトリーと隔離のコンテナのイメージ")]
+    ecr[("ECR<br/>ファクトリー・隔離・リバースプロキシのイメージ")]
   end
   dev["開発のパソコン"] -->|"イメージを作って push（検証用の環境）<br/>確かめたダイジェストを写す（社内の環境）"| ecr
   ecr -->|docker compose pull| ec2
-  alb --> be
-  alb -->|"p番号-プロジェクト名.preview.ドメイン"| be
+  alb --> rp
+  rp -->|"/factory/（/factory/preview/p番号/ を含む）"| be
   be <-->|SQL・トランザクション| db
   be <--> ws
   be -->|コマンドを渡す| sandbox
@@ -38,7 +39,7 @@ flowchart LR
   be <-->|git push・リポジトリを作る| gh["企業の GitHub"]
 ```
 
-- 企業ごとに別の AWS の環境で動かす（質疑の記録 #5）。1 つの環境に、ファクトリーのサーバー（EC2）を 1 台置き、ALB が HTTPS で受けて、バックエンドに渡す。データが企業の外に混ざらない
+- 企業ごとに別の AWS の環境で動かす（質疑の記録 #5）。1 つの環境に、ファクトリーのサーバー（EC2）を 1 台置き、ALB が HTTPS で受けて、リバースプロキシを通してバックエンドに渡す。データが企業の外に混ざらない
 - ファクトリーのコンテナ（B-027）: AWS の環境では、ファクトリー（バックエンドと、ビルドした画面）を、リポジトリの直下の `compose.yaml` で、Docker Compose のコンテナ 1 つとして動かす（イメージは `infra/factory.Dockerfile`）。サーバーに入れるのは Docker（Compose のプラグインを含む）と、ECR にログインする `amazon-ecr-credential-helper` だけ（OS は Ubuntu・x86_64）。開発のパソコンは `npm run dev` のまま
   - イメージは ECR から取る（B-055）: ファクトリー（`factory`）と隔離のコンテナ（`factory-sandbox`）のイメージは、開発のパソコンで `linux/amd64` 向けに作り、ECR に置く。サーバーは `docker compose pull` と `docker compose up -d` だけで起動し、npm・Docker Hub・mcr に届かなくてよい。`compose.yaml` は、イメージの中のもの（`/app/compose.yaml`）を取り出して使い、イメージと版を揃える。使うイメージは `.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE` に、タグではなくダイジェスト（`@sha256:…`）で書く。隔離のコンテナは常に動かすものではないので、`compose.yaml` には取るだけのサービス（profile `pull`）として書き、バックエンドは `SANDBOX_IMAGE` のイメージで起動する
   - デプロイ先は 2 つ（B-055）: 社内の AWS の環境と、開発と動作確認のための別のアカウントの検証用の環境。ECR はアカウントごとに持つ。イメージは、まず検証用の環境の ECR に push して確かめ、確かめたダイジェストを、開発者が `docker pull`・`docker tag`・`docker push` で社内の ECR に写す（中身を作り直さないので、ダイジェストが変わらない）。検証用の環境は、社内の環境と同じ制約（internal の ALB・プライベートのサブネット・外への通信の絞り込み・SSM だけで入る）で、`infra/verify-env.yaml`（CloudFormation）から作り、使わないときは消す
@@ -46,19 +47,25 @@ flowchart LR
   - ネットワークはホストと同じ（`network_mode: host`）。プレビューの中継先（ホストの `127.0.0.1` の番号）と、EC2 の IAM ロールの資格情報（インスタンスメタデータ）に、コードを変えずに届くため
   - データのフォルダ（`/opt/factory/data`）は、ホストと同じパスでマウントする。隔離とプレビューのコンテナに渡す `-v 作業場所:/work` のパスは、ホストの Docker が読むため
   - 止まったら Docker が起動し直す（`restart: unless-stopped`）。ログは Docker の `awslogs` で CloudWatch Logs に送る
-- フロントエンド（画面）とバックエンド（処理）を分け、REST API（JSON）でやり取りする。AWS の環境では、バックエンドが画面のビルドしたファイル（`frontend/dist/`）も配信する。開発時は、Vite の proxy が `/api` をバックエンドに転送する。どちらもオリジンが 1 つなので、CORS の設定はしない
+- パスとリバースプロキシ（B-056）: 社内の ALB は、1 つの社内のホスト名・1 つの HTTPS 443 のリスナーを、アプリごとのパスで分けて共有し、パスをそのまま転送する。ファクトリーには `/factory` と `/factory/*` のルールを 1 つだけ申請し、EC2 の 80 番に送る
+  - EC2 の上では、リバースプロキシ（nginx）のコンテナが 80 番で受け、`/factory/` をバックエンド（`127.0.0.1:3001`）に送る。`/factory` は `/factory/` に移し、ほかのパスは 404 を返す。作ったアプリへの振り分け（`/factory/apps/<アプリ名>/` と、アプリのために取ったパス）は B-039 で足す。ファクトリーを更新して起動し直しても、リバースプロキシとその下のアプリは止まらない
+  - イメージは `infra/proxy.Dockerfile`（nginx の公式のイメージに `infra/nginx.conf` を入れたもの）で作り、ファクトリー・隔離のコンテナと同じように ECR に置いて、`.env` の `PROXY_IMAGE` にダイジェストで書く。ネットワークはホストと同じ（`network_mode: host`）
+  - バックエンドは、環境変数 `BASE_PATH`（`/factory`）の下で、画面・API・プレビュー・プロトタイプを出す。AWS の環境でも `127.0.0.1` で待ち受け、リバースプロキシからだけ受ける。ログインのクッキーの Path は `BASE_PATH`。ALB のヘルスチェックは `/factory/api/health`（ログインなしで 200）
+  - 開発のパソコンでは、リバースプロキシを使わず、Vite が `/factory/` で画面を出し、`/factory/api` と `/factory/preview` をバックエンドに転送する（`http://localhost:5173/factory/`）。本番と同じパスで確かめるため
+  - 同じオリジン: プレビューと、社内のほかのアプリは、ファクトリーと同じホスト名（オリジン）で動くので、そこで動く JavaScript は、開いた人としてファクトリーの API を呼べる（クッキーの Path では防げない）。そのため、元に戻せない操作と権限・設定の操作はパスワードを入れ直させ（BR-33）、プレビューの中継でファクトリーのクッキーと危ない見出しを外し、ファクトリーの画面をフレームに出させない（`docs/security.md` 7.1.）
+- フロントエンド（画面）とバックエンド（処理）を分け、REST API（JSON）でやり取りする。AWS の環境では、バックエンドが画面のビルドしたファイル（`frontend/dist/`）も `BASE_PATH` の下で配信する。開発時は、Vite の proxy が `/factory/api` をバックエンドに転送する。どちらもオリジンが 1 つなので、CORS の設定はしない
 - 業務ルールの判定と、ID から名称を引く処理は、バックエンドだけで行う。フロントエンドは表示と入力の形の検査だけを行う
 - データの正は、データベース `data/app.db`（SQLite3）と、プロジェクトごとの GitHub のリポジトリ。データベースは利用者・プロジェクトの状態・履歴の目録・ステップの時間・設定を持ち、リポジトリはプロジェクトのファイルを持つ。1 つの操作で複数の表とリポジトリを変えるときは、リポジトリへの書き込みが済んでからデータベースを 1 つのトランザクションで更新する（途中で失敗したら、作業場所を直前の履歴に戻し、データベースは変えない）
 - 業務データ（Excel・CSV）は、ファクトリーにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ファクトリーが読むのは、一覧に出すシート・列の名前・行の数だけ
 - AI サービス: 設定で選んだ AOAI か Anthropic の API を、バックエンドの `ai/` から呼ぶ。ファクトリーが使う AI が Anthropic のときは Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす。AOAI のときは、同じ道具（ファイルの読み書き・コマンド）を持つ自前のエージェントの仕組みを `openai` のライブラリで動かす【推測】（PRD 1.10.）。Claude Code（CLI）は使わない
 - AI が作業するときのコマンド（`npm install`・テストなど）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `factory-preview-p{id}` で起動する（動いていればそのまま）
-  - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
-  - `p番号-プロジェクト名.preview.ドメイン` への接続は、バックエンドが受け、プレビュー専用のクッキーを確かめてから、そのコンテナに中継する（node:http。WebSocket は中継しない）
-  - ログインの確かめ: `POST /api/projects/:id/preview/opened` が、1 回だけ・60 秒だけ使える合言葉を付けた URL（`http://p番号-プロジェクト名.preview.ドメイン/__factory/enter?token=…`）を返す。プレビューのドメインがそれをプレビュー専用のクッキー（HttpOnly・そのドメインだけ・8 時間）に替えて `/` に移す。合言葉とクッキーは、作った人と管理者に、そのプロジェクトのためだけに出す（BR-02）
+  - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）、画面と API を出すパスは環境変数 `BASE_PATH`（`/factory/preview/p{id}`。B-056）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
+  - `/factory/preview/p{id}/` への接続は、バックエンドが受け、ファクトリーのログインと BR-02（作った人と管理者だけ。ほかは 404）を確かめてから、パスを変えずにそのコンテナに中継する（node:http。WebSocket は中継しない）。`/factory/preview/p{id}` は `/factory/preview/p{id}/` に移す（B-056）
+  - 中継で外すもの（B-056）: 作ったアプリに送る `Cookie` からファクトリーのログインのクッキーを外す。作ったアプリの応答からは、`Service-Worker-Allowed`（ファクトリー全体を受け持つ Service Worker を置かせない）・`Clear-Site-Data`（ファクトリーと社内のアプリのクッキーを消させない）と、Path が `/factory/preview/p{id}/` の外を指す `Set-Cookie` を外す
+  - `POST /api/projects/:id/preview/opened` は、プレビューのコンテナを起動して、開く URL（`/factory/preview/p{id}/`）を返す
   - 起動を確かめるとき（FR-64）: AI が作り終えたら（初版・プレビューの修正・改善）、プレビューのコンテナを起動し直す。止まったら、コンテナのログの最後の 60 行を AI に渡して直させ、もう一度起動する（3 回まで）。起動したコンテナはそのまま動かしておき、「プレビューを開く ↗」ですぐ開ける。AI の道具はファイルの読み書きだけで、AI は自分で起動を確かめられないため、ファクトリーが確かめる
   - 止めるとき: 60 分（`PREVIEW_IDLE_MINUTES`）中継がなかったら止める。同時に 10 を超えたら、いちばん長く使われていないものを止める【推測】。AI がアプリを直したら止める（次に開くと直したアプリで起動する）。バックエンドを起動したときは、残っているプレビューのコンテナをすべて止める
-  - URL の `p番号-プロジェクト名` は、プロジェクトの番号と、プロジェクト名を小文字にして `_` を `-` に替えたもの（ホスト名に `_` と大文字を使えず、替えると重なりうるため、番号を付ける）。例: `p8-rock-paper-scissors.preview.localhost:3001`
   - 作業場所の `.gitignore` に `node_modules/` と `app/data/` を書き、作ったアプリの依存関係とプレビューで書いたデータを履歴に入れない
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
   - テスト（AI がアプリを直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す
@@ -79,7 +86,11 @@ flowchart LR
   - 検証用の環境を AWS CLI の手順で作る … 作り直しと撤去を 1 コマンドでできず、使わない間の費用を止めにくいため（B-055）
   - プレビューをプロジェクトごとに ECS（Fargate）で起動する … 数十件のプロジェクトでは、同じサーバーの Docker のコンテナで足り、構成が簡単なため。足りなくなったら 10→100 で考える
   - プレビューをファクトリーのサーバーのプロセスとして直接動かす … AI が作ったコードがデータベース・秘密の情報・ほかのプロジェクトに届いてしまうため（B-026）
-  - プレビューを `/preview/:id/app/` のパスで分ける … 作ったアプリが `/api/...` のように先頭からのパスを使うと動かないため、ドメインで分ける
+  - プレビューをサブドメイン（`p番号-プロジェクト名.preview.ドメイン`）で分ける（B-026 で採った案）… 社内の ALB は 1 つのホスト名をパスで分ける決まりで、ワイルドカードの DNS と証明書・ホスト名のルールを IT 部門に頼めないため。パスで分けると、作ったアプリが `/api/...` のように先頭からのパスを使うと動かないので、作ったアプリの決まりを「`BASE_PATH` の下で動き、画面からは相対パスで呼ぶ」に変えた（B-056）
+  - プレビューと作ったアプリを、ファクトリーと別のホスト名にする … 社内の ALB の決まりで、アプリごとのホスト名は作らない。ファクトリー自身も社内のほかのアプリと同じホスト名で動くので、プレビューだけを分けても同じオリジンの問題は残る。同じオリジンのまま、パスワードの入れ直し（BR-33）と中継で守る（B-056）
+  - 作ったアプリを、ALB のアプリごとのパス・ターゲットグループ・EC2 で動かす（社内のほかのアプリのやり方）… アプリを足すたびに IT 部門に ALB のパスを申請することになるため。リバースプロキシで振り分ける（B-056）
+  - リバースプロキシに Caddy を使う … HTTPS は ALB が受けるので、Caddy の自動の HTTPS が要らず、IT 部門になじみのある nginx にした（B-056）
+  - プレビューの JavaScript がファクトリーの API を呼ぶのを、`Referer` や独自の見出しで見分けて断る … 同じオリジンの JavaScript は、`fetch` の `referrer` も見出しも自由に付けられ、見分けられないため（B-056）
   - データベースを RDS（PostgreSQL）にする … 1 つの環境は数十人で、サーバー 1 台の SQLite で足りるため（`docs/implementation.md` の「採らなかった技術」）
   - Mac の配布版（.app） … 作らない（質疑の記録 #8）
 
@@ -101,7 +112,7 @@ flowchart LR
 | AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Anthropic（`anthropic.ts`。Claude Agent SDK）、AOAI（`aoai.ts`）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
-| プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、合言葉とクッキー、`p番号-プロジェクト名.preview.ドメイン` の中継、プロトタイプの配信 | 業務ルールの判定 |
+| プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、`/factory/preview/p{id}/` の中継（ログインの確かめと、外す見出し）、プロトタイプの配信 | 業務ルールの判定 |
 | AWS | `backend/src/aws.ts` | S3（配布版・バックアップ・期限付きの URL）、CodeBuild（配布版を作る）、Secrets Manager（API キー） | 業務ルールの判定 |
 | メッセージ | `backend/src/messages.ts` | エラーの文言 | — |
 
@@ -171,8 +182,10 @@ sequenceDiagram
 
 ### 共通の約束
 
-- パスは `/api/...`。本文は JSON（UTF-8）。キーは camelCase、日付は `YYYY-MM-DD`、日時は `YYYY-MM-DDTHH:mm:ss+09:00` の文字列
-- ログインは HttpOnly・Secure・SameSite=Lax のクッキー（セッション）で保つ。`/api/auth/login` のほかは、ログインしていないと 401
+- パスは `/factory/api/...`（`BASE_PATH` の下。この表では `BASE_PATH` を省いて `/api/...` と書く。B-056）。本文は JSON（UTF-8）。キーは camelCase、日付は `YYYY-MM-DD`、日時は `YYYY-MM-DDTHH:mm:ss+09:00` の文字列
+- ログインは HttpOnly・Secure・SameSite=Lax・Path=`/factory` のクッキー（セッション）で保つ。`/api/auth/login` と `/api/health` のほかは、ログインしていないと 401
+- 元に戻せない操作と権限・設定の操作（BR-33）は、リクエストの本文の `password` に、ログインしている人のパスワードを入れる（`ReauthInput`）。ないか誤っていれば 422（MSG-E48）。誤りはログインの失敗と同じに数える（B-056）
+- すべての応答に `X-Frame-Options: DENY` と、CSP の `frame-ancestors 'none'` を付ける（B-056）
 - エラーの本文は `{ "error": "メッセージ", "details": [...] }`（`details` は入力やファイルの形式の誤りを複数返すときだけ）
 - 時間がかかる処理は 202 と処理の ID（`JobRef` の `jobId`）を返し、`GET /api/jobs/:jobId` で進み具合を取る
 
@@ -199,9 +212,9 @@ sequenceDiagram
 | 5 | `GET /api/projects` | 自分のプロジェクトの一覧。`?archived=1` でアーカイブしたものも含める（B-003・B-051） | — | 200 `ProjectCard[]` | 401 |
 | 6 | `POST /api/projects` | 新しいプロジェクト | — | 201 `ProjectView` | 401 |
 | 7 | `GET /api/projects/:id` | プロジェクトを開く（管理者は読むだけ）。アーカイブしたものは開けない（BR-27） | — | 200 `ProjectView` | 404 |
-| 61 | `POST /api/projects/:id/archive` | アーカイブする（BR-27。B-003） | — | 204 | 403（管理者）・404・409 |
+| 61 | `POST /api/projects/:id/archive` | アーカイブする（BR-27。B-003） | `ReauthInput`（BR-33） | 204 | 403（管理者）・404・409・422（パスワード） |
 | 62 | `POST /api/projects/:id/restore` | アーカイブから戻す（BR-27。B-003） | — | 200 `ProjectCard` | 403・404 |
-| 67 | `DELETE /api/projects/:id` | アーカイブしたプロジェクトを削除する。GitHub のリポジトリは名前を変えて残す（BR-32。B-051） | — | 204 | 403（管理者）・404・409（アーカイブしていない・AI の処理中）・502（リポジトリの名前を変えられない） |
+| 67 | `DELETE /api/projects/:id` | アーカイブしたプロジェクトを削除する。GitHub のリポジトリは名前を変えて残す（BR-32。B-051） | `ReauthInput`（BR-33） | 204 | 403（管理者）・404・409（アーカイブしていない・AI の処理中）・422（パスワード）・502（リポジトリの名前を変えられない） |
 | 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名 | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
 | 10 | `POST /api/projects/:id/check` | 内容をチェックする | — | 202 `JobRef` | 403・422 |
@@ -209,7 +222,7 @@ sequenceDiagram
 | 12 | `POST /api/projects/:id/stage` | 段階を進める（レビュー・テスト・リリースへ） | `StageInput` | 200 `ProjectView` | 403・422 |
 | 13 | `GET /api/jobs/:jobId` | AI の処理の進み具合 | — | 200 `JobView` | 404 |
 | 14 | `GET /api/projects/:id/history` | 履歴の一覧 | — | 200 `HistoryView[]` | 404 |
-| 15 | `POST /api/projects/:id/history/:historyId/restore` | この状態に戻す | — | 200 `ProjectView` | 403・404・409 |
+| 15 | `POST /api/projects/:id/history/:historyId/restore` | この状態に戻す | `ReauthInput`（BR-33） | 200 `ProjectView` | 403・404・409・422（パスワード） |
 | 65 | `GET /api/projects/:id/jobs` | 処理の履歴の一覧（新しい順。FR-105。B-047） | — | 200 `JobSummary[]` | 404 |
 | 66 | `GET /api/projects/:id/jobs/:jobId/events` | 処理の細かい内容（起きた順。B-047） | — | 200 `JobEvent[]` | 404 |
 | 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
@@ -219,7 +232,7 @@ sequenceDiagram
 | 20 | `POST /api/projects/:id/prototype` | プロトタイプを作る | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
 | 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 22 | `POST /api/projects/:id/prototype/design-system` | デザインシステムを変える | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
-| 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ） | — | 200 HTML | 401・404 |
+| 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ）。CSP の `connect-src 'none'`・`form-action 'none'` を付け、AI が作った画面からファクトリーの API を呼ばせない（B-056） | — | 200 HTML | 401・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
 | 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
@@ -232,8 +245,8 @@ sequenceDiagram
 | 31 | `POST /api/projects/:id/reviews/plan/:index/fixes` | 計画の修正（実装計画） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 32 | `POST /api/projects/:id/plan` | 実装計画を立てる | — | 202 `JobRef` | 403・409・422 |
 | 33 | `POST /api/projects/:id/build` | この実装計画で作る | — | 202 `JobRef` | 403・409・422 |
-| 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、1 回だけの合言葉を付けた URL を返す | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
-| 60 | `GET http://p番号-プロジェクト名.preview.ドメイン/__factory/enter?token=…` | 合言葉をプレビュー専用のクッキーに替えて `/` に移す（B-026） | — | 302 | 404 |
+| 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、開く URL（`/factory/preview/p{id}/`）を返す（B-056） | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
+| 60 | `GET /preview/p{id}/…`（すべてのメソッド） | 作ったアプリのプレビューへの中継（ログインと BR-02 を確かめ、ファクトリーのクッキーと危ない見出しを外す。B-056） | 作ったアプリのもの | 作ったアプリの応答 | 404・503（止まっている。「プレビューを開く ↗」で起動し直す） |
 | 35 | `POST /api/projects/:id/preview/fixes` | プレビューの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める | — | 202 `JobRef` | 403・409・422 |
 | 37 | `POST /api/projects/:id/tests` | 選んだテストを始める | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
@@ -253,10 +266,10 @@ sequenceDiagram
 | 51 | `POST /api/projects/:id/improvements/:impId/next` | 選んだ段階へ進む | `ImprovementNextInput` | 200 `ProjectView` | 400・403・422 |
 | 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
 | 53 | `GET /api/admin/ai-settings` | 生成 AI の設定 | — | 200 `AiSettingView[]` | 403 |
-| 54 | `PUT /api/admin/ai-settings/:target` | 生成 AI の設定を保存（`target` は `factory` だけ。ほかは 404。B-028） | `AiSettingInput` | 200 `AiSettingView` | 400・403・404 |
-| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ） | `AiSettingInput` | 200 `AiTestResult` | 400・403・404 |
+| 54 | `PUT /api/admin/ai-settings/:target` | 生成 AI の設定を保存（`target` は `factory` だけ。ほかは 404。B-028） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView` | 400・403・404・422（パスワード） |
+| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
-| 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput` | 201 `UserCreated` | 400・403・422 |
+| 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
 | 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10） | — | 200 `ConsoleLine[]` | 403 |
 

@@ -22,6 +22,7 @@
 | AI の作業の隔離 | Docker（サーバーに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
 | ファクトリーを動かす（AWS の環境） | Docker Compose（`compose.yaml`・`infra/factory.Dockerfile`） | サーバーに Node.js・依存関係・画面のビルド・systemd の設定を用意せずに、ファクトリーを起動し、止まったら起動し直せる（B-027）。開発は `npm run dev` のまま |
 | イメージを置く（AWS の環境） | Amazon ECR・`docker buildx`（開発のパソコン）・`amazon-ecr-credential-helper`（サーバー） | サーバーが npm・Docker Hub・mcr に届かなくても、IAM ロールで ECR から取って起動できる。検証用の環境で確かめたイメージを、同じダイジェストのまま社内の環境に写せる（B-055） |
+| リバースプロキシ（AWS の環境） | nginx（公式のイメージに設定を入れた `infra/proxy.Dockerfile`。npm のライブラリではない） | 社内の ALB から 1 つのパス（`/factory`）で受け、ファクトリーと作ったアプリに振り分ける。ファクトリーを更新しても作ったアプリを止めない。HTTPS は ALB が受けるので、自動の HTTPS を持つ Caddy は要らず、IT 部門になじみがある（B-056） |
 | 検証用の環境を作る | AWS CloudFormation（`infra/verify-env.yaml`。npm のライブラリではない） | 社内と同じ制約の環境を、別のアカウントに 1 コマンドで作り、使わないときは 1 コマンドで消せる（B-055） |
 | 配布版 | Electron と `electron-builder`（作ったアプリの側。ファクトリーの依存には入れない） | 作ったアプリを、開発環境のない PC でもダブルクリックで使える .exe にまとめる |
 
@@ -113,9 +114,9 @@ software_foundry/
 | backend/ | `npm run build` | `tsc` |
 | backend/ | `npm run seed` | `data/sample/seed.json` のサンプルデータを `DB_PATH` のデータベースに入れる（入っていれば消して入れ直す。`data/app.db` に入れるときは確かめてから）。`INFRA_MODE=aws` では断る（BR-29） |
 | backend/ | `npm run create-admin -- ログインID 氏名` | 利用者のいないデータベースに管理者を 1 人作り、仮のパスワードを出す。AWS の環境を作ったときに 1 回だけ使う（FR-102） |
-| frontend/ | `npm run dev` | `vite`（`http://localhost:5173`、`strictPort: true`） |
+| frontend/ | `npm run dev` | `vite`（`http://localhost:5173/factory/`、`base: '/factory/'`、`strictPort: true`。B-056） |
 | frontend/ | `npm run build` | `tsc --noEmit && vite build` |
-| プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ファクトリーと隔離のコンテナのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker pull`・`docker tag`・`docker push` で社内の ECR に同じダイジェストのまま写す（B-055） |
+| プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ファクトリー・隔離のコンテナ・リバースプロキシのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker pull`・`docker tag`・`docker push` で社内の ECR に同じダイジェストのまま写す（B-055） |
 | サーバー（`/opt/factory`） | `docker compose --profile pull pull && docker compose up -d` | AWS の環境で、ECR からイメージを取って起動する。設定は同じフォルダの `.env`（秘密の情報は書かない。`infra/README.md`）（B-027・B-055） |
 | プロジェクト直下 | `npx playwright test` | `webServer` で、一時のデータベース（`DB_PATH`）・偽の AI（`AI_PROVIDER=fake`）・ローカルの代わり（`INFRA_MODE=local`）を使うバックエンドとフロントエンドを起動し、`e2e/` のテストを実行して止める |
 
@@ -124,8 +125,9 @@ software_foundry/
 | `DB_PATH` | データベースのファイル | `../data/app.db` |
 | `AI_PROVIDER` | `real`（設定で入れた AI を呼ぶ）・`fake`（偽の AI） | 開発と AWS の環境は `real`（既定）。`fake` はテスト（`npx playwright test`）だけで使う。ほかの値と、`INFRA_MODE=aws` との組み合わせでは起動しない（BR-29） |
 | `INFRA_MODE` | `aws`（GitHub・S3・CodeBuild・Secrets Manager を使う）・`local`（ローカルのフォルダ・素の git のリポジトリで代わりをする） | 開発は `local`（既定）、AWS の環境は `aws`（`compose.yaml` に書く。`.env` の書き忘れで local にならないようにするため）。ほかの値では起動しない（BR-29） |
-| `HOST` | 待ち受けるアドレス | 開発は `127.0.0.1`、AWS の環境は ALB からだけ届くサーバーのアドレス |
-| `PREVIEW_DOMAIN` | プレビューの URL のドメイン（`p番号-プロジェクト名.preview.ドメイン`）。開発は `localhost`（Chrome は `*.localhost` を自分のパソコンにつなぐ。URL は `http://プロジェクト名.preview.localhost:3001`） | 開発は `localhost` |
+| `HOST` | 待ち受けるアドレス | `127.0.0.1`（AWS の環境でも。リバースプロキシからだけ受ける。B-056） |
+| `BASE_PATH` | ファクトリーの画面・API・プレビューを出すパス。社内の ALB で割り当てられたパスに合わせる。画面は、ビルドのとき（`vite`）の同じ値で作る（B-056） | `/factory` |
+| `PROXY_IMAGE` | リバースプロキシ（nginx）のイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-056） | なし（AWS の環境で必ず書く） |
 | `PREVIEW_IDLE_MINUTES` | 使われないプレビューのコンテナを止めるまでの分（B-026） | 60 |
 | `SANDBOX_IMAGE` | AI の作業とプレビュー・テストの隔離のコンテナのイメージ。AWS の環境は ECR のイメージをダイジェストで書く（B-055） | `factory-sandbox` |
 | `FACTORY_IMAGE` | ファクトリーのイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-055） | なし（AWS の環境で必ず書く） |
@@ -148,18 +150,18 @@ software_foundry/
 
 ## 5.5. テストの方針
 
-- テストは Playwright で書き、`e2e/` に置く。`playwright.config.ts` は、`baseURL` を `http://localhost:5173`、ブラウザを chromium だけにし、`webServer` でバックエンドとフロントエンドを起動する
+- テストは Playwright で書き、`e2e/` に置く。`playwright.config.ts` は、`baseURL` を `http://localhost:5173/factory/`（テストの `goto` は `./` からの相対で書く。B-056）、ブラウザを chromium だけにし、`webServer` でバックエンドとフロントエンドを起動する
 - テストは一時のデータベース（`DB_PATH`）で行い、テストの初めにサンプルデータを入れる。`data/app.db` とサンプルを変えない
 - AI サービスは偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘・テストの結果）を返し、届いた問い合わせを記録する。テストの中で、通らない受け入れ条件を返す・処理で要る項目を返さない（AC-99）などの応答を選べる
 - プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ファクトリーが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
 - GitHub・S3・CodeBuild は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリと、ダミーの .exe を置くフォルダに代える
-- ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、ログインとプレビューの画面が出るまでを確かめる。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-118）
+- ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-118）
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102・AC-106・AC-108・AC-110・AC-112・AC-115  |
-| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116  |
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123 |
+| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121 |
 | `e2e/perf.spec.ts` | AC-68 |
 | `tsc --noEmit` / `npm run build` | AC-72 |
 | `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96・AC-117 |

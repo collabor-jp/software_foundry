@@ -884,6 +884,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <label style="display:flex;flex-direction:column;gap:6px;font-size:14px">確かめるため、「{{confirmWord}}」と入れてください
 <input value="{{confirmText}}" onChange="{{setConfirmText}}" aria-label="確かめの言葉" style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"></label>
 </sc-if>
+<!-- B-056 パスワードの入れ直し（BR-33） -->
+<sc-if value="{{confirmPw}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex;flex-direction:column;gap:6px;font-size:14px">確かめるため、ログインのパスワードを入れてください
+<input type="password" value="{{confirmPwText}}" onChange="{{setConfirmPwText}}" aria-label="パスワード" style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"></label>
+</sc-if>
 <sc-if value="{{confirmProto}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{confirmOpened}}" hint-placeholder-val="{{ false }}">
 <div style="font-size:14px;font-weight:bold;color:#298737">✓ いまの版のプロトタイプを開いて確かめました</div>
@@ -1039,7 +1044,7 @@ class Component extends DCLogic {
     const tests = {}; QUADS.forEach(q => q.items.forEach(n => { tests[n] = (n === 'スモークテスト'); }));
     const t = () => Object.assign({}, tests);
     this.state = {
-      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
+      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', confirmPwText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
       aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'aoai', status:'接続できています（12/15 に確かめた）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
@@ -1065,6 +1070,8 @@ class Component extends DCLogic {
   now(){ const s = this.state.seq + 1; this.state.seq = s; return '12/17 ' + String(9 + Math.floor(s / 6)).padStart(2,'0') + ':' + String((s * 7) % 60).padStart(2,'0'); }
   addHist(p, text){ p.history = p.history.concat([{at:this.now(), step:p.cur, ph:this.phaseOf(p, p.cur), text}]); return p; }
   say(msg){ /* 浮かぶ知らせ（トースト）は出さない */ }
+  // B-056 確認のダイアログがない操作の前に、パスワードを入れ直させる（BR-33）
+  askPw(run){ this.setState({confirmPwText:'', confirm:{title:'パスワードの確認', body:'', items:[], ok:'続ける', cancel:'キャンセル', pw:true, run}}); }
   phaseOf(p, i){ return STEPS[i].phase; }
   run(title, lines, done, nextLabel){
     clearInterval(this._iv);
@@ -1104,8 +1111,8 @@ class Component extends DCLogic {
         note: p.released ? ('リリース済み ' + p.version + (p.loop ? '・改善を続けています' : '')) : 'まだリリースしていません',
         segs: STEPS.map((s, i) => ({bg: doneOf(p, i) ? '#298737' : (i === p.cur ? '#7BC583' : '#D8D9DA')})),
         archived: !!p.archived, openLabel: p.archived ? '通常のプロジェクトに戻す' : '選択',
-        remove: () => this.setState({confirmText:'', confirm:{title:'プロジェクトの削除', body:'削除すると元に戻せません。ファクトリーからプロジェクトのデータが消えます。GitHub のリポジトリは「' + (p.folder || 'プロジェクト名') + '-deleted-日時」に名前を変えて残します。',
-          items:['アプリ名: ' + (p.name || '—'), 'プロジェクト名: ' + (p.folder || '—')], ok:'削除', cancel:'キャンセル', danger:true, typed: p.folder || '削除',
+        remove: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトの削除', body:'削除すると元に戻せません。ファクトリーからプロジェクトのデータが消えます。GitHub のリポジトリは「' + (p.folder || 'プロジェクト名') + '-deleted-日時」に名前を変えて残します。',
+          items:['アプリ名: ' + (p.name || '—'), 'プロジェクト名: ' + (p.folder || '—')], ok:'削除', cancel:'キャンセル', danger:true, pw:true, typed: p.folder || '削除',
           run: () => { this.setState({projects: this.state.projects.filter(x => x.id !== p.id)}); this.say('「' + p.name + '」を削除しました'); }}}),
         open: () => p.archived ? (this.setState({projects: st.projects.map(x => x.id === p.id ? Object.assign({}, x, {archived:false}) : x)}), this.say('「' + p.name + '」を通常のプロジェクトに戻しました'))
           : this.setState({view:'project', pid:p.id, ivLogOpen:null, fullOpen:false, chatOpen:false, pickLayout:false, historyOpen:false}) };
@@ -1264,8 +1271,8 @@ class Component extends DCLogic {
       mgmtGeneralSel: st.mgmtTab === 'general' ? 'true' : 'false', mgmtHistorySel: st.mgmtTab === 'history' ? 'true' : 'false',
       mgmtGeneralLine: st.mgmtTab === 'general' ? '#298737' : 'transparent', mgmtHistoryLine: st.mgmtTab === 'history' ? '#298737' : 'transparent',
       mgmtGeneralFg: st.mgmtTab === 'general' ? '#237B31' : '#464D53', mgmtHistoryFg: st.mgmtTab === 'history' ? '#237B31' : '#464D53',
-      archive: () => this.setState({confirmText:'', confirm:{title:'プロジェクトのアーカイブ', body:'一覧に出さなくなります。データと GitHub のリポジトリは消えず、一覧の「アーカイブしたプロジェクトを表示」から戻せます。',
-        items:['アプリ名: ' + (P.name || '—'), 'プロジェクト名: ' + (P.folder || '—')], ok:'アーカイブ', cancel:'キャンセル', danger:true, typed:'アーカイブ',
+      archive: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトのアーカイブ', body:'一覧に出さなくなります。データと GitHub のリポジトリは消えず、一覧の「アーカイブしたプロジェクトを表示」から戻せます。',
+        items:['アプリ名: ' + (P.name || '—'), 'プロジェクト名: ' + (P.folder || '—')], ok:'アーカイブ', cancel:'キャンセル', danger:true, pw:true, typed:'アーカイブ',
         run: () => { this.setState({projects: st.projects.map(x => x.id === P.id ? Object.assign({}, x, {archived:true}) : x), view:'projects', historyOpen:false}); this.say('「' + P.name + '」をアーカイブしました。一覧の「アーカイブしたプロジェクトを表示」から戻せます'); }}}),
       historyBtnBg: st.historyOpen ? '#298737' : '#FFFFFF', historyBtnFg: st.historyOpen ? '#FFFFFF' : '#237B31',
       hasStepper: SUBS[vs].length > 0, stepper: stepperView,
@@ -1279,9 +1286,9 @@ class Component extends DCLogic {
       historyClosed: !st.historyOpen,
       history: P.history.slice().reverse().map((h, k) => { const ph = h.ph != null ? h.ph : STEPS[h.step].phase; return { at:h.at, phase: PHASES[ph].label + ' ' + PHASES[ph].title, phBg: phaseColors[ph].bg, phFg: phaseColors[ph].fg,
         step:(h.step + 1) + '. ' + STEPS[h.step].name, text:h.text, canRestore: k > 0, isLatest: k === 0,
-        restore: () => this.setState({confirm:{title:'この状態に戻しますか？', body:'次の時点の状態に戻します。この後に作った文書・画面・アプリは、この時点の内容に置き換わります（戻したことも履歴に残ります）。',
+        restore: () => this.setState({confirmPwText:'', confirm:{title:'この状態に戻しますか？', body:'次の時点の状態に戻します。この後に作った文書・画面・アプリは、この時点の内容に置き換わります（戻したことも履歴に残ります）。',
           items:['日時: ' + h.at, 'フェーズ・ステップ: ' + PHASES[ph].label + ' ' + PHASES[ph].title + ' › ' + (h.step + 1) + '. ' + STEPS[h.step].name, '内容: ' + h.text],
-          ok:'この状態に戻す', cancel:'やめる', danger:true, run: () => this.run('前の状態への復元', ['履歴から「' + h.text + '」の状態を取り出しています','ファイルを戻しています','企画書と画面を戻しています'],
+          ok:'この状態に戻す', cancel:'やめる', danger:true, pw:true, run: () => this.run('前の状態への復元', ['履歴から「' + h.text + '」の状態を取り出しています','ファイルを戻しています','企画書と画面を戻しています'],
           () => this.upd(p => { p.cur = h.step; p.hours = p.hours.map((x, i) => i >= h.step ? null : x); if (h.step < 5) p.loop = false; return this.addHist(p, '履歴から「' + h.text + '」の状態に戻した'); }, {historyOpen:false}))}}) }; }),
       navOpen: st.navOpen, navClosed: !st.navOpen, navWidth: st.navOpen ? '280px' : '64px', toggleNav: () => this.setState({navOpen: !st.navOpen}),
       phases, railSteps,
@@ -1500,7 +1507,8 @@ class Component extends DCLogic {
       confirmOpenProto: () => { this.setState({confirmOpened:true}); this.say('プロトタイプを別のタブで開きます（画面イメージでは開きません）'); },
       confirmTyped: !!(st.confirm && st.confirm.typed), confirmWord: st.confirm && st.confirm.typed ? st.confirm.typed : '', confirmText: st.confirmText,
       setConfirmText: (e) => this.setState({confirmText: e.target.value}),
-      confirmOkDisabled: !!(st.confirm && st.confirm.typed && st.confirmText !== st.confirm.typed),
+      confirmPw: !!(st.confirm && st.confirm.pw), confirmPwText: st.confirmPwText, setConfirmPwText: (e) => this.setState({confirmPwText: e.target.value}),
+      confirmOkDisabled: !!(st.confirm && ((st.confirm.typed && st.confirmText !== st.confirm.typed) || (st.confirm.pw && !st.confirmPwText))),
       confirmOk: () => { const c = st.confirm; this.setState({confirm:null}); if (c) c.run(); },
       ivLogOpen: ivLogOn, ivLogExpanded: ivLogOn ? 'true' : 'false', ivLogRotate: ivLogOn ? 90 : 0, answerCount: P.answers.length,
       toggleIvLog: () => this.setState({ivLogOpen: !ivLogOn}),
@@ -1522,8 +1530,8 @@ class Component extends DCLogic {
           status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
           provs: [['aoai','AOAI（Azure OpenAI）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], on: c.prov === p[0], border: c.prov === p[0] ? '#298737' : '#D8D9DA', bg: c.prov === p[0] ? '#E7F5E9' : '#FFFFFF',
             pick: () => setCfg({prov:p[0], status:'まだ確かめていません', ok:false})})),
-          test: () => this.run('接続の確認', ['入れた情報を読んでいます', (c.prov === 'aoai' ? 'AOAI' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true})),
-          save: () => this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）')};
+          test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', (c.prov === 'aoai' ? 'AOAI' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true}))),
+          save: () => this.askPw(() => this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）'))};
       }),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,
       adminRows
