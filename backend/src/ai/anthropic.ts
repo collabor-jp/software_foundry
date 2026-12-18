@@ -2,7 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import path from 'node:path';
 import * as ws from '../workspace.js';
 import { log } from '../log.js';
-import { activityOf, lastJson, NO_JSON, PLAN_STEPS, type AiOutput, type AiRunner } from './types.js';
+import { activityOf, lastJson, NO_JSON, type AiOutput, type AiRunner } from './types.js';
 
 // ファクトリーが使う AI が Anthropic のとき。Claude Agent SDK でエージェントを動かす【推測】（docs/PRD.md 1.10.）
 // 道具はファイルの読み書きと検索だけにし、コマンドは workspace.runInSandbox で隔離のコンテナの中で動かす（BR-19）
@@ -22,11 +22,11 @@ export const anthropic: AiRunner = {
 
   async run(setting, apiKey, project, task, prompt, progress): Promise<AiOutput> {
     let text = '';
-    // BR-19 道具はファイルの読み書きと検索と、作業の手順を書くこと（TodoWrite。FR-101）だけ。コマンド（Bash など）は使わせず、作業場所の外のファイルにも触らせない
-    const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'TodoWrite'];
+    // BR-19 道具はファイルの読み書きと検索だけ。コマンド（Bash など）は使わせず、作業場所の外のファイルにも触らせない
+    const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep'];
     const root = path.resolve(ws.dir(project.id));
     const stream = query({
-      prompt: `${PLAN_STEPS}\n\n${prompt}\n\n作業が終わったら、最後に結果を 1 つの JSON（コードブロック）で出力してください。`,
+      prompt: `${prompt}\n\n作業が終わったら、最後に結果を 1 つの JSON（コードブロック）で出力してください。`,
       options: {
         cwd: ws.dir(project.id),
         model: setting.model ?? undefined,
@@ -52,12 +52,7 @@ export const anthropic: AiRunner = {
       if (msg.type === 'assistant') {
         // FR-10 AI が使った道具と対象のファイル名だけを記録する（中身は出さない）。FR-101 処理中のモーダルにも出す
         for (const c of msg.message.content) {
-          if (c.type === 'tool_use' && c.name === 'TodoWrite') {
-            // FR-101 AI が立てた手順のうち済んだ数で、区切りの中を進める（手順の中身は記録しない）
-            const todos = (c.input as { todos?: { status: string }[] }).todos ?? [];
-            log(`AI の手順 ${todos.filter((t) => t.status === 'completed').length}/${todos.length}`, 'ai');
-            await progress.steps(todos.filter((t) => t.status === 'completed').length, todos.length);
-          } else if (c.type === 'tool_use') {
+          if (c.type === 'tool_use') {
             const input = c.input as { file_path?: string; path?: string; pattern?: string };
             const target = input.file_path ?? input.pattern ?? input.path ?? '';
             log(`AI の道具 ${c.name} ${target}`, 'ai');

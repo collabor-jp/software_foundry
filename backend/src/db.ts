@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   title TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
   percent INTEGER NOT NULL DEFAULT 0 CHECK (percent BETWEEN 0 AND 100),
+  count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
   lines TEXT NOT NULL DEFAULT '[]',
   activity TEXT,
   result TEXT,
@@ -206,6 +207,8 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 }
 // いまの作業の列を足す（B-031）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
+// 処理数の列を足す（B-046）
+if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'count')) db.exec('ALTER TABLE jobs ADD COLUMN count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0)');
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen']);
@@ -269,6 +272,12 @@ export function count(table: Table, where: Row = {}): number {
 export function maxOf(table: Table, column: string, where: Row = {}): number {
   const w = whereClause(where);
   return (db.prepare(`SELECT COALESCE(MAX(${column}), 0) AS n FROM ${table}${w.sql}`).get(...w.params) as { n: number }).n;
+}
+
+// FR-101 同じ種類の処理のうち、成功して終わった直近 n 回の処理数の平均（なければ null。B-046）
+// 処理数が 0 の行は、処理数を数える前（B-046 より前）に終わった処理なので使わない
+export function recentJobCountAvg(kind: string, n: number): number | null {
+  return (db.prepare("SELECT AVG(count) AS a FROM (SELECT count FROM jobs WHERE kind = ? AND status = 'done' AND count > 0 ORDER BY id DESC LIMIT ?)").get(kind, n) as { a: number | null }).a;
 }
 
 // 新しい ID は既存の最大値 + 1（BR-21）

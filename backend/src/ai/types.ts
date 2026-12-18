@@ -46,11 +46,10 @@ export function lastJson(text: string): unknown {
 }
 
 // FR-101 処理の進み具合（B-031）。enter: 名前の区切りへ進む（予定になければ、いまの行の後に足す。済んだ行には戻らない）
-// activity: AI が読み書きしているファイル（中身は入れない）
+// activity: AI が読み書きしているファイル（中身は入れない）。enter（counts のとき）と activity（null でないとき）で処理数を 1 つ数える（B-046）
 export interface Progress {
   enter(text: string, counts?: boolean): Promise<void>;
   activity(text: string | null): Promise<void>;
-  steps(done: number, total: number): Promise<void>; // AI が立てた作業の手順のうち済んだ数（区切りの中の進み具合）
 }
 
 // 処理中のモーダルに出す、いまの作業（ファイル名は作業場所からの相対パス。中身は出さない）
@@ -63,8 +62,6 @@ export function activityOf(tool: string, target: string, root: string): string {
 }
 
 // FR-101 区切りの中の進み具合のため、AI に最初に作業の手順を立てさせる
-export const PLAN_STEPS = '作業を始める前に、作業の手順を立てて道具（TodoWrite または update_plan）で書き、手順を 1 つ済ませるたびに済みにしてください。手順は日本語で書いてください。';
-
 export interface AiRunner {
   run(setting: AiSetting, apiKey: string, project: AiProject, task: AiTask, prompt: string, progress: Progress): Promise<AiOutput>;
   test(setting: AiSetting, apiKey: string): Promise<{ ok: boolean; message: string }>;

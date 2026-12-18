@@ -25,7 +25,7 @@ export function settingOf(target: AiTarget): AiSetting & { secretRef: string } {
   return s;
 }
 
-// FR-101 aiLine: この呼び出しの行（予定になければ足す。% の分母に数える）
+// FR-101 aiLine: この呼び出しの行（予定になければ足す。処理数に数える）
 export async function runAi(project: AiProject, task: AiTask, progress: Progress, aiLine: string): Promise<AiOutput> {
   const s = settingOf('factory');
   const key = await getSecret(s.secretRef);

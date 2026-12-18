@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, BacklogView, FindingView, HistoryView, InterviewView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
+import type { AiSettingView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
 import { BASE, TEST_DIR, makeXlsx, done, driveTo, improve, json, login, project, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
@@ -504,7 +504,7 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(true);
 });
 
-test('AC-88 初版でプレビューが起動しなければ、直す行が足され、% の分母が増える', async () => {
+test('AC-88 初版でプレビューが起動しなければ、直す行が足され、処理数に数える', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`/api/projects/${id}/plan`));
@@ -516,6 +516,29 @@ test('AC-88 初版でプレビューが起動しなければ、直す行が足�
   expect(j.lines.filter((l) => l.counts).map((l) => l.text)).toEqual(['AI がアプリを作っています', 'プレビューを起動しています', 'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）']);
   expect(j.lines.every((l) => l.state === 'done')).toBe(true);
   expect(j.percent).toBe(100);
+});
+
+// AC-110 実装計画を直す処理（planFix）は、ほかのテストで動かさないので、このテストのときは初めての処理になる
+test('AC-110 同じ種類の処理が初めてのときは、種類ごとの目安の数が分母になる', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 5);
+  await done(api, await api.post(`/api/projects/${id}/plan`));
+  await json(await api.post('/api/test/fake', { data: { delayMs: 800 } }));
+  try {
+    const { jobId } = await json<{ jobId: number }>(await api.post(`/api/projects/${id}/reviews/plan/0/fixes`, { data: { text: '作る機能に貸出の延長を足す' } }), 202);
+    const seen = new Set<number>();
+    let j: JobView;
+    do {
+      j = await json<JobView>(await api.get(`/api/jobs/${jobId}`));
+      if (j.status === 'running') seen.add(j.percent);
+      await new Promise((r) => setTimeout(r, 100));
+    } while (j.status === 'running');
+    expect(j.status).toBe('done');
+    // 目安の 20 を分母に、処理数 2〜4 で 10%・15%・20%（AI の行に入った 5% は、すぐ道具を使うので取れないことがある）
+    expect([...seen].filter((v) => v > 5).sort((a, b) => a - b)).toEqual([10, 15, 20]);
+  } finally {
+    await json(await api.post('/api/test/fake', { data: { delayMs: 0 } }));
+  }
 });
 
 test('AC-84 アーカイブは作った人だけ、AI の処理中は 409、アーカイブすると開けず、戻すと開ける', async () => {

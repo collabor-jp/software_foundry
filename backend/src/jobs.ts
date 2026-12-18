@@ -12,22 +12,26 @@ export interface JobSpec {
   projectId: number;
   kind: string;
   title: string;
-  lines: (string | JobLine)[]; // 文字列はすぐ終わる区切り。% の分母に数える区切りは counted() で渡す
+  lines: (string | JobLine)[]; // 文字列はすぐ終わる区切り。処理数に数える区切りは counted() で渡す
   run: (progress: Progress) => Promise<JobResult>;
   noAi?: boolean; // AI を使わない処理（配布版を作る）
 }
 
-// FR-101 % の分母に数える区切り（AI の呼び出し・コンテナの処理）
+// FR-101 入ると処理数に 1 つ数える区切り（AI の呼び出し・コンテナの処理）
 export const counted = (text: string): JobLine => ({ text, state: 'todo', counts: true });
 // AI の処理のほとんどの行：AI が作業する（B-031）。最後に「…ができました」の行は置かない（B-042）
 export const aiLines = (aiLine: string): (string | JobLine)[] => [counted(aiLine)];
 
-// (済んだ区切りの数 + いまの区切りの中で済んだ手順の割合) ÷ 予定の区切りの数
-function percentOf(lines: JobLine[], inside: number): number {
-  const c = lines.filter((l) => l.counts);
-  if (!c.length) return 0;
-  const now = c.some((l) => l.state === 'now') ? inside : 0;
-  return Math.min(99, Math.floor(((c.filter((l) => l.state === 'done').length + now) / c.length) * 100));
+// FR-101 同じ種類の処理がまだ終わっていないときの分母（処理数の目安。B-046）
+const FIRST_TOTAL: Record<string, number> = {
+  check: 10, questions: 10, planningDocs: 20, prototype: 30, specsQuestions: 20, specs: 40, proposal: 10,
+  plan: 20, planFix: 20, build: 60, previewFix: 30, review: 20, test: 20, fix: 30, release: 1, improvePlan: 20, improveBuild: 60,
+};
+const RECENT = 10; // 平均を取る回数。AI の設定を変えたときに、前の数に引きずられないようにする
+
+// 処理数 ÷ 分母。分母に届いても、終わるまでは 99%
+function percentOf(count: number, total: number): number {
+  return Math.min(99, Math.floor((count / total) * 100));
 }
 
 export function enterLine(lines: JobLine[], text: string, counts = false): JobLine[] {
@@ -54,23 +58,24 @@ export function startJob(spec: JobSpec): number {
   const initial: JobLine[] = spec.lines.map((l) => (typeof l === 'string' ? { text: l, state: 'todo', counts: false } : { ...l, state: 'todo' }));
   let id: number;
   try {
-    id = data.insert('jobs', { projectId: spec.projectId, kind: spec.kind, title: spec.title, status: 'running', percent: 0, lines: initial, activity: null, startedAt: nowIso() });
+    id = data.insert('jobs', { projectId: spec.projectId, kind: spec.kind, title: spec.title, status: 'running', percent: 0, count: 0, lines: initial, activity: null, startedAt: nowIso() });
   } catch {
     throw conflict(MSG.E07);
   }
   log(`処理を始めました job=${id} project=${spec.projectId} kind=${spec.kind}「${spec.title}」`, 'ai');
   let lines = initial;
-  let inside = 0; // いまの区切りの中で、AI が立てた手順のうち済んだ割合（0〜1）
-  const save = () => data.update('jobs', { id }, { percent: percentOf(lines, inside), lines });
+  let count = 0;
+  // 分母は始めるときに決め、処理のあいだは変えない（B-046）
+  const total = Math.max(1, Math.round(data.recentJobCountAvg(spec.kind, RECENT) ?? FIRST_TOTAL[spec.kind] ?? 20));
+  const save = (patch: Record<string, unknown>) => data.update('jobs', { id }, { ...patch, count, percent: percentOf(count, total), lines });
   const progress: Progress = {
-    async enter(text, counts) { lines = enterLine(lines, text, counts); inside = 0; data.update('jobs', { id }, { activity: null }); save(); },
-    async steps(done, total) { inside = total > 0 ? Math.min(done, total) / total : 0; save(); },
-    async activity(text) { data.update('jobs', { id }, { activity: text }); },
+    async enter(text, counts) { lines = enterLine(lines, text, counts); if (counts) count++; save({ activity: null }); },
+    async activity(text) { if (text) count++; save({ activity: text }); },
   };
   void (async () => {
     try {
       const result = await spec.run(progress);
-      data.update('jobs', { id }, { status: 'done', percent: 100, lines: lines.map((l) => ({ ...l, state: 'done' })), activity: null, result, finishedAt: nowIso() });
+      data.update('jobs', { id }, { status: 'done', percent: 100, count, lines: lines.map((l) => ({ ...l, state: 'done' })), activity: null, result, finishedAt: nowIso() });
       log(`処理が終わりました job=${id} kind=${spec.kind}`, 'ai');
     } catch (e) {
       // 途中で失敗したら、作業場所を直前の履歴に戻し、プロジェクトのステップ・段階は変えない

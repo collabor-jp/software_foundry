@@ -79,10 +79,8 @@ export const fake: AiRunner = {
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {
     fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model ?? setting.deployment ?? '', prompt });
-    // 本物の AI のように手順を 3 つ立て、1 つ済ませるたびに知らせる（FR-101）
-    const acts = ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js'];
-    await progress.steps(0, acts.length);
-    for (const [k, a] of acts.entries()) { await progress.activity(a); await wait(); await progress.steps(k + 1, acts.length); }
+    // 本物の AI のように道具を 3 回使う（FR-101。1 回ごとに処理数を 1 つ数える）
+    for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
     if (fakeOptions.omit === task.kind) return {};
     switch (task.kind) {
