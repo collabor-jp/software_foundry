@@ -201,8 +201,9 @@ erDiagram
 | 種類 | `kind` | 文字列 | 必須 | `check`・`questions`・`proposal`・`prototype`・`specs`・`plan`・`build`・`previewFix`・`review`・`test`・`fix`・`release`・`improvePlan`・`improveBuild` | build |
 | 題 | `title` | 文字列 | 必須 | 処理中のモーダルのタイトル | AI がアプリを作っています |
 | 状態 | `status` | 文字列 | 必須 | `running`・`done`・`failed`。1 プロジェクトで `running` は 1 つだけ（BR-19） | running |
-| 進み具合 | `percent` | 整数 | 必須 | 0〜100 | 43 |
-| 作業の内容 | `lines` | 文字列 | 必須 | JSON の配列（文・状態） | — |
+| 進み具合 | `percent` | 整数 | 必須 | 0〜100。予定している時間のかかる区切りのうち、済んだ数の割合（FR-101） | 50 |
+| 作業の内容 | `lines` | 文字列 | 必須 | JSON の配列（文・状態・% の分母に数えるか）。処理の途中で行を足すことがある（B-031） | — |
+| いまの作業 | `activity` | 文字列 | 任意 | AI が読み書きしているファイル（「読んでいます: docs/PRD.md」など）。ファイルの中身は入れない（B-031） | 読んでいます: docs/PRD.md |
 | 結果 | `result` | 文字列 | 任意 | JSON | — |
 | 誤り | `error` | 文字列 | 任意 | `failed` のときの理由 | — |
 | 始め・終わり | `startedAt`・`finishedAt` | 日時 | 必須・任意 | — | — |
@@ -501,9 +502,9 @@ export interface StepTime { id: number; projectId: number; step: Step; improveme
 export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
-export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; }
+export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: % の分母に数える区切り（B-031）
 export interface JobResult { message?: string; notice?: NoticeKind; proposal?: ProposalView; [key: string]: unknown; }
-export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; }
+export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
