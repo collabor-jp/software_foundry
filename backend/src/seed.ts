@@ -46,10 +46,10 @@ const aiSettings = process.env.SEED_AI ? (JSON.parse(fs.readFileSync(process.env
 for (const s of aiSettings) {
   const secretRef = `factory/ai/${s.target}`;
   await putSecret(secretRef, s.apiKey);
-  insert('ai_settings', { target: s.target, provider: s.provider, endpoint: s.endpoint ?? null, deployment: s.deployment ?? null, apiVersion: s.apiVersion ?? null, model: s.model ?? null, secretRef, updatedBy: admin, updatedAt: nowIso(), verifiedAt: process.env.SEED_AI ? nowIso() : null });
+  insert('ai_settings', { target: s.target, provider: s.provider, endpoint: s.endpoint ?? null, model: s.model, secretRef, updatedBy: admin, updatedAt: nowIso(), verifiedAt: process.env.SEED_AI ? nowIso() : null });
 }
 
-const setting = { target: 'factory', provider: 'anthropic', endpoint: null, deployment: null, apiVersion: null, model: 'fake', updatedBy: admin, updatedAt: '' } as AiSetting;
+const setting = { target: 'factory', provider: 'anthropic', endpoint: null, model: 'fake', updatedBy: admin, updatedAt: '' } as AiSetting;
 
 for (const sp of seed.projects) {
   let clock = new Date(`${sp.startedOn}T09:00:00+09:00`).getTime();

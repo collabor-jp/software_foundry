@@ -89,17 +89,19 @@ function AiSettings() {
   );
 }
 
+// Anthropic で選べるモデル。Microsoft Foundry のモデルはデプロイ名なので、Anthropic に切り替えたときにここにないものは先頭に戻す（B-062）
+const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 const TITLE: Record<AiTarget, [string, string]> = {
   factory: ['ファクトリーが使う AI', '要件定義書・設計書やアプリを作るときに使います'],
 };
 function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
-  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ provider: s.provider, endpoint: s.endpoint ?? '', deployment: s.deployment ?? '', apiVersion: s.apiVersion ?? '2025-04-01-preview', model: s.model ?? 'claude-opus-5-5', apiKey: '' });
+  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ provider: s.provider, endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
   const [status, setStatus] = useState<AiTestResult | null>(null);
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState<'test' | 'save' | null>(null); // BR-33 パスワードを入れ直してから送る
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
-  const errs: Record<string, string> = f.provider === 'aoai'
-    ? { endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください', deployment: f.deployment?.trim() ? '' : 'デプロイ名を入れてください', apiVersion: f.apiVersion?.trim() ? '' : 'API バージョンを入れてください' }
+  const errs: Record<string, string> = f.provider === 'foundry'
+    ? { endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください', model: f.model?.trim() ? '' : 'モデル（デプロイ名）を入れてください' }
     : {};
   errs.apiKey = s.hasKey || f.apiKey ? '' : 'API キーを入れてください';
   const ok = Object.values(errs).every((e) => !e);
@@ -135,17 +137,16 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
       <div className="mb-3">
         <span className="mb-1 block font-bold">生成 AI<Req /></span>
         <div className="flex gap-4">
-          {([['aoai', 'AOAI（Azure OpenAI）'], ['anthropic', 'Anthropic（Claude）']] as [AiProvider, string][]).map(([k, l]) => (
-            <label key={k} className="flex cursor-pointer items-center gap-1.5"><input type="radio" name={`${s.target}-provider`} className="accent-primary" checked={f.provider === k} onChange={() => setF({ ...f, provider: k })} />{l}</label>
+          {([['foundry', 'Microsoft Foundry（Azure 上の Claude）'], ['anthropic', 'Anthropic（Claude）']] as [AiProvider, string][]).map(([k, l]) => (
+            <label key={k} className="flex cursor-pointer items-center gap-1.5"><input type="radio" name={`${s.target}-provider`} className="accent-primary" checked={f.provider === k} onChange={() => setF({ ...f, provider: k, model: k === 'anthropic' && !MODELS.includes(f.model ?? '') ? MODELS[0] : f.model })} />{l}</label>
           ))}
         </div>
       </div>
-      {f.provider === 'aoai' ? (
+      {f.provider === 'foundry' ? (
         <>
-          {input('エンドポイント', 'endpoint', 'text', 'https://（リソース名）.openai.azure.com/')}
+          {input('ベース URL', 'endpoint', 'text', 'https://（リソース名）.services.ai.azure.com/anthropic')}
           {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
-          {input('デプロイ名', 'deployment')}
-          {input('API バージョン', 'apiVersion')}
+          {input('モデル（デプロイ名）', 'model')}
         </>
       ) : (
         <>
@@ -153,7 +154,7 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
           <label className="mb-3 block">
             <span className="mb-1 block font-bold">モデル<Req /></span>
             <select aria-label="モデル" className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.target}-model`}>
-              {['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'].map((m) => <option key={m}>{m}</option>)}
+              {MODELS.map((m) => <option key={m}>{m}</option>)}
             </select>
           </label>
         </>

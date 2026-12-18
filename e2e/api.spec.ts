@@ -329,19 +329,20 @@ test('AC-21 1. に入って 30 分後に 2. へ進むと、利用状況の 1. �
   expect(row?.cells[1].inProgress).toBe(true);
 });
 
-test('AC-74 AI への問い合わせは設定した接続先にだけ送られ、業務データの中身が入る', async () => {
+test('AC-74・AC-130 AI への問い合わせは設定した接続先（Microsoft Foundry のベース URL とデプロイ名）にだけ送られ、業務データの中身が入る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
-  await saveAi(admin, 'factory', { provider: 'aoai', endpoint: 'https://contoso-ai.openai.azure.com', deployment: 'gpt-factory', apiVersion: '2025-04-01-preview', apiKey: 'k-74' });
+  await saveAi(admin, 'factory', { provider: 'foundry', endpoint: 'https://contoso-ai.services.ai.azure.com/anthropic', model: 'claude-factory', apiKey: 'k-74' });
   try {
     await api.delete('api/test/fake/calls');
     const id = await driveTo(api, 2);
     await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
-    const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; provider: string; endpoint: string; prompt: string }[];
+    const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; provider: string; endpoint: string; model: string; prompt: string }[];
     expect(calls.length).toBeGreaterThan(0);
     for (const c of calls) {
-      expect(c.provider).toBe('aoai');
-      expect(c.endpoint).toBe('https://contoso-ai.openai.azure.com');
+      expect(c.provider).toBe('foundry');
+      expect(c.endpoint).toBe('https://contoso-ai.services.ai.azure.com/anthropic');
+      expect(c.model).toBe('claude-factory');
     }
     const q = calls.find((c) => c.kind === 'questions');
     expect(q?.prompt).toContain('プロジェクター 01,AV 機器,会議室 3,在庫');
@@ -365,7 +366,7 @@ test('AC-22 ログインしないと 401。正しい ID とパスワードで一
 test('AC-28 誤った API キーの接続の確かめは失敗し、設定は保存されない', async () => {
   const admin = await login('yamamoto');
   const before = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
-  const r = await json<{ ok: boolean; message: string }>(await admin.post('api/admin/ai-settings/factory/test', { data: { provider: 'aoai', endpoint: 'https://x.openai.azure.com', deployment: 'd', apiVersion: 'v', apiKey: 'bad-key', password: PASSWORD } }));
+  const r = await json<{ ok: boolean; message: string }>(await admin.post('api/admin/ai-settings/factory/test', { data: { provider: 'foundry', endpoint: 'https://x.services.ai.azure.com/anthropic', model: 'd', apiKey: 'bad-key', password: PASSWORD } }));
   expect(r.ok).toBe(false);
   expect(r.message).toContain('接続できませんでした。');
   expect(await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).toEqual(before);
@@ -881,7 +882,7 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   await refused(await admin.post('api/admin/users', { data: newUser }));
   await refused(await admin.put('api/admin/ai-settings/factory', { data: SAMPLE_AI.factory }));
   // 保存した API キーを、入れ替えた接続先に送らせない
-  await refused(await admin.post('api/admin/ai-settings/factory/test', { data: { provider: 'aoai', endpoint: 'https://attacker.example.com', deployment: 'd', apiVersion: 'v' } }));
+  await refused(await admin.post('api/admin/ai-settings/factory/test', { data: { provider: 'foundry', endpoint: 'https://attacker.example.com', model: 'd' } }));
   // 誤ったとき
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: 'wrong-password' } }));
   await refused(await admin.post('api/admin/users', { data: { ...newUser, password: 'wrong-password' } }));

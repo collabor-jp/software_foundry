@@ -2,19 +2,34 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import path from 'node:path';
 import * as ws from '../workspace.js';
 import { log } from '../log.js';
+import type { AiSetting } from '../../../shared/types.js';
 import { activityOf, lastJson, NO_JSON, type AiOutput, type AiRunner } from './types.js';
 
-// ファクトリーが使う AI が Anthropic のとき。Claude Agent SDK でエージェントを動かす【推測】（docs/PRD.md 1.10.）
+// B-062 接続先は SDK に渡す環境変数だけで切り替える（手順書が Claude Code の接続先を切り替えるのと同じ）
+// ファクトリーのプロセスの環境変数に残った別の接続先の値を、SDK に持ち込ませない
+const CONNECTION_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_FOUNDRY_BASE_URL', 'ANTHROPIC_FOUNDRY_RESOURCE', 'ANTHROPIC_FOUNDRY_API_KEY', 'ANTHROPIC_FOUNDRY_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX'];
+function sdkEnv(s: AiSetting, apiKey: string): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const k of CONNECTION_ENV) delete env[k];
+  return s.provider === 'foundry'
+    ? { ...env, CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_BASE_URL: baseUrl(s), ANTHROPIC_FOUNDRY_API_KEY: apiKey }
+    : { ...env, ANTHROPIC_API_KEY: apiKey };
+}
+const baseUrl = (s: AiSetting) => (s.endpoint ?? '').replace(/\/+$/, '');
+
+// ファクトリーが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
 // 道具はファイルの読み書きと検索だけにし、コマンドは workspace.runInSandbox で隔離のコンテナの中で動かす（BR-19）
 export const anthropic: AiRunner = {
   async test(setting, apiKey) {
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
+      const foundry = setting.provider === 'foundry';
+      // Microsoft Foundry は API キーを api-key か x-api-key の見出しで受ける
+      const res = await fetch(foundry ? `${baseUrl(setting)}/v1/messages` : 'https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        headers: { 'x-api-key': apiKey, ...(foundry ? { 'api-key': apiKey } : {}), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({ model: setting.model, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
       });
-      return res.ok ? { ok: true, message: 'Anthropic に接続できました' } : { ok: false, message: `HTTP ${res.status}` };
+      return res.ok ? { ok: true, message: `${foundry ? 'Microsoft Foundry' : 'Anthropic'} に接続できました` } : { ok: false, message: `HTTP ${res.status}` };
     } catch (e) {
       return { ok: false, message: (e as Error).message };
     }
@@ -29,7 +44,7 @@ export const anthropic: AiRunner = {
       prompt: `${prompt}\n\n作業が終わったら、最後に結果を 1 つの JSON（コードブロック）で出力してください。`,
       options: {
         cwd: ws.dir(project.id),
-        model: setting.model ?? undefined,
+        model: setting.model, // Microsoft Foundry ではデプロイ名
         tools: TOOLS,
         // BR-29 ファクトリーのフォルダの CLAUDE.md・.claude/ と、サーバーの利用者の設定・フックを読ませない（既定ではすべて読む）
         settingSources: [],
@@ -45,7 +60,7 @@ export const anthropic: AiRunner = {
           return { behavior: 'deny', message: '作業場所の中のファイルの読み書きだけができます' };
         },
         permissionMode: 'default', // allowedTools に入れると canUseTool を通らないため、許可は canUseTool だけで決める
-        env: { ...process.env, ANTHROPIC_API_KEY: apiKey },
+        env: sdkEnv(setting, apiKey),
       },
     });
     for await (const msg of stream) {

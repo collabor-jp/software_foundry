@@ -8,15 +8,14 @@ import { nowIso } from '../dates.js';
 import { log } from '../log.js';
 import { buildPrompt } from './prompts/index.js';
 import { anthropic } from './anthropic.js';
-import { aoai } from './aoai.js';
 import { fake } from './fake.js';
 import { normalize } from './normalize.js';
 import type { AiOutput, AiProject, AiRunner, AiTask, Progress } from './types.js';
 
 // AI サービスの呼び出しはここだけ。テストでは AI_PROVIDER=fake で偽の AI に差し替える
-function runner(s: AiSetting): AiRunner {
-  if (AI_PROVIDER === 'fake') return fake;
-  return s.provider === 'aoai' ? aoai : anthropic;
+// B-062 Anthropic も Microsoft Foundry も、同じ Claude Agent SDK で動かす（接続先は anthropic.ts で切り替える）
+function runner(): AiRunner {
+  return AI_PROVIDER === 'fake' ? fake : anthropic;
 }
 
 export function settingOf(target: AiTarget): AiSetting & { secretRef: string } {
@@ -31,8 +30,8 @@ export async function runAi(project: AiProject, task: AiTask, progress: Progress
   const key = await getSecret(s.secretRef);
   const prompt = await buildPrompt(project, task);
   await progress.enter(aiLine, true);
-  log(`AI に頼みます kind=${task.kind} provider=${AI_PROVIDER === 'fake' ? 'fake' : s.provider} model=${s.model ?? s.deployment ?? ''} 指示 ${prompt.length} 文字`, 'ai');
-  return normalize(task, await runner(s).run(s, key, project, task, prompt, progress));
+  log(`AI に頼みます kind=${task.kind} provider=${AI_PROVIDER === 'fake' ? 'fake' : s.provider} model=${s.model} 指示 ${prompt.length} 文字`, 'ai');
+  return normalize(task, await runner().run(s, key, project, task, prompt, progress));
 }
 
 // BR-26 ファクトリーが使う生成 AI の設定が、接続できたと記録されているか
@@ -59,7 +58,12 @@ export async function verifyAll(): Promise<void> {
 }
 
 // B-028 作ったアプリの中で使う AI の設定はファクトリーで持たない。前に保存した行と API キーを、起動したときに消す
+// B-062 データベースを作り直すときに消した AOAI の設定の API キーも、ここで消す
 export async function dropAppSetting(): Promise<void> {
+  for (const ref of data.droppedAiSecrets.splice(0)) {
+    await deleteSecret(ref);
+    log('AOAI の生成 AI の設定を消しました。Microsoft Foundry か Anthropic を入れ直してください（B-062）');
+  }
   const s = data.findOne<{ secretRef: string }>('ai_settings', { target: 'app' });
   if (!s) return;
   await deleteSecret(s.secretRef);
@@ -68,5 +72,5 @@ export async function dropAppSetting(): Promise<void> {
 }
 
 export async function testConnection(s: AiSetting, apiKey: string): Promise<{ ok: boolean; message: string }> {
-  return runner(s).test(s, apiKey);
+  return runner().test(s, apiKey);
 }

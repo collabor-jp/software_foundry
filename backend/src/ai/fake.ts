@@ -98,11 +98,11 @@ function edit(section: string, ask: string): string {
 export const fake: AiRunner = {
   async test(setting: AiSetting, apiKey: string) {
     if (!apiKey || apiKey.startsWith('bad')) return { ok: false, message: 'API キーが正しくありません' };
-    return { ok: true, message: `${setting.provider === 'aoai' ? 'AOAI' : 'Anthropic'} に接続できました` };
+    return { ok: true, message: `${setting.provider === 'foundry' ? 'Microsoft Foundry' : 'Anthropic'} に接続できました` };
   },
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {
-    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model ?? setting.deployment ?? '', prompt });
+    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, prompt });
     // 本物の AI のように道具を 3 回使う（FR-101。1 回ごとに処理数を 1 つ数える）
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');

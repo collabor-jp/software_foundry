@@ -251,20 +251,20 @@ test.describe('ログインと管理画面', () => {
     await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
-  test('AC-27・AC-29・AC-121 AOAI は 4 項目・Anthropic は 2 項目。保存はパスワードを入れ直してから。保存後に開き直すと伏せ字', async ({ page }) => {
+  test('AC-27・AC-29・AC-121 Microsoft Foundry は 3 項目・Anthropic は 2 項目。保存はパスワードを入れ直してから。保存後に開き直すと伏せ字', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
       const card = page.getByTestId('ai-card-factory');
-      await card.getByLabel('AOAI（Azure OpenAI）').click();
-      for (const l of ['エンドポイント', 'API キー', 'デプロイ名', 'API バージョン']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
+      await card.getByLabel('Microsoft Foundry（Azure 上の Claude）').click();
+      for (const l of ['ベース URL', 'API キー', 'モデル（デプロイ名）']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
       await card.getByLabel('Anthropic（Claude）').click();
-      await expect(card.getByLabel('エンドポイント', { exact: true })).toHaveCount(0);
+      await expect(card.getByLabel('ベース URL', { exact: true })).toHaveCount(0);
       await expect(card.getByLabel('API キー', { exact: true })).toBeVisible();
       await expect(card.getByLabel('モデル', { exact: true })).toBeVisible();
-      await card.getByLabel('AOAI（Azure OpenAI）').click();
-      await card.locator('input[name=factory-endpoint]').fill('https://ui-test.openai.azure.com');
-      await card.locator('input[name=factory-deployment]').fill('gpt-ui');
+      await card.getByLabel('Microsoft Foundry（Azure 上の Claude）').click();
+      await card.locator('input[name=factory-endpoint]').fill('https://ui-test.services.ai.azure.com/anthropic');
+      await card.locator('input[name=factory-model]').fill('claude-ui');
       await card.locator('input[name=factory-apiKey]').fill('ui-secret-key');
       await card.getByRole('button', { name: '保存する' }).click();
       // AC-121 パスワードを入れるまで「続ける」を押せず、誤ったパスワードではダイアログの中に出る（BR-33・FR-108）
@@ -280,8 +280,9 @@ test.describe('ログインと管理画面', () => {
       await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
       await page.reload();
       const again = page.getByTestId('ai-card-factory');
-      await expect(again.getByLabel('AOAI（Azure OpenAI）')).toBeChecked();
-      await expect(again.locator('input[name=factory-endpoint]')).toHaveValue('https://ui-test.openai.azure.com');
+      await expect(again.getByLabel('Microsoft Foundry（Azure 上の Claude）')).toBeChecked();
+      await expect(again.locator('input[name=factory-endpoint]')).toHaveValue('https://ui-test.services.ai.azure.com/anthropic');
+      await expect(again.locator('input[name=factory-model]')).toHaveValue('claude-ui');
       await expect(again.locator('input[name=factory-apiKey]')).toHaveValue('');
       await expect(again.locator('input[name=factory-apiKey]')).toHaveAttribute('placeholder', /●/);
       await expect(page.locator('body')).not.toContainText('ui-secret-key');

@@ -190,20 +190,18 @@ CREATE TABLE IF NOT EXISTS findings (
 );
 CREATE TABLE IF NOT EXISTS ai_settings (
   target TEXT PRIMARY KEY CHECK (target = 'factory'), -- B-028 作ったアプリの中で使う AI は持たない（前に作ったデータベースの行は起動したときに消す）
-  provider TEXT NOT NULL CHECK (provider IN ('aoai', 'anthropic')),
-  endpoint TEXT,
-  deployment TEXT,
-  api_version TEXT,
-  model TEXT,
+  provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす
+  endpoint TEXT, -- Microsoft Foundry のベース URL
+  model TEXT NOT NULL, -- Microsoft Foundry ではデプロイ名
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
   verified_at TEXT,
   verify_error TEXT,
-  CHECK (provider <> 'aoai' OR (endpoint LIKE 'https://%' AND deployment IS NOT NULL AND api_version IS NOT NULL)),
-  CHECK (provider <> 'anthropic' OR model IS NOT NULL)
+  CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
 );
 `;
+const AI_SETTINGS = SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings'));
 db.exec(SCHEMA);
 // 列を足す前に作ったデータベースにも、生成 AI の接続を確かめた結果の列を足す（BR-26）
 for (const c of ['verified_at', 'verify_error']) {
@@ -243,6 +241,18 @@ if ((db.prepare('PRAGMA table_info(releases)').all() as { name: string }[]).some
       ALTER TABLE releases_new RENAME TO releases;`);
   })();
   db.pragma('foreign_keys = ON');
+}
+// AOAI の自前のエージェントをやめた（B-062）。前のデータベースの ai_settings を作り直し、AOAI の行を消す。その API キーは起動したときに消す（ai/provider.ts）
+export const droppedAiSecrets: string[] = [];
+if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'deployment')) {
+  db.transaction(() => {
+    for (const r of db.prepare("SELECT secret_ref FROM ai_settings WHERE provider <> 'anthropic' OR model IS NULL").all() as { secret_ref: string }[]) droppedAiSecrets.push(r.secret_ref);
+    db.exec(`${AI_SETTINGS.replace('CREATE TABLE IF NOT EXISTS ai_settings', 'CREATE TABLE ai_settings_new')};
+      INSERT INTO ai_settings_new (target, provider, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error)
+        SELECT target, provider, NULL, model, secret_ref, updated_by, updated_at, verified_at, verify_error FROM ai_settings WHERE provider = 'anthropic' AND model IS NOT NULL;
+      DROP TABLE ai_settings;
+      ALTER TABLE ai_settings_new RENAME TO ai_settings;`);
+  })();
 }
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 

@@ -1092,17 +1092,16 @@ export function usage(): UsageView {
 export function aiSettings(): AiSettingView[] {
   return (['factory'] as AiTarget[]).map((target) => {
     const s = data.findOne<AiSetting & { secretRef?: string }>('ai_settings', { target });
-    const { secretRef: _ref, ...rest } = s ?? { target, provider: 'anthropic' as const, endpoint: null, deployment: null, apiVersion: null, model: 'claude-opus-5-5', updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
+    const { secretRef: _ref, ...rest } = s ?? { target, provider: 'anthropic' as const, endpoint: null, model: 'claude-opus-5-5', updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
     return { ...rest, hasKey: !!s };
   });
 }
 function checkAiInput(target: string, input: AiSettingInput, needKey: boolean): void {
   if (target !== 'factory') throw notFound(MSG.E06); // B-028
   const d: string[] = [];
-  if (input.provider === 'aoai') {
+  if (input.provider === 'foundry') {
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
-    if (!input.deployment?.trim()) d.push('デプロイ名を入れてください');
-    if (!input.apiVersion?.trim()) d.push('API バージョンを入れてください');
+    if (!input.model?.trim()) d.push('モデル（デプロイ名）を入れてください');
   } else if (input.provider === 'anthropic') {
     if (!input.model?.trim()) d.push('モデルを選んでください');
   } else d.push('生成 AI を選んでください');
@@ -1115,8 +1114,8 @@ export async function saveAiSetting(user: User, target: string, input: AiSetting
   requireReauth(user, input.password); // BR-33
   const secretRef = `factory/ai/${target}`;
   if (input.apiKey) await putSecret(secretRef, input.apiKey);
-  data.upsertAiSetting({ target, provider: input.provider, endpoint: input.provider === 'aoai' ? input.endpoint : null, deployment: input.provider === 'aoai' ? input.deployment : null,
-    apiVersion: input.provider === 'aoai' ? input.apiVersion : null, model: input.provider === 'anthropic' ? input.model : null, secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）
+  data.upsertAiSetting({ target, provider: input.provider, endpoint: input.provider === 'foundry' ? input.endpoint : null,
+    model: input.model?.trim(), secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）
   return aiSettings().find((s) => s.target === target) as AiSettingView;
 }
 export async function testAiSetting(user: User, target: string, input: AiSettingInput): Promise<{ ok: boolean; message: string }> {
@@ -1125,12 +1124,12 @@ export async function testAiSetting(user: User, target: string, input: AiSetting
   requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない
   const savedKey = existing ? await getSecret(existing.secretRef) : '';
   const key = input.apiKey || savedKey;
-  const s: AiSetting = { target: target as AiTarget, provider: input.provider, endpoint: input.endpoint ?? null, deployment: input.deployment ?? null, apiVersion: input.apiVersion ?? null, model: input.model ?? null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
+  const s: AiSetting = { target: target as AiTarget, provider: input.provider, endpoint: input.provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() ?? '', updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
   const r = await testConnection(s, key);
   const out = r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
   // 保存してある設定と同じ情報で確かめたときだけ、結果を記録する（BR-26）
   const same = existing && key === savedKey && existing.provider === s.provider
-    && (s.provider === 'aoai' ? existing.endpoint === s.endpoint && existing.deployment === s.deployment && existing.apiVersion === s.apiVersion : existing.model === s.model);
+    && existing.endpoint === s.endpoint && existing.model === s.model;
   if (same) recordVerify(target as AiTarget, r);
   return out;
 }
