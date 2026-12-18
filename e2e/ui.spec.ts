@@ -239,19 +239,55 @@ test.describe('2. 企画インタビュー', () => {
     await expect(list.locator('thead')).toContainText('番号カテゴリー質問');
     await page.getByRole('button', { name: '質問を開始する' }).click();
     const q = page.getByTestId('question');
+    const next = q.getByRole('button', { name: '次へ' });
     await q.getByRole('button').first().click();
+    await next.click();
     await expect(q).toContainText('残り 4 問');
     await page.getByLabel('自由記述').fill('総務課の担当者だけ');
-    await page.getByRole('button', { name: '自由記述で回答' }).click();
+    await next.click();
     await expect(q).toContainText('残り 3 問');
     await expect(q.getByRole('button', { name: '未決事項にする' })).toBeVisible();
-    for (let i = 0; i < 3; i++) await page.getByTestId('question').getByRole('button').first().click();
+    for (let i = 0; i < 3; i++) {
+      await q.getByRole('button').first().click();
+      await next.click();
+    }
     await modalGone(page);
     await expect(advanceBtn(page)).toBeEnabled();
     await page.goto('/');
     await page.goto(`/projects/${id}`);
     await expect(page.getByRole('button', { name: /インタビュー記録（5 件）/ })).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText('総務課の担当者だけ')).toBeVisible();
+  });
+});
+
+test.describe('2.・4. の質問の答え方（B-034）', () => {
+  test('AC-92 選択肢を 2 つ選んでも進まず、「次へ」で進み、記録に「、」でつないで出る', async ({ page }) => {
+    await openAt(page, 2);
+    await page.getByTestId('density').getByRole('button').nth(0).click();
+    await modalGone(page);
+    await page.getByRole('button', { name: '質問を開始する' }).click();
+    const q = page.getByTestId('question');
+    const next = q.getByRole('button', { name: '次へ' });
+    const opts = q.locator('.grid button');
+    await expect(next).toBeDisabled();
+    const a = (await opts.nth(0).textContent()) ?? '';
+    const b = (await opts.nth(1).textContent()) ?? '';
+    await opts.nth(0).click();
+    await opts.nth(1).click();
+    await expect(q).toContainText('残り 3 問');
+    await expect(opts.nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(opts.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    const undecided = q.getByRole('button', { name: '未決事項にする' });
+    await undecided.click();
+    await expect(opts.nth(0)).toHaveAttribute('aria-pressed', 'false');
+    await undecided.click();
+    await expect(next).toBeDisabled();
+    await opts.nth(0).click();
+    await opts.nth(1).click();
+    await next.click();
+    await expect(q).toContainText('残り 2 問');
+    await page.getByRole('button', { name: /インタビュー記録（1 件）/ }).click();
+    await expect(page.getByText(`${a}、${b}`)).toBeVisible();
   });
 });
 

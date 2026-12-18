@@ -76,7 +76,7 @@ export interface PasswordInput { currentPassword: string; newPassword: string; }
 export interface ProjectNameInput { folder: string; appName: string; }
 export interface StageInput { next: 'review' | 'test' | 'release'; }
 export interface DensityInput { density: Density | null; }
-export interface AnswerInput { questionId: number; answer: string; }
+export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
 export interface DesignSystemInput { designSystem: DesignSystem; }
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }

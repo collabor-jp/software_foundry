@@ -100,7 +100,7 @@ api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore
 api.get('/projects/:id/interview', h((u, req) => store.interview(u, id(req))));
 api.post('/projects/:id/interview/density', h((u, req) => store.setDensity(u, id(req), (req.body?.density ?? null) as Density | null)));
 api.post('/projects/:id/interview/start', h((u, req) => store.startInterview(u, id(req))));
-api.post('/projects/:id/interview/answers', h((u, req) => store.answer(u, id(req), Number(req.body?.questionId), req.body?.answer)));
+api.post('/projects/:id/interview/answers', h((u, req) => store.answer(u, id(req), Number(req.body?.questionId), req.body ?? {})));
 
 // ===== 3. プロトタイピング =====
 api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req), req.body?.designSystem)));
@@ -110,7 +110,7 @@ api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesi
 // ===== 4. 要件定義・設計と 5. の実装計画 =====
 api.post('/projects/:id/specs', h((u, req) => store.generateSpecs(u, id(req))));
 api.get('/projects/:id/specs/questions', h((u, req) => store.specsInterview(u, id(req))));
-api.post('/projects/:id/specs/answers', h((u, req) => store.answerSpecs(u, id(req), Number(req.body?.questionId), req.body?.answer)));
+api.post('/projects/:id/specs/answers', h((u, req) => store.answerSpecs(u, id(req), Number(req.body?.questionId), req.body ?? {})));
 const kindOf = (req: Request): ReviewKind => {
   const k = req.params.kind;
   if (k !== 'specs' && k !== 'plan') throw new AppError(404, MSG.E06);

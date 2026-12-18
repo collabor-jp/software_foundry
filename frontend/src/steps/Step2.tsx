@@ -3,7 +3,7 @@ import type { Density, InterviewView, QuestionView } from '../../../shared/types
 import { api, isJob } from '../api';
 import { Button, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
-import { QaLog, QuestionCard } from './Questions';
+import { QaLog, QuestionCard, type Answer } from './Questions';
 
 const DENSITIES: { key: Density; name: string; note: string }[] = [
   { key: 'min', name: '最小', note: 'プロトタイプを作り始めるのに要ることだけ' },
@@ -34,9 +34,9 @@ export function Step2({ p, reload }: StepProps) {
     setBusy(false);
     await after();
   }
-  async function answer(q: QuestionView, a: string) {
+  async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    const out = await run('企画書を作っています', () => api.post(`/projects/${p.id}/interview/answers`, { questionId: q.id, answer: a }));
+    const out = await run('企画書を作っています', () => api.post(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }));
     setBusy(false);
     if (out && !isJob(out) && 'questions' in (out as object) && (out as InterviewView).left === 0) setOpen(true);
     if (out && 'status' in (out as object)) setOpen(true);

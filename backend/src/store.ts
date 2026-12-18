@@ -1,5 +1,5 @@
 import type {
-  AiSettingInput, AiSettingView, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiSettingInput, AiSettingView, AnswerInput, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobResult, Phase, Project, ProjectCard, ProjectFile,
   ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepTime, UsageView, User, UserCreated, UserView, AiSetting, FileKind, FixNeedsLayout,
@@ -402,17 +402,24 @@ export function startInterview(user: User, id: number): InterviewView {
   return interviewOf(id, 'interview', p.density);
 }
 
-function saveAnswer(p: Project, scene: 'interview' | 'specs', questionId: number, answer: string): Question[] {
-  const a = (answer ?? '').trim();
-  if (!a) throw bad(MSG.E10, ['答えを入れてください']);
+function saveAnswer(p: Project, scene: 'interview' | 'specs', questionId: number, input: Partial<AnswerInput>): Question[] {
+  const choices = input.choices ?? [];
+  const free = typeof input.free === 'string' ? input.free.trim() : '';
+  if (!Array.isArray(choices) || choices.some((c) => typeof c !== 'string')) throw bad(MSG.E10, ['選択肢の形が正しくありません']);
+  if (!choices.length && !free) throw bad(MSG.E10, ['答えを入れてください']);
   const q = data.findOne<Question>('questions', { id: questionId, projectId: p.id, scene });
   if (!q) throw notFound(MSG.E06);
   if (q.answer !== null) throw rule(MSG.E23, ['この質問にはもう答えています']);
+  // BR-28 質問にない選択肢は受け付けない。「未決事項にする」はほかの答えと一緒にしない
+  const all = questionView(q).choices;
+  if (choices.some((c) => !all.includes(c))) throw rule(MSG.E10, ['質問にない選択肢です']);
+  if (choices.includes(UNDECIDED) && (choices.length > 1 || free)) throw rule(MSG.E10, ['「未決事項にする」は、ほかの答えと一緒に選べません']);
+  const a = [...all.filter((c) => choices.includes(c)), ...(free ? [free] : [])].join('、');
   data.update('questions', { id: q.id }, { answer: a, answeredAt: nowIso() });
   return data.find<Question>('questions', { projectId: p.id, scene }, 'no');
 }
 
-export function answer(user: User, id: number, questionId: number, ans: string): number | InterviewView {
+export function answer(user: User, id: number, questionId: number, ans: Partial<AnswerInput>): number | InterviewView {
   const p = own(user, id);
   at(p, 2, [2]);
   const qs = saveAnswer(p, 'interview', questionId, ans);
@@ -508,7 +515,7 @@ export function generateSpecs(user: User, id: number): number {
       return { message: `足りない業務の判断が ${qs.length} 問あります。答えてください`, notice: 'info' };
     } });
 }
-export function answerSpecs(user: User, id: number, questionId: number, ans: string): number | InterviewView {
+export function answerSpecs(user: User, id: number, questionId: number, ans: Partial<AnswerInput>): number | InterviewView {
   const p = own(user, id);
   at(p, 4);
   const qs = saveAnswer(p, 'specs', questionId, ans);

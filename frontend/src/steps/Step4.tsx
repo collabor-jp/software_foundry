@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Button, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocReview } from './DocReview';
-import { QaLog, QuestionCard } from './Questions';
+import { QaLog, QuestionCard, type Answer } from './Questions';
 
 // SC-06 4. 要件定義・設計
 export function Step4({ p, reload }: StepProps) {
@@ -30,9 +30,9 @@ export function Step4({ p, reload }: StepProps) {
     await load();
     await reload();
   }
-  async function answer(q: QuestionView, a: string) {
+  async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    await run('AI が要件定義書・設計書を作っています', () => api.post(`/projects/${p.id}/specs/answers`, { questionId: q.id, answer: a }));
+    await run('AI が要件定義書・設計書を作っています', () => api.post(`/projects/${p.id}/specs/answers`, { questionId: q.id, ...a }));
     setBusy(false);
     await load();
     await reload();

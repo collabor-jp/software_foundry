@@ -96,7 +96,7 @@ export async function driveTo(api: APIRequestContext, target: Target, opts: { fa
     const iv = await json<InterviewView>(await api.get(`/api/projects/${id}/interview`));
     const q = iv.questions.find((x) => x.answer === null);
     if (!q) break;
-    const res = await api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: q.id, answer: q.options[0] } });
+    const res = await api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } });
     if (res.status() === 202) await done(api, res);
     else await json(res);
   }

@@ -12,7 +12,7 @@ test('AC-01 いまのステップが 3. のとき、2. の操作は 422 で断�
   const api = await login('sato');
   const id = await driveTo(api, 3);
   const before = await json<InterviewView>(await api.get(`/api/projects/${id}/interview`));
-  const res = await api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: before.questions[0].id, answer: '別の答え' } });
+  const res = await api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: before.questions[0].id, choices: [], free: '別の答え' } });
   expect(res.status()).toBe(422);
   const res2 = await api.post(`/api/projects/${id}/interview/density`, { data: { density: 'full' } });
   expect(res2.status()).toBe(422);
@@ -317,7 +317,7 @@ test('AC-49 4. で要件定義書・設計書の 8 つと CLAUDE.md ができる
     expect(qs.total).toBeLessThanOrEqual(10);
     expect(qs.total).toBeGreaterThan(0);
     for (const q of qs.questions) {
-      const res = await api.post(`/api/projects/${id}/specs/answers`, { data: { questionId: q.id, answer: q.options[0] } });
+      const res = await api.post(`/api/projects/${id}/specs/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } });
       if (res.status() === 202) await done(api, res); else await json(res);
     }
     const p = await project(api, id);
@@ -328,6 +328,23 @@ test('AC-49 4. で要件定義書・設計書の 8 つと CLAUDE.md ができる
   } finally {
     await json(await api.post('/api/test/fake', { data: { specsQuestions: 0 } }));
   }
+});
+
+test('AC-93 「未決事項にする」とほかの選択肢を一緒に送ると 422。質問にない選択肢も 422（BR-28）', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  await done(api, await api.post(`/api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`/api/projects/${id}/interview/start`));
+  const iv = await json<InterviewView>(await api.get(`/api/projects/${id}/interview`));
+  const q = iv.questions[0];
+  const send = (choices: string[], free = '') => api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices, free } });
+  expect((await send([q.options[0], '未決事項にする'])).status()).toBe(422);
+  expect((await send(['未決事項にする'], '補足')).status()).toBe(422);
+  expect((await send(['質問にない答え'])).status()).toBe(422);
+  expect((await send([])).status()).toBe(400);
+  expect((await json<InterviewView>(await api.get(`/api/projects/${id}/interview`))).questions[0].answer).toBeNull();
+  const ok = await json<InterviewView>(await send([q.options[1], q.options[0]], '補足'));
+  expect(ok.questions[0].answer).toBe(`${q.options[0]}、${q.options[1]}、補足`);
 });
 
 test('AC-69 AI の処理が失敗すると、ステップ・段階は前のままで理由が返る', async () => {
