@@ -210,7 +210,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-weight:bold">アプリ原案 <span style="font-weight:normal;font-size:12px;color:#464D53">任意</span></div>
 <div style="font-size:12px;color:#464D53">Word・PDF・Markdown。いくつでも</div>
 <button onClick="{{dropFile}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px;cursor:pointer;min-height:40px;font-size:13px;font-weight:bold">ファイルを選ぶ・ここにドロップ</button>
-<sc-for list="{{P.drafts}}" as="f" hint-placeholder-count="1"><div style="font-size:13px">・{{f}}</div></sc-for>
 </div>
 <div style="border:2px dashed #B5B8BA;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
 <div style="font-weight:bold">業務データ <span style="font-weight:normal;font-size:12px;color:#464D53">任意</span></div>
@@ -218,15 +217,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{dropFile}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px;cursor:pointer;min-height:40px;font-size:13px;font-weight:bold">ファイルを選ぶ・ここにドロップ</button>
 </div>
 </div>
-<sc-if value="{{hasData}}" hint-placeholder-val="{{ true }}">
-<h3 style="font-size:15px;margin:20px 0 8px">置いた業務データ</h3>
+<h3 style="font-size:15px;margin:20px 0 8px">アップロード済みファイル</h3>
+<sc-if value="{{noFiles}}" hint-placeholder-val="{{ false }}">
+<div style="font-size:14px;color:#686E73">ファイルはありません</div>
+</sc-if>
+<sc-if value="{{hasFiles}}" hint-placeholder-val="{{ true }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
-<thead><tr><th scope="col" style="width:34%">ファイル</th><th scope="col" style="width:16%">シート</th><th scope="col" style="width:38%">列の名前</th><th scope="col" style="width:12%">行の数</th></tr></thead>
+<thead><tr><th scope="col" style="width:12%">種別</th><th scope="col" style="width:28%">ファイル</th><th scope="col" style="width:14%">シート</th><th scope="col" style="width:34%">列の名前</th><th scope="col" style="width:12%">行の数</th></tr></thead>
 <tbody>
-<tr><td>備品管理データ_マスタ.xlsx</td><td>備品</td><td>備品コード・備品名・カテゴリ・保管場所</td><td>[行数]</td></tr>
-<tr><td>備品管理データ_マスタ.xlsx</td><td>担当者</td><td>担当者コード・氏名・部署</td><td>[行数]</td></tr>
-<tr><td>備品管理データ_トランザクション.xlsx</td><td>貸与履歴</td><td>備品コード・借りた人・貸出日・返却予定日・返却日</td><td>[行数]</td></tr>
+<sc-for list="{{P.drafts}}" as="f" hint-placeholder-count="1"><tr><td>アプリ原案</td><td>{{f}}</td><td>—</td><td>—</td><td>—</td></tr></sc-for>
+<sc-if value="{{hasData}}" hint-placeholder-val="{{ true }}">
+<tr><td>業務データ</td><td>備品管理データ_マスタ.xlsx</td><td>備品</td><td>備品コード・備品名・カテゴリ・保管場所</td><td>[行数]</td></tr>
+<tr><td>業務データ</td><td>備品管理データ_マスタ.xlsx</td><td>担当者</td><td>担当者コード・氏名・部署</td><td>[行数]</td></tr>
+<tr><td>業務データ</td><td>備品管理データ_トランザクション.xlsx</td><td>貸与履歴</td><td>備品コード・借りた人・貸出日・返却予定日・返却日</td><td>[行数]</td></tr>
+</sc-if>
 </tbody>
 </table>
 </div>
@@ -1181,7 +1186,7 @@ class Component extends DCLogic {
       folderBorder: folderErr ? '#D91C0B' : '#B5B8BA', nameBorder: nameErr ? '#D91C0B' : '#B5B8BA',
       folderHint: folderErr || '半角英数字と _・- だけ（空白・日本語は使わない）', folderHintFg: folderErr ? '#D91C0B' : '#464D53',
       nameHint: nameErr || '空にしない。\\ / : * ? " < > | を含めない', nameHintFg: nameErr ? '#D91C0B' : '#464D53',
-      hasData: P.hasData,
+      hasData: P.hasData, hasFiles: P.hasData || P.drafts.length > 0, noFiles: !P.hasData && P.drafts.length === 0,
       dropFile: () => { this.upd(p => { p.hasData = true; return this.addHist(p, 'ファイルを置いた'); }); this.say('（画面イメージ）例のファイルを置きました'); },
       ivDensity: P.iv === 'density', ivList: P.iv === 'list', ivAsking: P.iv === 'asking', ivDone: P.iv === 'done', hasAnswers: P.answers.length > 0,
       densities: DENS.map((d, i) => ({label:d.label, count:d.n, desc:d.desc, on: P.density === i ? 'true' : 'false',
