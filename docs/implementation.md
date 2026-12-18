@@ -115,7 +115,7 @@ software_foundry/
 | backend/ | `npm run create-admin -- ログインID 氏名` | 利用者のいないデータベースに管理者を 1 人作り、仮のパスワードを出す。AWS の環境を作ったときに 1 回だけ使う（FR-102） |
 | frontend/ | `npm run dev` | `vite`（`http://localhost:5173`、`strictPort: true`） |
 | frontend/ | `npm run build` | `tsc --noEmit && vite build` |
-| プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ファクトリーと隔離のコンテナのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker buildx imagetools create` で社内の ECR に同じダイジェストのまま写す（B-055） |
+| プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ファクトリーと隔離のコンテナのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker pull`・`docker tag`・`docker push` で社内の ECR に同じダイジェストのまま写す（B-055） |
 | サーバー（`/opt/factory`） | `docker compose --profile pull pull && docker compose up -d` | AWS の環境で、ECR からイメージを取って起動する。設定は同じフォルダの `.env`（秘密の情報は書かない。`infra/README.md`）（B-027・B-055） |
 | プロジェクト直下 | `npx playwright test` | `webServer` で、一時のデータベース（`DB_PATH`）・偽の AI（`AI_PROVIDER=fake`）・ローカルの代わり（`INFRA_MODE=local`）を使うバックエンドとフロントエンドを起動し、`e2e/` のテストを実行して止める |
 

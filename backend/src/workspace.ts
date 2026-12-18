@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Octokit } from '@octokit/rest';
 import type { BacklogItem } from '../../shared/types.js';
-import { GITHUB_ORG, INFRA_MODE, REMOTES, WORKSPACES } from './config.js';
+import { GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, WORKSPACES } from './config.js';
 import { getSecret } from './aws.js';
 import { nowIso } from './dates.js';
 
@@ -216,7 +216,7 @@ export function writeSection(projectId: number, file: string, heading: string, b
 // AI が動かすコマンドは、作業場所だけを入れた隔離のコンテナの中で動かす（docs/security.md 7.4.）
 export function runInSandbox(projectId: number, command: string[]): string {
   ensureIgnore(projectId);
-  return run('docker', ['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', 'factory-sandbox', ...command], {
+  return run('docker', ['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', SANDBOX_IMAGE, ...command], {
     encoding: 'utf8', timeout: 15 * 60_000, stdio: ['ignore', 'pipe', 'pipe'],
   });
 }

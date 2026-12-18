@@ -4,12 +4,12 @@
 
 | デプロイ先 | 作る人 | 中身 |
 |---|---|---|
-| 検証用の環境 | 開発者（別のアカウント。`infra/verify-env.yaml` の CloudFormation で作り、使わないときは消す） | 社内の環境と同じ制約（internal の ALB・プライベートのサブネット・外への通信を 443 番だけに絞る・SSM だけで入る）で、開発と動作確認に使う |
+| 検証用の環境 | 開発者（別のアカウント。`infra/verify-env.yaml` の CloudFormation で作り、使わないときは消す） | 社内の環境と同じ制約（internal の ALB・プライベートのサブネット・外への通信を 80・443 番だけに絞る・SSM だけで入る）で、開発と動作確認に使う |
 | 社内の環境 | IT 部門（社内のアカウント） | 業務担当者が使う。検証用の環境で確かめたイメージだけを動かす |
 
 イメージは、開発のパソコンで作って検証用の環境の ECR に置き、検証用の環境で確かめてから、開発者が同じダイジェストのまま社内の ECR に写す。サーバーは ECR から取って起動するだけで、npm・Docker Hub・mcr に届かなくてよい。
 
-> 社内の環境の外への通信の経路（VPC エンドポイント・NAT・プロキシ）は、IT 部門に確かめている（B-057）。下の手順は、ECR・S3・SSM・CloudWatch Logs には VPC エンドポイントで、GitHub・AI サービスの API・npm・Ubuntu のパッケージには 443 番で届く前提で書いている。
+> 社内の環境の外への通信の経路（VPC エンドポイント・NAT・プロキシ）は、IT 部門に確かめている（B-057）。下の手順は、ECR・S3・SSM・CloudWatch Logs には VPC エンドポイントで、GitHub・AI サービスの API・npm には 443 番で、Ubuntu のパッケージには 80 番で届く前提で書いている。
 
 ## 1. 用意するもの
 
@@ -53,7 +53,7 @@ aws cloudformation describe-stacks --profile （検証用のプロファイル�
 - VPC・サブネット・NAT・VPC エンドポイント・internal の ALB・EC2・IAM ロール・ECR の 2 つのリポジトリ・S3 のバケットを作る。EC2 には Docker・Compose・`amazon-ecr-credential-helper` を入れておく（UserData）
 - ALB の証明書は、パラメーター `CertificateArn` に ACM の証明書を渡すと HTTPS で受ける。空なら HTTP の 80 番で受ける（ALB は internal で、届くのは SSM のポートフォワードを使う開発者だけのため）
 - ECR のリポジトリは作った後に空なので、続けて「2. イメージを作る」で push してから、「4. ファクトリーを置く」に進む
-- 使わないときは `aws cloudformation delete-stack --profile （検証用のプロファイル） --stack-name factory-verify` で消す（ECR のイメージと S3 の中身も消える）
+- 使わないときは、S3 のバケットを空にしてから（`aws s3 rm s3://（出力の ReleaseBucket） --recursive`）、`aws cloudformation delete-stack --profile （検証用のプロファイル） --stack-name factory-verify` で消す（ECR のイメージも消える。NAT と VPC エンドポイントは動かしておくだけで費用がかかる）
 - 手元のブラウザから入るときは、SSM のポートフォワードで ALB につなぐ（出力の `PortForwardCommand`）。`http://localhost:8080` を開く
 
 ## 4. ファクトリーを置く（サーバー）
@@ -110,14 +110,17 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 
 ## 7. 社内の環境に出す（開発者）
 
-検証用の環境で「6. 起動」の確かめ方が通ったイメージだけを、社内の ECR に写す。写すのは開発者で、社内のアカウントの ECR に push できる権限を IT 部門からもらっておく。`imagetools create` は中身を作り直さずに写すので、ダイジェストが変わらない。
+検証用の環境で「6. 起動」の確かめ方が通ったイメージだけを、社内の ECR に写す。写すのは開発者で、社内のアカウントの ECR に push できる権限を IT 部門からもらっておく。`docker pull` したものをそのまま `docker push` すると、中身を作り直さないので、ダイジェストが変わらない（`docker buildx imagetools create` で写すと、index に包み直してダイジェストが変わるので使わない）。
 
 ```sh
 CORP=（社内のアカウント ID）.dkr.ecr.ap-northeast-1.amazonaws.com
 aws ecr get-login-password --profile （社内のプロファイル） | docker login -u AWS --password-stdin $CORP
-docker buildx imagetools create -t $CORP/factory:$TAG $VERIFY/factory@sha256:…
-docker buildx imagetools create -t $CORP/factory-sandbox:$TAG $VERIFY/factory-sandbox@sha256:…
-docker buildx imagetools inspect $CORP/factory:$TAG              # 検証用の環境と同じダイジェストか確かめる（AC-118）
+for NAME in factory factory-sandbox; do
+  DIGEST=（2. で控えた $NAME の sha256:…）
+  docker pull --platform linux/amd64 $VERIFY/$NAME@$DIGEST
+  docker tag $VERIFY/$NAME@$DIGEST $CORP/$NAME:$TAG
+  docker push $CORP/$NAME:$TAG                                  # 出る digest: が $DIGEST と同じか確かめる（AC-118）
+done
 ```
 
 社内のサーバーでは、`.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE` を社内の ECR の同じダイジェストに書き、「4. ファクトリーを置く」の `compose.yaml` の取り出しと「6. 起動」を行う。

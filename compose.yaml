@@ -1,11 +1,9 @@
-# AWS の環境で、ファクトリーをコンテナで動かす（B-027・docs/design-architecture.md 3.1.・infra/README.md）
-# 設定は同じフォルダの .env に書く（秘密の情報は書かない）
+# AWS の環境で、ファクトリーをコンテナで動かす（B-027・B-055・docs/design-architecture.md 3.1.・infra/README.md）
+# イメージは ECR から取るだけで、サーバーではビルドしない。取るのは docker compose --profile pull pull、起動は docker compose up -d
+# 設定は同じフォルダの .env に書く（秘密の情報は書かない）。このファイルはイメージの /app/compose.yaml にも入る
 services:
   factory:
-    build:
-      context: .
-      dockerfile: infra/factory.Dockerfile
-    image: factory
+    image: ${FACTORY_IMAGE:?.env に FACTORY_IMAGE（ECR のイメージのダイジェスト）を書いてください}
     # プレビューの中継先（ホストの 127.0.0.1 の番号）と、IAM ロールの資格情報に、そのまま届くようにする
     network_mode: host
     restart: unless-stopped
@@ -29,3 +27,7 @@ services:
         awslogs-region: ${AWS_REGION:-ap-northeast-1}
         awslogs-group: factory
         awslogs-create-group: "true"
+  # 隔離のコンテナはファクトリーがそのつど起動するので、ここでは ECR から取るだけ（profile pull。up では起動しない）
+  sandbox:
+    image: ${SANDBOX_IMAGE:?.env に SANDBOX_IMAGE（ECR のイメージのダイジェスト）を書いてください}
+    profiles: [pull]

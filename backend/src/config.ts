@@ -26,7 +26,8 @@ export const GITHUB_ORG = process.env.GITHUB_ORG ?? '';
 export const PREVIEW_DOMAIN = process.env.PREVIEW_DOMAIN ?? 'localhost';
 export const PREVIEW_IDLE_MINUTES = Number(process.env.PREVIEW_IDLE_MINUTES ?? 60);
 export const PREVIEW_MAX = 10;
-export const SANDBOX_IMAGE = 'factory-sandbox';
+// B-055 AWS の環境では ECR のイメージをダイジェストで渡す（infra/README.md）
+export const SANDBOX_IMAGE = process.env.SANDBOX_IMAGE || 'factory-sandbox';
 export const RELEASE_BUCKET = process.env.RELEASE_BUCKET ?? 'factory-release';
 export const CODEBUILD_PROJECT = process.env.CODEBUILD_PROJECT ?? 'factory-windows-build';
 

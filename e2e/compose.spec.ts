@@ -4,18 +4,22 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { done, driveTo, json, loginPage, TEST_DIR } from './helpers';
 
-// AC-96 ファクトリーを Docker Compose のコンテナで動かす（B-027）
+// AC-96・AC-117 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
 // イメージのビルドに数分かかるので、COMPOSE_TEST=1 のときだけ流す（docs/implementation.md「テストの方針」）
 // EC2 と同じ Linux の Docker を、docker:dind のコンテナ（factory-linux）で作り、その中で compose.yaml を動かす。
 // Docker Desktop では、プレビューのコンテナを公開する 127.0.0.1 が Mac の側になり、host のネットワークのファクトリーから届かないため
+// ECR の代わりに、dind の中でローカルのレジストリ（localhost:5000）を動かす
 const PORT = 3101;
 const ROOT = path.resolve('.');
 const DATA = path.join(TEST_DIR, 'compose');
 const HOST = 'factory-linux';
+const REGISTRY = 'localhost:5000';
 const docker = (...args: string[]) => execFileSync('docker', args, { stdio: 'inherit' });
-const inLinux = (script: string) => docker('exec', '-e', `FACTORY_DATA=${DATA}`, HOST, 'sh', '-ec', script);
+const inLinux = (script: string, env: Record<string, string> = {}) =>
+  docker('exec', '-e', `FACTORY_DATA=${DATA}`, ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), HOST, 'sh', '-ec', script);
+const fromLinux = (script: string) => execFileSync('docker', ['exec', HOST, 'sh', '-ec', script], { encoding: 'utf8' }).trim();
 
-test.describe('AC-96 ファクトリーのコンテナ', () => {
+test.describe('AC-96・AC-117 ファクトリーのコンテナ', () => {
   test.skip(!process.env.COMPOSE_TEST, 'COMPOSE_TEST=1 のときだけ流す');
   test.use({ baseURL: `http://localhost:${PORT}` });
   test.setTimeout(5 * 60_000);
@@ -28,12 +32,30 @@ test.describe('AC-96 ファクトリーのコンテナ', () => {
     // イメージは名前付きのボリュームに残し、2 回目からのビルドを速くする。リポジトリは同じパスで入れる（compose.yaml の data/ と同じ理由）
     docker('run', '-d', '--privileged', '--name', HOST, '-v', 'factory-linux-docker:/var/lib/docker', '-v', `${ROOT}:${ROOT}`, '-w', ROOT, '-p', `${PORT}:${PORT}`, 'docker:29-dind');
     inLinux('until docker info >/dev/null 2>&1; do sleep 1; done');
-    // infra/README.md の「2. ファクトリーを置く」「4. 起動」と同じ手順
-    inLinux(`docker build -q -f infra/sandbox.Dockerfile -t factory-sandbox .
-      docker network inspect factory-sandbox >/dev/null 2>&1 || docker network create factory-sandbox
-      C="docker compose -p factory-test -f compose.yaml -f e2e/compose.test.yaml"
-      $C up -d --build
-      $C exec -T factory npm run seed`);
+    // 前の回のコンテナを消し、イメージを作ってレジストリに置く（infra/README.md の「2. イメージを作る」の代わり）
+    inLinux(`docker rm -f $(docker ps -aq) 2>/dev/null || true
+      docker run -d --name factory-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
+      docker build -q -f infra/factory.Dockerfile -t ${REGISTRY}/factory:test .
+      docker build -q -f infra/sandbox.Dockerfile -t ${REGISTRY}/factory-sandbox:test .
+      docker push -q ${REGISTRY}/factory:test
+      docker push -q ${REGISTRY}/factory-sandbox:test`);
+    const digest = (name: string) => fromLinux(`docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' ${REGISTRY}/${name}:test | grep '^${REGISTRY}/${name}@'`);
+    const images = { FACTORY_IMAGE: digest('factory'), SANDBOX_IMAGE: digest('factory-sandbox') };
+    // サーバーに残っていないイメージを、レジストリから取るところから確かめる
+    inLinux(`docker image rm -f ${REGISTRY}/factory:test ${REGISTRY}/factory-sandbox:test $FACTORY_IMAGE $SANDBOX_IMAGE >/dev/null`, images);
+    // AC-117 外への通信を止める。新しく外へ出る接続は、dind 自身（ファクトリーは host のネットワーク）からも、その中のコンテナからも断る。
+    // レジストリは dind の中なので届き、手元のブラウザからの接続（入ってくるもの）は届く
+    inLinux(`iptables -I OUTPUT 1 -o eth0 -m conntrack --ctstate NEW -j REJECT
+      iptables -I FORWARD 1 -o eth0 -m conntrack --ctstate NEW -j REJECT
+      if wget -q -T 5 -O /dev/null https://registry.npmjs.org/; then echo '外への通信が止まっていません'; exit 1; fi`);
+    // infra/README.md の「4. ファクトリーを置く」「6. 起動」と同じ手順（compose.yaml はイメージから取り出す）
+    inLinux(`docker network inspect factory-sandbox >/dev/null 2>&1 || docker network create factory-sandbox
+      docker pull -q $FACTORY_IMAGE >/dev/null
+      docker run --rm --entrypoint cat $FACTORY_IMAGE /app/compose.yaml > $FACTORY_DATA/compose.yaml
+      C="docker compose -p factory-test --project-directory ${ROOT} -f $FACTORY_DATA/compose.yaml -f e2e/compose.test.yaml"
+      $C --profile pull pull
+      $C up -d
+      $C exec -T factory npm run seed`, images);
     for (const until = Date.now() + 60_000; ; await new Promise((r) => setTimeout(r, 1000))) {
       try { if ((await fetch(`http://localhost:${PORT}/api/health`)).ok) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('ファクトリーのコンテナが応答しません');
@@ -43,7 +65,7 @@ test.describe('AC-96 ファクトリーのコンテナ', () => {
     try { execFileSync('docker', ['rm', '-f', HOST], { stdio: 'ignore' }); } catch { /* なければよい */ }
   });
 
-  test('AC-96 docker compose up -d --build でファクトリーが起動し、ログインでき、プレビューで作ったアプリの画面が出る', async ({ page, context }) => {
+  test('AC-96・AC-117 外への通信を止めても、レジストリのイメージを docker compose pull と up -d で起動でき、ログインでき、プレビューで作ったアプリの画面が出る', async ({ page, context }) => {
     await page.addLocatorHandler(page.getByTestId('job-modal').getByRole('button', { name: 'OK' }), (b) => b.click());
     await loginPage(page, 'sato'); // 画面もコンテナから配る
     const api = page.request;

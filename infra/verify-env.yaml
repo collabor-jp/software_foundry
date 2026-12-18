@@ -1,0 +1,347 @@
+# 検証用の環境（開発と動作確認のための別のアカウント）を作る（B-055・infra/README.md の「3. 検証用の環境を作る」）
+# 社内の環境と同じ制約にする: internal の ALB・プライベートのサブネットの EC2・外への通信の絞り込み・SSM だけで入る（22 番は開けない）
+# 作る:  aws cloudformation deploy --stack-name factory-verify --template-file infra/verify-env.yaml --capabilities CAPABILITY_NAMED_IAM
+# 消す:  S3 のバケットを空にしてから aws cloudformation delete-stack --stack-name factory-verify
+AWSTemplateFormatVersion: '2010-09-09'
+Description: factory verification environment (B-055)
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t3.xlarge # x86_64・メモリ 16GB
+  UbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+  CertificateArn:
+    Type: String
+    Default: ''
+    Description: ACM の証明書。空なら ALB は HTTP の 80 番で受ける（届くのは SSM のポートフォワードを使う開発者だけ）
+
+Conditions:
+  HasCert: !Not [!Equals [!Ref CertificateArn, '']]
+  NoCert: !Equals [!Ref CertificateArn, '']
+
+Resources:
+  # ネットワーク: EC2 と ALB はプライベートのサブネット。NAT は外への通信のためだけに置く
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: factory-verify }]
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{ Key: Name, Value: factory-verify-public }]
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{ Key: Name, Value: factory-verify-private-a }]
+  PrivateSubnetB: # ALB に 2 つのアベイラビリティーゾーンが要るため
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags: [{ Key: Name, Value: factory-verify-private-b }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+  PublicSubnetRoute:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+  NatIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+  Nat:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      AllocationId: !GetAtt NatIp.AllocationId
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+  PrivateRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref Nat
+  PrivateSubnetARoute:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRouteTable
+  PrivateSubnetBRoute:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRouteTable
+
+  # AWS のサービスには VPC エンドポイントで届かせる（社内の環境の想定。B-057）
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      RouteTableIds: [!Ref PrivateRouteTable]
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: factory-verify VPC endpoints
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.20.0.0/16 }
+  SsmEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssm
+  SsmMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssmmessages
+  Ec2MessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ec2messages
+  EcrApiEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.api
+  EcrDkrEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.dkr
+  LogsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.logs
+  SecretsManagerEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.secretsmanager
+
+  # ALB の送信は EC2 の 3001 番だけ、EC2 の送信は 80・443 番だけ（80 番は Ubuntu のパッケージ）に絞る
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: factory-verify ALB
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 10.20.0.0/16 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 10.20.0.0/16 }
+      SecurityGroupEgress: # 既定の「すべて許す」を消すための、何にも当たらないルール。実際の送信は AlbEgressToInstance
+        - { IpProtocol: icmp, FromPort: 252, ToPort: 86, CidrIp: 127.0.0.1/32 }
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: factory-verify EC2 (no SSH)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 3001, ToPort: 3001, SourceSecurityGroupId: !Ref AlbSecurityGroup }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+  AlbEgressToInstance:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref AlbSecurityGroup
+      IpProtocol: tcp
+      FromPort: 3001
+      ToPort: 3001
+      DestinationSecurityGroupId: !Ref InstanceSecurityGroup
+
+  # イメージ・配布版とバックアップ・ログ
+  FactoryRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory
+      EmptyOnDelete: true
+  SandboxRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-sandbox
+      EmptyOnDelete: true
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: factory
+      RetentionInDays: 30
+
+  # EC2 の IAM ロール: SSM で入る・ECR から取る（push はしない）・S3・Secrets Manager・CloudWatch Logs だけ（docs/security.md 7.4.）
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: factory-verify-instance
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: factory
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: '*' }
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: [!GetAtt FactoryRepository.Arn, !GetAtt SandboxRepository.Arn]
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub ${ReleaseBucket.Arn}/*
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue, secretsmanager:CreateSecret, secretsmanager:DeleteSecret]
+                Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:factory/*
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:factory*
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # EC2: Ubuntu・x86_64。infra/README.md の「4. ファクトリーを置く」のソフトウェアを入れておく
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: [PrivateRoute, PrivateSubnetARoute]
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref InstanceType
+      SubnetId: !Ref PrivateSubnetA
+      SecurityGroupIds: [!Ref InstanceSecurityGroup]
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 100, VolumeType: gp3, Encrypted: true }
+      Tags: [{ Key: Name, Value: factory-verify }]
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -e
+          apt-get update
+          apt-get install -y docker.io docker-compose-v2 amazon-ecr-credential-helper
+          systemctl enable --now docker
+          mkdir -p /root/.docker && echo '{"credsStore":"ecr-login"}' > /root/.docker/config.json
+
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internal
+      Subnets: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      SecurityGroups: [!Ref AlbSecurityGroup]
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 3001
+      TargetType: instance
+      HealthCheckPath: /api/health
+      Targets: [{ Id: !Ref Instance }]
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: HasCert
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Protocol: HTTPS
+      Port: 443
+      Certificates: [{ CertificateArn: !Ref CertificateArn }]
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Condition: NoCert
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Protocol: HTTP
+      Port: 80
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+
+Outputs:
+  InstanceId:
+    Value: !Ref Instance
+  AlbDnsName:
+    Value: !GetAtt Alb.DNSName
+  FactoryRepositoryUri:
+    Value: !GetAtt FactoryRepository.RepositoryUri
+  SandboxRepositoryUri:
+    Value: !GetAtt SandboxRepository.RepositoryUri
+  ReleaseBucket:
+    Value: !Ref ReleaseBucket
+  SessionCommand:
+    Value: !Sub aws ssm start-session --target ${Instance}
+  PortForwardCommand:
+    Description: 手元の http://localhost:8080 を ALB につなぐ（証明書なしのとき）
+    Value: !Sub aws ssm start-session --target ${Instance} --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters host=${Alb.DNSName},portNumber=80,localPortNumber=8080

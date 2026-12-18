@@ -67,9 +67,9 @@ cd frontend && npx tsc --noEmit && npm run build
 
 ### 本番の環境
 
-本番（企業ごとの AWS の環境）では、ファクトリーを Docker Compose のコンテナで動かします（`docker compose up -d --build`）。サーバーに入れるのは Docker と git だけです。作り方は [infra/README.md](infra/README.md) にあります。本番にはサンプルデータを入れず（`npm run seed` は断ります）、最初の管理者を `npm run create-admin -- ログインID 氏名` で 1 人だけ作ります。
+本番（企業ごとの AWS の環境）では、ファクトリーを Docker Compose のコンテナで動かします。イメージは開発のパソコンで作って ECR に置き、サーバーは `docker compose --profile pull pull` と `docker compose up -d` で取って起動するだけです（サーバーに入れるのは Docker だけで、npm・Docker Hub に届かなくても起動できます）。デプロイ先は、社内の環境と、別のアカウントの検証用の環境（`infra/verify-env.yaml` の CloudFormation で作る）の 2 つで、検証用の環境で確かめたイメージを同じダイジェストのまま社内の ECR に写して出します。作り方は [infra/README.md](infra/README.md) にあります。本番にはサンプルデータを入れず（`npm run seed` は断ります）、最初の管理者を `npm run create-admin -- ログインID 氏名` で 1 人だけ作ります。
 
-コンテナで動くことのテスト（AC-96）は、時間がかかるので `npx playwright test` には含めず、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で流します（docker:dind で Linux の Docker を作って確かめます）。
+コンテナで動くことのテスト（AC-96・AC-117。外への通信を止めて、ローカルのレジストリから取って起動します）は、時間がかかるので `npx playwright test` には含めず、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で流します（docker:dind で Linux の Docker を作って確かめます）。
 
 ## 機能の一覧
 
