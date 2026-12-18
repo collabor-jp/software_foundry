@@ -6,12 +6,16 @@ export type Answer = Omit<AnswerInput, 'questionId'>;
 
 // 1 問ずつ答えるカード（2. 企画インタビューと、4. の足りない業務の判断で共通）。
 // 選択肢は複数選べ、「次へ」で答える。choices の最後は「未決事項にする」（BR-28 の判定はバックエンド）
+// 「← 前の質問」で答えた質問に戻って答え直せる。すべてに答えた後はカードを出さない（BR-30）
 export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; onAnswer: (q: QuestionView, a: Answer) => void; disabled?: boolean }) {
   const [draft, setDraft] = useState<Answer & { qid: number }>({ qid: 0, choices: [], free: '' });
+  const [backTo, setBackTo] = useState<number | null>(null);
   const blocked = useContext(AiBlocked);
-  const q = iv.questions.find((x) => x.answer === null);
-  if (!q) return null;
-  const cur = draft.qid === q.id ? draft : { qid: q.id, choices: [], free: '' };
+  const first = iv.questions.find((x) => x.answer === null);
+  if (!first) return null;
+  const q = iv.questions.find((x) => x.id === backTo && x.answer !== null) ?? first;
+  const prev = iv.questions[iv.questions.indexOf(q) - 1];
+  const cur = draft.qid === q.id ? draft : { qid: q.id, ...splitAnswer(q) };
   const undecided = q.choices[q.choices.length - 1];
   const options = q.choices.slice(0, -1);
   const toggle = (c: string) => {
@@ -30,6 +34,8 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
     );
   };
   const pct = iv.total ? Math.round((iv.answered / iv.total) * 100) : 0;
+  const next = () => { setBackTo(null); onAnswer(q, { choices: cur.choices, free: cur.free.trim() }); };
+  const section = (title: string) => <div className="mb-2 text-[13px] font-bold text-sub">{title}</div>;
   return (
     <div data-testid="question">
       <div className="mb-1 flex items-center gap-3">
@@ -38,20 +44,26 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
       </div>
       <div className="text-[13px] text-sub">質問 {q.no} / {iv.total}・{q.category}</div>
       <p className="my-2 text-[16px] font-bold">{q.text}</p>
+      {section('① 選択肢から選ぶ（複数選べます）')}
       <div className="grid grid-cols-2 gap-2">{options.map(card)}</div>
-      <div className="mt-5 flex flex-col items-start gap-2 border-t border-dashed border-line pt-4">
+      <div className="mt-4 border-t border-dashed border-line pt-3">
+        {section('② 文で答える・指定する')}
+        <input type="text" className="w-full" placeholder="選択肢にないときは、ここに書きます（選択肢と一緒でもかまいません）" value={cur.free} onChange={(e) => setFree(e.target.value)} aria-label="自由記述" />
+      </div>
+      <div className="mt-4 border-t border-dashed border-line pt-3">
+        {section('③ 未決事項にする')}
         {card(undecided)}
-        <div className="flex w-full gap-2">
-          <input type="text" className="flex-1" placeholder="選択肢にないときは、ここに書きます（選択肢と一緒でもかまいません）" value={cur.free} onChange={(e) => setFree(e.target.value)} aria-label="自由記述" />
-          <Button ai disabled={off || empty} onClick={() => onAnswer(q, { choices: cur.choices, free: cur.free.trim() })}>次へ</Button>
-        </div>
+      </div>
+      <div className="mt-5 flex items-center gap-2">
+        {prev && <Button variant="secondary" disabled={off} onClick={() => setBackTo(prev.id)}>← 前の質問</Button>}
+        <Button ai className="ml-auto" disabled={off || empty} onClick={next}>次へ</Button>
       </div>
     </div>
   );
 }
 
 export function QaLog({ iv, open, onToggle, title = 'インタビュー記録' }: { iv: InterviewView; open: boolean; onToggle: () => void; title?: string }) {
-  const answered = iv.questions.filter((q) => q.answer !== null).sort((a, b) => (a.answeredAt ?? '').localeCompare(b.answeredAt ?? ''));
+  const answered = iv.questions.filter((q) => q.answer !== null).sort((a, b) => a.no - b.no);
   return (
     <div className="mt-5 rounded-xl border border-line">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full cursor-pointer items-center justify-between bg-transparent px-4 py-2.5 font-bold">
@@ -65,4 +77,14 @@ export function QaLog({ iv, open, onToggle, title = 'インタビュー記録' }
       )}
     </div>
   );
+}
+
+// 保存した答え（選択肢を choices の順に「、」でつなぎ、最後に自由記述）を、選択肢と自由記述に分け直す
+function splitAnswer(q: QuestionView): Answer {
+  let rest = q.answer ?? '';
+  const choices: string[] = [];
+  for (const c of q.choices) {
+    if (rest === c || rest.startsWith(`${c}、`)) { choices.push(c); rest = rest.slice(c.length + 1); }
+  }
+  return { choices, free: rest };
 }

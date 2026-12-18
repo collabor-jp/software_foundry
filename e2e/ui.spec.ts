@@ -326,6 +326,41 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
     await page.getByRole('button', { name: /インタビュー記録（1 件）/ }).click();
     await expect(page.getByText(`${a}、${b}`)).toBeVisible();
   });
+
+  test('AC-105 「← 前の質問」で前の答えを選んだ状態で戻り、答え直すと次の質問に進んで記録が変わる', async ({ page }) => {
+    await openAt(page, 2);
+    await page.getByTestId('density').getByRole('button').nth(0).click();
+    await modalGone(page);
+    await page.getByRole('button', { name: '質問を開始する' }).click();
+    const q = page.getByTestId('question');
+    const next = q.getByRole('button', { name: '次へ' });
+    const back = q.getByRole('button', { name: '← 前の質問' });
+    const opts = q.locator('.grid button');
+    await expect(back).toHaveCount(0);
+    for (const s of ['① 選択肢から選ぶ（複数選べます）', '② 文で答える・指定する', '③ 未決事項にする']) await expect(q).toContainText(s);
+    await opts.nth(0).click();
+    await next.click();
+    await expect(q).toContainText('質問 2 / 3');
+    const before = (await opts.nth(0).textContent()) ?? '';
+    const after = (await opts.nth(1).textContent()) ?? '';
+    await opts.nth(0).click();
+    await page.getByLabel('自由記述').fill('補足');
+    await next.click();
+    await expect(q).toContainText('質問 3 / 3');
+    await back.click();
+    await expect(q).toContainText('質問 2 / 3');
+    await expect(opts.nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('自由記述')).toHaveValue('補足');
+    await opts.nth(0).click();
+    await opts.nth(1).click();
+    await page.getByLabel('自由記述').fill('');
+    await next.click();
+    await expect(q).toContainText('質問 3 / 3');
+    await expect(q).toContainText('残り 1 問');
+    await page.getByRole('button', { name: /インタビュー記録（2 件）/ }).click();
+    await expect(page.getByRole('cell', { name: after, exact: true })).toBeVisible();
+    await expect(page.getByText(`${before}、補足`)).toHaveCount(0);
+  });
 });
 
 test.describe('3. プロトタイピング', () => {

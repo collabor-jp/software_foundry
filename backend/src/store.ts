@@ -412,7 +412,8 @@ function saveAnswer(p: Project, scene: 'interview' | 'specs', questionId: number
   if (!choices.length && !free) throw bad(MSG.E10, ['答えを入れてください']);
   const q = data.findOne<Question>('questions', { id: questionId, projectId: p.id, scene });
   if (!q) throw notFound(MSG.E06);
-  if (q.answer !== null) throw rule(MSG.E23, ['この質問にはもう答えています']);
+  // BR-30 答え直しは、その場面のすべての質問に答える前だけ（上書きする）
+  if (q.answer !== null && data.find<Question>('questions', { projectId: p.id, scene }).every((x) => x.answer !== null)) throw rule(MSG.E23, ['すべての質問に答えた後は、答え直せません']);
   // BR-28 質問にない選択肢は受け付けない。「未決事項にする」はほかの答えと一緒にしない
   const all = questionView(q).choices;
   if (choices.some((c) => !all.includes(c))) throw rule(MSG.E10, ['質問にない選択肢です']);

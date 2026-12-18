@@ -360,6 +360,23 @@ test('AC-93 「未決事項にする」とほかの選択肢を一緒に送る�
   expect(ok.questions[0].answer).toBe(`${q.options[0]}、${q.options[1]}、補足`);
 });
 
+test('AC-106 すべての質問に答える前は答え直せ、答えた後は 422 で答えは変わらない（BR-30）', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  await done(api, await api.post(`/api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`/api/projects/${id}/interview/start`));
+  const qs = (await json<InterviewView>(await api.get(`/api/projects/${id}/interview`))).questions;
+  const send = (i: number, choices: string[]) => api.post(`/api/projects/${id}/interview/answers`, { data: { questionId: qs[i].id, choices, free: '' } });
+  await json(await send(0, [qs[0].options[0]]));
+  const again = await json<InterviewView>(await send(0, [qs[0].options[1]]));
+  expect(again.questions[0].answer).toBe(qs[0].options[1]);
+  expect(again.left).toBe(qs.length - 1);
+  for (let i = 1; i < qs.length - 1; i++) await json(await send(i, [qs[i].options[0]]));
+  await done(api, await send(qs.length - 1, [qs[qs.length - 1].options[0]]));
+  expect((await send(0, [qs[0].options[0]])).status()).toBe(422);
+  expect((await json<InterviewView>(await api.get(`/api/projects/${id}/interview`))).questions[0].answer).toBe(qs[0].options[1]);
+});
+
 test('AC-69 AI の処理が失敗すると、ステップ・段階は前のままで理由が返る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);
