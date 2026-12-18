@@ -434,6 +434,20 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   expect((await json<{ aiReady: boolean }>(await api.get('/api/auth/me'))).aiReady).toBe(true);
 });
 
+test('AC-88 初版でプレビューが起動しなければ、直す行が足され、% の分母が増える', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 5);
+  await done(api, await api.post(`/api/projects/${id}/plan`));
+  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
+  await json(await api.post('/api/test/fake', { data: { brokenBuilds: 1 } }));
+  const j = await done(api, await api.post(`/api/projects/${id}/build`));
+  expect(j.lines.map((l) => l.text)).toEqual(['AI がアプリを作っています', 'プレビューを起動しています',
+    'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）', 'プレビューを起動しました']);
+  expect(j.lines.filter((l) => l.counts).map((l) => l.text)).toEqual(['AI がアプリを作っています', 'プレビューを起動しています', 'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）']);
+  expect(j.lines.every((l) => l.state === 'done')).toBe(true);
+  expect(j.percent).toBe(100);
+});
+
 test('AC-84 アーカイブは作った人だけ、AI の処理中は 409、アーカイブすると開けず、戻すと開ける', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);

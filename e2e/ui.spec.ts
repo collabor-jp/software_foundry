@@ -22,6 +22,9 @@ async function openHistory(page: Page) {
 }
 const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のステップへ進む →' });
 const notice = (page: Page) => page.getByTestId('notice');
+// FR-101 処理中のモーダルは終わっても「OK」を押すまで閉じない。AC-89 のほかのテストでは、出たら押して閉じる
+const jobOk = (page: Page) => page.getByTestId('job-modal').getByRole('button', { name: 'OK' });
+test.beforeEach(async ({ page }) => { await page.addLocatorHandler(jobOk(page), (b) => b.click()); });
 const modalGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 20_000 });
 
 test.describe('1. 情報入力', () => {
@@ -495,6 +498,54 @@ test.describe('6. アプリ改善', () => {
     await expect(page.getByTestId('pending')).toContainText('まだリリースしていない修正: B-001');
     await expect(page.getByText('リリースへ進む')).toHaveCount(0);
   });
+});
+
+test('AC-87・AC-90 処理中は最後の行が「いま」にならず、読み書き・検索している対象と経過時間が出て、% が手順ごとに増える', async ({ page }) => {
+  const { api } = await openAt(page, 5);
+  await json(await api.post('/api/test/fake', { data: { delayMs: 1500 } }));
+  try {
+    await page.getByRole('button', { name: '実装計画を立てる' }).click();
+    const modal = page.getByTestId('job-modal');
+    await expect(page.getByTestId('job-activity')).toContainText(/^(読んでいます|編集しています|探しています): \S+/);
+    await expect(page.getByTestId('job-activity')).toContainText('探しています: **/*.ts');
+    await expect(modal.getByRole('listitem').filter({ hasText: 'AI が実装計画を立てています' })).toContainText('▶');
+    await expect(modal.getByRole('listitem').filter({ hasText: '実装計画ができました' })).not.toContainText(/[▶✓]/);
+    await expect(modal).not.toContainText('資料をまとめています');
+    // AC-90 AI の呼び出しが 1 回の処理でも、AI が手順を 1 つ済ませるたびに % が増える（偽の AI は手順 3 つ）
+    await expect(modal.getByRole('img', { name: '33%' })).toBeVisible();
+    await expect(modal.getByRole('img', { name: '66%' })).toBeVisible();
+    await expect(page.getByTestId('job-elapsed')).toContainText(/経過 0 分 [1-9]\d* 秒/, { timeout: 5000 });
+    await expect(modal).toHaveCount(0, { timeout: 20_000 });
+  } finally {
+    await json(await api.post('/api/test/fake', { data: { delayMs: 0 } }));
+  }
+});
+
+test('AC-89 処理が終わっても失敗しても、「OK」を押すまで処理中のモーダルは閉じない', async ({ page }) => {
+  const { api } = await openAt(page, 5);
+  await page.removeLocatorHandler(jobOk(page));
+  const modal = page.getByTestId('job-modal');
+  await json(await api.post('/api/test/fake', { data: { fail: 'plan' } }));
+  try {
+    await page.getByRole('button', { name: '実装計画を立てる' }).click();
+    await expect(jobOk(page)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('job-error')).toContainText('偽の AI が失敗を返しました');
+    await page.waitForTimeout(1500);
+    await expect(modal).toBeVisible();
+    await jobOk(page).click();
+    await expect(modal).toHaveCount(0);
+  } finally {
+    await json(await api.post('/api/test/fake', { data: { fail: null } }));
+  }
+  await page.getByRole('button', { name: '実装計画を立てる' }).click();
+  await expect(jobOk(page)).toBeVisible({ timeout: 20_000 });
+  await expect(modal.getByRole('img', { name: '100%' })).toBeVisible();
+  await expect(modal.getByRole('listitem')).toHaveText(['✓AI が実装計画を立てています', '✓実装計画ができました']);
+  await page.waitForTimeout(1500);
+  await expect(modal).toBeVisible();
+  await jobOk(page).click();
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByTestId('mini-stepper')).toContainText('作る機能');
 });
 
 test('AC-85 一覧と管理画面でもパンくずリストに「› プロジェクト」が出て、管理画面で押すと一覧に戻る。メニューに「プロジェクト」はない', async ({ page }) => {

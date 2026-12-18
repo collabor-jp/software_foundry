@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
   percent INTEGER NOT NULL DEFAULT 0 CHECK (percent BETWEEN 0 AND 100),
   lines TEXT NOT NULL DEFAULT '[]',
+  activity TEXT,
   result TEXT,
   error TEXT,
   started_at TEXT NOT NULL,
@@ -192,6 +193,8 @@ for (const c of ['verified_at', 'verify_error']) {
 }
 // 列を足す前に作ったデータベースにも、アーカイブした日時の列を足す（B-003）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'archived_at')) db.exec('ALTER TABLE projects ADD COLUMN archived_at TEXT');
+// いまの作業の列を足す（B-031）
+if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result']);

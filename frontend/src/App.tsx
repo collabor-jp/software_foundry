@@ -47,8 +47,8 @@ export function App() {
       const out = await call();
       if (!isJob(out)) { if (opts?.modal) setJob(null); return out; }
       setJob({ title, view: null });
+      // FR-101 終わっても失敗しても、処理中のモーダルは「OK」を押すまで開いておく（結果は後ろの画面に出す）
       const done = await waitJob(out.jobId, (v) => setJob({ title, view: v }));
-      setJob(null);
       if (done.status === 'failed') {
         setNotice({ kind: 'error', text: done.error ?? 'AI の処理が途中で止まりました。もう一度お試しください。' });
         return null;
@@ -93,7 +93,7 @@ export function App() {
           : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'ai'} />
           : <ProjectList />}
       </main>
-      {job && <JobModal job={job.view} title={job.title} />}
+      {job && <JobModal job={job.view} title={job.title} onClose={() => setJob(null)} />}
       <Footer notice={notice} />
     </Ctx.Provider>
   );

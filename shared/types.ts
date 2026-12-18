@@ -29,9 +29,9 @@ export interface StepTime { id: number; projectId: number; step: Step; improveme
 export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
-export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; }
+export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: % の分母に数える区切り（B-031）
 export interface JobResult { message?: string; notice?: NoticeKind; proposal?: ProposalView; [key: string]: unknown; }
-export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; }
+export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; s3Key: string | null; downloaded: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }

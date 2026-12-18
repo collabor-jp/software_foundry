@@ -4,10 +4,10 @@ import * as ws from '../workspace.js';
 import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; dropCategory: boolean; brokenBuilds: number; }
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; }
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, dropCategory: false, brokenBuilds: 0 };
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, dropCategory: false, brokenBuilds: 0, delayMs: 0 };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string }[] = [];
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -21,7 +21,8 @@ const QBANK = [
   { category: '使う人と場面', text: 'このアプリを使う人は何人くらいですか？', options: ['1〜2 人', '3〜10 人', '10 人より多い'] },
 ];
 
-const wait = () => new Promise((r) => setTimeout(r, FAKE_DELAY_MS));
+// delayMs: テストで処理中のモーダルを確かめるため、1 回の待ちを長くする（B-031）
+const wait = () => new Promise((r) => setTimeout(r, fakeOptions.delayMs || FAKE_DELAY_MS));
 
 function proto(p: AiProject, ds: string, version: number, note: string): string {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${p.appName} プロトタイプ</title></head>
@@ -77,7 +78,10 @@ export const fake: AiRunner = {
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {
     fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model ?? setting.deployment ?? '', prompt });
-    for (let i = 0; i < 3; i++) { await wait(); await progress(i); }
+    // 本物の AI のように手順を 3 つ立て、1 つ済ませるたびに知らせる（FR-101）
+    const acts = ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js'];
+    await progress.steps(0, acts.length);
+    for (const [k, a] of acts.entries()) { await progress.activity(a); await wait(); await progress.steps(k + 1, acts.length); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
     switch (task.kind) {
       case 'estimate': return { unknowns: fakeOptions.unknowns };

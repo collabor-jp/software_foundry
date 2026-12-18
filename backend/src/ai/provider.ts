@@ -11,7 +11,7 @@ import { anthropic } from './anthropic.js';
 import { aoai } from './aoai.js';
 import { fake } from './fake.js';
 import { normalize } from './normalize.js';
-import type { AiOutput, AiProject, AiRunner, AiTask } from './types.js';
+import type { AiOutput, AiProject, AiRunner, AiTask, Progress } from './types.js';
 
 // AI サービスの呼び出しはここだけ。テストでは AI_PROVIDER=fake で偽の AI に差し替える
 function runner(s: AiSetting): AiRunner {
@@ -25,10 +25,12 @@ export function settingOf(target: AiTarget): AiSetting & { secretRef: string } {
   return s;
 }
 
-export async function runAi(project: AiProject, task: AiTask, progress: (i: number) => Promise<void>): Promise<AiOutput> {
+// FR-101 aiLine: この呼び出しの行（予定になければ足す。% の分母に数える）
+export async function runAi(project: AiProject, task: AiTask, progress: Progress, aiLine: string): Promise<AiOutput> {
   const s = settingOf('factory');
   const key = await getSecret(s.secretRef);
   const prompt = await buildPrompt(project, task);
+  await progress.enter(aiLine, true);
   log(`AI に頼みます kind=${task.kind} provider=${AI_PROVIDER === 'fake' ? 'fake' : s.provider} model=${s.model ?? s.deployment ?? ''} 指示 ${prompt.length} 文字`, 'ai');
   return normalize(task, await runner(s).run(s, key, project, task, prompt, progress));
 }

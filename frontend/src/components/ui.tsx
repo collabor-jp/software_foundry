@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { JobView, Me, NoticeKind, Phase } from '../../../shared/types';
 import { PHASE_CLASS } from '../format';
 
@@ -55,12 +55,24 @@ export function Dialog({ title, children, actions, width = 480 }: { title: strin
 }
 
 // 処理中のモーダル（円の進み具合と、いまの作業を 1 行ずつ）
-export function JobModal({ job, title }: { job: JobView | null; title: string }) {
-  const pct = job?.percent ?? 0;
+// FR-101 経過時間（1 秒ごとに数え直す）
+function useElapsed(startedAt: string | undefined, finishedAt: string | null | undefined): string {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const end = finishedAt ? new Date(finishedAt).getTime() : now; // 終わったら止める
+  const sec = startedAt ? Math.max(0, Math.floor((end - new Date(startedAt).getTime()) / 1000)) : 0;
+  return `経過 ${Math.floor(sec / 60)} 分 ${sec % 60} 秒`;
+}
+
+// FR-101 終わっても失敗しても閉じず、「OK」で閉じる
+export function JobModal({ job, title, onClose }: { job: JobView | null; title: string; onClose: () => void }) {
+  const finished = !!job && job.status !== 'running';
+  const pct = job?.status === 'done' ? 100 : job?.percent ?? 0;
+  const elapsed = useElapsed(job?.startedAt, finished ? job?.finishedAt : null);
   const c = 2 * Math.PI * 50;
-  const now = job?.lines.find((l) => l.state === 'now')?.text ?? '準備しています';
+  const now = job?.status === 'done' ? '終わりました' : job?.status === 'failed' ? '途中で止まりました' : job?.lines.find((l) => l.state === 'now')?.text ?? '準備しています';
   return (
-    <Dialog title={job?.title ?? title} width={420}>
+    <Dialog title={job?.title ?? title} width={560}>
       <div className="flex flex-col items-center gap-3.5" data-testid="job-modal">
         <div className="relative h-[120px] w-[120px]">
           <svg width="120" height="120" viewBox="0 0 120 120" aria-label={`${pct}%`} role="img">
@@ -73,14 +85,22 @@ export function JobModal({ job, title }: { job: JobView | null; title: string })
           </svg>
           <div className="absolute inset-0 flex items-center justify-center text-[22px] font-bold">{pct}%</div>
         </div>
-        <div aria-live="polite" className="text-center text-[14px] font-bold text-green">{now}</div>
+        <div className="text-[13px] text-sub" data-testid="job-elapsed">{elapsed}</div>
+        <div aria-live="polite" className={`text-center text-[14px] font-bold ${job?.status === 'failed' ? 'text-error' : 'text-green'}`}>{now}</div>
         <ul className="m-0 flex w-full list-none flex-col gap-1 p-0 text-[13px]">
-          {(job?.lines ?? []).map((l) => (
-            <li key={l.text} className={l.state === 'todo' ? 'text-faint' : l.state === 'now' ? 'font-bold' : 'text-sub'}>
+          {(job?.lines ?? []).map((l, k) => (
+            <li key={k} className={l.state === 'todo' ? 'text-faint' : l.state === 'now' ? 'font-bold' : 'text-sub'}>
               <span className="mr-1.5 inline-block w-3 text-primary">{l.state === 'done' ? '✓' : l.state === 'now' ? '▶' : ''}</span>{l.text}
+              {l.state === 'now' && job?.activity && <div className="ml-[18px] truncate text-[12px] font-normal text-sub" data-testid="job-activity">{job.activity}</div>}
             </li>
           ))}
         </ul>
+        {job?.status === 'failed' && <div className="w-full text-[13px] text-error" data-testid="job-error">{job.error ?? 'AI の処理が途中で止まりました。もう一度お試しください。'}</div>}
+        {finished && (
+          <div className="flex w-full justify-end">
+            <Button onClick={onClose}>OK</Button>
+          </div>
+        )}
       </div>
     </Dialog>
   );

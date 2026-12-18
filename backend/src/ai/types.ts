@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { AiSetting, DesignSystem, ProposalChange } from '../../../shared/types.js';
 
 export interface AiProject { id: number; folder: string; appName: string; designSystem: DesignSystem | null; protoVersion: number; }
@@ -44,7 +45,28 @@ export function lastJson(text: string): unknown {
   try { return JSON.parse(src); } catch (e) { throw new Error(`AI の結果の JSON を読めません: ${(e as Error).message}`); }
 }
 
+// FR-101 処理の進み具合（B-031）。enter: 名前の区切りへ進む（予定になければ、いまの行の後に足す。済んだ行には戻らない）
+// activity: AI が読み書きしているファイル（中身は入れない）
+export interface Progress {
+  enter(text: string, counts?: boolean): Promise<void>;
+  activity(text: string | null): Promise<void>;
+  steps(done: number, total: number): Promise<void>; // AI が立てた作業の手順のうち済んだ数（区切りの中の進み具合）
+  setLast(text: string): Promise<void>;
+}
+
+// 処理中のモーダルに出す、いまの作業（ファイル名は作業場所からの相対パス。中身は出さない）
+// target: 読み書きするファイル、または探している対象（ファイル名の型・検索の語）
+export function activityOf(tool: string, target: string, root: string): string {
+  const rel = root && target.startsWith(root) ? path.relative(root, target) || '.' : target;
+  if (tool === 'Read' || tool === 'read_file') return `読んでいます: ${rel}`;
+  if (tool === 'Write' || tool === 'Edit' || tool === 'write_file') return `編集しています: ${rel}`;
+  return rel ? `探しています: ${rel}` : '探しています';
+}
+
+// FR-101 区切りの中の進み具合のため、AI に最初に作業の手順を立てさせる
+export const PLAN_STEPS = '作業を始める前に、作業の手順を立てて道具（TodoWrite または update_plan）で書き、手順を 1 つ済ませるたびに済みにしてください。手順は日本語で書いてください。';
+
 export interface AiRunner {
-  run(setting: AiSetting, apiKey: string, project: AiProject, task: AiTask, prompt: string, progress: (i: number) => Promise<void>): Promise<AiOutput>;
+  run(setting: AiSetting, apiKey: string, project: AiProject, task: AiTask, prompt: string, progress: Progress): Promise<AiOutput>;
   test(setting: AiSetting, apiKey: string): Promise<{ ok: boolean; message: string }>;
 }
