@@ -635,6 +635,9 @@ test('AC-82 AI が作ったアプリが起動しないときは、ログを渡�
   await page.getByRole('button', { name: 'プレビューの修正' }).click();
   await expect(notice(page)).toContainText('アプリを作りましたが、プレビューが起動しません', { timeout: 90_000 });
   await expect(page.getByTestId('job-modal')).toHaveCount(0);
+  // 起動しないまま開くと、業務担当者にできる直し方を案内する（コンソールは管理者しか開けない）
+  await page.getByRole('button', { name: 'プレビューを開く ↗' }).click();
+  await expect(notice(page)).toContainText('「プレビューの修正」を押すと、AI がログを読んで直します', { timeout: 30_000 });
   await json(await api.post('/api/test/fake', { data: { brokenBuilds: 0 } }));
 });
 
