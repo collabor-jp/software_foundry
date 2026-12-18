@@ -34,18 +34,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;align-items:center;gap:10px;flex-grow:1;min-width:0">
 <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="24" height="24" rx="12" fill="#298737"></rect><path d="M9 19V9h8M9 14h6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 <div style="font-weight:bold;font-size:15px;white-space:nowrap;flex-shrink:0">業務アプリ作成ソフトウェアファクトリー</div>
-<sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}">
 <nav aria-label="パンくずリスト" style="min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;overflow:hidden;margin-left:8px">
 <span aria-hidden="true" style="color:#686E73">›</span>
-<button onClick="{{goProjects}}" style="border:none;background:none;color:#237B31;padding:0;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
+<button onClick="{{goProjects}}" aria-current="{{crumbCurrent}}" style="border:none;background:none;color:{{crumbFg}};padding:0;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
+<sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}">
 <span aria-hidden="true" style="color:#686E73">›</span>
 <h1 style="margin:0;font-size:14px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
-</nav>
 </sc-if>
+</nav>
 </div>
 <nav style="display:flex;gap:4px" aria-label="メニュー">
 <sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}"><button onClick="{{openMgmt}}" aria-expanded="{{historyExpanded}}" style="border:none;background:{{navMgmtBg}};color:{{navMgmtFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクトの管理</button></sc-if>
-<button onClick="{{goProjects}}" style="border:none;background:{{navProjectsBg}};color:{{navProjectsFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクト</button>
 <button onClick="{{goAdmin}}" style="border:none;background:{{navAdminBg}};color:{{navAdminFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">管理画面</button>
 </nav>
 <div style="font-size:13px;color:#464D53;white-space:nowrap">{{me}}・今日 {{today}}</div>
@@ -1121,6 +1120,7 @@ class Component extends DCLogic {
       navProjectsBg: st.view !== 'admin' ? '#E7F5E9' : 'transparent', navProjectsFg: st.view !== 'admin' ? '#237B31' : '#464D53',
       navAdminBg: st.view === 'admin' ? '#E7F5E9' : 'transparent', navAdminFg: st.view === 'admin' ? '#237B31' : '#464D53',
       goProjects: () => this.setState({view:'projects', historyOpen:false}),
+      crumbCurrent: st.view === 'projects' ? 'page' : 'false', crumbFg: st.view === 'projects' ? '#08121A' : '#237B31',
       goAdmin: () => this.setState({view:'admin', historyOpen:false}),
       newProject: () => { const id = 'p' + (st.projects.length + 1); this.setState({projects: st.projects.concat([mk({id, name:'', folder:'', owner:me, started:'2026-12-17', cur:0, hours:[null,null,null,null,null,null], tests:Object.assign({}, st.projects[0].tests), history:[{at:'12/17 13:00', step:0, text:'プロジェクトを作った'}]})]), view:'project', pid:id}); },
       myProjects, P: Object.assign({}, P, {displayName: P.name || '新しいプロジェクト'}), 
