@@ -191,7 +191,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </li>
 </sc-for>
 </ol>
-<p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px"><b style="color:#237B31">ガイド：</b>{{subDesc}}</p>
+<p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:baseline"><span style="flex-grow:1"><b style="color:#237B31">ガイド：</b>{{subDesc}}</span><button onClick="{{introAgain}}" style="background:none;border:none;padding:0;color:#237B31;text-decoration:underline;cursor:pointer;font-size:13px;white-space:nowrap">説明を見る</button></p>
 </sc-if>
 
 <!-- 1. 情報入力 -->
@@ -815,6 +815,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 
+<!-- ステップのはじめの説明（B-044。確認のダイアログと見分けられるように、ヘッダーを緑にする） -->
+<sc-if value="{{introOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
+<div role="dialog" aria-modal="true" aria-labelledby="intro-title" style="background:#FFFFFF;border-radius:16px;padding:0;width:560px;max-width:100%;max-height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
+<div style="padding:16px 24px;background:#298737;color:#FFFFFF"><div style="font-size:12px">{{curPhaseLabel}}</div><div id="intro-title" style="font-size:18px;font-weight:bold">{{introTitle}}</div></div>
+<div style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px;overflow:auto">
+<div style="font-size:14px">{{introSummary}}</div>
+<div style="font-size:14px;font-weight:bold">流れ</div>
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column">
+<sc-for list="{{introFlow}}" as="fl" hint-placeholder-count="3"><li style="display:flex;gap:12px"><div style="display:flex;flex-direction:column;align-items:center"><span style="width:24px;height:24px;border-radius:999px;background:#E7F5E9;color:#237B31;font-size:13px;font-weight:bold;display:flex;align-items:center;justify-content:center;flex-shrink:0">{{fl.no}}</span><span style="flex-grow:1;width:2px;background:{{fl.line}};min-height:8px"></span></div><div style="padding-bottom:10px"><div style="font-size:14px;font-weight:bold">{{fl.name}}</div><div style="font-size:13px;color:#464D53">{{fl.text}}</div></div></li></sc-for>
+</ol>
+<div style="background:#F5F6F6;border-radius:8px;padding:10px 14px;font-size:13px">次のステップへ進むには: {{introDone}}</div>
+<div style="display:flex;justify-content:flex-end;margin-top:4px">
+<button onClick="{{introClose}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{introOk}}</button>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
 <!-- 確認のダイアログ -->
 <sc-if value="{{confirmOpen}}" hint-placeholder-val="{{ false }}">
 <div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
@@ -911,6 +930,14 @@ const STEPS = [
   {name:'アプリ作成', phase:1},
   {name:'アプリ改善', phase:2}
 ];
+const INTROS = [
+  {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。', flow:[['名前を入れる','プロジェクト名とアプリ名を入れます'],['ファイルを置く','アプリ原案と業務データを置きます（なくてもかまいません）'],['内容をチェックする','「内容をチェックする ✓」で、入れた内容を確かめます']], done:'「内容をチェックする ✓」が済んだら'},
+  {summary:'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。', flow:[['密度を選ぶ','聞く質問の数を「最小」「標準」「しっかり」から選びます'],['質問を確かめて更新する','これから聞く質問の一覧を確かめます'],['質問に答える','選択肢か文で答えます。決められないことは「未決事項にする」にできます']], done:'すべての質問に答えたら'},
+  {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['作るアプリのデザインシステム','画面の見た目の決まりを 4 つから選びます'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）'},
+  {summary:'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。', flow:[['業務ルール','守る決まりを確かめます'],['機能要件','アプリでできることを確かめます'],['受け入れ条件','完成したと言える条件を確かめます'],['未決事項・【推測】','決めていないことと、AI が推測したことを確かめます']], done:'4 つすべてに「内容を確認」の ✓ を付けたら'},
+  {summary:'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。', flow:[['実装計画','作る機能・作らないもの・未決事項の扱いを確かめます'],['アプリ作成','AI がアプリを作ります'],['動作確認','プレビューを開いて動きを確かめます'],['レビュー','AI がコードとセキュリティを確かめ、指摘を直します'],['テスト','AI がテストを作って流し、通らないところを直します'],['リリース','配布版を作り、起動して確かめてからリリースします']], done:'配布版を確かめてリリースしたら'},
+  {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選びます'],['計画を承認する','AI が出す直し方の計画を確かめます'],['作って確かめる','AI が直したものを、プレビューで確かめます'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選べます'},
+];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
 const DS = [{name:'Human Interface Guidelines', by:'Apple', url:'https://developer.apple.com/design/human-interface-guidelines/'},{name:'Material Design', by:'Google', url:'https://m3.material.io/'},{name:'Design System', by:'デジタル庁', url:'https://design.digital.go.jp/'},{name:'Spindle', by:'CyberAgent', url:'https://spindle.ameba.design/'}];
 const LAYOUTS = ['結論＋3つの根拠','比較表','Before / After','ステップ型','分岐フロー','ガントチャート','スイムレーン','2軸マトリクス','折れ線グラフ','横棒ランキング','階層ツリー','課題→対策型','ダッシュボード','検索＋テーブル','カンバン','ステップフォーム','一覧＋詳細','カレンダー','承認ワークフロー','ステータス表示'];
@@ -978,7 +1005,7 @@ class Component extends DCLogic {
     const tests = {}; QUADS.forEach(q => q.items.forEach(n => { tests[n] = (n === 'スモークテスト'); }));
     const t = () => Object.assign({}, tests);
     this.state = {
-      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', showArchived:false, confirmText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
+      view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', showArchived:false, intro:null, confirmText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
       aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'aoai', status:'接続できています（12/15 に確かめた）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
@@ -1160,7 +1187,7 @@ class Component extends DCLogic {
         p.cur = cur + 1;
         if (p.cur === 4 && p.build !== 'done') { p.build = 'drafting'; p.buildLog = []; p.stage = 'build'; }
         return p;
-      }, {fullOpen:false, pickLayout:false, footErr:false, planTab:'sum'});
+      }, {fullOpen:false, pickLayout:false, footErr:false, planTab:'sum', intro: cur < 5 ? 'auto' : null});
       if (cur === 3) this.run('AI が実装計画を立てています', DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
       if (cur === 4 || cur === 5) this.say(cur === 4 ? 'リリースしました。ここからは 10→100 で改善を続けます' : 'リリースしました。次の改善を選べます');
     };
@@ -1207,6 +1234,9 @@ class Component extends DCLogic {
           () => this.upd(p => { p.cur = h.step; p.hours = p.hours.map((x, i) => i >= h.step ? null : x); if (h.step < 5) p.loop = false; return this.addHist(p, '履歴から「' + h.text + '」の状態に戻した'); }, {historyOpen:false}))}}) }; }),
       navOpen: st.navOpen, navClosed: !st.navOpen, navWidth: st.navOpen ? '280px' : '64px', toggleNav: () => this.setState({navOpen: !st.navOpen}),
       phases, railSteps,
+      introOpen: !!st.intro, introTitle: (vs + 1) + '. ' + STEPS[vs].name + 'を始めます', introSummary: INTROS[vs].summary, introDone: INTROS[vs].done,
+      introFlow: INTROS[vs].flow.map((f, i, a) => ({no: i + 1, name: f[0], text: f[1], line: i < a.length - 1 ? '#E7F5E9' : 'transparent'})),
+      introOk: st.intro === 'again' ? '閉じる' : '始める', introClose: () => this.setState({intro:null}), introAgain: () => this.setState({intro:'again'}),
       curPhaseLabel: PHASES[curPhase].label + ' ' + PHASES[curPhase].title, curStepNum: vs + 1, curStepLabel: STEPS[vs].name, stepLead: STEPS[vs].lead,
       s1: vs === 0, s2: vs === 1, s3: vs === 2, s4: vs === 3, s5: vs === 4, s6: vs === 5,
       showBuild: vs === 4 && P.stage === 'build', showImp: vs === 5 && P.stage === 'build',

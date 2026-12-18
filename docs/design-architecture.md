@@ -210,6 +210,7 @@ sequenceDiagram
 | 22 | `POST /api/projects/:id/prototype/design-system` | デザインシステムを変える | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
 | 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ） | — | 200 HTML | 401・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
+| 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
 | 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
 | 25 | `POST /api/projects/:id/specs/answers` | 4. の足りない業務の判断に答える（2. と同じ答え方。BR-28・BR-30） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
 | 26 | `GET /api/projects/:id/reviews/:kind` | 4. の内容・5. の実装計画（`kind` は `specs`・`plan`） | — | 200 `ReviewItemView[]` | 404 |

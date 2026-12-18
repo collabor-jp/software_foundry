@@ -111,6 +111,7 @@ erDiagram
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
+| 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
 | アーカイブした日時 | `archivedAt` | 日時 | 任意 | 空ならアーカイブしていない。空でなければ一覧に出さず、開けない（BR-27。B-003） | 2026-12-18T10:20:00+09:00 |
 
 ### プロジェクトのファイル（project_files）・業務データのシート（data_sheets）
@@ -308,7 +309,8 @@ CREATE TABLE projects (
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  intro_seen TEXT NOT NULL DEFAULT '[]'
 );
 CREATE UNIQUE INDEX projects_folder ON projects(folder) WHERE folder <> '';
 
@@ -491,7 +493,7 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
-  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string;
+  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
 }
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
@@ -521,7 +523,9 @@ export interface ProjectView extends Project {
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
+  intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
+export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
 export interface InterviewView { density: Density | null; densityCounts: Record<Density, number>; questions: QuestionView[]; answered: number; total: number; left: number; }
@@ -615,4 +619,5 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 確かめる文（`checkLabel`） | 初めてのリリースは「配布版を起動して確かめた」、2 回目からは「起動して、前の版のデータが残っていることを確かめた」 | SC-10 |
 | 次の B 番号 | プロジェクトの `docs/backlog.md` と `findings.backlogNo`・`improvements.backlogNo` の最大番号 + 1（BR-17） | SC-11・SC-08・SC-09 |
 | 分類の名前（`categoryName`） | レビューの指摘で、番号が SR で始まれば「セキュリティレビュー」、それ以外は「コードレビュー」。テストの指摘は空（B-030） | SC-08 |
+| 説明を自動で出すか（`showIntro`） | 開いた人が作った人で、`introSeen` にいまのステップがない（BR-31） | SC-02 |
 | ガイド（`guide`） | ステップと段階ごとに決まった文（`docs/design-features.md` の各画面） | SC-02 |
