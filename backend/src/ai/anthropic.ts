@@ -31,11 +31,17 @@ export const anthropic: AiRunner = {
         cwd: ws.dir(project.id),
         model: setting.model ?? undefined,
         tools: TOOLS,
+        // BR-29 ファクトリーのフォルダの CLAUDE.md・.claude/ と、サーバーの利用者の設定・フックを読ませない（既定ではすべて読む）
+        settingSources: [],
         canUseTool: async (name, input) => {
-          const p = (input as { file_path?: string; path?: string }).file_path ?? (input as { path?: string }).path;
+          const i = input as { file_path?: string; path?: string; pattern?: string; glob?: string };
+          const p = i.file_path ?? i.path;
           const inside = !p || path.resolve(root, p) === root || path.resolve(root, p).startsWith(root + path.sep);
-          if (TOOLS.includes(name) && inside) return { behavior: 'allow', updatedInput: input };
-          log(`AI の道具を断りました ${name} ${p ?? ''}`, 'ai');
+          // BR-29 Glob の pattern と Grep の glob も、作業場所の外（絶対パス・..）を指させない
+          const globs = [name === 'Glob' ? i.pattern : undefined, i.glob].filter((g): g is string => !!g);
+          const globInside = globs.every((g) => !path.isAbsolute(g) && !g.split(/[\\/]/).includes('..'));
+          if (TOOLS.includes(name) && inside && globInside) return { behavior: 'allow', updatedInput: input };
+          log(`AI の道具を断りました ${name} ${p ?? globs.join(' ')}`, 'ai');
           return { behavior: 'deny', message: '作業場所の中のファイルの読み書きだけができます' };
         },
         permissionMode: 'default', // allowedTools に入れると canUseTool を通らないため、許可は canUseTool だけで決める

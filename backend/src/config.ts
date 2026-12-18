@@ -10,6 +10,14 @@ export const BACKUP_DIR = path.join(WORK_DIR, 'backup');
 export const LOG_FILE = path.join(WORK_DIR, 'backend.log');
 export const AI_PROVIDER = process.env.AI_PROVIDER ?? 'real';
 export const INFRA_MODE = process.env.INFRA_MODE ?? 'local';
+// BR-29 書き間違いで開発やテストの動き（偽の AI・ローカルの代わり）にならないよう、決まった値でなければ起動しない
+const envError = !['real', 'fake'].includes(AI_PROVIDER) ? `AI_PROVIDER は real か fake にしてください（いまは ${AI_PROVIDER}）`
+  : !['local', 'aws'].includes(INFRA_MODE) ? `INFRA_MODE は local か aws にしてください（いまは ${INFRA_MODE}）`
+  : AI_PROVIDER === 'fake' && INFRA_MODE === 'aws' ? '偽の AI（AI_PROVIDER=fake）は AWS の環境（INFRA_MODE=aws）では使えません' : '';
+if (envError) {
+  console.error(`起動できません: ${envError}`);
+  process.exit(1);
+}
 export const HOST = process.env.HOST ?? '127.0.0.1';
 export const PORT = Number(process.env.PORT ?? 3001);
 export const FAKE_DELAY_MS = Number(process.env.FAKE_DELAY_MS ?? 300);

@@ -1,7 +1,7 @@
 import { log } from '../log.js';
 import type { AiOutput, AiTask, FindingDraft, QuestionDraft, ReviewItemDraft } from './types.js';
 
-// AI の結果を、使う前に確かめる。足りない項目は既定の値で補い、使えない項目は捨てる（docs/design-architecture.md）
+// AI の結果を、使う前に確かめる。使えない項目は捨て、処理で要る項目が欠けていたら失敗にする（docs/design-architecture.md）。質問の category だけは表示の分類なので補う
 // 本物の AI は、指示した形と少し違う JSON を返すことがあるため
 const CATEGORIES = ['業務の流れ', '業務ルール', '初版の範囲', '使う人と場面'];
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
@@ -52,5 +52,26 @@ export function normalize(task: AiTask, raw: unknown): AiOutput {
   if (typeof r.full === 'string') { out.full = r.full; notes.push(`full ${r.full.length} 文字`); }
   if (typeof r.planFull === 'string') { out.planFull = r.planFull; notes.push(`planFull ${r.planFull.length} 文字`); }
   log(`AI の結果 kind=${task.kind}: ${notes.join('・') || '項目なし'}`, 'ai');
+  // BR-29 処理で要る項目が欠けていたら、決まった値で補わずに処理を失敗にする（作った覚えのない中身を出さないため）
+  const missing = (REQUIRED[task.kind] ?? []).filter(([key, nonEmpty]) => {
+    const v = out[key];
+    return v === undefined || (nonEmpty && (Array.isArray(v) || typeof v === 'string') && v.length === 0);
+  }).map(([key]) => key);
+  if (missing.length) throw new Error(`AI の結果に ${missing.join('・')} がありませんでした`);
   return out;
 }
+
+// 処理ごとに要る項目と、空を認めないか（docs/design-architecture.md「バックエンドの処理の記録」）
+const REQUIRED: Partial<Record<AiTask['kind'], [keyof AiOutput, boolean][]>> = {
+  estimate: [['unknowns', false]],
+  questions: [['questions', true]],
+  specsQuestions: [['questions', false]],
+  specs: [['items', true]],
+  plan: [['items', true]],
+  proposal: [['changes', true], ['full', true]],
+  sectionFix: [['full', true]],
+  review: [['findings', false]],
+  test: [['findings', false]],
+  fix: [['failing', false]],
+  improvePlan: [['planFull', true]],
+};

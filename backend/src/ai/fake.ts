@@ -4,10 +4,11 @@ import * as ws from '../workspace.js';
 import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; }
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; }
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, dropCategory: false, brokenBuilds: 0, delayMs: 0 };
+// omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0 };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string }[] = [];
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -83,6 +84,7 @@ export const fake: AiRunner = {
     await progress.steps(0, acts.length);
     for (const [k, a] of acts.entries()) { await progress.activity(a); await wait(); await progress.steps(k + 1, acts.length); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
+    if (fakeOptions.omit === task.kind) return {};
     switch (task.kind) {
       case 'estimate': return { unknowns: fakeOptions.unknowns };
       case 'questions': return { questions: Array.from({ length: task.count }, (_, i) => QBANK[i % QBANK.length]) };

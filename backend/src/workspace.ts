@@ -1,10 +1,11 @@
-import { run } from './log.js';
+import { log, run } from './log.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Octokit } from '@octokit/rest';
 import type { BacklogItem } from '../../shared/types.js';
 import { GITHUB_ORG, INFRA_MODE, REMOTES, WORKSPACES } from './config.js';
 import { getSecret } from './aws.js';
+import { nowIso } from './dates.js';
 
 // git などのコマンドは引数の配列で渡し、文字列をつないでシェルに渡さない
 function git(projectId: number, args: string[]): string {
@@ -15,10 +16,20 @@ export function dir(projectId: number): string {
   return path.join(WORKSPACES, `p${projectId}`);
 }
 
+// BR-29 データベースだけを作り直すと、前のプロジェクトのフォルダが同じ番号で残る。使い回すと、前のファイルが新しいプロジェクトに出て AI に渡るので、消さずに退避する
+function setAside(target: string): void {
+  if (!fs.existsSync(target)) return;
+  const to = path.join(path.dirname(target), '.orphaned', `${path.basename(target)}-${nowIso().replace(/[:+]/g, '')}`);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(target, to);
+  log(`残っていたフォルダを退避しました ${path.basename(target)} → .orphaned/${path.basename(to)}`);
+}
+
+// 新しいプロジェクトの作業場所を作る
 export function init(projectId: number): void {
   const d = dir(projectId);
+  setAside(d);
   fs.mkdirSync(d, { recursive: true });
-  if (fs.existsSync(path.join(d, '.git'))) return;
   git(projectId, ['init', '-q', '-b', 'main']);
   git(projectId, ['config', 'user.name', 'ファクトリー']);
   git(projectId, ['config', 'user.email', 'factory@localhost']);
@@ -106,6 +117,7 @@ export async function createRemote(projectId: number, folder: string): Promise<s
     return url;
   }
   const bare = path.join(REMOTES, `${folder}.git`);
+  if (!remotes.includes('origin')) setAside(bare); // BR-29 このプロジェクトのものではない
   if (!fs.existsSync(bare)) {
     fs.mkdirSync(bare, { recursive: true });
     run('git', ['init', '-q', '--bare', '-b', 'main', bare], { encoding: 'utf8' });

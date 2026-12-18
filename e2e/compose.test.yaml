@@ -10,5 +10,7 @@ services:
       SEED_AI: /seed-ai.json
     volumes:
       - ./e2e/seed-ai.json:/seed-ai.json:ro
+      # イメージにはサンプルデータを入れないので（BR-29）、テストのときだけ渡す
+      - ./data/sample:/app/data/sample:ro
     restart: "no"
     logging: !reset null

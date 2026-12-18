@@ -13,6 +13,9 @@ services:
       - path: .env
         required: false
     environment:
+      # BR-29 .env の書き忘れで、開発の動き（INFRA_MODE=local のローカルの代わり）にならないよう、ここに書く
+      AI_PROVIDER: real
+      INFRA_MODE: aws
       DB_PATH: ${FACTORY_DATA:-/opt/factory/data}/app.db
       WORK_DIR: ${FACTORY_DATA:-/opt/factory/data}
     volumes:

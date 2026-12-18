@@ -122,7 +122,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
         <Dialog title="プロトタイピングを終えますか？" actions={<><Button variant="gray" onClick={() => setConfirm3(false)}>もう少し直す</Button><Button onClick={advance} disabled={busy}>確認</Button></>}>
           <dl className="m-0 grid grid-cols-[120px_1fr] gap-y-1">
             <dt className="text-sub">版の数</dt><dd className="m-0">版 {p.protoVersion}</dd>
-            <dt className="text-sub">デザインシステム</dt><dd className="m-0">{DS[p.designSystem ?? 'spindle']}</dd>
+            <dt className="text-sub">デザインシステム</dt><dd className="m-0">{p.designSystem ? DS[p.designSystem] : '—'}</dd>
             <dt className="text-sub">直した回数</dt><dd className="m-0">{Math.max(p.protoVersion - 1, 0)} 回</dd>
           </dl>
           {p.prototypeUrl && <p className="mb-0"><a href={p.prototypeUrl} target="_blank" rel="noreferrer">プロトタイプを開く ↗</a></p>}

@@ -3,7 +3,7 @@ process.env.FAKE_DELAY_MS = '0';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AiSetting, Density, Project, Question, Step } from '../../shared/types.js';
-import { DB_PATH, REMOTES, RELEASES, WORKSPACES } from './config.js';
+import { DB_PATH, INFRA_MODE, REMOTES, RELEASES, WORKSPACES } from './config.js';
 import { db, find, insert, update } from './db.js';
 import { hashPassword } from './auth.js';
 import { putSecret } from './aws.js';
@@ -12,6 +12,12 @@ import { nowIso } from './dates.js';
 import * as ws from './workspace.js';
 import { fake } from './ai/fake.js';
 import type { AiTask } from './ai/types.js';
+
+// BR-29 サンプル（偽の AI で作った架空のプロジェクトと利用者）は、AWS の環境に入れない。最初の管理者は npm run create-admin（FR-102）
+if (INFRA_MODE === 'aws') {
+  console.error('AWS の環境（INFRA_MODE=aws）には、サンプルデータを入れません。最初の管理者は npm run create-admin で作ってください');
+  process.exit(1);
+}
 
 const SAMPLE = path.resolve('../data/sample');
 interface SeedProject { folder: string; appName: string; owner: string; startedOn: string; upTo: 'input' | 'prototype' | 'review' | 'improve'; draft: string[]; data: string[]; density?: Density; fixes?: string[]; hours: number[]; }

@@ -15,7 +15,6 @@ RUN cd frontend && npm ci
 COPY shared/ shared/
 COPY backend/ backend/
 COPY frontend/ frontend/
-COPY data/sample/ data/sample/
 RUN cd frontend && npm run build
 WORKDIR /app/backend
 CMD ["npm", "start"]

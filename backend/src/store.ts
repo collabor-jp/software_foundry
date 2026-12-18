@@ -267,7 +267,7 @@ export function check(user: User, id: number): number {
     lines: aiLines('内容をチェックしています', '内容をチェックしました'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'estimate' }, progress, '内容をチェックしています');
-      ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns ?? 7 }));
+      ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns }));
       const repoUrl = p.repoUrl ?? await ws.createRemote(id, p.folder);
       patch(p, { checked: true, repoUrl });
       record(id, '内容をチェックしました');
@@ -349,7 +349,8 @@ export function restore(user: User, id: number, historyId: number): ProjectView 
 
 // ===== 2. 企画インタビュー（FR-31〜FR-35） =====
 function estimate(id: number): number {
-  try { return JSON.parse(ws.read(id, '.factory/estimate.json')).unknowns as number; } catch { return 7; }
+  // BR-29 チェックの結果がないときに、決まった数で補わない
+  try { return JSON.parse(ws.read(id, '.factory/estimate.json')).unknowns as number; } catch { throw rule(MSG.E23, ['内容のチェックの結果がありません。履歴から 1. 情報入力に戻して、チェックし直してください']); }
 }
 function densityCounts(id: number): Record<Density, number> {
   const n = Math.max(estimate(id), 3);
@@ -468,7 +469,8 @@ export function fixPrototype(user: User, id: number, text: string, layout?: stri
     const scored = LAYOUTS.map((l, i) => ({ i, s: [...l].filter((c) => t.includes(c)).length })).sort((a, b) => b.s - a.s);
     return { needsLayout: true, suggested: [scored[0].i, scored[1].i, scored[2].i] };
   }
-  return protoJob(p, p.designSystem ?? 'spindle', t, t, layout);
+  if (!p.designSystem) throw rule(MSG.E23, ['デザインシステムを選んで、プロトタイプを作ってから直してください']); // BR-29 決まった値で補わない
+  return protoJob(p, p.designSystem, t, t, layout);
 }
 export function changeDesignSystem(user: User, id: number, ds: string): number {
   const p = own(user, id);
@@ -577,7 +579,7 @@ export function propose(user: User, id: number, idx: number, ask: string): numbe
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'proposal', title: it.title, section: itemFull(id, it), ask: a }, progress, 'AI が修正内容を考えています');
       const pid = data.insert('proposals', { reviewItemId: it.id, ask: a, changes: out.changes ?? [], status: 'proposed' });
-      ws.write(id, `.factory/proposals/${pid}.md`, out.full ?? itemFull(id, it));
+      ws.write(id, `.factory/proposals/${pid}.md`, out.full!); // normalize で確かめた（BR-29）
       const proposal = data.findOne<Proposal>('proposals', { id: pid }) as Proposal;
       return { proposal: { ...proposal, title: it.title } };
     } });
@@ -623,7 +625,7 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'sectionFix', title: it.title, section: itemFull(id, it), ask: a }, progress, 'AI が実装計画を直しています');
       const [file, heading] = splitPath(it.path);
-      ws.writeSection(id, file, heading, out.full ?? itemFull(id, it));
+      ws.writeSection(id, file, heading, out.full!); // normalize で確かめた（BR-29）
       data.update('review_items', { id: it.id }, { checked: false });
       record(id, `実装計画の${it.title}を直しました（生成 AI に依頼: ${a}）`);
       return { message: '実装計画を直しました', notice: 'success' };
@@ -773,7 +775,7 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
     run: async (progress) => {
       const fixes = open.filter((f) => chosen.get(f.id) === 'fix');
       const out = await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress, kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています');
-      const failing = new Set(out.failing ?? []);
+      const failing = new Set(out.failing!); // normalize で確かめた（BR-29）
       for (const f of open) {
         if (chosen.get(f.id) === 'skip') {
           const no = nextBacklogNo(id);
@@ -867,7 +869,7 @@ function improveJob(p: Project, imp: Improvement, fix?: string): number {
     lines: aiLines(fix ? 'AI が計画を直しています' : 'AI が計画を立てています', '計画ができました'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'improvePlan', backlogNo: imp.backlogNo, text: imp.text, fix }, progress, fix ? 'AI が計画を直しています' : 'AI が計画を立てています');
-      data.update('improvements', { id: imp.id }, { planFull: out.planFull ?? '', planFixes: fix ? imp.planFixes + 1 : imp.planFixes });
+      data.update('improvements', { id: imp.id }, { planFull: out.planFull!, planFixes: fix ? imp.planFixes + 1 : imp.planFixes });
       if (!fix) patch(p, { stage: 1 });
       record(p.id, fix ? `${imp.backlogNo} の計画を直しました（${fix}）` : `${imp.backlogNo} に取り組みます（計画を立てました）`);
       return fix ? { message: '計画を直しました', notice: 'success' } : {};

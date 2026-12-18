@@ -49,6 +49,8 @@ cd frontend && npm run dev       # http://localhost:5173
 
 開発の既定は、本物の AI（`AI_PROVIDER=real`）と、GitHub・S3・CodeBuild のローカルの代わり（`INFRA_MODE=local`。`data/remotes/` の git と `data/releases/` のダミーの .exe）です。偽の AI（`AI_PROVIDER=fake`。決まった応答を返す）はテストだけで使います。サンプルのプロジェクト 4 件の中身は、動作確認のために偽の AI で作った架空のものです。
 
+`AI_PROVIDER` と `INFRA_MODE` が決まった値でないときと、偽の AI を `INFRA_MODE=aws` で使おうとしたときは、バックエンドは理由を出して起動しません。データベースだけを消して入れ直したときに `data/workspaces/` と `data/remotes/` にフォルダが残っていると、新しいプロジェクトはそれを使い回さず、`.orphaned/` に移してから始めます。
+
 ### 停止
 
 それぞれのターミナルで Ctrl + C を押します。
@@ -65,7 +67,7 @@ cd frontend && npx tsc --noEmit && npm run build
 
 ### 本番の環境
 
-本番（企業ごとの AWS の環境）では、ファクトリーを Docker Compose のコンテナで動かします（`docker compose up -d --build`）。サーバーに入れるのは Docker と git だけです。作り方は [infra/README.md](infra/README.md) にあります。
+本番（企業ごとの AWS の環境）では、ファクトリーを Docker Compose のコンテナで動かします（`docker compose up -d --build`）。サーバーに入れるのは Docker と git だけです。作り方は [infra/README.md](infra/README.md) にあります。本番にはサンプルデータを入れず（`npm run seed` は断ります）、最初の管理者を `npm run create-admin -- ログインID 氏名` で 1 人だけ作ります。
 
 コンテナで動くことのテスト（AC-96）は、時間がかかるので `npx playwright test` には含めず、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で流します（docker:dind で Linux の Docker を作って確かめます）。
 
@@ -90,3 +92,4 @@ cd frontend && npx tsc --noEmit && npm run build
 | 管理画面「コンソール」 | バックエンドの処理（受けた API・AI の処理と使った道具・実行したコマンド・誤りとスタックトレース）を `tail -f` のように流して見る。誤りの原因を調べるときに使う |
 | 設定「接続設定（AIプロバイダー）」 | 管理者だけ。ヘッダーの「設定」から開く。ファクトリーが使う AI を選び（AOAI・Anthropic）、保存して接続を確かめる。接続できるまでプロジェクトは使えない（起動したときと AI の処理が失敗したときにも自動で確かめ直す） |
 | 設定「利用者リスト」 | 利用者を登録し、仮のパスワードを 1 回だけ表示する |
+| AI の結果の確かめ | AI の結果に、その処理で要る項目（質問・提案の全文・指摘・直せなかった指摘・計画など）が欠けていたら、決まった値で補わずに処理を失敗にし、何も変えない。AI には、そのプロジェクトの作業場所のファイルだけを読ませる（ファクトリーやパソコンの設定・CLAUDE.md は読ませない） |

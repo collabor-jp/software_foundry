@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
@@ -533,5 +533,133 @@ test('AI が category のない質問を返しても、4. の質問を作れる�
     expect(iv.questions.every((q) => q.category === '業務ルール')).toBe(true);
   } finally {
     await json(await api.post('/api/test/fake', { data: { specsQuestions: 0, dropCategory: false } }));
+  }
+});
+
+// ===== B-038 作った覚えのない中身を画面に出さない（BR-29・FR-102） =====
+const omit = async (api: Awaited<ReturnType<typeof login>>, kind: string | null) => json(await api.post('/api/test/fake', { data: { omit: kind } }));
+async function failsWithMissing(api: Awaited<ReturnType<typeof login>>, kind: string, res: Promise<Awaited<ReturnType<Awaited<ReturnType<typeof login>>['post']>>>, item: string) {
+  await omit(api, kind);
+  try {
+    const j = await waitJob(api, await res);
+    expect(j.status).toBe('failed');
+    expect(j.error).toContain('AI の処理が途中で止まりました。もう一度お試しください。');
+    expect(j.error).toContain(`AI の結果に ${item} がありませんでした`);
+  } finally {
+    await omit(api, null);
+  }
+}
+
+test('AC-99 AI の結果に要る項目がないと、決まった値で補わずに失敗し、何も変わらない', async () => {
+  const api = await login('sato');
+  // 内容をチェックする（分からないことの数を 7 で補わない）
+  const p1 = await driveTo(api, 1);
+  await failsWithMissing(api, 'estimate', api.post(`/api/projects/${p1}/check`), 'unknowns');
+  const v1 = await project(api, p1);
+  expect([v1.step, v1.checked]).toEqual([1, false]);
+  // 修正内容の提案（元の文のまま「直しました」にしない）
+  const p4 = await driveTo(api, 4);
+  await done(api, await api.post(`/api/projects/${p4}/specs`));
+  const items = await json<ReviewItemView[]>(await api.get(`/api/projects/${p4}/reviews/specs`));
+  await failsWithMissing(api, 'proposal', api.post(`/api/projects/${p4}/reviews/specs/1/proposals`, { data: { text: '返却の延長も入れる' } }), 'changes・full');
+  expect(await json<ReviewItemView[]>(await api.get(`/api/projects/${p4}/reviews/specs`))).toEqual(items);
+  // レビュー（指摘 0 件の「問題なし」にしない）と、指摘を直す（すべて「直しました」にしない）
+  const pr = await driveTo(api, 'review');
+  await failsWithMissing(api, 'review', api.post(`/api/projects/${pr}/review`), 'findings');
+  expect(await json<FindingView[]>(await api.get(`/api/projects/${pr}/findings`))).toEqual([]);
+  await done(api, await api.post(`/api/projects/${pr}/review`));
+  const before = await json<FindingView[]>(await api.get(`/api/projects/${pr}/findings`));
+  await failsWithMissing(api, 'fix', api.post(`/api/projects/${pr}/findings/apply`, { data: { kind: 'review', actions: [] } }), 'failing');
+  expect(await json<FindingView[]>(await api.get(`/api/projects/${pr}/findings`))).toEqual(before);
+  expect((await project(api, pr)).stage).toBe(3);
+  // 改善の計画（空の計画にしない）
+  const p6 = await driveTo(api, 6);
+  await failsWithMissing(api, 'improvePlan', api.post(`/api/projects/${p6}/improvements`, { data: { backlogNo: 'B-001' } }), 'planFull');
+  // 改善の行は AI の前に作るので残るが、計画は AI の結果で埋めず、段階も進まない
+  const v6 = await project(api, p6);
+  expect([v6.stage, v6.currentImprovement?.planFull]).toEqual([0, '']);
+});
+
+// バックエンドのスクリプトを、テストのサーバーとは別のデータベースで動かす
+const B038 = path.join(TEST_DIR, 'b038');
+const tsx = path.resolve('backend/node_modules/.bin/tsx');
+function runBackend(script: string, env: Record<string, string>, args: string[] = []): { status: number; out: string } {
+  try {
+    const out = execFileSync(tsx, [script, ...args], { cwd: path.resolve('backend'), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...env } });
+    return { status: 0, out };
+  } catch (e) {
+    const err = e as { status: number | null; stdout?: string; stderr?: string };
+    return { status: err.status ?? -1, out: `${err.stdout ?? ''}${err.stderr ?? ''}` };
+  }
+}
+
+test('AC-100 決まった値でない環境変数と、偽の AI と AWS の組み合わせでは起動しない。AWS の環境ではサンプルを入れない', () => {
+  fs.rmSync(B038, { recursive: true, force: true });
+  for (const [env, msg] of [
+    [{ AI_PROVIDER: 'Real' }, 'AI_PROVIDER は real か fake にしてください'],
+    [{ INFRA_MODE: 'prod' }, 'INFRA_MODE は local か aws にしてください'],
+    [{ AI_PROVIDER: 'fake', INFRA_MODE: 'aws' }, '偽の AI（AI_PROVIDER=fake）は AWS の環境（INFRA_MODE=aws）では使えません'],
+  ] as const) {
+    const r = runBackend('src/index.ts', env);
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain(`起動できません: ${msg}`);
+  }
+  const s = runBackend('src/seed.ts', { AI_PROVIDER: 'real', INFRA_MODE: 'aws' });
+  expect(s.status, s.out).toBe(1);
+  expect(s.out).toContain('AWS の環境（INFRA_MODE=aws）には、サンプルデータを入れません');
+  expect(fs.existsSync(path.join(B038, 'workspaces'))).toBe(false);
+});
+
+test('AC-101 作業場所とリポジトリの場所にフォルダが残っていても、新しいプロジェクトは使い回さずに退避する', async () => {
+  const api = await login('sato');
+  const a = await json<ProjectView>(await api.post('/api/projects'), 201);
+  const next = a.id + 1; // BR-21 プロジェクトの ID は最大値 + 1
+  const ws = path.join(TEST_DIR, 'workspaces', `p${next}`);
+  fs.mkdirSync(path.join(ws, 'docs', 'アプリ原案'), { recursive: true });
+  fs.writeFileSync(path.join(ws, 'docs', 'アプリ原案', '前のアプリ原案.md'), '# 前のプロジェクトの原案\n');
+  const folder = uniq('left');
+  fs.mkdirSync(remote(folder), { recursive: true });
+  fs.writeFileSync(path.join(remote(folder), '前のファイル'), 'x');
+
+  const b = await json<ProjectView>(await api.post('/api/projects'), 201);
+  expect(b.id).toBe(next);
+  expect(fs.existsSync(path.join(ws, 'docs', 'アプリ原案', '前のアプリ原案.md'))).toBe(false);
+  const moved = fs.readdirSync(path.join(TEST_DIR, 'workspaces', '.orphaned')).filter((d) => d.startsWith(`p${next}-`));
+  expect(moved.some((d) => fs.existsSync(path.join(TEST_DIR, 'workspaces', '.orphaned', d, 'docs', 'アプリ原案', '前のアプリ原案.md')))).toBe(true);
+  expect(b.files).toEqual([]);
+
+  await json(await api.patch(`/api/projects/${b.id}`, { data: { folder, appName: 'じゃんけんアプリ' } }));
+  await json(await upload(api, b.id, 'draft', [{ name: 'アプリ原案_じゃんけん.md', buffer: Buffer.from('# じゃんけん\n') }]), 201);
+  await done(api, await api.post(`/api/projects/${b.id}/check`));
+  expect(fs.existsSync(path.join(remote(folder), '前のファイル'))).toBe(false);
+  expect(git(remote(folder), ['ls-tree', '-r', '--name-only', 'main'])).not.toContain('前のアプリ原案.md');
+  expect(fs.readdirSync(path.join(TEST_DIR, 'remotes', '.orphaned')).some((d) => d.startsWith(`${folder}.git-`))).toBe(true);
+});
+
+test('AC-102 利用者のいないデータベースに、最初の管理者を 1 人だけ作れる', async () => {
+  fs.rmSync(B038, { recursive: true, force: true });
+  const first = runBackend('src/create-admin.ts', {}, ['first_admin', '最初の', '管理者']);
+  expect(first.status, first.out).toBe(0);
+  const pw = /仮のパスワード（この 1 回だけ出します）: (\S+)/.exec(first.out)?.[1] ?? '';
+  expect(pw).not.toBe('');
+  const again = runBackend('src/create-admin.ts', {}, ['second_admin', '二人目']);
+  expect(again.status, again.out).toBe(1);
+  expect(again.out).toContain('利用者がすでにいるので、何も足しませんでした');
+
+  // そのデータベースでバックエンドを起動し、仮のパスワードでログインすると、パスワードの変更が求められる
+  const server = spawn(tsx, ['src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore',
+    env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local' } });
+  try {
+    const ctx = await request.newContext({ baseURL: 'http://127.0.0.1:3998' });
+    for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
+      try { if ((await ctx.get('/api/health')).ok()) break; } catch { /* まだ起動していない */ }
+      if (Date.now() > until) throw new Error('バックエンドが起動しません');
+    }
+    const me = await json<{ role: string; mustChangePassword: boolean }>(await ctx.post('/api/auth/login', { data: { loginId: 'first_admin', password: pw } }));
+    expect([me.role, me.mustChangePassword]).toEqual(['admin', true]);
+    expect((await ctx.post('/api/auth/login', { data: { loginId: 'second_admin', password: pw } })).status()).toBe(401);
+  } finally {
+    server.kill();
   }
 });

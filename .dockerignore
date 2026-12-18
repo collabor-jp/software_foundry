@@ -4,7 +4,6 @@
 .work
 .claude
 data
-!data/sample
 e2e
 test-results
 playwright-report
