@@ -48,7 +48,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{goAdmin}}" style="border:none;background:{{navAdminBg}};color:{{navAdminFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">管理画面</button>
 <button onClick="{{goSettings}}" style="border:none;background:{{navSettingsBg}};color:{{navSettingsFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">設定</button>
 </nav>
-<div style="display:flex;align-items:center;gap:8px;white-space:nowrap"><span aria-hidden="true" style="width:32px;height:32px;border-radius:50%;background:#E7F5E9;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#237B31"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z"/></svg></span><div style="font-size:13px;line-height:1.3"><div style="font-weight:bold;color:#1A1C1E">{{me}}</div><div style="font-size:12px;color:#464D53">管理者</div></div></div>
+<div style="display:flex;align-items:center;gap:8px;white-space:nowrap"><div style="font-size:13px;line-height:1.3;text-align:right"><div style="font-weight:bold;color:#1A1C1E">{{me}}</div><div style="font-size:12px;color:#464D53">管理者</div></div><span aria-hidden="true" style="width:32px;height:32px;border-radius:50%;background:#E7F5E9;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#237B31"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z"/></svg></span></div>
 </div>
 </header>
 
@@ -73,7 +73,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <span style="background:{{p.phaseBg}};color:{{p.phaseFg}};font-size:12px;font-weight:bold;padding:3px 10px;border-radius:999px;white-space:nowrap">{{p.phaseLabel}}</span>
 <div>
 <div style="font-size:17px;font-weight:bold">{{p.name}}</div>
-<div style="font-size:12px;color:#464D53">プロジェクト名 {{p.folder}}・始めた日 {{p.started}}</div>
+<div style="font-size:12px;color:#464D53">プロジェクト名 {{p.folder}}</div>
+<div style="font-size:12px;color:#464D53">作成日時 {{p.started}} 09:00</div>
+<div style="font-size:12px;color:#464D53">最終更新 {{p.updated}}</div>
 </div>
 </div>
 <div>
@@ -812,20 +814,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div id="confirm-title" style="padding:14px 20px;border-bottom:1px solid #D8D9DA;background:#F5F6F6;font-size:16px;font-weight:bold">{{confirmTitle}}</div>
 <div style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:12px">
 <div style="font-size:14px;color:#464D53">{{confirmBody}}</div>
+<sc-if value="{{confirmHasItems}}" hint-placeholder-val="{{ true }}">
 <ul style="margin:0;padding:12px 14px 12px 32px;background:#F5F6F6;border-radius:8px;font-size:13px;display:flex;flex-direction:column;gap:4px">
 <sc-for list="{{confirmItems}}" as="ci" hint-placeholder-count="3"><li>{{ci}}</li></sc-for>
 </ul>
+</sc-if>
 <sc-if value="{{confirmTyped}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;flex-direction:column;gap:6px;font-size:14px">確かめるため、「{{confirmWord}}」と入れてください
 <input value="{{confirmText}}" onChange="{{setConfirmText}}" aria-label="確かめの言葉" style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"></label>
 </sc-if>
 <sc-if value="{{confirmProto}}" hint-placeholder-val="{{ false }}">
-<div style="border:1px solid #C6E5C9;background:#F3FAF4;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">
-<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-<span style="font-size:13px;flex-grow:1">まだ触っていなければ、ここからプロトタイプを開いて、業務の流れどおりに動くかを確かめられます</span>
-<button onClick="{{confirmOpenProto}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:4px 16px;cursor:pointer;font-size:13px;font-weight:bold;min-height:36px;white-space:nowrap">プロトタイプを開く ↗</button>
+<sc-if value="{{confirmOpened}}" hint-placeholder-val="{{ false }}">
+<div style="font-size:14px;font-weight:bold;color:#298737">✓ いまの版のプロトタイプを開いて確かめました</div>
+</sc-if>
+<sc-if value="{{confirmNotOpened}}" hint-placeholder-val="{{ true }}">
+<div style="border:1px solid #B25E00;border-radius:8px;padding:12px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+<span style="font-size:14px;font-weight:bold;color:#8C4A00;flex-grow:1">まだいまの版のプロトタイプを開いていません。開いて確かめてください</span>
+<button onClick="{{confirmOpenProto}}" style="background:#E7F5E9;border:none;color:#237B31;border-radius:999px;padding:4px 16px;cursor:pointer;font-size:13px;font-weight:bold;min-height:36px;white-space:nowrap">プロトタイプを開く ↗</button>
 </div>
-</div>
+</sc-if>
 </sc-if>
 <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:4px">
 <button onClick="{{confirmCancel}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{confirmCancelLabel}}</button>
@@ -1017,7 +1024,7 @@ class Component extends DCLogic {
     const doneOf = (p, i) => i < p.cur;
     const myProjects = st.projects.filter(p => p.owner === me && !!p.archived === st.showArchived).map(p => {
       const ph = this.phaseOf(p, p.cur);
-      return { name:p.name || '（アプリ名を入れてください）', folder:p.folder || '—', started:p.started,
+      return { name:p.name || '（アプリ名を入れてください）', folder:p.folder || '—', started:p.started, updated:p.started + ' 18:30',
         phaseLabel: PHASES[ph].label + ' ' + PHASES[ph].title, phaseBg:phaseColors[ph].bg, phaseFg:phaseColors[ph].fg,
         curLabel: (p.cur + 1) + '. ' + STEPS[p.cur].name,
         note: p.released ? ('リリース済み ' + p.version + (p.loop ? '・改善を続けています' : '')) : 'まだリリースしていません',
@@ -1120,8 +1127,8 @@ class Component extends DCLogic {
       : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && !P.rel.checked[P.rel.tab] ? (P.rel.tab === 'aws' ? 'AWS にデプロイしました（' + relVer + '）。URL を開いて確かめます' : '配布版ができました（' + relVer + '）。ダウンロードして起動し、確かめます')
       : '';
     const footSt = vs === 0
-      ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : (P.checked && !blockMsg ? {kind:'success', text:'チェックが済みました。次のステップへ進めます'} : {kind:'info', text:'「内容をチェックする」を押してから進みます'}))
-      : (notice ? {kind: /できました|作りました/.test(notice) ? 'success' : 'info', text:notice} : (blockMsg ? {kind:'none', text:''} : {kind:'success', text:'次のステップへ進めます'}));
+      ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : {kind:'none', text:''}) // フッターはエラーだけ（B-042）
+      : {kind:'none', text:''};
     const FOOT = {error:{icon:'×', bg:'#D91C0B', fg:'#D91C0B', label:'誤り'}, warning:{icon:'!', bg:'#B25E00', fg:'#8C4A00', label:'注意'}, success:{icon:'✓', bg:'#298737', fg:'#237B31', label:'完了'}, info:{icon:'i', bg:'#0067C0', fg:'#08121A', label:'お知らせ'}, none:{icon:'', bg:'transparent', fg:'#08121A', label:''}};
     const doNext = () => {
       const cur = P.cur;
@@ -1379,16 +1386,15 @@ class Component extends DCLogic {
       completeStep: () => {
         const cur = P.cur;
         if (cur === 2) {
-          const fixes = P.history.filter(h => h.step === 2 && /^プロトタイプを直した|^デザインシステムを/.test(h.text)).length;
-          this.setState({confirmOpened:false, confirmChecked:false, confirm:{title:'プロトタイプを確かめて、次へ進みましょう', proto:true,
-            body:'いまは、業務の流れがひととおり通ることを確かめれば十分です。足りない機能や細かい直しは、この後の 4. 要件定義・設計で書き足したり、リリースした後の 10→100 の改善で、バックログから 1 件ずつ足したりできます。',
-            items:['プロトタイプの版: ' + P.protoVer, 'デザインシステム: ' + DS[P.dsApplied].by + ' ' + DS[P.dsApplied].name, '直した回数（デザインシステムの変更を含む）: ' + fixes + ' 回'],
+          this.setState({confirmOpened:false, confirmChecked:false, confirm:{title:'プロトタイピングを終えますか？', proto:true,
+            body:'足りない機能や細かい直しは、4. 要件定義・設計や 10→100 で足せます。',
+            items:[],
             ok:'確認', cancel:'もう少し直す', danger:false, run: doNext}});
           return;
         }
         doNext();
       },
-      confirmOpen: !!st.confirm, confirmTitle: st.confirm ? st.confirm.title : '', confirmBody: st.confirm ? st.confirm.body : '', confirmItems: st.confirm ? st.confirm.items : [],
+      confirmOpen: !!st.confirm, confirmTitle: st.confirm ? st.confirm.title : '', confirmBody: st.confirm ? st.confirm.body : '', confirmItems: st.confirm ? st.confirm.items : [], confirmHasItems: !!(st.confirm && st.confirm.items.length), confirmOpened: !!st.confirmOpened, confirmNotOpened: !st.confirmOpened,
       confirmOkLabel: st.confirm ? st.confirm.ok : '', confirmCancelLabel: st.confirm ? st.confirm.cancel : '', confirmOkBg: st.confirm && st.confirm.danger ? '#D91C0B' : '#298737',
       confirmCancel: () => this.setState({confirm:null}),
       confirmProto: !!(st.confirm && st.confirm.proto),

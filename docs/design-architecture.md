@@ -79,7 +79,7 @@ flowchart LR
 
 | 層 | ファイル | 責務 | ここでしないこと |
 |---|---|---|---|
-| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・管理画面・設定）、フッターの知らせ | 業務ルールの判定 |
+| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・管理画面・設定）、フッターのエラーの知らせ（B-042） | 業務ルールの判定 |
 | 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-17。`admin/` は管理画面と設定） | ID から名称を引く |
 | 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・確認のダイアログ・処理中のモーダル・全文とサマリのタブ・直し方のタブ） | API を呼ぶ |
 | API の呼び出し | `frontend/src/api.ts` | `fetch` を 1 か所にまとめ、失敗を `ApiError`（status・message・details）にして投げる。AI の処理の進み具合を取る | 画面ごとに `fetch` を書く |
@@ -147,7 +147,7 @@ sequenceDiagram
   A->>W: ⑨ 作業場所のファイルを直す（コマンドは隔離のコンテナで）。区切りごとに進み具合を、AI が作業の手順を済ませるたびに区切りの中の進み具合を、道具を使うたびに読み書き・検索している対象を jobs に書く
   J->>W: ⑩ コミットして push する（失敗したら作業場所を直前の履歴に戻す）
   J->>D: ⑪ トランザクション: 版を 1 つ上げ、履歴に 1 行、jobs を「済み」に
-  FE->>R: ⑫ 済みを受けて GET /api/projects/:id（取り直す）、フッターに MSG-21
+  FE->>R: ⑫ 済みを受けて GET /api/projects/:id（取り直す）
 ```
 
 ### 更新処理の約束
@@ -209,6 +209,7 @@ sequenceDiagram
 | 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 22 | `POST /api/projects/:id/prototype/design-system` | デザインシステムを変える | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
 | 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ） | — | 200 HTML | 401・404 |
+| 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
 | 25 | `POST /api/projects/:id/specs/answers` | 4. の足りない業務の判断に答える（2. と同じ答え方。BR-28） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
 | 26 | `GET /api/projects/:id/reviews/:kind` | 4. の内容・5. の実装計画（`kind` は `specs`・`plan`） | — | 200 `ReviewItemView[]` | 404 |

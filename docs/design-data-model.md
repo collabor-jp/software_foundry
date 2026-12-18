@@ -97,14 +97,14 @@ erDiagram
 | プロジェクト名 | `folder` | 文字列 | 任意（チェックの前は空でよい） | 半角英数字と `_`・`-`。空でなければ一意（BR-03） | equipment_inventory |
 | アプリ名 | `appName` | 文字列 | 任意（同上） | `\ / : * ? " < > |` を含めない（BR-04） | 備品管理アプリ |
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
-| 始めた日 | `startedOn` | 日付 | 必須 | — | 2026-12-15 |
+| 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
 | いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
 | プロトタイプの版 | `protoVersion` | 整数 | 必須 | 0 以上（0 はまだない） | 3 |
-| プレビューを開いた | `previewOpened` | 真偽 | 必須 | 作ったり直したりすると 0 に戻す（BR-09） | 0 |
+| プレビューを開いた | `previewOpened` | 真偽 | 必須 | 作ったり直したりすると 0 に戻す（BR-09）。3. では、いまの版のプロトタイプを開いたかを表し、新しい版ができると 0 に戻す（FR-47。B-042） | 0 |
 | 通らない受け入れ条件の数 | `failingAcceptance` | 整数 | 必須 | 0 以上（BR-13） | 0 |
 | いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
@@ -295,7 +295,7 @@ CREATE TABLE projects (
   folder TEXT NOT NULL DEFAULT '' CHECK (folder = '' OR folder GLOB '[A-Za-z0-9_-]*' AND folder NOT GLOB '*[^A-Za-z0-9_-]*'),
   app_name TEXT NOT NULL DEFAULT '',
   owner_id INTEGER NOT NULL REFERENCES users(id),
-  started_on TEXT NOT NULL,
+  started_at TEXT NOT NULL,
   step INTEGER NOT NULL DEFAULT 1 CHECK (step BETWEEN 1 AND 6),
   stage INTEGER NOT NULL DEFAULT 0 CHECK (stage >= 0),
   checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
@@ -489,7 +489,7 @@ export type NoticeKind = 'error' | 'warning' | 'success' | 'info';
 
 export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; }
 export interface Project {
-  id: number; folder: string; appName: string; ownerId: number; startedOn: string;
+  id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string;
@@ -513,7 +513,7 @@ export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: s
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
 export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
-export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedOn: string; }
+export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
@@ -594,7 +594,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 - アプリの中とデータベースでは、日付を `YYYY-MM-DD` の文字列で扱う
 - `Date` の `toISOString()` で日付の文字列を作らない。日本時間の日付が UTC に直されて 1 日前になる。年・月・日（`getFullYear()` / `getMonth()` / `getDate()`）から作る
 - 「今日」は、バックエンドの PC の日付（日本時間）から同じ方法で求める。期限などの判定もバックエンドで行う。サーバーのタイムゾーンは `Asia/Tokyo` にする
-- 日時は、同じく日本時間の `YYYY-MM-DDTHH:mm:ss+09:00` で持ち、画面には `YYYY-MM-DD HH:mm` で出す
+- 日時は、同じく日本時間の `YYYY-MM-DDTHH:mm:ss+09:00` で持ち、画面には `YYYY-MM-DD HH:mm` で出す。一覧のカードの作成日時・最終更新は、バックエンドがこの形にして返す（B-042）
 
 ### 計算で求める値（データには持たない）
 
