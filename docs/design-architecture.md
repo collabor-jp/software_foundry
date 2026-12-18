@@ -38,7 +38,7 @@ flowchart LR
 - 業務ルールの判定と、ID から名称を引く処理は、バックエンドだけで行う。フロントエンドは表示と入力の形の検査だけを行う
 - データの正は、データベース `data/app.db`（SQLite3）と、プロジェクトごとの GitHub のリポジトリ。データベースは利用者・プロジェクトの状態・履歴の目録・ステップの時間・設定を持ち、リポジトリはプロジェクトのファイルを持つ。1 つの操作で複数の表とリポジトリを変えるときは、リポジトリへの書き込みが済んでからデータベースを 1 つのトランザクションで更新する（途中で失敗したら、作業場所を直前の履歴に戻し、データベースは変えない）
 - 業務データ（Excel・CSV）は、ファクトリーにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ファクトリーが読むのは、一覧に出すシート・列の名前・行の数だけ
-- AI サービス: 管理画面で選んだ AOAI か Anthropic の API を、バックエンドの `ai/` から呼ぶ。ファクトリーが使う AI が Anthropic のときは Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす【推測】。AOAI のときは、同じ道具（ファイルの読み書き・コマンド）を持つ自前のエージェントの仕組みを `openai` のライブラリで動かす【推測】（PRD 1.10.）。Claude Code（CLI）は使わない
+- AI サービス: 設定で選んだ AOAI か Anthropic の API を、バックエンドの `ai/` から呼ぶ。ファクトリーが使う AI が Anthropic のときは Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす【推測】。AOAI のときは、同じ道具（ファイルの読み書き・コマンド）を持つ自前のエージェントの仕組みを `openai` のライブラリで動かす【推測】（PRD 1.10.）。Claude Code（CLI）は使わない
 - AI が作業するときのコマンド（`npm install`・テストなど）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `factory-preview-p{id}` で起動する（動いていればそのまま）
   - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
@@ -65,8 +65,8 @@ flowchart LR
 
 | 層 | ファイル | 責務 | ここでしないこと |
 |---|---|---|---|
-| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・管理画面）、フッターの知らせ | 業務ルールの判定 |
-| 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-15） | ID から名称を引く |
+| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・管理画面・設定）、フッターの知らせ | 業務ルールの判定 |
+| 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-17。`admin/` は管理画面と設定） | ID から名称を引く |
 | 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・確認のダイアログ・処理中のモーダル・全文とサマリのタブ・直し方のタブ） | API を呼ぶ |
 | API の呼び出し | `frontend/src/api.ts` | `fetch` を 1 か所にまとめ、失敗を `ApiError`（status・message・details）にして投げる。AI の処理の進み具合を取る | 画面ごとに `fetch` を書く |
 | 型 | `shared/types.ts` | 画面と API でやり取りするデータの型 | 実行するコードを置く（型だけにする） |
@@ -226,8 +226,8 @@ sequenceDiagram
 | 51 | `POST /api/projects/:id/improvements/:impId/next` | 選んだ段階へ進む | `ImprovementNextInput` | 200 `ProjectView` | 400・403・422 |
 | 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
 | 53 | `GET /api/admin/ai-settings` | 生成 AI の設定 | — | 200 `AiSettingView[]` | 403 |
-| 54 | `PUT /api/admin/ai-settings/:target` | 生成 AI の設定を保存（`target` は `factory`・`app`） | `AiSettingInput` | 200 `AiSettingView` | 400・403 |
-| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる | `AiSettingInput` | 200 `AiTestResult` | 400・403 |
+| 54 | `PUT /api/admin/ai-settings/:target` | 生成 AI の設定を保存（`target` は `factory` だけ。ほかは 404。B-028） | `AiSettingInput` | 200 `AiSettingView` | 400・403・404 |
+| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ） | `AiSettingInput` | 200 `AiTestResult` | 400・403・404 |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput` | 201 `UserCreated` | 400・403・422 |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
@@ -235,7 +235,7 @@ sequenceDiagram
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
 
-バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` の 2 つの設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、2 つとも接続できているかを `aiReady` で返し、`ProjectView` も同じ値を返す。
+バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` のファクトリーが使う AI の設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、接続できているかを `aiReady` で返し、`ProjectView` も同じ値を返す。
 
 ### 主な API の例
 

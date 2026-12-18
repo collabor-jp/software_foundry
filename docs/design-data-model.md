@@ -40,7 +40,7 @@ erDiagram
 | 指摘 | `findings` | `Finding` | トランザクション | 読む・追加・更新 | 6 |
 | 配布版 | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
-| AI サービスの設定 | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | 2 |
+| AI サービスの設定 | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | 1 |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
 - 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容のサマリと ✓ の状態だけを持ち、全文はリポジトリのファイルから読む
@@ -258,7 +258,7 @@ erDiagram
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| 対象 | `target` | 文字列 | 必須 | 主キー。`factory`（ファクトリーが使う AI）・`app`（作ったアプリの中で使う AI） | factory |
+| 対象 | `target` | 文字列 | 必須 | 主キー。`factory`（ファクトリーが使う AI）だけ。作ったアプリの中で使う AI はファクトリーで持たない（B-028。前に持っていた `app` の行と、その API キーのシークレットは、バックエンドを起動したときに消す） | factory |
 | 生成 AI | `provider` | 文字列 | 必須 | `aoai`・`anthropic` | anthropic |
 | エンドポイント | `endpoint` | 文字列 | AOAI のとき必須 | `https://` で始まる | https://contoso.openai.azure.com/ |
 | デプロイ名 | `deployment` | 文字列 | AOAI のとき必須 | — | gpt-factory |
@@ -448,7 +448,7 @@ CREATE TABLE releases (
 );
 
 CREATE TABLE ai_settings (
-  target TEXT PRIMARY KEY CHECK (target IN ('factory', 'app')),
+  target TEXT PRIMARY KEY CHECK (target = 'factory'),
   provider TEXT NOT NULL CHECK (provider IN ('aoai', 'anthropic')),
   endpoint TEXT,
   deployment TEXT,
@@ -512,7 +512,7 @@ export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: s
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; aiReady: boolean; } // aiReady: 2 つの生成 AI の接続を確かめてある（BR-26）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; today: string; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedOn: string; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; locked: boolean; fileName: string; }

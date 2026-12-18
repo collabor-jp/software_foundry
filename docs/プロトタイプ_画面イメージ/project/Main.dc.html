@@ -46,6 +46,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <nav style="display:flex;gap:4px" aria-label="メニュー">
 <sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}"><button onClick="{{openMgmt}}" aria-expanded="{{historyExpanded}}" style="border:none;background:{{navMgmtBg}};color:{{navMgmtFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">プロジェクトの管理</button></sc-if>
 <button onClick="{{goAdmin}}" style="border:none;background:{{navAdminBg}};color:{{navAdminFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">管理画面</button>
+<button onClick="{{goSettings}}" style="border:none;background:{{navSettingsBg}};color:{{navSettingsFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">設定</button>
 </nav>
 <div style="font-size:13px;color:#464D53;white-space:nowrap">{{me}}・今日 {{today}}</div>
 </div>
@@ -735,8 +736,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <p style="font-size:12px;color:#464D53;margin-top:8px">時間の単位は時間。5. アプリ作成は、レビューとテスト・リリースを含みます。6. の改善は、改善 1 件ごとの合計です。</p>
 </sc-if>
+</sc-if>
+
+<!-- 設定（B-028） -->
+<sc-if value="{{isSettings}}" hint-placeholder-val="{{ false }}">
+<h1 style="margin:0 0 12px;font-size:24px">設定</h1>
+<div role="tablist" aria-label="設定の切り替え" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:20px">
+<sc-for list="{{settingsTabs}}" as="tb" hint-placeholder-count="2">
+<button role="tab" aria-selected="{{tb.selected}}" onClick="{{tb.pick}}" style="background:none;border:none;border-bottom:3px solid {{tb.line}};color:{{tb.fg}};padding:8px 16px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{tb.label}}</button>
+</sc-for>
+</div>
 <sc-if value="{{adminAi}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 16px;color:#464D53">使う生成 AI を選び、接続の情報を入れます。ファクトリーがアプリを作るときに使う AI と、作ったアプリの中で使う AI を、それぞれ設定します。</p>
+<p style="margin:0 0 16px;color:#464D53">ファクトリーが使う生成 AI を選び、接続の情報を入れます。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px">
 <sc-for list="{{aiTargets}}" as="g" hint-placeholder-count="2">
 <section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px">
@@ -953,7 +964,7 @@ class Component extends DCLogic {
     const t = () => Object.assign({}, tests);
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', showArchived:false, confirmText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
-      pickLayout:false, allLayouts:false, task:null, adminTab:'usage',
+      pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
       aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'aoai', status:'接続できています（12/15 に確かめた）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
@@ -1134,12 +1145,14 @@ class Component extends DCLogic {
     };
     return {
       me, today:'2026-12-17', toast: st.toast,
-      isProjects: st.view === 'projects', isProject: st.view === 'project', isAdmin: st.view === 'admin',
-      navProjectsBg: st.view !== 'admin' ? '#E7F5E9' : 'transparent', navProjectsFg: st.view !== 'admin' ? '#237B31' : '#464D53',
+      isProjects: st.view === 'projects', isProject: st.view === 'project', isAdmin: st.view === 'admin', isSettings: st.view === 'settings',
+      navProjectsBg: st.view !== 'admin' && st.view !== 'settings' ? '#E7F5E9' : 'transparent', navProjectsFg: st.view !== 'admin' && st.view !== 'settings' ? '#237B31' : '#464D53',
       navAdminBg: st.view === 'admin' ? '#E7F5E9' : 'transparent', navAdminFg: st.view === 'admin' ? '#237B31' : '#464D53',
+      navSettingsBg: st.view === 'settings' ? '#E7F5E9' : 'transparent', navSettingsFg: st.view === 'settings' ? '#237B31' : '#464D53',
       goProjects: () => this.setState({view:'projects', historyOpen:false}),
       crumbCurrent: st.view === 'projects' ? 'page' : 'false', crumbBg: st.view === 'projects' ? '#E7F5E9' : 'transparent', crumbFg: st.view === 'projects' ? '#237B31' : '#464D53',
-      goAdmin: () => this.setState({view:'admin', historyOpen:false}),
+      goAdmin: () => this.setState({view:'admin', adminTab:'usage', historyOpen:false}),
+      goSettings: () => this.setState({view:'settings', settingsTab:'ai', historyOpen:false}),
       newProject: () => { const id = 'p' + (st.projects.length + 1); this.setState({projects: st.projects.concat([mk({id, name:'', folder:'', owner:me, started:'2026-12-17', cur:0, hours:[null,null,null,null,null,null], tests:Object.assign({}, st.projects[0].tests), history:[{at:'12/17 13:00', step:0, text:'プロジェクトを作った'}]})]), view:'project', pid:id}); },
       myProjects, P: Object.assign({}, P, {displayName: P.name || '新しいプロジェクト'}), 
       historyCount: P.history.length, historyOpen: st.historyOpen, historyExpanded: st.historyOpen ? 'true' : 'false',
@@ -1393,9 +1406,10 @@ class Component extends DCLogic {
       taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73'), activity: i === ti ? ['読んでいます: docs/PRD.md','探しています: **/*.ts','編集しています: app/server.js'][ti % 3] : ''})) : [],
       // B-031 経過時間と、AI が読み書きしているファイル（いまの行の下）
       taskElapsed: tk ? (s => '経過 ' + Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒')(Math.floor((Date.now() - tk.started) / 1000)) : '',
-      adminTabs: [['usage','利用状況'],['ai','生成 AI の設定']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
-      adminUsage: st.adminTab === 'usage', adminAi: st.adminTab === 'ai',
-      aiTargets: [['factory','ファクトリーが使う AI','要件定義書・設計書やアプリを作るときに使います'],['app','作ったアプリの中で使う AI','業務担当者が作ったアプリが、業務の中で呼び出します']].map(t => {
+      adminTabs: [['usage','利用状況'],['console','コンソール']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
+      settingsTabs: [['ai','接続設定（AIプロバイダー）'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
+      adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
+      aiTargets: [['factory','ファクトリーが使う AI','要件定義書・設計書やアプリを作るときに使います']].map(t => {
         const c = st.aiCfg[t[0]];
         const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[t[0]] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
         return {key:'ai-' + t[0], title:t[1], desc:t[2], isAoai: c.prov === 'aoai', isAnthropic: c.prov === 'anthropic',
