@@ -26,14 +26,14 @@ export function Step3({ p, reload }: StepProps) {
     if (!ds) return;
     setBusy(true);
     const changing = p.protoVersion > 0;
-    const r = await run('AI がプロトタイプを作っています', () => api.post(`/projects/${p.id}/prototype${changing ? '/design-system' : ''}`, { designSystem: ds }));
+    const r = await run('プロトタイプの作成', () => api.post(`/projects/${p.id}/prototype${changing ? '/design-system' : ''}`, { designSystem: ds }));
     setBusy(false);
     if (r) setChoosing(false);
     await reload();
   }
   async function fix(layout?: string) {
     setBusy(true);
-    const r = await run('AI がプロトタイプを直しています', () => api.post<FixNeedsLayout | { jobId: number }>(`/projects/${p.id}/prototype/fixes`, { text: text.trim(), layout }));
+    const r = await run('プロトタイプの修正', () => api.post<FixNeedsLayout | { jobId: number }>(`/projects/${p.id}/prototype/fixes`, { text: text.trim(), layout }));
     setBusy(false);
     if (r && 'needsLayout' in (r as object)) {
       setLayouts((r as FixNeedsLayout).suggested);

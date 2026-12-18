@@ -25,14 +25,14 @@ export function Step4({ p, reload }: StepProps) {
 
   async function generate() {
     setBusy(true);
-    await run('AI が要件定義書・設計書を作っています', () => api.post(`/projects/${p.id}/specs`));
+    await run('要件定義書・設計書の作成', () => api.post(`/projects/${p.id}/specs`));
     setBusy(false);
     await load();
     await reload();
   }
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    await run('AI が要件定義書・設計書を作っています', () => api.post(`/projects/${p.id}/specs/answers`, { questionId: q.id, ...a }));
+    await run('要件定義書・設計書の作成', () => api.post(`/projects/${p.id}/specs/answers`, { questionId: q.id, ...a }));
     setBusy(false);
     await load();
     await reload();

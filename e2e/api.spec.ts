@@ -511,9 +511,9 @@ test('AC-88 初版でプレビューが起動しなければ、直す行が足�
   for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
   await json(await api.post('/api/test/fake', { data: { brokenBuilds: 1 } }));
   const j = await done(api, await api.post(`/api/projects/${id}/build`));
-  expect(j.lines.map((l) => l.text)).toEqual(['AI がアプリを作っています', 'プレビューを起動しています',
-    'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）']); // B-042 最後の結果の行は置かない
-  expect(j.lines.filter((l) => l.counts).map((l) => l.text)).toEqual(['AI がアプリを作っています', 'プレビューを起動しています', 'AI がプレビューを直しています（1 回目）', 'プレビューを起動し直しています（1 回目）']);
+  const expected = ['アプリのコードの作成', 'プレビューの起動', 'プレビューの修正（1 回目）', 'プレビューの再起動（1 回目）'];
+  expect(j.lines.map((l) => l.text)).toEqual(expected); // B-042 最後の結果の行は置かない
+  expect(j.lines.filter((l) => l.counts).map((l) => l.text)).toEqual(expected);
   expect(j.lines.every((l) => l.state === 'done')).toBe(true);
   expect(j.percent).toBe(100);
 });
@@ -750,5 +750,17 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
     expect((await ctx.post('/api/auth/login', { data: { loginId: 'second_admin', password: pw } })).status()).toBe(401);
   } finally {
     server.kill();
+  }
+});
+
+test('AC-115 処理中のモーダルのタイトルは体言止めで、行にタイトルと同じ文が出ない（6. まで進めた処理のすべて）', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 6);
+  const jobs = await json<{ id: number; title: string }[]>(await api.get(`/api/projects/${id}/jobs`));
+  expect(jobs.length).toBeGreaterThan(5);
+  for (const j of jobs) {
+    expect(j.title).not.toMatch(/ています$|^AI が/);
+    const v = await json<JobView>(await api.get(`/api/jobs/${j.id}`));
+    expect(v.lines.map((l) => l.text)).not.toContain(j.title);
   }
 });

@@ -28,7 +28,7 @@ export interface StepTime { id: number; projectId: number; step: Step; improveme
 export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
-export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）
+export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; file?: string; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）。file: AI がこのファイルを編集し始めたら進める行（B-053）
 export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッターに出すエラー（MSG-E45。B-042）
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }

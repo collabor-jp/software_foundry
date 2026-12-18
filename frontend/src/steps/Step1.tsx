@@ -20,7 +20,7 @@ export function Step1({ p, reload }: StepProps) {
     const on = async () => {
       setShowReq(true);
       if (!(await save(folder.trim(), appName.trim()))) return;
-      await run('内容をチェックしています', () => api.post(`/projects/${p.id}/check`));
+      await run('内容のチェック', () => api.post(`/projects/${p.id}/check`));
       await reload();
     };
     window.addEventListener('factory:check', on);

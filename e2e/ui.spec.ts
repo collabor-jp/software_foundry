@@ -726,8 +726,9 @@ test('AC-87・AC-90・AC-110 処理中は、読み書き・検索している対
     await expect(modal.getByRole('img', { name: '50%' })).toBeVisible();
     await expect(page.getByTestId('job-activity')).toContainText(/^(読んでいます|編集しています|探しています): \S+/);
     await expect(page.getByTestId('job-activity')).toContainText('探しています: **/*.ts');
-    await expect(modal.getByRole('listitem').filter({ hasText: 'AI が実装計画を立てています' })).toContainText('▶');
-    await expect(modal.getByRole('listitem')).toHaveCount(1); // B-042 最後の結果の行は置かない
+    await expect(modal.getByRole('listitem').filter({ hasText: '要件定義書・設計書の読み取り' })).toContainText('▶');
+    await expect(modal.getByRole('listitem')).toHaveCount(2); // B-042 最後の結果の行は置かない
+    await expect(modal.getByRole('listitem').nth(1)).toHaveText('docs/実装計画.md（実装計画）');
     await expect(modal).not.toContainText('ができました');
     await expect(modal).not.toContainText('資料をまとめています');
     await expect(modal.getByRole('img', { name: '75%' })).toBeVisible();
@@ -735,6 +736,32 @@ test('AC-87・AC-90・AC-110 処理中は、読み書き・検索している対
     await expect(modal.getByRole('img', { name: '99%' })).toBeVisible();
     await expect(page.getByTestId('job-elapsed')).toContainText(/経過 0 分 [1-9]\d* 秒/, { timeout: 5000 });
     await expect(modal).toHaveCount(0, { timeout: 20_000 });
+  } finally {
+    await json(await api.post('/api/test/fake', { data: { delayMs: 0 } }));
+  }
+});
+
+test('AC-114・AC-115 要件定義書・設計書の作成は、作るファイルごとに行が出て、AI が編集し始めたファイルの行が ▶ になる。タイトルは体言止めで、行と同じ文はない', async ({ page }) => {
+  const { api } = await openAt(page, 4);
+  await page.removeLocatorHandler(jobOk(page));
+  await json(await api.post('/api/test/fake', { data: { delayMs: 400 } }));
+  try {
+    await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
+    const dialog = page.getByRole('dialog', { name: '要件定義書・設計書の作成' });
+    const modal = page.getByTestId('job-modal');
+    await expect(dialog).toBeVisible();
+    // AC-114 AI が「編集しています: docs/PRD.md」のあいだは、その行が ▶ になる
+    const prd = modal.getByRole('listitem').filter({ hasText: 'docs/PRD.md（要件定義書）' });
+    await expect.poll(async () => `${await prd.textContent()}`, { intervals: [100], timeout: 30_000 }).toContain('▶docs/PRD.md（要件定義書）編集しています: docs/PRD.md');
+    await expect(jobOk(page)).toBeVisible({ timeout: 30_000 });
+    const files = ['CLAUDE.md（AI への指示）', 'docs/PRD.md（要件定義書）', 'docs/design-features.md（画面と機能の設計）', 'docs/design-architecture.md（アーキテクチャ設計）',
+      'docs/design-data-model.md（データモデル設計）', 'docs/implementation.md（技術スタックと実装方針）', 'docs/coding-conventions.md（コーディング規約）',
+      'docs/security.md（セキュリティ設計）', 'docs/backlog.md（バックログ）'];
+    await expect(modal.getByRole('listitem')).toHaveText(['✓要件定義書・設計書に足りない業務の判断の洗い出し', '✓企画書・プロトタイプ・業務データ・インタビュー記録の読み取り', ...files.map((f) => `✓${f}`)]);
+    // AC-115 タイトルは「…しています」で終わらず、行にタイトルと同じ文が出ない
+    await expect(dialog.getByText('要件定義書・設計書の作成', { exact: true })).toHaveCount(1);
+    await expect(dialog).not.toContainText(/AI が|しています$/);
+    await jobOk(page).click();
   } finally {
     await json(await api.post('/api/test/fake', { data: { delayMs: 0 } }));
   }
@@ -760,7 +787,7 @@ test('AC-89・AC-97 処理が終わっても失敗しても、「OK」を押す�
   await page.getByRole('button', { name: '実装計画を立てる' }).click();
   await expect(jobOk(page)).toBeVisible({ timeout: 20_000 });
   await expect(modal.getByRole('img', { name: '100%' })).toBeVisible();
-  await expect(modal.getByRole('listitem')).toHaveText(['✓AI が実装計画を立てています']); // AC-89 「…ができました」は出ない
+  await expect(modal.getByRole('listitem')).toHaveText(['✓要件定義書・設計書の読み取り', '✓docs/実装計画.md（実装計画）']); // AC-89 「…ができました」は出ない
   await expect(page.getByTestId('job-spinner')).toHaveCount(0); // AC-97 終わったら回る弧は消える
   await page.waitForTimeout(1500);
   await expect(modal).toBeVisible();
@@ -844,11 +871,11 @@ test('AC-111 プロトタイプを作った後、処理の履歴に題が出て�
   await openAt(page, 4);
   await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
   await page.getByRole('tab', { name: '処理の履歴' }).click();
-  const row = page.getByTestId('jobs').getByRole('button', { name: /AI がプロトタイプを作っています/ });
+  const row = page.getByTestId('jobs').getByRole('button', { name: /プロトタイプの作成/ });
   await expect(row).toContainText('済み');
   await row.click();
   const box = page.getByTestId('jobs').locator('.font-mono');
-  await expect(box.locator('div').first()).toContainText('AI がプロトタイプを作っています');
+  await expect(box.locator('div').first()).toContainText('企画書とデザインシステムの読み取り');
   await expect(box.locator('div.pl-6').filter({ hasText: '読んでいます: docs/PRD.md' }).first()).toBeVisible();
   await row.click();
   await expect(box).toHaveCount(0);

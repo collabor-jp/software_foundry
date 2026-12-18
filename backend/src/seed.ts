@@ -51,7 +51,7 @@ for (const sp of seed.projects) {
   const at = () => nowIso(new Date(clock));
   const id = insert('projects', { folder: sp.folder, appName: sp.appName, ownerId: userIds.get(sp.owner), startedAt: at(), updatedAt: at() });
   const p = () => find<Project>('projects', { id })[0];
-  const ai = (task: AiTask) => fake.run(setting, '', { id, folder: sp.folder, appName: sp.appName, designSystem: p().designSystem, protoVersion: p().protoVersion }, task, '', { enter: async () => undefined, activity: async () => undefined });
+  const ai = (task: AiTask) => fake.run(setting, '', { id, folder: sp.folder, appName: sp.appName, designSystem: p().designSystem, protoVersion: p().protoVersion }, task, '', { enter: async () => undefined, activity: async () => undefined, add: async () => undefined });
   const record = (text: string) => {
     const pr = p();
     const sha = ws.commit(id, text);

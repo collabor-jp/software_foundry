@@ -26,7 +26,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
     setTried(true);
     if (Object.values(errs).some(Boolean)) return;
     setBusy(true);
-    await run('配布版を作っています', () => api.post(`/projects/${p.id}/releases`, { target: 'windows', displayName: displayName.trim(), bucket, certificate: certificate.trim() || null, installDir: installDir.trim() }));
+    await run('配布版の作成', () => api.post(`/projects/${p.id}/releases`, { target: 'windows', displayName: displayName.trim(), bucket, certificate: certificate.trim() || null, installDir: installDir.trim() }));
     setBusy(false);
     await reload();
   }

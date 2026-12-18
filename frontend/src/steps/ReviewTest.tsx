@@ -23,7 +23,7 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }:
 
   async function apply() {
     setBusy(true);
-    await run(kind === 'review' ? 'AI がレビューの指摘を直しています' : 'AI がテストの結果を直しています',
+    await run(kind === 'review' ? 'レビューの指摘の修正' : 'テストの結果の修正',
       () => api.post(`/projects/${p.id}/findings/apply`, { kind, actions: list.filter((f) => f.editable).map((f) => ({ id: f.id, action: choose(f) })) }));
     setBusy(false);
     setActions({});
@@ -78,7 +78,7 @@ export function ReviewStage({ p, reload }: StepProps) {
 
   async function start() {
     setBusy(true);
-    await run('AI がレビューしています', () => api.post(`/projects/${p.id}/review`));
+    await run('レビュー', () => api.post(`/projects/${p.id}/review`));
     setBusy(false);
     await load();
     await reload();
@@ -125,7 +125,7 @@ export function TestStage({ p, reload }: StepProps) {
 
   async function start() {
     setBusy(true);
-    await run('AI がテストしています', () => api.post(`/projects/${p.id}/tests`, { tests: FIXED, limited: false }));
+    await run('テスト', () => api.post(`/projects/${p.id}/tests`, { tests: FIXED, limited: false }));
     setBusy(false);
     await load();
     await reload();

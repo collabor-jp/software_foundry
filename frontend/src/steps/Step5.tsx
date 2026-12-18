@@ -19,20 +19,20 @@ export function Step5({ p, reload }: StepProps) {
 
   async function plan() {
     setBusy(true);
-    await run('AI が実装計画を立てています', () => api.post(`/projects/${p.id}/plan`));
+    await run('実装計画の作成', () => api.post(`/projects/${p.id}/plan`));
     setBusy(false);
     await load();
     await reload();
   }
   async function build() {
     setBusy(true);
-    await run('AI がアプリを作っています', () => api.post(`/projects/${p.id}/build`));
+    await run('アプリの作成', () => api.post(`/projects/${p.id}/build`));
     setBusy(false);
     await reload();
   }
   async function fixPreview() {
     setBusy(true);
-    const r = await run('AI がプレビューを直しています', () => api.post(`/projects/${p.id}/preview/fixes`, { text: text.trim() }));
+    const r = await run('プレビューの修正', () => api.post(`/projects/${p.id}/preview/fixes`, { text: text.trim() }));
     setBusy(false);
     if (r) setText('');
     await reload();
@@ -66,7 +66,7 @@ export async function openPreview(p: { id: number }, run: AppCtx['run'], after: 
   // 起動に時間がかかってもポップアップを防がれないよう、押したときに先にタブを開き、起動してから URL を入れる
   const w = window.open('', '_blank');
   w?.document.write('<p style="font-family:sans-serif">プレビューを起動しています…</p>');
-  const v = await run('プレビューを起動しています', () => api.post<PreviewView>(`/projects/${p.id}/preview/opened`), { modal: true });
+  const v = await run('プレビューの起動', () => api.post<PreviewView>(`/projects/${p.id}/preview/opened`), { modal: true });
   if (v && 'url' in v) {
     if (w) { w.opener = null; w.location.href = v.url; }
     await after();

@@ -53,7 +53,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
   }
   async function askAi() {
     setBusy(true);
-    const r = await run(kind === 'specs' ? 'AI が修正内容を考えています' : 'AI が実装計画を直しています', () => api.post(`/projects/${p.id}/reviews/${kind}/${idx}/${kind === 'specs' ? 'proposals' : 'fixes'}`, { text: ask.trim() }));
+    const r = await run(kind === 'specs' ? '修正内容の提案' : '実装計画の修正', () => api.post(`/projects/${p.id}/reviews/${kind}/${idx}/${kind === 'specs' ? 'proposals' : 'fixes'}`, { text: ask.trim() }));
     setBusy(false);
     if (r && kind === 'specs') setProposal(((r as JobView).result?.proposal as ProposalView) ?? null);
     else if (r) setAsk('');

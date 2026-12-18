@@ -1,7 +1,7 @@
 import type { AiSetting } from '../../../shared/types.js';
 import { FAKE_DELAY_MS } from '../config.js';
 import * as ws from '../workspace.js';
-import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft, QuestionDraft } from './types.js';
+import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft, Progress, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
 export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; }
@@ -54,14 +54,16 @@ function writeApp(p: AiProject, note: string, broken: boolean): void {
 <body style="font-family:sans-serif;margin:24px"><h1>${p.appName}</h1><p>作ったアプリのプレビュー</p><p id="note">${note}</p></body></html>\n`);
 }
 
-function specsDocs(p: AiProject): void {
+// 本物の AI のように、書くファイルごとに「編集しています」を出す（B-053 ファイルの行を進める）
+async function specsDocs(p: AiProject, progress: Progress): Promise<void> {
+  const write = async (f: string, body: string) => { await progress.activity(`編集しています: ${f}`); await wait(); ws.write(p.id, f, body); };
   const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール |\n|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない |\n| BR-02 | 返却日は、貸出日より前にできない |\n| BR-03 | 在庫の数は 0 より少なくならない |\n\n## 1.6. 機能要件\n\n| ID | 機能 |\n|---|---|\n| FR-01 | 備品を貸し出す |\n| FR-02 | 返却を受ける |\n| FR-03 | 期限を過ぎた貸し出しを一覧する |\n| FR-04 | Excel を取り込む |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
-  ws.write(p.id, 'docs/PRD.md', prd);
+  await write('CLAUDE.md', `# 1. プロジェクト概要\n\n${p.appName}を作る。\n`);
+  await write('docs/PRD.md', prd);
   for (const f of ['design-features', 'design-architecture', 'design-data-model', 'implementation', 'coding-conventions', 'security']) {
-    ws.write(p.id, `docs/${f}.md`, `# ${f}\n\n${p.appName}の${f}。\n`);
+    await write(`docs/${f}.md`, `# ${f}\n\n${p.appName}の${f}。\n`);
   }
-  ws.write(p.id, 'docs/backlog.md', '# バックログ\n\n## 機能の拡張\n\n- **B-001** 備品の写真を登録する — 未着手\n- **B-002** 備品の廃棄 — 未着手\n- **B-003** 貸出の期限を延長する — 未着手\n\n## 要件の確認\n\n- **B-004** 返却予定日の初期値を確かめる — 未着手\n');
-  ws.write(p.id, 'CLAUDE.md', `# 1. プロジェクト概要\n\n${p.appName}を作る。\n`);
+  await write('docs/backlog.md', '# バックログ\n\n## 機能の拡張\n\n- **B-001** 備品の写真を登録する — 未着手\n- **B-002** 備品の廃棄 — 未着手\n- **B-003** 貸出の期限を延長する — 未着手\n\n## 要件の確認\n\n- **B-004** 返却予定日の初期値を確かめる — 未着手\n');
 }
 
 function edit(section: string, ask: string): string {
@@ -105,7 +107,7 @@ export const fake: AiRunner = {
       case 'specsQuestions':
         return { questions: QBANK.slice(0, Math.min(fakeOptions.specsQuestions, 10)).map((q) => (fakeOptions.dropCategory ? { text: q.text, options: q.options } : { ...q, category: '業務ルール' })) as QuestionDraft[] };
       case 'specs': {
-        specsDocs(p);
+        await specsDocs(p, progress);
         return { items: [
           { title: '業務ルール', path: 'docs/PRD.md', heading: '## 1.5. 業務ルール（ガードレール）', summary: '備品の貸し出しと在庫について、守る決まりは 3 つです。貸出中のものは重ねて貸さず、日付と在庫の数がおかしくならないようにします。', points: ['貸出中の備品は、ほかの人に貸し出せない', '返却日は、貸出日より前にできない', '在庫の数は 0 より少なくならない'] },
           { title: '機能要件', path: 'docs/PRD.md', heading: '## 1.6. 機能要件', summary: '初版で作る機能は 4 つです。貸し出しと返却の記録、期限を過ぎた貸し出しの一覧、いまの Excel の取り込みです。', points: ['備品を貸し出す', '返却を受ける', '期限を過ぎた貸し出しを一覧する', 'Excel を取り込む'] },

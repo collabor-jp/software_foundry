@@ -21,6 +21,18 @@ export interface JobSpec {
 export const counted = (text: string): JobLine => ({ text, state: 'todo', counts: true });
 // AI の処理のほとんどの行：AI が作業する（B-031）。最後に「…ができました」の行は置かない（B-042）
 export const aiLines = (aiLine: string): (string | JobLine)[] => [counted(aiLine)];
+// FR-101 AI が書くファイルの行。AI がそのファイルを編集し始めたら進める。処理数には数えない（B-053）
+export const fileLine = (file: string, label: string): JobLine => ({ text: `${file}（${label}）`, state: 'todo', counts: false, file });
+
+const EDITING = '編集しています: ';
+// AI がファイルを編集し始めたら、そのファイルの行を ▶ にし、いまの行を ✓ にする。間の行は飛ばしたまま残す（終わったときに ✓ にする）
+export function enterFile(lines: JobLine[], activity: string): JobLine[] {
+  if (!activity.startsWith(EDITING)) return lines;
+  const file = activity.slice(EDITING.length).replace(/^\.\//, '');
+  const target = lines.findIndex((l) => l.file === file && l.state === 'todo');
+  if (target < 0) return lines;
+  return lines.map((l, k) => (k === target ? { ...l, state: 'now' } : l.state === 'now' ? { ...l, state: 'done' } : { ...l }));
+}
 
 // FR-101 同じ種類の処理がまだ終わっていないときの分母（処理数の目安。B-046）
 const FIRST_TOTAL: Record<string, number> = {
@@ -72,7 +84,18 @@ export function startJob(spec: JobSpec): number {
   const addEvent = (level: 'line' | 'activity', text: string) => data.insert('job_events', { jobId: id, level, text, at: nowIso() });
   const progress: Progress = {
     async enter(text, counts) { lines = enterLine(lines, text, counts); if (counts) count++; save({ activity: null }); addEvent('line', text); },
-    async activity(text) { if (text) { count++; addEvent('activity', text); } save({ activity: text }); },
+    async activity(text) {
+      if (text) {
+        count++;
+        const next = enterFile(lines, text);
+        const entered = next.find((l, k) => l.state === 'now' && lines[k].state !== 'now');
+        lines = next;
+        if (entered) addEvent('line', entered.text); // 処理の履歴でも、ファイルの行の下に対象を入れ子で出す
+        addEvent('activity', text);
+      }
+      save({ activity: text });
+    },
+    async add(more) { lines = [...lines, ...more.map((l) => ({ ...l, state: 'todo' as const }))]; save({}); },
   };
   void (async () => {
     try {

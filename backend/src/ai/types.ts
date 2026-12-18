@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AiSetting, DesignSystem, ProposalChange } from '../../../shared/types.js';
+import type { AiSetting, DesignSystem, JobLine, ProposalChange } from '../../../shared/types.js';
 
 export interface AiProject { id: number; folder: string; appName: string; designSystem: DesignSystem | null; protoVersion: number; }
 
@@ -50,6 +50,7 @@ export function lastJson(text: string): unknown {
 export interface Progress {
   enter(text: string, counts?: boolean): Promise<void>;
   activity(text: string | null): Promise<void>;
+  add(lines: JobLine[]): Promise<void>; // 予定の行を後ろに足す（B-053）
 }
 
 // 処理中のモーダルに出す、いまの作業（ファイル名は作業場所からの相対パス。中身は出さない）

@@ -68,7 +68,7 @@ export const anthropic: AiRunner = {
     }
     // 作ったアプリのテストを、隔離のコンテナで流す（B-026）。通らなくても AI の作業は捨てず、結果をコンソールに出す
     if (task.kind === 'build' || task.kind === 'test' || task.kind === 'fix') {
-      await progress.enter('テストを流しています', true);
+      await progress.enter('テストの実行', true);
       const t = ws.testAppInSandbox(project.id);
       log(`作ったアプリのテスト ok=${t.ok} ${t.message}`, t.ok ? 'ai' : 'error');
     }

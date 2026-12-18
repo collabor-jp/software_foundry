@@ -29,7 +29,7 @@ export function Step6({ p, reload }: StepProps) {
   }
   async function pick(no: string) {
     setBusy(true);
-    await run('AI が計画を立てています', () => api.post(`/projects/${p.id}/improvements`, { backlogNo: no }));
+    await run('改善の計画の作成', () => api.post(`/projects/${p.id}/improvements`, { backlogNo: no }));
     setBusy(false);
     await reload();
   }
@@ -89,14 +89,14 @@ function PlanStage({ p, reload }: StepProps) {
   }
   async function fix() {
     setBusy(true);
-    const r = await run('AI が計画を直しています', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/plan/fixes`, { text: ask.trim() }));
+    const r = await run('改善の計画の修正', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/plan/fixes`, { text: ask.trim() }));
     setBusy(false);
     if (r) setAsk('');
     await reload();
   }
   async function approve() {
     setBusy(true);
-    await run('AI が改善を作っています', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/approve`));
+    await run('改善の作成', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/approve`));
     setBusy(false);
     await reload();
   }

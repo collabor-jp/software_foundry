@@ -24,7 +24,7 @@ export function Step2({ p, reload }: StepProps) {
   const after = async () => { await load(); await reload(); };
   async function choose(d: Density | null) {
     setBusy(true);
-    await run('質問を作っています', () => api.post(`/projects/${p.id}/interview/density`, { density: d }));
+    await run('質問の作成', () => api.post(`/projects/${p.id}/interview/density`, { density: d }));
     setBusy(false);
     await after();
   }
@@ -36,7 +36,7 @@ export function Step2({ p, reload }: StepProps) {
   }
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    const out = await run('企画書を作っています', () => api.post(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }));
+    const out = await run('企画書の作成', () => api.post(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }));
     setBusy(false);
     if (out && !isJob(out) && 'questions' in (out as object) && (out as InterviewView).left === 0) setOpen(true);
     if (out && 'status' in (out as object)) setOpen(true);
