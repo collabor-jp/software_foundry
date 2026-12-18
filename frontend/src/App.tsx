@@ -68,7 +68,8 @@ export function App() {
   }, [fail]);
 
   const refreshMe = useCallback(() => { api.get<Me>('/auth/me').then(setMe, () => undefined); }, []);
-  const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, refreshMe } : null), [me, showError, fail, run, navigate, refreshMe]);
+  const jobOpen = job !== null;
+  const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, refreshMe, jobOpen } : null), [me, showError, fail, run, navigate, refreshMe, jobOpen]);
 
   // FR-09 生成 AI の接続が確認できていなければ、管理者は設定の「接続設定（AIプロバイダー）」を開く
   const adminBlocked = !!me && !me.mustChangePassword && me.role === 'admin' && !me.aiReady;

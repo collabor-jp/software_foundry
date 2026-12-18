@@ -11,6 +11,7 @@ export interface AppCtx {
   run: <T>(title: string, call: () => Promise<T>, opts?: { modal?: boolean }) => Promise<T | JobView | null>; // modal: 処理の番号を待たずに、すぐ処理中のモーダルを出す
   navigate: (path: string) => void;
   refreshMe: () => void; // 生成 AI の接続を確かめた後などに、ログインしている人の情報（aiReady）を取り直す
+  jobOpen: boolean; // 処理中のモーダルが開いている（紙吹雪を「OK」で閉じた後に出すため。B-045）
 }
 export const Ctx = createContext<AppCtx | null>(null);
 // 生成 AI の接続が確認できていないあいだは、AI を使う操作のボタン（ai）を押せなくする（FR-09）

@@ -136,6 +136,33 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toHaveCount(0);
 });
 
+test('AC-109 1. でチェックを済ませると 1 か所から紙吹雪が出て消え、再読み込みでは出ない。2. で最後の質問に答えると 2 か所から出る', async ({ page }) => {
+  const confetti = page.getByTestId('confetti');
+  await openAt(page, 1);
+  await expect(advanceBtn(page)).toBeDisabled();
+  await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+  await modalGone(page);
+  await expect(confetti).toHaveAttribute('data-spots', '1');
+  await expect(confetti).toHaveCount(0, { timeout: 5_000 });
+  await page.reload();
+  await expect(advanceBtn(page)).toBeEnabled();
+  await page.waitForTimeout(500);
+  await expect(confetti).toHaveCount(0);
+
+  await openAt(page, 2);
+  await page.getByTestId('density').getByRole('button').nth(0).click();
+  await modalGone(page);
+  await page.getByRole('button', { name: '質問を開始する' }).click();
+  const q = page.getByTestId('question');
+  for (let i = 0; i < 3; i++) {
+    await q.getByRole('button').first().click();
+    await q.getByRole('button', { name: '次へ' }).click();
+  }
+  await modalGone(page);
+  await expect(confetti).toHaveAttribute('data-spots', '2');
+  await expect(advanceBtn(page)).toBeEnabled();
+});
+
 test.describe('ログインと管理画面', () => {
   test('AC-23 ログアウトの後に戻ると、ログインの画面になる', async ({ page }) => {
     await loginPage(page, 'sato');

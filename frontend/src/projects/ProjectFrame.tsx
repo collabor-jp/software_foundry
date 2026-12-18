@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Phase, ProjectView, StepIntro } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Dialog, Stepper, useApp, AiBlocked } from '../components/ui';
@@ -20,7 +20,7 @@ export interface StepProps { p: ProjectView; reload: () => Promise<void>; }
 
 // SC-02 プロジェクトの中（共通の枠）
 export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
-  const { fail, navigate } = useApp();
+  const { fail, navigate, jobOpen } = useApp();
   const [p, setP] = useState<ProjectView | null>(null);
   const [folded, setFolded] = useState(false);
   const [confirm3, setConfirm3] = useState(false);
@@ -38,6 +38,25 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
     }
   }, [id, fail, navigate]);
   useEffect(() => { void reload(); return () => { window.dispatchEvent(new CustomEvent('factory:crumb', { detail: null })); }; }, [reload]);
+
+  // FR-104 canAdvance（バックエンドが判定）が同じステップのまま false から true に変わったら、紙吹雪を出す（B-045）
+  const prev = useRef<{ step: number; canAdvance: boolean } | null>(null);
+  const [pendingBurst, setPendingBurst] = useState<number | null>(null);
+  const [burst, setBurst] = useState<{ spots: number; key: number } | null>(null);
+  const endBurst = useCallback(() => setBurst(null), []);
+  useEffect(() => {
+    if (!p) return;
+    const was = prev.current;
+    prev.current = { step: p.step, canAdvance: p.canAdvance };
+    if (!p.canAdvance) setPendingBurst(null);
+    else if (was && was.step === p.step && !was.canAdvance && !p.readOnly && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) setPendingBurst(p.step);
+  }, [p]);
+  // 処理中のモーダルの後ろで出ると見えないため、「OK」で閉じてから出す
+  useEffect(() => {
+    if (pendingBurst === null || jobOpen) return;
+    setBurst({ spots: pendingBurst, key: Date.now() });
+    setPendingBurst(null);
+  }, [pendingBurst, jobOpen]);
 
   if (!p) return null;
 
@@ -94,7 +113,8 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
         {!folded && <p className="mb-0 mt-3 border-t border-line pt-3 text-[12px] text-sub">終えたステップには戻れません。前の状態に戻すときは、ヘッダーの「プロジェクトの管理」の「履歴」から戻します。</p>}
       </aside>
 
-      <section className="flex h-[calc(100vh-137px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white">
+      <section className="relative flex h-[calc(100vh-137px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white">
+        {burst && !manage && <Confetti key={burst.key} spots={burst.spots} onEnd={endBurst} />}
         {manage ? (
           <Manage p={p} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
         ) : (
@@ -145,6 +165,29 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
           <p className="mb-0 text-[13px] text-sub">足りない機能や細かい直しは、4. 要件定義・設計や 10→100 で足せます。</p>
         </Dialog>
       )}
+    </div>
+  );
+}
+
+const CONFETTI_COLORS = ['#298737', '#8BC34A', '#FFC107', '#FF7043', '#29B6F6', '#AB47BC'];
+const CONFETTI_PER_SPOT = 24;
+const CONFETTI_MS = 2500;
+
+// FR-104 枠の下端の、ステップの番号の数だけの箇所から紙吹雪を吹き出す。操作は止めず、読み上げない（B-045）
+function Confetti({ spots, onEnd }: { spots: number; onEnd: () => void }) {
+  useEffect(() => { const t = setTimeout(onEnd, CONFETTI_MS); return () => clearTimeout(t); }, [onEnd]);
+  const pieces = useMemo(() => Array.from({ length: spots * CONFETTI_PER_SPOT }, (_, i) => {
+    const angle = (Math.random() - 0.5) * 1.4;
+    const size = () => `${6 + Math.floor(Math.random() * 5)}px`;
+    return {
+      left: `${((Math.floor(i / CONFETTI_PER_SPOT) + 1) * 100) / (spots + 1)}%`, width: size(), height: size(),
+      background: CONFETTI_COLORS[i % CONFETTI_COLORS.length], animationDelay: `${Math.round(Math.random() * 120)}ms`,
+      '--dx': `${Math.round(Math.sin(angle) * 260)}px`, '--up': `${-Math.round(220 + Math.random() * 200)}px`, '--r': `${Math.round(360 + Math.random() * 540)}deg`,
+    };
+  }), [spots]);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden="true" data-testid="confetti" data-spots={spots}>
+      {pieces.map((s, i) => <span key={i} className="confetti-piece" style={s as CSSProperties} />)}
     </div>
   );
 }
