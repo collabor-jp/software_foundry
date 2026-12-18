@@ -58,7 +58,7 @@ export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }
 export interface PreviewView { url: string; }
-export interface FindingView extends Finding { editable: boolean; }
+export interface FindingView extends Finding { editable: boolean; categoryName: string | null; }
 export interface BacklogItem { no: string; text: string; }
 export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
 export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }

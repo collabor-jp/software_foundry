@@ -375,12 +375,15 @@ test.describe('5. アプリ作成', () => {
     await expect(ok).toBeEnabled();
   });
 
-  test('AC-57・AC-58・AC-59・AC-60 レビューの指摘はすべて修正、修正するで結果、テストは 2 種', async ({ page }) => {
+  test('AC-57・AC-58・AC-59・AC-60・AC-86 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストは 2 種', async ({ page }) => {
     await openAt(page, 'review');
     await page.getByRole('button', { name: 'レビューを始める' }).click();
     await modalGone(page);
     const table = page.getByTestId('findings-review');
     await expect(table.locator('tbody tr')).toHaveCount(3);
+    await expect(table.locator('thead th').first()).toHaveText('分類');
+    await expect(table.locator('tr[data-code="SR-1"] td').first()).toHaveText('セキュリティレビュー');
+    await expect(table.locator('tr[data-code="CR-2"] td').first()).toHaveText('コードレビュー');
     await expect(table.getByRole('radio', { name: '修正', exact: true, checked: true })).toHaveCount(3);
     await table.locator('tr[data-code="CR-5"]').getByRole('radio', { name: '修正しない' }).click();
     await page.getByRole('button', { name: '修正する' }).click();

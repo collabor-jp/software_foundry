@@ -134,7 +134,7 @@ function canAdvance(p: Project): boolean {
 
 function releaseView(p: Project, r: Release): ReleaseView {
   const first = !data.find<Release>('releases', { projectId: p.id }).some((x) => x.releasedAt);
-  const failing = roundFindings(p, 'test').filter((f) => f.isAcceptance && f.result === '直せませんでした').map((f) => ({ ...f, editable: false }));
+  const failing = roundFindings(p, 'test').filter((f) => f.isAcceptance && f.result === '直せませんでした').map((f) => ({ ...f, editable: false, categoryName: categoryOf(f) }));
   return { ...r, locked: true, failingAcceptance: failing, fileName: r.s3Key ? r.s3Key.split('/').pop() ?? '' : '',
     checkLabel: first ? '配布版を起動して確かめた' : '起動して、前の版のデータが残っていることを確かめた' };
 }
@@ -680,7 +680,12 @@ export function fixPreview(user: User, id: number, text: string): number {
 // ===== レビューとテスト（FR-71〜FR-76） =====
 export function findingsOf(user: User, id: number): FindingView[] {
   const p = getProject(user, id, false);
-  return [...roundFindings(p, 'review'), ...roundFindings(p, 'test')].map((f) => ({ ...f, editable: f.result === null && !f.isAcceptance }));
+  return [...roundFindings(p, 'review'), ...roundFindings(p, 'test')].map((f) => ({ ...f, editable: f.result === null && !f.isAcceptance, categoryName: categoryOf(f) }));
+}
+// B-030 レビューの指摘の分類の名前（番号の頭が SR ならセキュリティレビュー、それ以外はコードレビュー）
+function categoryOf(f: Finding): string | null {
+  if (f.kind !== 'review') return null;
+  return f.code.startsWith('SR') ? 'セキュリティレビュー' : 'コードレビュー';
 }
 function atStage(p: Project, s: number): void {
   if ((p.step !== 5 && p.step !== 6) || p.stage !== s) throw rule(MSG.E23);

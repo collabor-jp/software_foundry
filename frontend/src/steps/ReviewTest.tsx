@@ -40,10 +40,11 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }:
     <div>
       {list.length === 0 ? <Empty>指摘はありませんでした。</Empty> : (
         <table data-testid={`findings-${kind}`}>
-          <thead><tr><th className="w-20">番号</th><th>内容</th><th>理由</th><th className="w-64">対処</th></tr></thead>
+          <thead><tr>{kind === 'review' && <th className="w-44">分類</th>}<th className="w-20">番号</th><th>内容</th><th>理由</th><th className="w-64">対処</th></tr></thead>
           <tbody>
             {list.map((f) => (
               <tr key={f.id} data-code={f.code}>
+                {kind === 'review' && <td>{f.categoryName}</td>}
                 <td className="font-bold">{f.code}</td>
                 <td>{f.text}</td>
                 <td className="text-sub">{f.why}</td>
