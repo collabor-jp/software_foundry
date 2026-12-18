@@ -48,7 +48,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{goAdmin}}" style="border:none;background:{{navAdminBg}};color:{{navAdminFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">管理画面</button>
 <button onClick="{{goSettings}}" style="border:none;background:{{navSettingsBg}};color:{{navSettingsFg}};padding:8px 16px;border-radius:999px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px">設定</button>
 </nav>
-<div style="font-size:13px;color:#464D53;white-space:nowrap">{{me}}・今日 {{today}}</div>
+<div style="display:flex;align-items:center;gap:8px;white-space:nowrap"><span aria-hidden="true" style="width:32px;height:32px;border-radius:50%;background:#E7F5E9;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#237B31"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z"/></svg></span><div style="font-size:13px;line-height:1.3"><div style="font-weight:bold;color:#1A1C1E">{{me}}</div><div style="font-size:12px;color:#464D53">管理者</div></div></div>
 </div>
 </header>
 
@@ -209,12 +209,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:20px">
 <div style="border:2px dashed #B5B8BA;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
 <div style="font-weight:bold">アプリ原案 <span style="font-weight:normal;font-size:12px;color:#464D53">任意</span></div>
-<div style="font-size:12px;color:#464D53">Word・PDF・Markdown。いくつでも</div>
+<div style="font-size:12px;color:#464D53">Word・PDF・Markdown（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）</div>
 <button onClick="{{dropFile}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px;cursor:pointer;min-height:40px;font-size:13px;font-weight:bold">ファイルを選ぶ・ここにドロップ</button>
 </div>
 <div style="border:2px dashed #B5B8BA;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
 <div style="font-weight:bold">業務データ <span style="font-weight:normal;font-size:12px;color:#464D53">任意</span></div>
-<div style="font-size:12px;color:#464D53">Excel・CSV。いくつでも</div>
+<div style="font-size:12px;color:#464D53">Excel・CSV（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）</div>
 <button onClick="{{dropFile}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px;cursor:pointer;min-height:40px;font-size:13px;font-weight:bold">ファイルを選ぶ・ここにドロップ</button>
 </div>
 </div>
@@ -1208,8 +1208,8 @@ class Component extends DCLogic {
       setName: (e) => { const v = e.target.value; this.upd(p => { p.name = v; return p; }); },
       folderInvalid: folderErr ? 'true' : 'false', nameInvalid: nameErr ? 'true' : 'false',
       folderBorder: folderErr ? '#D91C0B' : '#B5B8BA', nameBorder: nameErr ? '#D91C0B' : '#B5B8BA',
-      folderHint: folderErr || '半角英数字と _・- だけ（空白・日本語は使わない）', folderHintFg: folderErr ? '#D91C0B' : '#464D53',
-      nameHint: nameErr || '空にしない。\\ / : * ? " < > | を含めない', nameHintFg: nameErr ? '#D91C0B' : '#464D53',
+      folderHint: folderErr || '半角英数字と _・- のみ（空白・日本語は利用不可）', folderHintFg: folderErr ? '#D91C0B' : '#464D53',
+      nameHint: nameErr || '\\ / : * ? " < > | は含められません', nameHintFg: nameErr ? '#D91C0B' : '#464D53',
       hasData: P.hasData, hasFiles: P.hasData || P.drafts.length > 0, noFiles: !P.hasData && P.drafts.length === 0,
       dropFile: () => { this.upd(p => { p.hasData = true; return this.addHist(p, 'ファイルを置いた'); }); this.say('（画面イメージ）例のファイルを置きました'); },
       ivDensity: P.iv === 'density', ivList: P.iv === 'list', ivAsking: P.iv === 'asking', ivDone: P.iv === 'done', hasAnswers: P.answers.length > 0,
