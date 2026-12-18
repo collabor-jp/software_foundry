@@ -37,3 +37,4 @@
 - API キーと GitHub のトークンは AWS Secrets Manager に置き、データベースには置き場の名前だけを持つ。画面と API の応答に API キーの値を出さない（BR-20）
 - バックアップと戻し方: データベースは毎日 1 回 S3 にバックアップし、30 日分残す【推測】。プロジェクトのファイルと履歴は、直すたびに GitHub に push する。戻し方は `docs/design-data-model.md` の「4.4. 取り込みと書き出しの規則」
 - 配布版のダウンロードは、S3 の期限付きの URL（15 分）で渡し、バケットは公開しない
+- ファクトリーと隔離のコンテナのイメージは ECR に置き、サーバーではダイジェスト（`@sha256:…`）で指定して取る。タグの付け替えで、確かめていないイメージが動くのを防ぐ。EC2 の IAM ロールには、ECR のそのリポジトリから取る権限（`ecr:GetAuthorizationToken`・`ecr:BatchGetImage`・`ecr:GetDownloadUrlForLayer`）だけを足し、push の権限は付けない（B-055）
