@@ -15,7 +15,7 @@
 | ファイルの受け取り | `multer`（メモリに置く） | multipart のアップロードを、ディスクに保存せずに受け取れる |
 | 業務データを読む | `exceljs` | .xlsx と .csv のシート・列の名前・行の数を読める |
 | アプリ原案を読む | `mammoth`（.docx）・`pdf-parse`（.pdf） | AI に渡す文字を取り出す |
-| AI サービス（Anthropic） | `@anthropic-ai/claude-agent-sdk` | Claude Code と同じエージェントの仕組みを API から使える【推測】（PRD 1.10.） |
+| AI サービス（Anthropic） | `@anthropic-ai/claude-agent-sdk` | Claude Code と同じエージェントの仕組みを API から使える |
 | AI サービス（AOAI） | `openai`（`AzureOpenAI`） | AOAI の API を呼ぶ。エージェントの繰り返しは `backend/src/ai/aoai.ts` に自前で書く【推測】 |
 | GitHub | `@octokit/rest` と git コマンド | リポジトリを作る（API）、コミット・push・前の状態に戻す（git） |
 | AWS | `@aws-sdk/client-s3`・`@aws-sdk/s3-request-presigner`・`@aws-sdk/client-codebuild`・`@aws-sdk/client-secrets-manager` | 配布版・バックアップ・期限付きの URL、配布版を作る、API キーを持つ |

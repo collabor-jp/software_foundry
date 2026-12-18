@@ -247,7 +247,7 @@ erDiagram
 | 配布版 ID | `id` | 整数 | 必須 | 主キー | 1 |
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
 | 版の番号 | `version` | 文字列 | 必須 | `vN.N.N`。プロジェクトの中で一意（BR-16） | v1.0.0 |
-| リリースする先 | `target` | 文字列 | 必須 | `windows`（`aws` は B-007） | windows |
+| リリースする先 | `target` | 文字列 | 必須 | `windows`（`aws` は B-039） | windows |
 | アプリの表示名・置き場・証明書・インストール先 | `displayName`・`bucket`・`certificate`・`installDir` | 文字列 | 必須・必須・任意・必須 | 作った後は変えない（BR-15） | 備品管理アプリ・factory-release・—・%LOCALAPPDATA%\Programs |
 | ファイル | `s3Key` | 文字列 | 任意 | 作った後に入る | releases/equipment_inventory/v1.0.0.exe |
 | ダウンロードした | `downloaded` | 真偽 | 必須 | — | 1 |
