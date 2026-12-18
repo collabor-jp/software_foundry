@@ -39,41 +39,44 @@ test('AC-02 管理者はほかの人のプロジェクトを読めるが変え�
   expect((await tanaka.patch(`/api/projects/${id}`, { data: { folder: 'x', appName: 'y' } })).status()).toBe(404);
 });
 
-test('AC-06 4. で 3 つにだけ ✓ を付けて進むと 422', async () => {
+test('AC-06 4. で 3 つ目の内容にいるときに進むと 422。最後の内容に進むと通る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 4);
   await done(api, await api.post(`/api/projects/${id}/specs`));
-  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/specs/${i}/check`, { data: { checked: true } }));
+  expect((await json<ProjectView>(await api.put(`/api/projects/${id}/reviews/specs/current`, { data: { index: 2 } }))).canAdvance).toBe(false);
   expect((await api.post(`/api/projects/${id}/advance`)).status()).toBe(422);
   expect((await project(api, id)).step).toBe(4);
+  expect((await json<ProjectView>(await api.put(`/api/projects/${id}/reviews/specs/current`, { data: { index: 3 } }))).canAdvance).toBe(true);
+  await json(await api.post(`/api/projects/${id}/advance`));
+  expect((await project(api, id)).step).toBe(5);
 });
 
-test('AC-07 ✓ のまま直接修正すると 422。提案を反映すると ✓ が外れる', async () => {
+test('AC-07 直接修正と提案の反映は通り、それぞれ履歴に残る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 4);
   await done(api, await api.post(`/api/projects/${id}/specs`));
-  await json(await api.put(`/api/projects/${id}/reviews/specs/0/check`, { data: { checked: true } }));
-  await json(await api.put(`/api/projects/${id}/reviews/specs/1/check`, { data: { checked: true } }));
-  const res = await api.put(`/api/projects/${id}/reviews/specs/1`, { data: { full: '## 1.6. 機能要件\n\n直した' } });
-  expect(res.status()).toBe(422);
-  expect((await res.json()).error).toBe('「内容を確認」の ✓ を外してから直してください');
-  await json(await api.put(`/api/projects/${id}/reviews/specs/1/check`, { data: { checked: false } }));
+  const history = async () => (await json<{ text: string }[]>(await api.get(`/api/projects/${id}/history`)))[0].text;
+  const saved = await json<ReviewItemView>(await api.put(`/api/projects/${id}/reviews/specs/1`, { data: { full: '## 1.6. 機能要件\n\n直した' } }));
+  expect(saved.full).toContain('直した');
+  expect(await history()).toBe('機能要件を直しました（直接内容を修正）');
   const job = await done(api, await api.post(`/api/projects/${id}/reviews/specs/1/proposals`, { data: { text: '返却の延長も入れる' } }));
   const proposal = job.result?.proposal as { id: number; changes: unknown[] };
   expect(proposal.changes.length).toBeGreaterThan(0);
-  await json(await api.put(`/api/projects/${id}/reviews/specs/1/check`, { data: { checked: true } }));
-  expect((await api.post(`/api/projects/${id}/reviews/specs/1/proposals/${proposal.id}/apply`)).status()).toBe(422);
-  await json(await api.put(`/api/projects/${id}/reviews/specs/1/check`, { data: { checked: false } }));
   const item = await json<ReviewItemView>(await api.post(`/api/projects/${id}/reviews/specs/1/proposals/${proposal.id}/apply`));
-  expect(item.checked).toBe(false);
   expect(item.full).toContain('返却の延長も入れる');
+  expect(await history()).toBe('機能要件を直しました（生成 AI に依頼: 返却の延長も入れる）');
+});
+
+test('AC-54 実装計画ができる前に「この実装計画で作る」を送ると 422', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 5);
+  expect((await api.post(`/api/projects/${id}/build`)).status()).toBe(422);
 });
 
 test('AC-08 プレビューを開くまで、直した後もう一度開くまで、動作確認（OK）は 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`/api/projects/${id}/plan`));
-  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
   await done(api, await api.post(`/api/projects/${id}/build`));
   expect((await api.post(`/api/projects/${id}/stage`, { data: { next: 'review' } })).status()).toBe(422);
   await json(await api.post(`/api/projects/${id}/preview/opened`));
@@ -508,7 +511,6 @@ test('AC-88 初版でプレビューが起動しなければ、直す行が足�
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`/api/projects/${id}/plan`));
-  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
   await json(await api.post('/api/test/fake', { data: { brokenBuilds: 1 } }));
   const j = await done(api, await api.post(`/api/projects/${id}/build`));
   const expected = ['アプリのコードの作成', 'プレビューの起動', 'プレビューの修正（1 回目）', 'プレビューの再起動（1 回目）'];
@@ -548,7 +550,6 @@ test('AC-84 アーカイブは作った人だけ、AI の処理中は 409、ア�
   expect((await (await login('yamamoto')).post(`/api/projects/${id}/archive`)).status()).toBe(403);
   // AI の処理中（初版を作るあいだは、プレビューのコンテナの起動を待つ）
   await done(api, await api.post(`/api/projects/${id}/plan`));
-  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
   const building = await api.post(`/api/projects/${id}/build`);
   expect((await api.post(`/api/projects/${id}/archive`)).status()).toBe(409);
   await done(api, building);

@@ -133,7 +133,6 @@ CREATE TABLE IF NOT EXISTS review_items (
   path TEXT NOT NULL,
   summary TEXT NOT NULL,
   points TEXT NOT NULL,
-  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
   UNIQUE (project_id, kind, idx)
 );
 CREATE TABLE IF NOT EXISTS proposals (
@@ -218,6 +217,9 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 // 処理数の列を足す（B-046）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'count')) db.exec('ALTER TABLE jobs ADD COLUMN count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0)');
+
+// 「内容を確認」の ✓ をなくした（B-054）。前のデータベースからも列を消す
+if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).some((x) => x.name === 'checked')) db.exec('ALTER TABLE review_items DROP COLUMN checked');
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen']);

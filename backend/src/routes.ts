@@ -122,8 +122,9 @@ const kindOf = (req: Request): ReviewKind => {
   return k;
 };
 api.get('/projects/:id/reviews/:kind', h((u, req) => store.reviewItems(u, id(req), kindOf(req))));
+// `/reviews/:kind/:index` より先に置く（index に current が当たらないように）
+api.put('/projects/:id/reviews/specs/current', h((u, req) => store.setSpecsPosition(u, id(req), req.body?.index)));
 api.put('/projects/:id/reviews/:kind/:index', h((u, req) => store.saveFull(u, id(req), kindOf(req), Number(req.params.index), req.body?.full)));
-api.put('/projects/:id/reviews/:kind/:index/check', h((u, req) => store.setReviewCheck(u, id(req), kindOf(req), Number(req.params.index), !!req.body?.checked)));
 api.post('/projects/:id/reviews/specs/:index/proposals', h((u, req) => store.propose(u, id(req), Number(req.params.index), req.body?.text)));
 api.post('/projects/:id/reviews/specs/:index/proposals/:proposalId/apply', h((u, req) => store.applyProposal(u, id(req), Number(req.params.index), id(req, 'proposalId'))));
 api.post('/projects/:id/reviews/plan/:index/fixes', h((u, req) => store.fixPlanItem(u, id(req), Number(req.params.index), req.body?.text)));

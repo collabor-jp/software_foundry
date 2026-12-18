@@ -111,11 +111,10 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   await json(await api.post(`/api/projects/${id}/advance`));
   if (target === 4) return id;
   await done(api, await api.post(`/api/projects/${id}/specs`));
-  for (let i = 0; i < 4; i++) await json(await api.put(`/api/projects/${id}/reviews/specs/${i}/check`, { data: { checked: true } }));
+  await json(await api.put(`/api/projects/${id}/reviews/specs/current`, { data: { index: 3 } })); // BR-06 最後の内容まで進む
   await json(await api.post(`/api/projects/${id}/advance`));
   if (target === 5) return id;
   await done(api, await api.post(`/api/projects/${id}/plan`));
-  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
   await done(api, await api.post(`/api/projects/${id}/build`));
   await json(await api.post(`/api/projects/${id}/preview/opened`));
   await json(await api.post(`/api/projects/${id}/stage`, { data: { next: 'review' } }));

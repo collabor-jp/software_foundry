@@ -25,7 +25,7 @@ export interface DataSheet { id: number; fileId: number; sheet: string; columns:
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
 export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
-export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
+export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
 export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; file?: string; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）。file: AI がこのファイルを編集し始めたら進める行（B-053）
@@ -54,7 +54,7 @@ export interface ProjectView extends Project {
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
 export interface InterviewView { density: Density | null; densityCounts: Record<Density, number>; questions: QuestionView[]; answered: number; total: number; left: number; }
-export interface ReviewItemView extends ReviewItem { full: string; locked: boolean; }
+export interface ReviewItemView extends ReviewItem { full: string; }
 export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }
@@ -84,6 +84,7 @@ export interface DesignSystemInput { designSystem: DesignSystem; }
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
+export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseInput { target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; }

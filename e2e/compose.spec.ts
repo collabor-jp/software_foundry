@@ -49,7 +49,6 @@ test.describe('AC-96 ファクトリーのコンテナ', () => {
     const api = page.request;
     const id = await driveTo(api, 5);
     await done(api, await api.post(`/api/projects/${id}/plan`));
-    for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
     await done(api, await api.post(`/api/projects/${id}/build`)); // AI の作業とプレビューのコンテナを、ホストの Docker で起動する
     await page.goto(`/projects/${id}`);
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);

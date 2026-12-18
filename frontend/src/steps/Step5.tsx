@@ -54,8 +54,7 @@ export function Step5({ p, reload }: StepProps) {
     );
   }
   if (p.stage === 0) {
-    const allChecked = items.length === 3 && items.every((i) => i.checked);
-    return <DocReview p={p} kind="plan" reload={async () => { await load(); await reload(); }} last={{ label: 'この実装計画で作る', onClick: build, disabled: busy || !allChecked || p.readOnly }} />;
+    return <DocReview p={p} kind="plan" reload={async () => { await load(); await reload(); }} last={{ label: 'この実装計画で作る', onClick: build, disabled: busy || p.readOnly }} />;
   }
   if (p.stage === 1) return <p className="text-sub">AI がアプリを作っています。終わるまでお待ちください。</p>;
   return <PreviewCheck p={p} reload={reload} text={text} setText={setText} onFix={fixPreview} onOk={ok} busy={busy} />;

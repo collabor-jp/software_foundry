@@ -32,9 +32,9 @@ const RELEASE_GUIDE = 'リリースする先のタブで必要な情報を入れ
 const GUIDES: string[][] = [[''],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
-  SPEC_TITLES.map((t, i) => `${t}を読み、業務に合っていれば「内容を確認」に ✓ を付けます。${i < 3 ? '✓ を付けると次の内容へ進めます。' : '4 つすべてに ✓ を付けると、次のステップへ進めます。'}`),
-  ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読み、それぞれ「内容を確認」に ✓ を付けます。3 つすべてに ✓ を付けたら、最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
-  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画のサマリを確かめます。直したいことがあれば「直接内容を修正」か「生成 AI に依頼」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
+  SPEC_TITLES.map((t, i) => `${t}を読みます。業務に合わないところがあれば「修正」を押して直します。${i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`),
+  ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「修正」を押して直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画のサマリを確かめます。直したいことがあれば「修正」を押して直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
 // ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
 const SAME_AS_5 = '5. と同じです';
 const INTROS: Omit<StepIntro, 'title'>[] = [
@@ -49,7 +49,7 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
     done: 'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）' },
   { summary: 'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。',
     flow: [{ name: '業務ルール', text: '守る決まりを確かめます' }, { name: '機能要件', text: 'アプリでできることを確かめます' }, { name: '受け入れ条件', text: '完成したと言える条件を確かめます' }, { name: '未決事項・【推測】', text: '決めていないことと、AI が推測したことを確かめます' }],
-    done: '4 つすべてに「内容を確認」の ✓ を付けたら' },
+    done: '最後の「未決事項・【推測】」まで進んだら' },
   { summary: 'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。',
     flow: [{ name: '実装計画', text: '作る機能・作らないもの・未決事項の扱いを確かめます' }, { name: 'アプリ作成', text: 'AI がアプリを作ります' }, { name: '動作確認', text: 'プレビューを開いて動きを確かめます' },
       { name: 'レビュー', text: 'AI がコードとセキュリティを確かめ、指摘を直します' }, { name: 'テスト', text: 'AI がテストを作って流し、通らないところを直します' }, { name: 'リリース', text: '配布版を作り、起動して確かめてからリリースします' }],
@@ -151,7 +151,7 @@ function canAdvance(p: Project): boolean {
     case 1: return p.checked && checkErrors(p).length === 0;
     case 2: { const q = data.find<Question>('questions', { projectId: p.id, scene: 'interview' }); return q.length > 0 && q.every((x) => x.answer !== null); }
     case 3: return p.protoVersion >= 1 && p.stage === 1;
-    case 4: { const r = data.find<ReviewItem>('review_items', { projectId: p.id, kind: 'specs' }); return r.length === 4 && r.every((x) => x.checked); }
+    case 4: return p.stage === 3 && data.count('review_items', { projectId: p.id, kind: 'specs' }) === 4; // BR-06 最後の内容まで進んだ
     default: {
       const rel = currentRelease(p);
       return p.stage === 5 && !!rel && !!rel.s3Key && rel.checked && (p.failingAcceptance === 0 || rel.acceptanceAck);
@@ -566,7 +566,7 @@ export function changeDesignSystem(user: User, id: number, ds: string): number {
 // ===== 4. 要件定義・設計と、5. の実装計画（FR-51〜FR-54・FR-61・FR-62） =====
 function writeItems(p: Project, kind: ReviewKind, items: { title: string; path: string; heading: string; summary: string; points: string[] }[]): void {
   data.remove('review_items', { projectId: p.id, kind });
-  items.forEach((it, idx) => data.insert('review_items', { projectId: p.id, kind, idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points, checked: false }));
+  items.forEach((it, idx) => data.insert('review_items', { projectId: p.id, kind, idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points }));
 }
 // B-053 要件定義書・設計書の作成で、AI が書くファイルごとの行
 const SPECS_READ = '企画書・プロトタイプ・業務データ・インタビュー記録の読み取り';
@@ -636,34 +636,31 @@ function atReview(p: Project, kind: ReviewKind): void {
 }
 export function reviewItems(user: User, id: number, kind: ReviewKind): ReviewItemView[] {
   getProject(user, id, false);
-  return data.find<ReviewItem>('review_items', { projectId: id, kind }, 'idx').map((it) => ({ ...it, full: itemFull(id, it), locked: it.checked }));
+  return data.find<ReviewItem>('review_items', { projectId: id, kind }, 'idx').map((it) => ({ ...it, full: itemFull(id, it) }));
 }
 export function saveFull(user: User, id: number, kind: ReviewKind, idx: number, full: string): ReviewItemView {
   const p = own(user, id);
   atReview(p, kind);
   const it = itemOf(p, kind, idx);
-  if (it.checked) throw rule(MSG.E24); // BR-07
   if (!(full ?? '').trim()) throw bad(MSG.E10, ['全文を空にはできません']);
   const [file, heading] = splitPath(it.path);
   ws.writeSection(id, file, heading, full);
-  data.update('review_items', { id: it.id }, { checked: false });
-  record(id, `${it.title}を直しました（直接内容を修正）`);
+  record(id, `${it.title}を直しました（直接内容を修正）`); // BR-07
   return reviewItems(user, id, kind)[idx];
 }
-export function setReviewCheck(user: User, id: number, kind: ReviewKind, idx: number, checked: boolean): ReviewItemView {
+// 4. の「前へ」「次へ」で、いま開いている内容を段階として記録する（BR-06。B-054）
+export function setSpecsPosition(user: User, id: number, index: unknown): ProjectView {
   const p = own(user, id);
-  atReview(p, kind);
-  const it = itemOf(p, kind, idx);
-  if (checked && idx > 0 && !itemOf(p, kind, idx - 1).checked) throw rule(MSG.E23, ['前の内容を先に確かめてください']);
-  data.update('review_items', { id: it.id }, { checked: !!checked });
-  if (kind === 'specs') patch(p, { stage: Math.min(checked ? idx + 1 : idx, 3) });
-  return reviewItems(user, id, kind)[idx];
+  at(p, 4);
+  if (typeof index !== 'number' || !Number.isInteger(index)) throw bad(MSG.E10, ['index は整数です']);
+  itemOf(p, 'specs', index);
+  patch(p, { stage: index });
+  return getProjectView(user, id);
 }
 export function propose(user: User, id: number, idx: number, ask: string): number {
   const p = own(user, id);
   at(p, 4);
   const it = itemOf(p, 'specs', idx);
-  if (it.checked) throw rule(MSG.E24);
   const a = (ask ?? '').trim();
   if (!a) throw bad(MSG.E10, ['業務に合わないところを入れてください']);
   return startJob({ projectId: id, kind: 'proposal', title: '修正内容の提案',
@@ -682,13 +679,9 @@ export function applyProposal(user: User, id: number, idx: number, proposalId: n
   const it = itemOf(p, 'specs', idx);
   const pr = data.findOne<Proposal>('proposals', { id: proposalId, reviewItemId: it.id });
   if (!pr || pr.status !== 'proposed') throw notFound(MSG.E06);
-  if (it.checked) throw rule(MSG.E24);
   const [file, heading] = splitPath(it.path);
   ws.writeSection(id, file, heading, ws.read(id, `.factory/proposals/${proposalId}.md`));
-  data.tx(() => {
-    data.update('proposals', { id: proposalId }, { status: 'applied' });
-    data.update('review_items', { id: it.id }, { checked: false }); // BR-07 反映したら ✓ を外す
-  });
+  data.update('proposals', { id: proposalId }, { status: 'applied' });
   record(id, `${it.title}を直しました（生成 AI に依頼: ${pr.ask}）`);
   return reviewItems(user, id, 'specs')[idx];
 }
@@ -709,7 +702,6 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
   const p = own(user, id);
   at(p, 5, [0]);
   const it = itemOf(p, 'plan', idx);
-  if (it.checked) throw rule(MSG.E24);
   const a = (ask ?? '').trim();
   if (!a) throw bad(MSG.E10, ['直したいことを入れてください']);
   return startJob({ projectId: id, kind: 'planFix', title: '実装計画の修正',
@@ -718,7 +710,6 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
       const out = await runAi(aiProject(p), { kind: 'sectionFix', title: it.title, section: itemFull(id, it), ask: a }, progress, `「${it.title}」の修正`);
       const [file, heading] = splitPath(it.path);
       ws.writeSection(id, file, heading, out.full!); // normalize で確かめた（BR-29）
-      data.update('review_items', { id: it.id }, { checked: false });
       record(id, `実装計画の${it.title}を直しました（生成 AI に依頼: ${a}）`);
       return {};
     } });
@@ -746,8 +737,7 @@ async function buildApp(p: Project, note: string, progress: Progress, aiLine: st
 export function build(user: User, id: number): number {
   const p = own(user, id);
   at(p, 5, [0]);
-  const items = data.find<ReviewItem>('review_items', { projectId: id, kind: 'plan' });
-  if (items.length !== 3 || !items.every((i) => i.checked)) throw rule(MSG.E23, ['3 つすべてに ✓ を付けてください']); // BR-08
+  if (data.count('review_items', { projectId: id, kind: 'plan' }) !== 3) throw rule(MSG.E23, ['実装計画ができていません']); // BR-08
   patch(p, { stage: 1 });
   return startJob({ projectId: id, kind: 'build', title: 'アプリの作成',
     lines: buildLines('アプリのコードの作成'),

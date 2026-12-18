@@ -1,62 +1,49 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { JobView, ProjectView, ProposalView, ReviewItemView, ReviewKind } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Check, Dialog, Stepper, Tabs, useApp } from '../components/ui';
+import { Button, Dialog, Stepper, Tabs, useApp } from '../components/ui';
+import { FixPanel } from './FixPanel';
 
-// 作った文書と計画を、全文・サマリのタブで見て、直接か生成 AI に頼んで直す（4. の 4 つの内容と 5. の実装計画で共通。FR-20）
+// 作った文書と計画を、全文・サマリのタブで読み、「修正」を押したときだけ直す（4. の 4 つの内容と 5. の実装計画で共通。FR-20。B-054）
 export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: ReviewKind; reload: () => Promise<void>; last: { label: string; onClick: () => void; disabled: boolean } }) {
   const { fail, run } = useApp();
   const [items, setItems] = useState<ReviewItemView[]>([]);
-  const [idx, setIdx] = useState(0);
+  // 4. はいまの内容を段階として持つ（BR-06）。5. の実装計画は画面だけの状態
+  const [idx, setIdx] = useState(kind === 'specs' ? p.stage : 0);
   const [view, setView] = useState<'full' | 'summary'>('summary');
-  const [how, setHow] = useState<'direct' | 'ai'>('direct');
-  const [full, setFull] = useState('');
-  const [ask, setAsk] = useState('');
+  const [editing, setEditing] = useState(false);
   const [proposal, setProposal] = useState<ProposalView | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tried, setTried] = useState(false);
 
   const load = useCallback(async () => {
-    try {
-      const list = await api.get<ReviewItemView[]>(`/projects/${p.id}/reviews/${kind}`);
-      setItems(list);
-      return list;
-    } catch (e) {
-      fail(e);
-      return [];
-    }
+    try { setItems(await api.get<ReviewItemView[]>(`/projects/${p.id}/reviews/${kind}`)); } catch (e) { fail(e); }
   }, [p.id, kind, fail]);
-  useEffect(() => {
-    void load().then((list) => {
-      const first = list.findIndex((i) => !i.checked);
-      setIdx(first < 0 ? Math.max(list.length - 1, 0) : first);
-    });
-  }, [load]);
+  useEffect(() => { void load(); }, [load]);
   const it = items[idx];
-  useEffect(() => { setFull(it?.full ?? ''); setTried(false); }, [it?.full, it?.id]);
   if (!it) return null;
 
   const after = async () => { await load(); await reload(); };
-  async function check(v: boolean) {
-    try { await api.put(`/projects/${p.id}/reviews/${kind}/${idx}/check`, { checked: v }); } catch (e) { fail(e); }
-    await after();
+  async function move(to: number) {
+    setIdx(to);
+    if (kind !== 'specs' || p.readOnly) return;
+    try { await api.put(`/projects/${p.id}/reviews/specs/current`, { index: to }); } catch (e) { fail(e); }
+    await reload();
   }
-  async function saveFull() {
-    setTried(true);
-    if (!full.trim()) return;
+  async function saveFull(full: string) {
     setBusy(true);
     try {
       await api.put(`/projects/${p.id}/reviews/${kind}/${idx}`, { full });
+      setEditing(false);
     } catch (e) { fail(e); }
     setBusy(false);
     await after();
   }
-  async function askAi() {
+  async function askAi(ask: string) {
     setBusy(true);
-    const r = await run(kind === 'specs' ? '修正内容の提案' : '実装計画の修正', () => api.post(`/projects/${p.id}/reviews/${kind}/${idx}/${kind === 'specs' ? 'proposals' : 'fixes'}`, { text: ask.trim() }));
+    const r = await run(kind === 'specs' ? '修正内容の提案' : '実装計画の修正', () => api.post(`/projects/${p.id}/reviews/${kind}/${idx}/${kind === 'specs' ? 'proposals' : 'fixes'}`, { text: ask }));
     setBusy(false);
     if (r && kind === 'specs') setProposal(((r as JobView).result?.proposal as ProposalView) ?? null);
-    else if (r) setAsk('');
+    else if (r) setEditing(false);
     await after();
   }
   async function apply() {
@@ -65,7 +52,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
     try {
       await api.post(`/projects/${p.id}/reviews/specs/${idx}/proposals/${proposal.id}/apply`);
       setProposal(null);
-      setAsk('');
+      setEditing(false);
     } catch (e) { fail(e); }
     setBusy(false);
     await after();
@@ -74,7 +61,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
   const isLast = idx === items.length - 1;
   return (
     <div className="rounded-xl border border-line p-5" data-testid={`review-${kind}`}>
-      {kind === 'plan' && <div className="mb-3"><Stepper small names={items.map((i) => i.title)} current={idx} done={(i) => items[i].checked} /></div>}
+      {kind === 'plan' && <div className="mb-3"><Stepper small names={items.map((i) => i.title)} current={idx} done={(i) => i < idx} /></div>}
       <div className="mb-2 flex items-center justify-between">
         <h3 className="m-0 text-[17px]">{it.title}</h3>
         <span className="text-sub">{idx + 1} / {items.length}</span>
@@ -88,29 +75,17 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
           </>
         ) : <div className="whitespace-pre-wrap">{it.full}</div>}
       </div>
-      <Tabs label="直し方" value={how} onChange={setHow} tabs={[{ key: 'direct', label: '直接内容を修正' }, { key: 'ai', label: '生成 AI に依頼' }]} />
-      <div className="mt-3">
-        {how === 'direct' ? (
-          <div>
-            <textarea rows={6} value={full} onChange={(e) => setFull(e.target.value)} disabled={it.locked} aria-label="全文" aria-invalid={tried && !full.trim()} />
-            {tried && !full.trim() && <span className="text-[13px] text-error">全文を空にはできません</span>}
-            <div className="mt-2 flex justify-end"><Button variant="secondary" disabled={it.locked || busy || full === it.full} onClick={saveFull}>保存する</Button></div>
-          </div>
-        ) : (
-          <div>
-            <textarea rows={kind === 'specs' ? 2 : 3} value={ask} onChange={(e) => setAsk(e.target.value)} disabled={it.locked} aria-label={kind === 'specs' ? '業務に合わないところ' : '実装計画で直したいこと'}
-              placeholder={kind === 'specs' ? '業務に合わないところを書きます' : '実装計画で直したいことを書きます'} />
-            <div className="mt-2 flex justify-end"><Button ai variant="secondary" disabled={it.locked || busy || !ask.trim()} onClick={askAi}>{kind === 'specs' ? '修正内容を提案' : '計画の修正'}</Button></div>
-          </div>
-        )}
-        {it.locked && <p className="mb-0 mt-1 text-[12px] text-sub">直すときは「内容を確認」の ✓ を外します。</p>}
-      </div>
+      {editing && (
+        <FixPanel key={it.id} original={it.full} fullLabel="全文" busy={busy} onSave={saveFull} onAsk={askAi} onCancel={() => setEditing(false)}
+          askLabel={kind === 'specs' ? '業務に合わないところ' : '実装計画で直したいこと'} askRows={kind === 'specs' ? 2 : 3}
+          askPlaceholder={kind === 'specs' ? '業務に合わないところを書きます' : '実装計画で直したいことを書きます'} askButton={kind === 'specs' ? '修正内容を提案' : '計画の修正'} />
+      )}
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-        <Check label="内容を確認" checked={it.checked} onChange={check} disabled={p.readOnly} />
+        <div>{!editing && <Button variant="secondary" onClick={() => setEditing(true)} disabled={p.readOnly}>修正</Button>}</div>
         <div className="flex gap-2">
-          <Button variant="gray" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>前へ</Button>
-          {isLast ? <Button onClick={last.onClick} disabled={last.disabled}>{last.label}</Button>
-            : <Button onClick={() => setIdx(idx + 1)} disabled={!it.checked}>次へ</Button>}
+          <Button variant="gray" disabled={idx === 0 || editing} onClick={() => move(idx - 1)}>前へ</Button>
+          {isLast ? <Button onClick={last.onClick} disabled={last.disabled || editing}>{last.label}</Button>
+            : <Button onClick={() => move(idx + 1)} disabled={editing}>次へ</Button>}
         </div>
       </div>
       {proposal && (
@@ -125,7 +100,6 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
               </div>
             </div>
           ))}
-          <p className="mb-0 text-[13px] text-warn-text">反映すると、この内容の「確かめた」の ✓ は外れます。</p>
         </Dialog>
       )}
     </div>

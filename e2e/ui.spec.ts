@@ -520,7 +520,7 @@ test('AC-104 確認のダイアログは、いまの版のプロトタイプを�
 });
 
 test.describe('4. 要件定義・設計', () => {
-  test('AC-75・AC-50・AC-51・AC-52 タブ・✓ で次へ・最後は進むボタン・保存は履歴に・提案の反映しない', async ({ page }) => {
+  test('AC-75・AC-116・AC-50・AC-51・AC-52 タブ・修正とキャンセル・次へ・最後は進むボタン・保存は履歴に・提案の反映しない', async ({ page }) => {
     const { api, id } = await openAt(page, 4);
     await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
     await modalGone(page);
@@ -529,10 +529,23 @@ test.describe('4. 要件定義・設計', () => {
     await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
     await tabs.nth(0).click();
     await expect(page.getByTestId('doc-body')).toContainText('BR-01');
+    // AC-116 はじめは直し方を出さず、「修正」で出す。「キャンセル」で書いたことを捨てて戻る
+    const fix = page.getByRole('button', { name: '修正', exact: true });
+    await expect(page.getByRole('tablist', { name: '直し方' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '次へ' })).toBeEnabled();
+    await fix.click();
+    await expect(page.getByRole('tab', { name: '生成 AI に依頼' })).toHaveAttribute('aria-selected', 'true');
+    await expect(fix).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '前へ' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '次へ' })).toBeDisabled();
+    await page.getByLabel('業務に合わないところ').fill('取り消す文');
+    await page.getByRole('button', { name: 'キャンセル' }).click();
+    await expect(page.getByRole('tablist', { name: '直し方' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '次へ' })).toBeEnabled();
+    await fix.click();
+    await expect(page.getByLabel('業務に合わないところ')).toHaveValue('');
     // 提案を「反映しない」と内容は変わらない
     const before = await page.getByTestId('doc-body').innerText();
-    await page.getByRole('tab', { name: '生成 AI に依頼' }).click();
     await page.getByLabel('業務に合わないところ').fill('廃棄も入れる');
     await page.getByRole('button', { name: '修正内容を提案' }).click();
     const dlg = page.getByRole('dialog', { name: '修正内容の提案' });
@@ -547,20 +560,20 @@ test.describe('4. 要件定義・設計', () => {
     await expect(page.getByTestId('doc-body')).toContainText('BR-04 | 壊れた備品は貸し出さない');
     const hist = await (await api.get(`/api/projects/${id}/history`)).json() as { text: string }[];
     expect(hist[0].text).toBe('業務ルールを直しました（直接内容を修正）');
-    for (let i = 0; i < 3; i++) {
-      await page.getByLabel('内容を確認').click();
-      await page.getByRole('button', { name: '次へ' }).click();
-    }
+    await expect(page.getByRole('tablist', { name: '直し方' })).toHaveCount(0); // 保存すると読む形に戻る
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '次へ' }).click();
     await expect(page.getByRole('heading', { name: '未決事項・【推測】' })).toBeVisible();
     await expect(page.getByRole('button', { name: '次へ' })).toHaveCount(0);
+    await expect(advanceBtn(page)).toBeEnabled();
+    await fix.click();
     await expect(advanceBtn(page)).toBeDisabled();
-    await page.getByLabel('内容を確認').click();
+    await page.getByRole('button', { name: 'キャンセル' }).click();
     await expect(advanceBtn(page)).toBeEnabled();
   });
 });
 
 test.describe('5. アプリ作成', () => {
-  test('AC-53・AC-54・AC-55・AC-56 実装計画の小さな Stepper、3 つの ✓ まで作れない、作ると動作確認、プレビューは別のタブ', async ({ page, context }) => {
+  test('AC-53・AC-54・AC-55・AC-56 実装計画の小さな Stepper、最後の内容まで作るボタンが出ない、作ると動作確認、プレビューは別のタブ', async ({ page, context }) => {
     const { id } = await openAt(page, 5);
     await page.getByRole('button', { name: '実装計画を立てる' }).click();
     await expect(page.getByTestId('job-modal')).toBeVisible();
@@ -569,13 +582,11 @@ test.describe('5. アプリ作成', () => {
     await expect(page.getByTestId('mini-stepper')).toContainText('作る機能');
     await expect(page.getByTestId('mini-stepper')).toContainText('作らないもの');
     await expect(page.getByTestId('mini-stepper')).toContainText('未決事項の扱い');
+    const build = page.getByRole('button', { name: 'この実装計画で作る' });
     for (let i = 0; i < 2; i++) {
-      await page.getByLabel('内容を確認').click();
+      await expect(build).toHaveCount(0);
       await page.getByRole('button', { name: '次へ' }).click();
     }
-    const build = page.getByRole('button', { name: 'この実装計画で作る' });
-    await expect(build).toBeDisabled();
-    await page.getByLabel('内容を確認').click();
     await expect(build).toBeEnabled();
     await build.click();
     await modalGone(page);
@@ -675,7 +686,8 @@ test.describe('6. アプリ改善', () => {
     await modalGone(page);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('計画を承認する');
     await expect(page.getByTestId('backlog')).toHaveCount(0);
-    await page.getByRole('tab', { name: '生成 AI に依頼' }).click();
+    await page.getByRole('button', { name: '修正', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'この計画で進める' })).toBeDisabled();
     await page.getByLabel('計画で直したいこと').fill('写真は 3 枚までにする');
     await page.getByRole('button', { name: '計画の修正' }).click();
     await modalGone(page);
@@ -992,7 +1004,6 @@ test('AC-94 管理者にだけ「管理画面」（利用状況・コンソー�
 async function openBuilt(page: Page) {
   const { api, id } = await openAt(page, 5);
   await done(api, await api.post(`/api/projects/${id}/plan`));
-  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
   await done(api, await api.post(`/api/projects/${id}/build`));
   await page.reload();
   await expect(page.getByRole('button', { name: 'プレビューを開く ↗' })).toBeVisible();
@@ -1025,10 +1036,10 @@ test('AC-80 プレビューは 1 回だけの合言葉なしでは開けず、�
 test('AC-82 AI が作ったアプリが起動しないときは、ログを渡して直させ、プレビューを開くと画面が出る', async ({ page, context }) => {
   const { api, id } = await openAt(page, 5);
   await done(api, await api.post(`/api/projects/${id}/plan`));
-  for (let i = 0; i < 3; i++) await json(await api.put(`/api/projects/${id}/reviews/plan/${i}/check`, { data: { checked: true } }));
   await page.reload();
   await json(await api.post('/api/test/fake', { data: { brokenBuilds: 1 } }));
   await api.delete('/api/test/fake/calls');
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '次へ' }).click(); // BR-08 最後の内容で出る
   await page.getByRole('button', { name: 'この実装計画で作る' }).click();
   await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認', { timeout: 90_000 });
   await expect(page.getByTestId('job-modal')).toHaveCount(0);

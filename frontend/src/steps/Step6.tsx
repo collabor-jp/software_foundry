@@ -3,6 +3,7 @@ import type { BacklogView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Check, Dialog, Req, Tabs, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
+import { FixPanel } from './FixPanel';
 import { openPreview } from './Step5';
 
 // SC-11 6. アプリ改善
@@ -73,25 +74,25 @@ function PlanStage({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const imp = p.currentImprovement;
   const [view, setView] = useState<'full' | 'summary'>('summary');
-  const [how, setHow] = useState<'direct' | 'ai'>('direct');
-  const [full, setFull] = useState(imp?.planFull ?? '');
-  const [ask, setAsk] = useState('');
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setFull(imp?.planFull ?? ''); }, [imp?.planFull]);
   if (!imp) return null;
   const lines = imp.planFull.split('\n');
 
-  async function save() {
+  async function save(full: string) {
     setBusy(true);
-    try { await api.put(`/projects/${p.id}/improvements/${imp?.id}/plan`, { full }); } catch (e) { fail(e); }
+    try {
+      await api.put(`/projects/${p.id}/improvements/${imp?.id}/plan`, { full });
+      setEditing(false);
+    } catch (e) { fail(e); }
     setBusy(false);
     await reload();
   }
-  async function fix() {
+  async function fix(ask: string) {
     setBusy(true);
-    const r = await run('改善の計画の修正', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/plan/fixes`, { text: ask.trim() }));
+    const r = await run('改善の計画の修正', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/plan/fixes`, { text: ask }));
     setBusy(false);
-    if (r) setAsk('');
+    if (r) setEditing(false);
     await reload();
   }
   async function approve() {
@@ -109,20 +110,13 @@ function PlanStage({ p, reload }: StepProps) {
       <div className="my-3 rounded-lg bg-bg p-4" data-testid="plan-body">
         {view === 'summary' ? <ul className="m-0">{lines.slice(1).map((l) => <li key={l}>{l.replace(/^\d+\.\s*/, '')}</li>)}</ul> : <div className="whitespace-pre-wrap">{imp.planFull}</div>}
       </div>
-      <Tabs label="直し方" value={how} onChange={setHow} tabs={[{ key: 'direct', label: '直接内容を修正' }, { key: 'ai', label: '生成 AI に依頼' }]} />
-      <div className="mt-3">
-        {how === 'direct' ? (
-          <><textarea rows={6} value={full} onChange={(e) => setFull(e.target.value)} aria-label="計画の全文" aria-invalid={!full.trim()} />
-            {!full.trim() && <span className="text-[13px] text-error">全文を空にはできません</span>}
-            <div className="mt-2 flex justify-end"><Button variant="secondary" onClick={save} disabled={busy || !full.trim() || full === imp.planFull}>保存する</Button></div></>
-        ) : (
-          <><textarea rows={3} value={ask} onChange={(e) => setAsk(e.target.value)} aria-label="計画で直したいこと" />
-            <div className="mt-2 flex justify-end"><Button ai variant="secondary" onClick={fix} disabled={busy || !ask.trim()}>計画の修正</Button></div></>
-        )}
-      </div>
+      {editing && <FixPanel original={imp.planFull} fullLabel="計画の全文" askLabel="計画で直したいこと" askRows={3} askButton="計画の修正" busy={busy} onSave={save} onAsk={fix} onCancel={() => setEditing(false)} />}
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-        <span className="text-[13px] text-sub">計画を {imp.planFixes} 回直しました（履歴に残っています）</span>
-        <Button ai onClick={approve} disabled={busy || p.readOnly}>この計画で進める</Button>
+        <div className="flex items-center gap-3">
+          {!editing && <Button variant="secondary" onClick={() => setEditing(true)} disabled={p.readOnly}>修正</Button>}
+          <span className="text-[13px] text-sub">計画を {imp.planFixes} 回直しました（履歴に残っています）</span>
+        </div>
+        <Button ai onClick={approve} disabled={busy || editing || p.readOnly}>この計画で進める</Button>
       </div>
     </div>
   );
