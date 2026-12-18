@@ -153,7 +153,7 @@ software_foundry/
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
 | `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102・AC-106・AC-108・AC-110・AC-112・AC-115  |
-| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-115  |
+| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116  |
 | `e2e/perf.spec.ts` | AC-68 |
 | `tsc --noEmit` / `npm run build` | AC-72 |
 | `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96 |

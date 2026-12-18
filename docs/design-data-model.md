@@ -101,7 +101,7 @@ erDiagram
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
 | 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
-| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02） | 1 |
+| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。4. では、いま開いている内容（「前へ」「次へ」で記録する。B-054） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
@@ -185,7 +185,6 @@ erDiagram
 | ファイル | `path` | 文字列 | 必須 | 全文を持つリポジトリのファイル（と見出し） | docs/PRD.md#1.6. |
 | サマリ | `summary` | 文字列 | 必須 | まとめの文 | 初版で作る機能は 4 つです… |
 | 確かめる点 | `points` | 文字列 | 必須 | JSON の文字列の配列 | ["備品を貸し出す", "…"] |
-| 内容を確認 | `checked` | 真偽 | 必須 | BR-07 | 0 |
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
@@ -404,7 +403,6 @@ CREATE TABLE review_items (
   path TEXT NOT NULL,
   summary TEXT NOT NULL,
   points TEXT NOT NULL,
-  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
   UNIQUE (project_id, kind, idx)
 );
 
@@ -525,7 +523,7 @@ export interface DataSheet { id: number; fileId: number; sheet: string; columns:
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
 export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
-export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; checked: boolean; }
+export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
 export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）
@@ -554,7 +552,7 @@ export interface StepIntro { title: string; summary: string; flow: { name: strin
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
 export interface InterviewView { density: Density | null; densityCounts: Record<Density, number>; questions: QuestionView[]; answered: number; total: number; left: number; }
-export interface ReviewItemView extends ReviewItem { full: string; locked: boolean; }
+export interface ReviewItemView extends ReviewItem { full: string; }
 export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }
@@ -584,6 +582,7 @@ export interface DesignSystemInput { designSystem: DesignSystem; }
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
+export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseInput { target: 'windows'; displayName: string; bucket: string; certificate: string | null; installDir: string; }
@@ -637,7 +636,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 終えたステップ（`stepsDone`） | `step` より小さいステップは完了 | SC-01・SC-02 |
 | 密度ごとの質問の数（`densityCounts`） | 1. のチェックで AI が見積もった、分からない項目の数から求める（最小 ≤ 標準 ≤ しっかり） | SC-04 |
 | 残りの質問の数（`left`） | 質問の数 − 答えた数 | SC-04 |
-| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. はチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は 4 つすべて ✓、5.・6. はリリースの段階で `checked` の配布版があり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
+| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. はチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階で `checked` の配布版があり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
 | 読むだけ（`readOnly`） | 開いた人が作った人でなく、管理者のとき | SC-02 |
 | 次の版の番号（`nextVersion`） | 初めては v1.0.0。それ以降は、最後の版の 2 けた目を 1 つ上げ、3 けた目を 0 にする（BR-16） | SC-10 |
 | ステップの時間（`hours`） | プロジェクト・ステップごとの `endedAt − startedAt` の合計（時間、小数 1 けた）。`endedAt` が空の行があれば進行中 | SC-13 |

@@ -218,7 +218,7 @@ sequenceDiagram
 | 25 | `POST /api/projects/:id/specs/answers` | 4. の足りない業務の判断に答える（2. と同じ答え方。BR-28・BR-30） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
 | 26 | `GET /api/projects/:id/reviews/:kind` | 4. の内容・5. の実装計画（`kind` は `specs`・`plan`） | — | 200 `ReviewItemView[]` | 404 |
 | 27 | `PUT /api/projects/:id/reviews/:kind/:index` | 直接内容を修正（全文を保存） | `FullTextInput` | 200 `ReviewItemView` | 400・403・422 |
-| 28 | `PUT /api/projects/:id/reviews/:kind/:index/check` | 内容を確認の ✓ | `CheckInput` | 200 `ReviewItemView` | 403・422 |
+| 28 | `PUT /api/projects/:id/reviews/specs/current` | 4. の「前へ」「次へ」で、いまの内容を記録する（段階。BR-06。B-054） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422 |
 | 29 | `POST /api/projects/:id/reviews/specs/:index/proposals` | 修正内容を提案（Before / After） | `FixInput` | 202 `JobRef`（結果は `ProposalView`） | 400・403・409・422 |
 | 30 | `POST /api/projects/:id/reviews/specs/:index/proposals/:proposalId/apply` | OK。反映する | — | 200 `ReviewItemView` | 403・404・422 |
 | 31 | `POST /api/projects/:id/reviews/plan/:index/fixes` | 計画の修正（実装計画） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
