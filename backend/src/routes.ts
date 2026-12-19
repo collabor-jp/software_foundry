@@ -136,6 +136,7 @@ api.post('/projects/:id/plan', h((u, req) => store.makePlan(u, id(req))));
 api.post('/projects/:id/build', h((u, req) => store.build(u, id(req))));
 api.post('/projects/:id/preview/opened', h((u, req) => store.openPreview(u, id(req))));
 api.post('/projects/:id/preview/fixes', h((u, req) => store.fixPreview(u, id(req), req.body?.text)));
+api.post('/projects/:id/review/skip', h((u, req) => store.skipReview(u, id(req))));
 api.post('/projects/:id/review', h((u, req) => store.startReview(u, id(req), req.body ?? {})));
 api.post('/projects/:id/tests', h((u, req) => store.startTests(u, id(req), req.body?.tests, !!req.body?.limited)));
 api.post('/projects/:id/tests/run', h((u, req) => store.runTests(u, id(req))));

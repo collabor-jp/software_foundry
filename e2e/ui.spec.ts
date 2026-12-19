@@ -906,6 +906,22 @@ test.describe('6. アプリ改善', () => {
     expect((await project(api, id)).releasedVersion).toBe('v1.0.0');
   });
 
+  test('AC-165 6. のレビューで「スキップ」を押し、確認のダイアログで「スキップする」とテストに進み、リリースの段階に注意が出る', async ({ page }) => {
+    test.setTimeout(180_000);
+    const { api, id } = await openAt(page, 6);
+    const imp = await improve(api, id, 'B-001');
+    await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+    await page.reload();
+    await page.getByRole('button', { name: 'スキップ（テストへ進む）' }).click();
+    const d = page.getByRole('dialog', { name: 'レビューのスキップ' });
+    await expect(d).toContainText('コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。');
+    await d.getByRole('button', { name: 'スキップする' }).click();
+    await expect(page.getByRole('button', { name: 'テストの作成' })).toBeVisible();
+    await reviewAndTest(api, id, 0, 'release');
+    await page.reload();
+    await expect(page.getByTestId('review-skipped')).toHaveText('この版はレビューを省いています（6. のレビューをスキップしました）');
+  });
+
   test('AC-160 6. のレビューで対象を選べ、0 にすると始められない。セキュリティだけ・いまの修正だけで始めると SR の指摘だけ', async ({ page }) => {
     test.setTimeout(180_000);
     const { api, id } = await openAt(page, 6);

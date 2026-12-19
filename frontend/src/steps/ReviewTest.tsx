@@ -85,6 +85,7 @@ export function ReviewStage({ p, reload }: StepProps) {
   const canPick = p.step === 6;
   const [kinds, setKinds] = useState<ReviewTarget[]>(['code', 'security']);
   const [range, setRange] = useState<ReviewRange>('release');
+  const [skipping, setSkipping] = useState(false);
   const toggle = (k: ReviewTarget, on: boolean) => setKinds((ks) => (on ? [...ks, k] : ks.filter((x) => x !== k)));
 
   async function start() {
@@ -92,6 +93,12 @@ export function ReviewStage({ p, reload }: StepProps) {
     await run('レビュー', () => api.post(`/projects/${p.id}/review`, canPick ? { kinds, range } : {}));
     setBusy(false);
     await load();
+    await reload();
+  }
+  // BR-12 6. は、レビューを始める前ならスキップしてテストに進める（B-095）
+  async function skip() {
+    setSkipping(false);
+    try { await api.post(`/projects/${p.id}/review/skip`); } catch (e) { fail(e); }
     await reload();
   }
   async function next() {
@@ -121,8 +128,16 @@ export function ReviewStage({ p, reload }: StepProps) {
               </fieldset>
             )}
           </div>
-          <Button ai onClick={start} disabled={busy || p.readOnly || (canPick && kinds.length === 0)}>レビューを始める</Button>
+          <div className="flex items-start gap-2">
+            {canPick && <Button variant="secondary" onClick={() => setSkipping(true)} disabled={busy || p.readOnly}>スキップ（テストへ進む）</Button>}
+            <Button ai onClick={start} disabled={busy || p.readOnly || (canPick && kinds.length === 0)}>レビューを始める</Button>
+          </div>
         </div>
+      )}
+      {skipping && (
+        <Dialog title="レビューのスキップ" actions={<><Button variant="secondary" onClick={() => setSkipping(false)}>やめる</Button><Button onClick={skip}>スキップする</Button></>}>
+          <p className="my-0">コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。</p>
+        </Dialog>
       )}
       {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} />}
     </div>

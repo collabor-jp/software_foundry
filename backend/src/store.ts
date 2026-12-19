@@ -464,7 +464,7 @@ export function advance(user: User, id: number): ProjectView {
         endTime(id);
       } else endTime(id);
       startTime(id, 6);
-      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false, previewOpened: false });
+      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, reviewRound: 0, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false, previewOpened: false });
     } else {
       endTime(id);
       startTime(id, p.step + 1);
@@ -980,6 +980,16 @@ export function startReview(user: User, id: number, input: ReviewInput = {}): nu
       return {};
     } });
 }
+// BR-12 6. のレビューは、始める前ならスキップしてテストに進める。テストと 5. のレビューは省けない（B-095）
+export function skipReview(user: User, id: number): ProjectView {
+  const p = own(user, id);
+  atStage(p, 3);
+  if (p.step !== 6) throw rule(MSG.E23, ['5. のレビューは省けません']); // BR-10
+  if (p.reviewRound) throw rule(MSG.E23, ['レビューを始めた後はスキップできません。指摘を対処してください']);
+  patch(p, { stage: 4, reviewSkipped: true });
+  record(id, 'レビューをスキップしました');
+  return getProjectView(user, id);
+}
 export function startTests(user: User, id: number, tests: string[], limited: boolean): number {
   const p = own(user, id);
   atStage(p, 4);
@@ -1201,7 +1211,7 @@ export function skipRelease(user: User, id: number): ProjectView {
     for (const i of done) data.update('improvements', { id: i.id }, { status: 'pending' });
     endTime(id, { step: 6 });
     startTime(id, 6);
-    patch(p, { stage: 0, previewOpened: false, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false, failingAcceptance: 0 });
+    patch(p, { stage: 0, previewOpened: false, reviewRound: 0, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false, failingAcceptance: 0 });
   });
   record(id, `リリースをスキップしました（${done.map((i) => i.backlogNo).join('・')} は次のリリースでまとめて出します）`);
   return getProjectView(user, id);
@@ -1324,7 +1334,7 @@ export function nextImprovement(user: User, id: number, impId: number, next: str
   if (!i.checked) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
   data.tx(() => {
     data.update('improvements', { id: i.id }, { next });
-    if (next === 'review') patch(p, { stage: 3, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false });
+    if (next === 'review') patch(p, { stage: 3, reviewRound: 0, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false });
     else {
       data.update('improvements', { id: i.id }, { status: 'pending' });
       endTime(id, { step: 6 });

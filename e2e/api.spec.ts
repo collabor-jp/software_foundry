@@ -273,6 +273,27 @@ test('AC-160 6. で「セキュリティのレビュー」だけを選ぶと SR 
   expect((await reviewCall(api, id))?.prompt).toContain('"kinds":["security"]');
 });
 
+test('AC-165 6. のレビューは始める前ならスキップでき、テストに進み、リリースの段階で省いたことが分かる。始めた後と 5. では 422', async () => {
+  test.setTimeout(240_000);
+  const api = await login('sato');
+  const five = await driveTo(api, 'review');
+  expect((await api.post(`api/projects/${five}/review/skip`)).status()).toBe(422);
+  const id = await toReview6(api);
+  const p = await json<ProjectView>(await api.post(`api/projects/${id}/review/skip`));
+  expect(p).toMatchObject({ stage: 4, reviewSkipped: true, reviewRound: 0 });
+  // テストは省けない
+  expect((await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } })).status()).toBe(422);
+  await reviewAndTest(api, id, 0, 'release');
+  expect((await project(api, id)).reviewSkipped).toBe(true);
+  await release(api, id);
+  expect((await project(api, id)).reviewSkipped).toBe(false);
+  // 始めた後はスキップできない
+  const imp = await improve(api, id, 'B-002');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await done(api, await api.post(`api/projects/${id}/review`));
+  expect((await api.post(`api/projects/${id}/review/skip`)).status()).toBe(422);
+});
+
 test('AC-161 5. でレビューの対象を片方だけ、または範囲を送ると 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 'review');

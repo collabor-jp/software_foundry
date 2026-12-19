@@ -66,6 +66,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
 
   return (
     <div>
+      {p.reviewSkipped && <div className="mb-3 text-[13px] font-bold text-warn-text" data-testid="review-skipped">この版はレビューを省いています（6. のレビューをスキップしました）</div>}
       {p.failingAcceptance > 0 && (
         <div className="mb-4 rounded-xl border-2 border-warn bg-[#FFF8F0] p-4" data-testid="failing-acceptance">
           <div className="font-bold text-warn-text">! 通らない受け入れ条件が {p.failingAcceptance} 件あります。業務担当者が確かめてからリリースします。</div>
