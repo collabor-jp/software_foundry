@@ -113,8 +113,9 @@ erDiagram
 | いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
-| 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに入り、その後は変えない（BR-15）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
-| 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、その後は変えない。`/factory/apps/{publicName}` か、`app_paths` のそのプロジェクトのパス。末尾の `/` は付けない（B-039） | /kintai |
+| 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに入る。デプロイするときに変えられ、変えるとデータのフォルダを移す（BR-15。B-061）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
+| 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入る。デプロイするときに変えられる（BR-15。B-061）。`/factory/apps/{publicName}` か、`app_paths` のそのプロジェクトのパス。末尾の `/` は付けない。空でなければ、ほかのプロジェクトの `publicPath`・`previousPath` と重ならない（BR-34）（B-039） | /kintai |
+| 転送している前のパス | `previousPath` | 文字列 | 任意 | デプロイで `publicPath` を変えると、変える前の値が入り、次に変えるまで、リバースプロキシがそこから `publicPath` に転送する（BR-15。B-061）。その `app_paths` を管理者が解除すると空にする（BR-35）。末尾の `/` は付けない | /factory/apps/kintai-shukei |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
@@ -536,7 +537,7 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
-  publicName: string | null; publicPath: string | null;
+  publicName: string | null; publicPath: string | null; previousPath: string | null;
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
 }
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
@@ -562,8 +563,8 @@ export interface Me { id: number; name: string; role: Role; mustChangePassword: 
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; url: string | null; } // url は公開した URL（デプロイの後）
-export interface PublishChoices { publicName: string; appsBase: string; paths: string[]; locked: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。appsBase は既定のパスの前の部分（/factory/apps/）、paths は登録されたパス（locked なら使っているパス）
-export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; }
+export interface PublishChoices { publicName: string; publicPath: string; appsBase: string; paths: string[]; deployed: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。publicPath はいまのパス（既定のパスなら空）、appsBase は既定のパスの前の部分（/factory/apps/）、paths はそのプロジェクトに登録されたパス、deployed はデプロイしたことがある（B-061）
+export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; forwarding: boolean; } // forwarding は前のパスとして転送している（B-061）
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
 export interface ProjectView extends Project {
   ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
@@ -638,7 +639,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 
 書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
 
-プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分けを消す。(3) では `app_paths` のそのプロジェクトの行も消す。ECR のイメージと、名前を変えたデータのフォルダは消さない
+プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分け（前のパスからの転送を含む。B-061）を消す。(3) では `app_paths` のそのプロジェクトの行も消す。ECR のイメージと、名前を変えたデータのフォルダは消さない
 
 データベースのバックアップと戻し方・引き継ぎ:
 
