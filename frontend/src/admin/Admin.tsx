@@ -270,7 +270,7 @@ function AppPaths() {
         <table data-testid="app-paths">
           <thead><tr><th>パス</th><th>プロジェクト</th><th>状態</th><th>登録した日</th><th></th></tr></thead>
           <tbody>{list.map((a) => (
-            <tr key={a.id}><td>{a.path}/</td><td>{a.projectName}（{a.ownerName}）</td><td>{a.inUse ? '公開中のアプリが使っています' : 'まだ使っていません'}</td><td>{a.createdAt.slice(0, 10)}</td>
+            <tr key={a.id}><td>{a.path}/</td><td>{a.projectName}（{a.ownerName}）</td><td>{a.inUse ? '公開中のアプリが使っています' : a.forwarding ? '前のパスとして転送しています' : 'まだ使っていません'}</td><td>{a.createdAt.slice(0, 10)}</td>
               <td>{!a.inUse && <Button variant="gray" onClick={() => setAsking(a)}>解除</Button>}</td></tr>
           ))}</tbody>
         </table>

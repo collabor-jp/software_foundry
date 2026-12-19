@@ -11,13 +11,12 @@ export function ReleaseStage({ p, reload }: StepProps) {
   const rel = p.currentRelease;
   const pub = p.publish;
   const [name, setName] = useState(pub.publicName);
-  const [path, setPath] = useState(pub.locked ? pub.paths[0] : ''); // 空は既定の /factory/apps/{名前}
+  const [path, setPath] = useState(pub.publicPath); // 空は既定の /factory/apps/{名前}
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const off = pub.locked || !!rel || p.readOnly;
+  const off = !!rel || p.readOnly;
   const nameErr = NAME_RE.test(name.trim()) ? '' : '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
-  const choices = pub.locked ? [{ value: pub.paths[0], label: `${pub.paths[0]}/` }]
-    : [{ value: '', label: `${pub.appsBase}${name.trim() || '（公開する URL の名前）'}/` }, ...pub.paths.map((x) => ({ value: x, label: `${x}/（管理者が登録したパス）` }))];
+  const choices = [{ value: '', label: `${pub.appsBase}${name.trim() || '（公開する URL の名前）'}/` }, ...pub.paths.map((x) => ({ value: x, label: `${x}/（管理者が登録したパス）` }))];
 
   async function deploy() {
     setTried(true);
@@ -72,7 +71,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
             </label>
           </div>
           <p className="mb-0 mt-3 text-[13px] text-sub">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</p>
-          {pub.locked && <p className="mb-0 mt-1 text-[13px] text-sub">初めてデプロイした後は、公開する URL の名前と公開するパスは変えられません</p>}
+          {pub.deployed && <p className="mb-0 mt-1 text-[13px] text-sub">名前かパスを変えると、作ったアプリのデータを新しい名前に移し、前の URL を開いた人を新しい URL に転送します（次に変えるまで）。</p>}
         </div>
         <div className="w-64 pt-7">
           {!rel && <Button onClick={deploy} disabled={busy || p.readOnly} className="w-full">デプロイする</Button>}

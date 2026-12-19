@@ -17,6 +17,7 @@ export const portOf = (projectId: number) => APP_PORT_BASE + projectId;
 const dataDir = (publicName: string) => path.join(APPS_DIR, publicName);
 const confFile = (projectId: number) => path.join(PROXY_DIR, `p${projectId}.conf`);
 const docker = (args: string[], input?: string) => run('docker', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], input }).trim();
+type Published = Project & { publicName: string; publicPath: string };
 
 // 公開した URL。リバースプロキシがあれば（AWS の環境・Compose のテスト）パスだけ、なければ（npm run dev）コンテナの番号に直接
 export function urlOf(p: Project): string | null {
@@ -25,7 +26,8 @@ export function urlOf(p: Project): string | null {
 }
 
 // イメージを作る → ECR に置く → 入れ替える。区切りごとに呼ぶ側が処理中のモーダルの行を進める
-export async function deploy(p: Project & { publicName: string; publicPath: string }, version: string, enter: (line: string) => Promise<void>): Promise<string> {
+// p はデプロイした後の名前とパス、before はデプロイする前のプロジェクト（名前とパスを変えるとき・起動しないときに戻すため。B-061）
+export async function deploy(p: Published, before: Project, version: string, enter: (line: string) => Promise<void>): Promise<string> {
   const tag = `${p.publicName}-${version}`;
   const image = INFRA_MODE === 'aws' ? `${APP_REPOSITORY}:${tag}` : `factory-apps:${tag}`;
   if (INFRA_MODE === 'aws' && !APP_REPOSITORY) throw new Error('APP_REPOSITORY（作ったアプリの ECR のリポジトリ）が設定されていません');
@@ -35,7 +37,7 @@ export async function deploy(p: Project & { publicName: string; publicPath: stri
   await enter(DEPLOY_LINES[1]);
   if (INFRA_MODE === 'aws') await pushImage(image);
   await enter(DEPLOY_LINES[2]);
-  await swap(p, image);
+  await swap(p, before, image);
   writeRoute(p);
   log(`アプリを公開しました project=${p.id} image=${tag} path=${p.publicPath}/`);
   return tag;
@@ -71,28 +73,34 @@ async function pushImage(image: string): Promise<void> {
   }
 }
 
-function runArgs(p: Project & { publicName: string; publicPath: string }, image: string): string[] {
+function runArgs(p: Published, image: string): string[] {
   // 作ったアプリのデータは版をまたいで残す（作ったアプリの決まり「書くデータは app/data/ に置く」）。ホストの 127.0.0.1 にだけ公開する
   return ['run', '-d', '--name', nameOf(p.id), '--restart', 'unless-stopped', '--memory', '512m', '--cpus', '1', '--network', 'factory-sandbox',
     '-p', `127.0.0.1:${portOf(p.id)}:3000`, '-e', 'PORT=3000', '-e', `BASE_PATH=${p.publicPath}`, '-v', `${dataDir(p.publicName)}:/app/data`, image];
 }
 
-async function swap(p: Project & { publicName: string; publicPath: string }, image: string): Promise<void> {
+async function swap(p: Published, prev: Project, image: string): Promise<void> {
   const name = nameOf(p.id);
+  // BR-15 名前を変えたら、データのフォルダを新しい名前に移す（B-061）。移す先がもうあれば、何も変えずに断る
+  const moved = prev.publicName && prev.publicName !== p.publicName ? prev.publicName : null;
+  if (moved && fs.existsSync(dataDir(p.publicName))) throw new Error(`作ったアプリのデータのフォルダ ${p.publicName} がもうあります`);
   let before = '';
   try { before = docker(['inspect', '-f', '{{.Config.Image}}', name]); } catch { /* まだ公開していない */ }
+  try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
+  if (moved && fs.existsSync(dataDir(moved))) fs.renameSync(dataDir(moved), dataDir(p.publicName));
   fs.mkdirSync(dataDir(p.publicName), { recursive: true });
   // コンテナの中は node の利用者（1000）で動くので、データのフォルダに書けるようにする（開発のパソコンでは変えられなくてもよい）
   try { fs.chownSync(dataDir(p.publicName), 1000, 1000); } catch { /* root でないとき */ }
-  try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
   docker(runArgs(p, image));
   const tail = await waitStarted(p.id);
   if (tail === null) return;
   log(`公開するアプリが起動しませんでした project=${p.id}\n${tail}`, 'error');
   try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
-  if (before) {
-    try { docker(runArgs(p, before)); } catch (e) { logError(`前の版に戻せませんでした project=${p.id}`, e); }
-  }
+  // 前の版を、前の名前・パス・データのフォルダで動かし直す
+  try {
+    if (moved) fs.renameSync(dataDir(p.publicName), dataDir(moved));
+    if (before) docker(runArgs(prev as Published, before));
+  } catch (e) { logError(`前の版に戻せませんでした project=${p.id}`, e); }
   throw new Error('作ったアプリが起動しませんでした（ログは管理画面のコンソールにあります）');
 }
 
@@ -114,9 +122,17 @@ async function waitStarted(projectId: number): Promise<string | null> {
 
 // ===== リバースプロキシの振り分け（infra/nginx.conf.template が data/proxy/*.conf を読む） =====
 // ファクトリーのクッキーを外し（$app_cookie）、ファクトリーに効く見出しを外し、クッキーの Path をこのアプリの下にする（docs/security.md 7.1.）
-function writeRoute(p: Project): void {
+// 前のパスからは、続きのパスと問い合わせの文字列をつけたまま転送する（BR-15。B-061）。301 にしないのは、ブラウザが覚え、後で前のパスに戻すと転送がめぐるため
+export function writeRoute(p: Project): void {
   if (!PROXY_CONTAINER || !p.publicPath) return;
   const at = p.publicPath;
+  const prev = p.previousPath ? `location = ${p.previousPath} {
+  return 302 ${at}/$is_args$args;
+}
+location ^~ ${p.previousPath}/ {
+  rewrite ^${p.previousPath}/(.*)$ ${at}/$1 redirect;
+}
+` : '';
   fs.mkdirSync(PROXY_DIR, { recursive: true });
   fs.writeFileSync(confFile(p.id), `# ${nameOf(p.id)}（ファクトリーが書く。B-039）
 location = ${at} {
@@ -133,7 +149,7 @@ location ${at}/ {
   proxy_hide_header Clear-Site-Data;
   proxy_cookie_path ~^.*$ ${at}/;
 }
-`);
+${prev}`);
   reloadProxy();
 }
 

@@ -127,7 +127,7 @@ test('AC-11 6. の作って確かめるで、リリースの段階を指定す�
   expect((await project(api, id)).stage).toBe(2);
 });
 
-test('AC-14 初めてデプロイした後に公開する URL の名前を変えると 422。URL を開く前の「確かめた」は 422', async () => {
+test('AC-14 デプロイした版をリリースする前にもう一度デプロイすると 422。URL を開く前の「確かめた」は 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 'release');
   const rel = await deploy(api, id);
@@ -140,21 +140,21 @@ test('AC-14 初めてデプロイした後に公開する URL の名前を変え
   await json(await api.post(`api/projects/${id}/releases/${rel.id}/opened`));
   await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } }));
   await json(await api.post(`api/projects/${id}/advance`));
-  // 2 回目のリリースで、公開する URL の名前を変えると 422
-  const imp = await improve(api, id, 'B-001');
-  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
-  await reviewAndTest(api, id, 0, 'release');
-  const renamed = await api.post(`api/projects/${id}/releases`, { data: { publicName: `${publicNameOf(id)}-x`, publicPath: '' } });
-  expect(renamed.status()).toBe(422);
-  expect((await renamed.json()).error).toBe('作った後は、この情報は変えられません');
-  expect((await project(api, id)).publicName).toBe(publicNameOf(id));
 });
 
-test('AC-129 大文字を含む名前・ほかのプロジェクトが使っている名前・登録していないパスでデプロイすると 422', async () => {
+test('AC-129 大文字を含む名前・ほかのプロジェクトが使っている名前・登録していないパス・ほかのプロジェクトが転送している前のパスになる名前でデプロイすると 422', async () => {
+  test.setTimeout(180_000);
   const api = await login('sato');
   const first = await driveTo(api, 6);
+  // first の名前を変えてデプロイし、前のパス（/factory/apps/{前の名前}）から転送させる
+  const imp = await improve(api, first, 'B-001');
+  await json(await api.post(`api/projects/${first}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, first, 0, 'release');
+  await deploy(api, first, { publicName: `${publicNameOf(first)}-new`, publicPath: '' });
+  expect((await project(api, first)).previousPath).toBe(`/factory/apps/${publicNameOf(first)}`);
   const id = await driveTo(api, 'release');
-  for (const data of [{ publicName: 'Bihin', publicPath: '' }, { publicName: publicNameOf(first), publicPath: '' }, { publicName: publicNameOf(id), publicPath: '/kintai' }]) {
+  for (const data of [{ publicName: 'Bihin', publicPath: '' }, { publicName: `${publicNameOf(first)}-new`, publicPath: '' }, { publicName: publicNameOf(id), publicPath: '/kintai' },
+    { publicName: publicNameOf(first), publicPath: '' }]) {
     const res = await api.post(`api/projects/${id}/releases`, { data });
     expect(res.status(), JSON.stringify(data)).toBe(422);
   }
@@ -180,6 +180,37 @@ test('AC-124 デプロイすると URL で作ったアプリが応答し、2 回
   expect(v2.checkLabel).toBe('開いて、前の版のデータが残っていることを確かめた');
   expect(await (await fetch(`${url}count`)).text()).toBe('2');
   expect(fs.readFileSync(path.join(TEST_DIR, 'apps', publicNameOf(id), 'count.txt'), 'utf8')).toBe('2');
+});
+
+test('AC-133 リリースした後に名前とパスを変えてデプロイすると、新しい URL で応答し、前の版のデータが残る', async () => {
+  test.setTimeout(240_000);
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 6);
+  const before = `http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/`;
+  expect(await (await fetch(`${before}count`)).text()).toBe('1');
+  // IT 部門に取ったパスを、管理者が登録する
+  const appPath = `/k${Date.now().toString(36)}`;
+  await json(await admin.post('api/admin/app-paths', { data: { path: appPath, projectId: id, password: PASSWORD } }), 201);
+  const imp = await improve(api, id, 'B-001');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, id, 0, 'release');
+  const p = await project(api, id);
+  expect(p.publish).toMatchObject({ publicName: publicNameOf(id), publicPath: '', deployed: true, paths: [appPath] }); // 2 回目からは、いまの名前とパスが既定（FR-81）
+  const newName = `${publicNameOf(id)}-n`;
+  const v2 = await deploy(api, id, { publicName: newName, publicPath: appPath });
+  const after = `http://localhost:${4000 + id}${appPath}/`;
+  expect(v2.url).toBe(after);
+  expect(v2.imageTag).toBe(`${newName}-v1.1.0`);
+  expect(await (await fetch(`${after}count`)).text()).toBe('2'); // 前の版のデータが残っている
+  const apps = fs.readdirSync(path.join(TEST_DIR, 'apps'));
+  expect(apps).toContain(newName);
+  expect(apps).not.toContain(publicNameOf(id));
+  const changed = await project(api, id);
+  expect(changed).toMatchObject({ publicName: newName, publicPath: appPath, previousPath: `/factory/apps/${publicNameOf(id)}` });
+  // 管理者の一覧では、いまのパスは使っている
+  const listed = await json<AppPathView[]>(await admin.get('api/admin/app-paths'));
+  expect(listed.find((a) => a.path === appPath)).toMatchObject({ inUse: true, forwarding: false });
 });
 
 test('AC-125 アーカイブすると公開中のアプリが止まり、戻すと応答する。削除するとデータのフォルダが名前を変えて残る', async () => {

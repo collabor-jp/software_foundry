@@ -18,7 +18,8 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
-  publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときに入る。BR-15・BR-34。B-039）
+  publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（デプロイしたときに入り、デプロイで変えられる。BR-15・BR-34。B-039・B-061）
+  previousPath: string | null; // 転送している前のパス（次に変えるまで。BR-15。B-061）
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
 }
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
@@ -44,8 +45,8 @@ export interface Me { id: number; name: string; role: Role; mustChangePassword: 
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; }
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; url: string | null; } // url: 公開した URL（デプロイの後）
-export interface PublishChoices { publicName: string; appsBase: string; paths: string[]; locked: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。appsBase は既定のパスの前の部分（/factory/apps/）、paths は登録されたパス（locked なら使っているパス）
-export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; }
+export interface PublishChoices { publicName: string; publicPath: string; appsBase: string; paths: string[]; deployed: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。publicPath はいまのパス（既定のパスなら空）、appsBase は既定のパスの前の部分（/factory/apps/）、paths はそのプロジェクトに登録されたパス、deployed はデプロイしたことがある（B-061）
+export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; forwarding: boolean; } // forwarding は前のパスとして転送している（B-061）
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
 export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02
 export interface ProjectView extends Project {

@@ -15,7 +15,7 @@ import { log, logError } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
-import { DEPLOY_LINES, deploy, retireApp, startApp, stopApp, urlOf } from './apps.js';
+import { DEPLOY_LINES, deploy, retireApp, startApp, stopApp, urlOf, writeRoute } from './apps.js';
 import { aiReady, recordVerify, runAi, settingOf, testConnection } from './ai/provider.js';
 import { putSecret, getSecret } from './aws.js';
 import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
@@ -170,12 +170,15 @@ function releaseView(p: Project, r: Release): ReleaseView {
     checkLabel: deployedBefore ? '開いて、前の版のデータが残っていることを確かめた' : '公開した URL を開いて確かめた' };
 }
 
-// FR-81 リリースの段階の欄。初めてデプロイした後は、前の値を変えられない形で出す（BR-15）
+// FR-81 リリースの段階の欄。デプロイしたことがあれば、いまの名前とパスを既定にする（BR-15。B-061）
 function publishChoices(p: Project): PublishChoices {
-  if (p.publicName && p.publicPath) return { publicName: p.publicName, appsBase: `${BASE_PATH}/apps/`, paths: [p.publicPath], locked: true };
+  const appsBase = `${BASE_PATH}/apps/`;
+  const paths = data.find<AppPath>('app_paths', { projectId: p.id }, 'id').map((a) => a.path);
+  if (p.publicName && p.publicPath) {
+    return { publicName: p.publicName, publicPath: p.publicPath === `${appsBase}${p.publicName}` ? '' : p.publicPath, appsBase, paths, deployed: true };
+  }
   const name = p.folder.toLowerCase().replace(/_/g, '-');
-  return { publicName: PUBLIC_NAME_RE.test(name) ? name : '', appsBase: `${BASE_PATH}/apps/`, locked: false,
-    paths: data.find<AppPath>('app_paths', { projectId: p.id }, 'id').map((a) => a.path) };
+  return { publicName: PUBLIC_NAME_RE.test(name) ? name : '', publicPath: '', appsBase, paths, deployed: false };
 }
 
 function improvementView(i: Improvement): ImprovementView {
@@ -901,30 +904,33 @@ export function createRelease(user: User, id: number, input: ReleaseInput): numb
   const publicName = String(input?.publicName ?? '').trim();
   const asked = String(input?.publicPath ?? '').trim().replace(/\/$/, '');
   const publicPath = asked || `${BASE_PATH}/apps/${publicName}`;
-  if (p.publicName && (publicName !== p.publicName || publicPath !== p.publicPath)) throw rule(MSG.E25); // BR-15 初めてデプロイした後は変えない
-  if (!p.publicName) {
+  if (publicName !== p.publicName || publicPath !== p.publicPath) { // BR-15 名前とパスはデプロイするときに変えられる（B-061）
+    const others = data.find<Project>('projects').filter((o) => o.id !== id);
     const details: string[] = []; // BR-34
     if (!PUBLIC_NAME_RE.test(publicName)) details.push(PUBLIC_NAME_RULE);
-    else if (data.count('projects', { publicName })) details.push('この名前はほかのプロジェクトが使っています');
+    else if (others.some((o) => o.publicName === publicName)) details.push('この名前はほかのプロジェクトが使っています');
     if (asked && !data.count('app_paths', { projectId: id, path: asked })) details.push('公開するパスは、既定のパスか、管理者がこのプロジェクトに登録したパスを選んでください');
+    else if (others.some((o) => o.publicPath === publicPath || o.previousPath === publicPath)) details.push('このパスはほかのプロジェクトが使っています');
     if (details.length) throw rule(MSG.E10, details);
   }
+  // BR-15 パスを変えたら、直前のパスから転送する（次に変えるまで）
+  const previousPath = p.publicPath && p.publicPath !== publicPath ? p.publicPath : p.previousPath;
   const version = nextVersion(id);
   const rid = data.insert('releases', { projectId: id, version });
   try {
     return startJob({ projectId: id, kind: 'release', noAi: true, title: 'アプリのデプロイ', failMessage: MSG.E50, lines: DEPLOY_LINES.map(counted),
       run: async (progress) => {
         try {
-          const tag = await deploy({ ...p, publicName, publicPath }, version, (line) => progress.enter(line, true));
+          const tag = await deploy({ ...p, publicName, publicPath, previousPath }, p, version, (line) => progress.enter(line, true));
           data.tx(() => {
-            if (!p.publicName) patch(p, { publicName, publicPath });
+            if (publicName !== p.publicName || publicPath !== p.publicPath) patch(p, { publicName, publicPath, previousPath });
             data.update('releases', { id: rid }, { imageTag: tag, deployedAt: nowIso() });
           });
         } catch (e) {
           data.remove('releases', { id: rid });
           throw e;
         }
-        record(id, `${version} をデプロイしました（${publicPath}/）`);
+        record(id, `${version} をデプロイしました（${publicPath}/${previousPath !== p.previousPath ? `。${previousPath}/ から転送します` : ''}）`);
         return {};
       } });
   } catch (e) {
@@ -1160,7 +1166,7 @@ export function addUser(input: Omit<UserInput, 'password'>, beforeInsert: () => 
 export function appPaths(): AppPathView[] {
   return data.find<AppPath>('app_paths', {}, 'id').map((a) => {
     const p = data.findOne<Project>('projects', { id: a.projectId }) as Project;
-    return { ...a, projectName: p.appName || p.folder, ownerName: userName(p.ownerId), inUse: p.publicPath === a.path };
+    return { ...a, projectName: p.appName || p.folder, ownerName: userName(p.ownerId), inUse: p.publicPath === a.path, forwarding: p.previousPath === a.path };
   });
 }
 export function addAppPath(user: User, input: AppPathInput): AppPathView {
@@ -1181,6 +1187,12 @@ export function removeAppPath(user: User, pathId: number, password: unknown): vo
   if (data.count('projects', { publicPath: a.path })) throw conflict(MSG.E49);
   requireReauth(user, password); // BR-33
   data.remove('app_paths', { id: pathId });
+  // BR-35 前のパスとして転送していれば、転送をやめる（B-061）
+  const forwarding = data.findOne<Project>('projects', { previousPath: a.path });
+  if (forwarding) {
+    data.update('projects', { id: forwarding.id }, { previousPath: null }); // 管理者の操作なので、最後に直した日時は変えない
+    writeRoute({ ...forwarding, previousPath: null });
+  }
   log(`アプリのパスを解除しました path=${a.path}`);
 }
 

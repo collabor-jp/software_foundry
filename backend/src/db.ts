@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS projects (
   released_version TEXT,
   public_name TEXT,
   public_path TEXT,
+  previous_path TEXT,
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
@@ -229,6 +230,8 @@ if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).
 
 // 配布版をやめ、リリースはデプロイだけにした（B-039）。前のデータベースの releases から配布版の列を消し、公開する URL の名前とパスの列を足す
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'public_name')) db.exec('ALTER TABLE projects ADD COLUMN public_name TEXT; ALTER TABLE projects ADD COLUMN public_path TEXT');
+// 公開する URL を変えられるようにし、前のパスから転送する（B-061）
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'previous_path')) db.exec('ALTER TABLE projects ADD COLUMN previous_path TEXT');
 if ((db.prepare('PRAGMA table_info(releases)').all() as { name: string }[]).some((x) => x.name === 'target')) {
   // improvements が releases を参照するので、作り直すあいだは外部キーの確かめを止める（トランザクションの外でしか変えられない）
   db.pragma('foreign_keys = OFF');

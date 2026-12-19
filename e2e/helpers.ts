@@ -144,9 +144,11 @@ export async function reviewAndTest(api: APIRequestContext, id: number, failing:
 
 // B-039 デプロイして、公開した URL を開き、確かめてリリースする。公開する URL の名前は、初めては app-p{ID}、2 回目からは前のまま
 export const publicNameOf = (id: number) => `app-p${id}`;
-export async function deploy(api: APIRequestContext, id: number): Promise<ReleaseView> {
+// to を渡さなければ、デプロイしたことがあればいまの名前とパス、なければテスト用の名前と既定のパスでデプロイする
+export async function deploy(api: APIRequestContext, id: number, to?: { publicName: string; publicPath: string }): Promise<ReleaseView> {
   const p = await project(api, id);
-  await done(api, await api.post(`api/projects/${id}/releases`, { data: { publicName: p.publish.locked ? p.publish.publicName : publicNameOf(id), publicPath: p.publish.locked ? p.publish.paths[0] : '' } }));
+  const data = to ?? (p.publish.deployed ? { publicName: p.publish.publicName, publicPath: p.publish.publicPath } : { publicName: publicNameOf(id), publicPath: '' });
+  await done(api, await api.post(`api/projects/${id}/releases`, { data }));
   return (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
 }
 export async function release(api: APIRequestContext, id: number): Promise<ProjectView> {
