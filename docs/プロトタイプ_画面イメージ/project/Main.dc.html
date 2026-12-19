@@ -168,43 +168,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <dt style="color:#464D53">アプリ名</dt><dd style="margin:0">{{P.displayName}}</dd>
 <dt style="color:#464D53">作った人</dt><dd style="margin:0">{{me}}</dd>
 </dl>
-<!-- 生成 AI の接続（B-076）。1. の段階「生成 AI の接続」と同じ -->
-<div style="margin-bottom:20px">
-<section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;max-width:720px">
-<div><h2 style="margin:0;font-size:16px">生成 AI の接続</h2><div style="font-size:12px;color:#464D53;margin-top:2px">このプロジェクトの AI の処理（内容のチェックから 6. まで）が使う生成 AI です</div></div>
-<fieldset style="border:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
-<legend style="font-size:13px;font-weight:bold;margin-bottom:6px">使う接続 <span style="color:#D91C0B;font-size:12px">必須</span></legend>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold;cursor:pointer"><input type="radio" name="{{pc2.key}}" checked="{{pc2.isFactory}}" onChange="{{pc2.pickFactory}}" style="width:18px;height:18px;accent-color:#298737">ファクトリーの設定を使う</label>
-<div style="font-size:12px;color:#464D53;margin:-4px 0 0 26px">Anthropic（Claude）・claude-opus-5-5（管理者が設定の「接続設定（AIプロバイダー）」で入れたもの）</div>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold;cursor:pointer"><input type="radio" name="{{pc2.key}}" checked="{{pc2.isOwn}}" onChange="{{pc2.pickOwn}}" style="width:18px;height:18px;accent-color:#298737">このプロジェクトの接続を入れる</label>
-</fieldset>
-<sc-if value="{{pc2.isOwn}}" hint-placeholder-val="{{ false }}">
-<fieldset style="border:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap">
-<legend style="font-size:13px;font-weight:bold;margin-bottom:6px">生成 AI <span style="color:#D91C0B;font-size:12px">必須</span></legend>
-<sc-for list="{{pc2.provs}}" as="pv" hint-placeholder-count="2">
-<label style="display:flex;gap:8px;align-items:center;border:2px solid {{pv.border}};background:{{pv.bg}};border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px;font-weight:bold">
-<input type="radio" name="{{pc2.provKey}}" checked="{{pv.on}}" onChange="{{pv.pick}}" style="width:18px;height:18px;accent-color:#298737">{{pv.label}}
-</label>
-</sc-for>
-</fieldset>
-<sc-if value="{{pc2.isFoundry}}" hint-placeholder-val="{{ false }}">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ベース URL <input placeholder="https://（リソース名）.services.ai.azure.com/anthropic" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル（デプロイ名） <input defaultValue="claude-opus-5-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-</sc-if>
-<sc-if value="{{pc2.isAnthropic}}" hint-placeholder-val="{{ true }}">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
-<select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select>
-</label>
-</sc-if>
-</sc-if>
-<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:12px">
-<span role="status" style="font-size:12px;font-weight:bold;color:{{pc2.statusFg}};flex-grow:1">{{pc2.status}}</span>
-<button onClick="{{pc2.save}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめて保存する</button>
-</div>
-</section>
-</div>
 <div style="border:1px solid #F2B8B2;border-radius:12px;padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
 <div style="flex:1 1 320px">
 <div style="font-size:15px;font-weight:bold">アーカイブ</div>
@@ -272,7 +235,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:baseline"><span style="flex-grow:1"><b style="color:#237B31">ガイド：</b>{{subDesc}}</span><button onClick="{{introAgain}}" style="background:none;border:none;padding:0;color:#237B31;text-decoration:underline;cursor:pointer;font-size:13px;white-space:nowrap">説明を見る</button></p>
 </sc-if>
 
-<!-- 1. 初期設定・情報入力（B-072・B-076。プロジェクト名・アプリ名 → 生成 AI の接続 → アプリ原案・業務データ → 進め方 →（自動モードのときだけ）前もって入れる値 の段階） -->
+<!-- 1. 初期設定・情報入力（B-072・B-076・B-082。プロジェクト名・アプリ名 → アプリ原案・業務データ → 進め方 →（自動モードのときだけ）前もって入れる値 の段階） -->
 <sc-if value="{{s1}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{s1Sub0}}" hint-placeholder-val="{{ true }}">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
@@ -288,44 +251,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </label>
 </div>
 </sc-if>
-<!-- 生成 AI の接続（B-076）。プロジェクトの管理「一般」のカードと同じ -->
 <sc-if value="{{s1Sub1}}" hint-placeholder-val="{{ false }}">
-<section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px;max-width:720px">
-<div><h2 style="margin:0;font-size:16px">生成 AI の接続</h2><div style="font-size:12px;color:#464D53;margin-top:2px">このプロジェクトの AI の処理（内容のチェックから 6. まで）が使う生成 AI です</div></div>
-<fieldset style="border:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px">
-<legend style="font-size:13px;font-weight:bold;margin-bottom:6px">使う接続 <span style="color:#D91C0B;font-size:12px">必須</span></legend>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold;cursor:pointer"><input type="radio" name="{{pc1.key}}" checked="{{pc1.isFactory}}" onChange="{{pc1.pickFactory}}" style="width:18px;height:18px;accent-color:#298737">ファクトリーの設定を使う</label>
-<div style="font-size:12px;color:#464D53;margin:-4px 0 0 26px">Anthropic（Claude）・claude-opus-5-5（管理者が設定の「接続設定（AIプロバイダー）」で入れたもの）</div>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold;cursor:pointer"><input type="radio" name="{{pc1.key}}" checked="{{pc1.isOwn}}" onChange="{{pc1.pickOwn}}" style="width:18px;height:18px;accent-color:#298737">このプロジェクトの接続を入れる</label>
-</fieldset>
-<sc-if value="{{pc1.isOwn}}" hint-placeholder-val="{{ false }}">
-<fieldset style="border:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap">
-<legend style="font-size:13px;font-weight:bold;margin-bottom:6px">生成 AI <span style="color:#D91C0B;font-size:12px">必須</span></legend>
-<sc-for list="{{pc1.provs}}" as="pv" hint-placeholder-count="2">
-<label style="display:flex;gap:8px;align-items:center;border:2px solid {{pv.border}};background:{{pv.bg}};border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px;font-weight:bold">
-<input type="radio" name="{{pc1.provKey}}" checked="{{pv.on}}" onChange="{{pv.pick}}" style="width:18px;height:18px;accent-color:#298737">{{pv.label}}
-</label>
-</sc-for>
-</fieldset>
-<sc-if value="{{pc1.isFoundry}}" hint-placeholder-val="{{ false }}">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ベース URL <input placeholder="https://（リソース名）.services.ai.azure.com/anthropic" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル（デプロイ名） <input defaultValue="claude-opus-5-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-</sc-if>
-<sc-if value="{{pc1.isAnthropic}}" hint-placeholder-val="{{ true }}">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
-<select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select>
-</label>
-</sc-if>
-</sc-if>
-<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:12px">
-<span role="status" style="font-size:12px;font-weight:bold;color:{{pc1.statusFg}};flex-grow:1">{{pc1.status}}</span>
-<button onClick="{{pc1.save}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめて保存する</button>
-</div>
-</section>
-</sc-if>
-<sc-if value="{{s1Sub2}}" hint-placeholder-val="{{ false }}">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
 <div style="border:2px dashed #B5B8BA;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px">
 <div style="font-weight:bold">アプリ原案 <span style="font-weight:normal;font-size:12px;color:#464D53">任意</span></div>
@@ -359,7 +285,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 </sc-if>
 <!-- 進め方（B-058）。自動モードを選ぶと、段階「前もって入れる値」を足す（B-076） -->
-<sc-if value="{{s1Sub3}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{s1Sub2}}" hint-placeholder-val="{{ false }}">
 <h3 style="font-size:15px;margin:0 0 8px">進め方</h3>
 <div style="display:flex;gap:24px;font-size:14px">
 <label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="mode" checked="{{modeManual}}" onChange="{{pickManual}}">手動で進める</label>
@@ -368,7 +294,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-size:12px;color:#464D53;margin:6px 0 10px">自動モードでは、2. の質問と 4. の足りない業務の判断の質問に答えるほかは、デプロイして公開した URL が出るまで自動で進めます。プロトタイプ・要件定義書・実装計画は、後から履歴と画面で見直せます</div>
 </sc-if>
 <!-- 前もって入れる値（自動モードのときだけ。B-076） -->
-<sc-if value="{{s1Sub4}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{s1Sub3}}" hint-placeholder-val="{{ false }}">
 <h3 style="font-size:15px;margin:0 0 8px">前もって入れる値</h3>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>密度 <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>最小</option><option selected>標準</option><option>しっかり</option></select></label>
@@ -846,7 +772,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-for>
 </div>
 <sc-if value="{{adminAi}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 16px;color:#464D53">ファクトリーの設定の生成 AI を選び、接続の情報を入れます。プロジェクトの生成 AI の接続で「ファクトリーの設定を使う」を選んだプロジェクトが使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+<p style="margin:0 0 16px;color:#464D53">ファクトリーの設定の生成 AI を選び、接続の情報を入れます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px">
 <sc-for list="{{aiTargets}}" as="g" hint-placeholder-count="2">
 <section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px">
@@ -1022,7 +948,7 @@ const STEPS = [
   {name:'アプリ改善', phase:2}
 ];
 const INTROS = [
-  {summary:'プロジェクト名とアプリ名を決め、使う生成 AI につなぎ、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入れます'],['生成 AI の接続','このプロジェクトで使う生成 AI を選び、接続を確かめます'],['アプリ原案・業務データ','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます'],['進め方','手動で進めるか自動モードかを選びます（自動モードでは、続けて後のステップで要る値を入れます）']], done:'「内容をチェックする ✓」が済み、進め方を選んだら'},
+  {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入れます'],['アプリ原案・業務データ','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます'],['進め方','手動で進めるか自動モードかを選びます（自動モードでは、続けて後のステップで要る値を入れます）']], done:'「内容をチェックする ✓」が済み、進め方を選んだら'},
   {summary:'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。', flow:[['密度を選ぶ','聞く質問の数を「最小」「標準」「しっかり」から選びます'],['質問を確かめて更新する','これから聞く質問の一覧を確かめます'],['質問に答える','選択肢か文で答えます。決められないことは「未決事項にする」にできます']], done:'すべての質問に答えたら'},
   {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['作るアプリのデザインシステム','画面の見た目の決まりを 4 つから選びます'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）'},
   {summary:'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。', flow:[['業務ルール','守る決まりを確かめます'],['機能要件','アプリでできることを確かめます'],['受け入れ条件','完成したと言える条件を確かめます'],['未決事項・【推測】','決めていないことと、AI が推測したことを確かめます']], done:'最後の「未決事項・【推測】」まで進んだら'},
@@ -1073,13 +999,13 @@ const ACCEPT = '受け入れテスト（いつも含める）';
 const CHOICES = ['修正','修正しない'];
 const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました'];
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
-const SUBS = [['プロジェクト名・アプリ名','生成 AI の接続','アプリ原案・業務データ','進め方','前もって入れる値'],
+const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務データ','進め方','前もって入れる値'],
   ['密度を選ぶ','質問を確かめて更新する','質問に答える'],
   ['作るアプリのデザインシステム','プロトタイプの修正'],
   DOCS.map(d => d.title),
   ['実装計画','アプリ作成','動作確認','レビュー','テスト','リリース'],
   ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビュー','テスト','リリース']];
-const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。','このプロジェクトで使う生成 AI を選び、「接続を確かめて保存する」を押します。接続できると「次へ」を押せます。','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。','進め方を選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、後のステップで要る値を入れます。','後のステップで要る値を入れ、「次のステップへ進む →」を押します。'],
+const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。','進め方を選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、後のステップで要る値を入れます。','後のステップで要る値を入れ、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
@@ -1099,7 +1025,7 @@ function mdBlocks(t){
     return {text: plain(l), size: '13px', weight: 'normal', indent: '0', margin: '4px 0'};
   }).filter(Boolean);
 }
-function mk(o){ return Object.assign({s1Sub:0, auto:false, conn:{src:'factory', prov:'anthropic', ok:true, status:'接続できました（2026-12-15 09:00）'}, docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -1136,16 +1062,6 @@ class Component extends DCLogic {
   say(msg){ /* 浮かぶ知らせ（トースト）は出さない */ }
   // B-056 確認のダイアログがない操作の前に、パスワードを入れ直させる（BR-33）
   askPw(run){ this.setState({confirmPwText:'', confirm:{title:'パスワードの確認', body:'', items:[], ok:'続ける', cancel:'キャンセル', pw:true, run}}); }
-  // B-076 プロジェクトの生成 AI の接続のカード（1. の段階「生成 AI の接続」とプロジェクトの管理「一般」で共通）
-  connCard(P, key){
-    const c = P.conn, set = (o) => this.upd(p => { p.conn = Object.assign({}, p.conn, o); return p; }, null, true);
-    return {key: key + '-src', provKey: key + '-prov', isFactory: c.src === 'factory', isOwn: c.src === 'own', isFoundry: c.prov === 'foundry', isAnthropic: c.prov === 'anthropic',
-      pickFactory: () => set({src:'factory'}), pickOwn: () => set({src:'own'}),
-      provs: [['foundry','Microsoft Foundry（Azure 上の Claude）'],['anthropic','Anthropic（Claude）']].map(x => ({label:x[1], on: c.prov === x[0], border: c.prov === x[0] ? '#298737' : '#D8D9DA', bg: c.prov === x[0] ? '#E7F5E9' : '#FFFFFF', pick: () => set({prov:x[0]})})),
-      status: c.status, statusFg: c.ok ? '#237B31' : '#464D53',
-      save: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', (c.src === 'factory' ? 'ファクトリーの設定' : (c.prov === 'foundry' ? 'Microsoft Foundry' : 'Anthropic')) + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'],
-        () => set({ok:true, status:'接続できました（2026-12-19 10:00）'})))};
-  }
   phaseOf(p, i){ return STEPS[i].phase; }
   run(title, lines, done, nextLabel){
     clearInterval(this._iv);
@@ -1264,7 +1180,7 @@ class Component extends DCLogic {
       subActive < 6 ? 'まだ進めません: ' + BUILD_MSG[1][subActive] : ''
     ][vs];
 
-    const SUBSV = vs === 0 && !P.auto ? SUBS[0].slice(0, 4) : SUBS[vs]; // B-076 前もって入れる値は自動モードのときだけ
+    const SUBSV = vs === 0 && !P.auto ? SUBS[0].slice(0, 3) : SUBS[vs]; // B-076 前もって入れる値は自動モードのときだけ
     const stepperView = SUBSV.map((label, i) => {
       const done = i < subActive, on = i === subActive, last = i === SUBSV.length - 1;
       return {label, mark: done ? '✓' : String(i + 1), state: done ? '完了' : (on ? 'いま' : 'まだ'), ariaCurrent: on ? 'step' : 'false',
@@ -1325,7 +1241,7 @@ class Component extends DCLogic {
       crumbCurrent: st.view === 'projects' ? 'page' : 'false', crumbBg: st.view === 'projects' ? '#E7F5E9' : 'transparent', crumbFg: st.view === 'projects' ? '#237B31' : '#464D53',
       goAdmin: () => this.setState({view:'admin', adminTab:'usage', historyOpen:false}),
       goSettings: () => this.setState({view:'settings', settingsTab:'ai', historyOpen:false}),
-      newProject: () => { const id = 'p' + (st.projects.length + 1); this.setState({projects: st.projects.concat([mk({id, name:'', folder:'', owner:me, started:'2026-12-17', cur:0, conn:{src:'factory', prov:'anthropic', ok:false, status:'未設定'}, hours:[null,null,null,null,null,null], tests:Object.assign({}, st.projects[0].tests), history:[{at:'12/17 13:00', step:0, text:'プロジェクトを作った'}]})]), view:'project', pid:id}); },
+      newProject: () => { const id = 'p' + (st.projects.length + 1); this.setState({projects: st.projects.concat([mk({id, name:'', folder:'', owner:me, started:'2026-12-17', cur:0, hours:[null,null,null,null,null,null], tests:Object.assign({}, st.projects[0].tests), history:[{at:'12/17 13:00', step:0, text:'プロジェクトを作った'}]})]), view:'project', pid:id}); },
       myProjects, P: Object.assign({}, P, {displayName: P.name || '新しいプロジェクト'}), 
       historyCount: P.history.length, historyOpen: st.historyOpen, historyExpanded: st.historyOpen ? 'true' : 'false',
       toggleHistory: () => this.setState({historyOpen: !st.historyOpen}),
@@ -1381,12 +1297,11 @@ class Component extends DCLogic {
       introFlow: INTROS[vs].flow.map((f, i, a) => ({no: i + 1, name: f[0], text: f[1], line: i < a.length - 1 ? '#E7F5E9' : 'transparent'})),
       introOk: st.intro === 'again' ? '閉じる' : '始める', introClose: () => this.setState({intro:null}), introAgain: () => this.setState({intro:'again'}),
       curPhaseLabel: PHASES[curPhase].label + ' ' + PHASES[curPhase].title, curStepNum: vs + 1, curStepLabel: STEPS[vs].name, stepLead: STEPS[vs].lead,
-      s1: vs === 0, s1Sub0: (P.s1Sub || 0) === 0, s1Sub1: P.s1Sub === 1, s1Sub2: P.s1Sub === 2, s1Sub3: P.s1Sub === 3, s1Sub4: P.s1Sub === 4, s1CanPrev: (P.s1Sub || 0) > 0, s1CanNext: (P.s1Sub || 0) < SUBSV.length - 1,
-      // B-076 段階「生成 AI の接続」は接続を確かめるまで、段階「アプリ原案・業務データ」はチェックが済むまで「次へ」を押せない（BR-05）
-      s1NextDisabled: (P.s1Sub === 1 && !P.conn.ok) || (P.s1Sub === 2 && !P.checked), s1NextBg: (P.s1Sub === 1 && !P.conn.ok) || (P.s1Sub === 2 && !P.checked) ? '#B5B8BA' : '#298737',
-      s1Prev: () => this.upd(p => { p.s1Sub = Math.max(0, (p.s1Sub || 0) - 1); return p; }, null, true), s1Next: () => { if ((P.s1Sub === 1 && !P.conn.ok) || (P.s1Sub === 2 && !P.checked)) return; this.upd(p => { p.s1Sub = Math.min(SUBSV.length - 1, (p.s1Sub || 0) + 1); return p; }, null, true); if (P.s1Sub === 2 && !P.auto) this.confetti(1); },
+      s1: vs === 0, s1Sub0: (P.s1Sub || 0) === 0, s1Sub1: P.s1Sub === 1, s1Sub2: P.s1Sub === 2, s1Sub3: P.s1Sub === 3, s1CanPrev: (P.s1Sub || 0) > 0, s1CanNext: (P.s1Sub || 0) < SUBSV.length - 1,
+      // B-076 段階「アプリ原案・業務データ」はチェックが済むまで「次へ」を押せない（BR-05）
+      s1NextDisabled: P.s1Sub === 1 && !P.checked, s1NextBg: P.s1Sub === 1 && !P.checked ? '#B5B8BA' : '#298737',
+      s1Prev: () => this.upd(p => { p.s1Sub = Math.max(0, (p.s1Sub || 0) - 1); return p; }, null, true), s1Next: () => { if (P.s1Sub === 1 && !P.checked) return; this.upd(p => { p.s1Sub = Math.min(SUBSV.length - 1, (p.s1Sub || 0) + 1); return p; }, null, true); if (P.s1Sub === 1 && !P.auto) this.confetti(1); },
       modeManual: !P.auto, modeAuto: !!P.auto, pickManual: () => this.upd(p => { p.auto = false; return p; }, null, true), pickAuto: () => this.upd(p => { p.auto = true; return p; }, null, true),
-      pc1: this.connCard(P, 'pc1'), pc2: this.connCard(P, 'pc2'),
       s2: vs === 1, s3: vs === 2, s4: vs === 3, s5: vs === 4, s6: vs === 5,
       showBuild: vs === 4 && P.stage === 'build', showImp: vs === 5 && P.stage === 'build',
       showReview: (vs === 4 || vs === 5) && P.stage === 'review', showTest: (vs === 4 || vs === 5) && P.stage === 'test', showRelease: (vs === 4 || vs === 5) && P.stage === 'release',
@@ -1550,9 +1465,9 @@ class Component extends DCLogic {
       impPlan: P.imp === 'plan', impBuilt: P.imp === 'built', impId: P.impId,
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
-      needCheck: vs === 0 && (P.s1Sub || 0) === 2, // B-076 段階「アプリ原案・業務データ」でチェックする
+      needCheck: vs === 0 && (P.s1Sub || 0) === 1, // B-076 段階「アプリ原案・業務データ」でチェックする
       showNext: showNext, showActionBar: !st.historyOpen && (vs === 0 || showNext),
-      nextDisabled: !!blockMsg || (vs === 0 && (!P.checked || !P.conn.ok)),
+      nextDisabled: !!blockMsg || (vs === 0 && !P.checked),
       footMsg: footSt.text, footMsgFg: FOOT[footSt.kind].fg, footIcon: FOOT[footSt.kind].icon, footIconBg: FOOT[footSt.kind].bg, footKindLabel: FOOT[footSt.kind].label, footHasIcon: footSt.kind !== 'none',
       checkStep: () => {
         if (blockMsg) { this.upd(p => { p.s1Sub = 0; return p; }, {footErr:true}); return; } // 名前の誤りは段階「プロジェクト名・アプリ名」に戻して示す（B-072）
@@ -1608,7 +1523,7 @@ class Component extends DCLogic {
       adminTabs: [['usage','利用状況'],['console','コンソール']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
       settingsTabs: [['ai','接続設定（AIプロバイダー）'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
       adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
-      aiTargets: [['factory','ファクトリーの設定','「ファクトリーの設定を使う」プロジェクトが、要件定義書・設計書やアプリを作るときに使います']].map(t => {
+      aiTargets: [['factory','ファクトリーの設定','要件定義書・設計書やアプリを作るときに使います']].map(t => {
         const c = st.aiCfg[t[0]];
         const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[t[0]] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
         return {key:'ai-' + t[0], title:t[1], desc:t[2], isFoundry: c.prov === 'foundry', isAnthropic: c.prov === 'anthropic',

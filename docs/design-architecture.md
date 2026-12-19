@@ -63,7 +63,7 @@ flowchart LR
 - AI サービス: 設定で選んだ Microsoft Foundry か Anthropic の API を、バックエンドの `ai/` から呼ぶ。どちらも Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす。モデルは SDK の `model` に渡す（Microsoft Foundry ではデプロイ名）。接続の確認は、Anthropic は `https://api.anthropic.com/v1/messages`、Microsoft Foundry は「ベース URL」の `/v1/messages` に短い問い合わせを送る（B-062）。Claude Code（CLI）を別に入れて使うことはしない
 - AI の作業の隔離（B-063。BR-29）: SDK の `query()` はバックエンドで呼び、進み具合と結果はいまと同じくバックエンドで受ける。道具を実行する SDK の CLI だけを、`spawnClaudeCodeProcess` で、隔離のコンテナ `factory-ai-p{id}`（`SANDBOX_IMAGE`。作業場所だけを `/work` に入れ、`docker run -i --rm`。メモリ 2GB・CPU 1 つまで、ネットワーク `factory-sandbox`）の中で動かす。イメージには、package-lock と同じ版の SDK の CLI を入れる
   - 道具は `Read`・`Write`・`Edit`・`Glob`・`Grep`・`Bash`。AI は `app/` で `npm install`・`npm test` を流して自分で直せる。コンテナの外は見えないので、道具のパスは確かめない
-  - 中継: バックエンドは、`/api` とは別のポート（`AI_RELAY_PORT`。3002）で中継を待ち受ける。待ち受けるアドレスは、Linux の Docker（AWS の環境）では隔離のネットワーク `factory-sandbox` の出入り口（ゲートウェイ）のアドレス、Docker Desktop（開発のパソコン）では `127.0.0.1`（コンテナからは `host.docker.internal`）。AI の処理を始めるときに使い捨てのトークンを作り、コンテナには `ANTHROPIC_BASE_URL`（中継の URL）と `ANTHROPIC_API_KEY`（トークン）と `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` だけを渡す。中継は、動いている処理のトークンが `x-api-key` に付いた `/v1/messages`（`/v1/messages/` の下を含む）だけを、その処理のプロジェクトの生成 AI の接続（ファクトリーの設定か、プロジェクトの接続。BR-38。B-076）の API キーを付けて、Anthropic（`https://api.anthropic.com`）か Microsoft Foundry（「ベース URL」）に送り、応答（ストリーミングを含む）をそのまま返す。トークンが違うか処理が終わっていれば 401、ほかのパスは 404（AC-132）。処理が終わったら（成功でも失敗でも）トークンを消し、コンテナを止める。中継のポートで待ち受けられなければ（番号をほかのプロセスが使っているなど）、理由をログに出してバックエンドを終える（`/api` のポートが使われているときと同じ。AC-149・B-074）
+  - 中継: バックエンドは、`/api` とは別のポート（`AI_RELAY_PORT`。3002）で中継を待ち受ける。待ち受けるアドレスは、Linux の Docker（AWS の環境）では隔離のネットワーク `factory-sandbox` の出入り口（ゲートウェイ）のアドレス、Docker Desktop（開発のパソコン）では `127.0.0.1`（コンテナからは `host.docker.internal`）。AI の処理を始めるときに使い捨てのトークンを作り、コンテナには `ANTHROPIC_BASE_URL`（中継の URL）と `ANTHROPIC_API_KEY`（トークン）と `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` だけを渡す。中継は、動いている処理のトークンが `x-api-key` に付いた `/v1/messages`（`/v1/messages/` の下を含む）だけを、ファクトリーの設定の API キーを付けて、Anthropic（`https://api.anthropic.com`）か Microsoft Foundry（「ベース URL」）に送り、応答（ストリーミングを含む）をそのまま返す。トークンが違うか処理が終わっていれば 401、ほかのパスは 404（AC-132）。処理が終わったら（成功でも失敗でも）トークンを消し、コンテナを止める。中継のポートで待ち受けられなければ（番号をほかのプロセスが使っているなど）、理由をログに出してバックエンドを終える（`/api` のポートが使われているときと同じ。AC-149・B-074）
   - テストのモック（AC-131）: 環境変数 `AI_UPSTREAM_URL` があれば、中継はそこへ送る（Messages API のモック）。`INFRA_MODE=aws` では起動しない（BR-29）
   - 後片付け: バックエンドを起動したときに、残っている `factory-ai-` のコンテナをすべて止める
 - 作ったアプリのテスト（AI の処理の後にファクトリーが流すもの）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
@@ -246,9 +246,7 @@ sequenceDiagram
 | 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名と、進め方・前もって入れる値（`auto`。1. でだけ。FR-113。B-058） | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
 | 72 | `POST /api/projects/:id/auto/stop` | 自動モードを止める。処理が動いていれば `stopping` にし、その処理が終わったら止める（FR-114。B-058） | — | 200 `ProjectView` | 403・422（自動モードで進めていない） |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
-| 73 | `PUT /api/projects/:id/stage/current` | 1. の「前へ」「次へ」で、いまの段階（0〜3。自動モードのときは 0〜4）を記録する。先へ進む条件（BR-05）を満たさなければ断る（B-072・B-076） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422（MSG-E52） |
-| 74 | `GET /api/projects/:id/ai-setting` | プロジェクトの生成 AI の接続（API キーの値は返さない。管理者は読むだけ。BR-38。B-076） | — | 200 `ProjectAiSettingView` | 404 |
-| 75 | `PUT /api/projects/:id/ai-setting` | プロジェクトの生成 AI の接続を確かめ、通ったときだけ保存する（BR-38・BR-33。B-076） | `ProjectAiSettingInput`（`password` を含む） | 200 `ProjectAiSettingView` | 400・403（管理者）・404・409（AI の処理中。MSG-E07）・422（パスワード・接続できない MSG-E41・ファクトリーの設定が使えない MSG-E43） |
+| 73 | `PUT /api/projects/:id/stage/current` | 1. の「前へ」「次へ」で、いまの段階（0〜2。自動モードのときは 0〜3）を記録する。先へ進む条件（BR-05）を満たさなければ断る（B-072・B-076・B-082） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422（MSG-E52） |
 | 10 | `POST /api/projects/:id/check` | 内容をチェックする（1. の段階「アプリ原案・業務データ」でだけ。BR-05。B-076） | — | 202 `JobRef` | 403・422 |
 | 11 | `POST /api/projects/:id/advance` | 次のステップへ進む（5.・6. ではリリース） | — | 200 `ProjectView` | 403・422 |
 | 12 | `POST /api/projects/:id/stage` | 段階を進める（レビュー・テスト・リリースへ） | `StageInput` | 200 `ProjectView` | 403・422 |
@@ -311,9 +309,7 @@ sequenceDiagram
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
 
-バックエンドは、起動したときに `ai_settings` のファクトリーの設定の接続を確かめ、AI の処理が失敗したときに、そのプロジェクトが使う接続（`ai_settings` か `project_ai_settings`）を確かめて、`verifiedAt`・`verifyError` を書き換える（FR-09）。`ProjectView` は、そのプロジェクトの接続が確認できているかを `aiReady` で返す（「ファクトリーの設定を使う」なら、ファクトリーの設定の値。BR-26・BR-38）。`Me` からは `aiReady` を外す（ログインのときに止めないため。B-076）。
-
-AI の処理を始めるとき（`ai/provider.ts` の `runAi`）は、プロジェクトの接続を読み、`source` が `factory` なら `ai_settings` の行と API キー（`factory/ai/factory`）を、`own` ならそのプロジェクトの行と API キー（`factory/ai/p{id}`）を使う。プロジェクトを削除すると、そのプロジェクトの API キーも消す（BR-32・BR-38）。
+バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` のファクトリーの設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、接続できているかを `aiReady` で返し（管理者がログインしたときに SC-14 を開くため。B-082）、`ProjectView` も同じ値を返す（BR-26）。
 
 ### 主な API の例
 
