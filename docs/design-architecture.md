@@ -76,7 +76,8 @@ flowchart LR
   - 止めるとき: 60 分（`PREVIEW_IDLE_MINUTES`）中継がなかったら止める。同時に 10 を超えたら、いちばん長く使われていないものを止める【推測】。AI がアプリを直したら止める（次に開くと直したアプリで起動する）。バックエンドを起動したときは、残っているプレビューのコンテナをすべて止める
   - 作業場所の `.gitignore` に `node_modules/` と `app/data/` を書き、作ったアプリの依存関係とプレビューで書いたデータを履歴に入れない
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
-  - テスト（AI がアプリを直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す
+  - テスト（AI がアプリを作った・直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す。偽の AI のときも流す。アプリ作成と、レビューの指摘を直した後は、結果をログに出すだけにする
+  - テストの段階の結果（BR-37。B-040）: テストの処理（test）と、テストの結果を直す処理（fix の `scope: test`）では、AI が終えた後に `app/test-results/` を空にしてから流し、作ったアプリが出した JUnit XML（`app/test-results/*.xml`）を読む。`<testcase>` の `name` の頭の番号（`AC-NN`・`ST-N`）を指摘の番号にし、`<failure>`・`<error>` のあるものを通らなかったものとする（内容はケースの名前、理由は失敗のメッセージの 1 行目）。作業場所の `docs/PRD.md` にある `AC-NN` のうち、XML にケースのないものは、「テストがありません」の通らない受け入れ条件にする。XML は正規表現で読み、ライブラリは足さない。`npm test` が流れないか XML が 1 つもないときは、「作ったアプリのテストを流せませんでした（理由）」で処理を失敗にする（MSG-E31）。fix では、流した結果で、指摘の番号が通らなかったもの（テストがないものを含む）を「直せませんでした」、ほかを「直しました」にし、通らない受け入れ条件を数える（BR-13）
   - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
 - 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL` がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
 - AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: ['project']` で呼び、作業場所（`/work`）の CLAUDE.md・`.claude/skills/`・`.claude/settings.json` だけを読ませる（B-064）。コンテナに入れるのは作業場所だけなので、サーバーの利用者の設定とファクトリー自身の CLAUDE.md・スキルは見えない（B-063）。道具には `Skill` を足す
@@ -366,6 +367,8 @@ AI の処理の進み具合（成功）:
 | specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上） |
 | proposal（修正内容の提案） | `changes`・`full` |
 | sectionFix（実装計画を直す） | `full` |
-| review・test | `findings`（0 件でもよい） |
-| fix（指摘を直す） | `failing`（0 件でもよい） |
+| review | `findings`（0 件でもよい） |
+| test | なし（結果は流したテストの JUnit XML で決める。BR-37） |
+| fix（レビューの指摘を直す） | `failing`（0 件でもよい） |
+| fix（テストの結果を直す） | なし（結果は流したテストの JUnit XML で決める。BR-37） |
 | improvePlan（改善の計画） | `planFull` |
