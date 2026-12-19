@@ -61,7 +61,8 @@ software_foundry/
 │       ├── aws.ts                 # S3・ECR・Secrets Manager（INFRA_MODE=local ではローカルで代わりをする）
 │       ├── ai/
 │       │   ├── provider.ts        # AI サービスの選択（AI_PROVIDER=fake でテスト用に差し替え）
-│       │   ├── anthropic.ts       # Claude Agent SDK（Anthropic と Microsoft Foundry）
+│       │   ├── anthropic.ts       # Claude Agent SDK（Anthropic と Microsoft Foundry）。CLI を隔離のコンテナで動かす
+│       │   ├── relay.ts           # AI のコンテナから AI サービスへの中継（API キーを付ける。B-063）
 │       │   ├── fake.ts            # テスト用の偽の AI（決まった応答・届いた問い合わせの記録）
 │       │   └── prompts/           # 手順書のスキルを移したプロンプトとテンプレート
 │       ├── errors.ts              # エラーの種類
@@ -86,7 +87,7 @@ software_foundry/
 │       └── admin/                 # SC-13〜SC-15
 ├── infra/
 │   ├── factory.Dockerfile         # ファクトリーのコンテナ（Node.js・git・docker の CLI・ビルドした画面。B-027）
-│   ├── sandbox.Dockerfile         # AI の作業の隔離のコンテナ（Node.js・git・Playwright のブラウザ）
+│   ├── sandbox.Dockerfile         # AI の作業の隔離のコンテナ（Node.js・git・Playwright のブラウザ・SDK の CLI）
 │   ├── verify-env.yaml            # 検証用の環境（社内と同じ制約。別のアカウント）の CloudFormation のテンプレート（B-055）
 │   └── README.md                  # イメージの作り方と写し方、検証用と企業ごとの環境の作り方（Ubuntu の EC2・ECR・Docker Compose・ALB・S3・ECR・EBS のスナップショット・Secrets Manager・GitHub の接続）
 ├── shared/
@@ -127,6 +128,8 @@ software_foundry/
 | `BASE_PATH` | ファクトリーの画面・API・プレビューを出すパス。社内の ALB で割り当てられたパスに合わせる。画面は、ビルドのとき（`vite`）の同じ値で作る（B-056） | `/factory` |
 | `PROXY_IMAGE` | リバースプロキシ（nginx）のイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-056） | なし（AWS の環境で必ず書く） |
 | `PREVIEW_IDLE_MINUTES` | 使われないプレビューのコンテナを止めるまでの分（B-026） | 60 |
+| `AI_RELAY_PORT` | AI の作業のコンテナから API キーを付けて AI サービスに送る中継の待ち受けの番号（B-063） | 3002 |
+| `AI_UPSTREAM_URL` | 中継の送り先を Messages API のモックに変える（テストだけ。`INFRA_MODE=aws` では起動しない。BR-29） | なし（設定の AI サービスに送る） |
 | `SANDBOX_IMAGE` | AI の作業とプレビュー・テストの隔離のコンテナのイメージ。AWS の環境は ECR のイメージをダイジェストで書く（B-055） | `factory-sandbox` |
 | `FACTORY_IMAGE` | ファクトリーのイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-055） | なし（AWS の環境で必ず書く） |
 | `APP_BASE_IMAGE` | 作ったアプリのイメージのベース（B-039）。AWS の環境は ECR に写したイメージをダイジェストで書く | `node:22-bookworm-slim` |
@@ -153,7 +156,9 @@ software_foundry/
 
 - テストは Playwright で書き、`e2e/` に置く。`playwright.config.ts` は、`baseURL` を `http://localhost:5173/factory/`（テストの `goto` は `./` からの相対で書く。B-056）、ブラウザを chromium だけにし、`webServer` でバックエンドとフロントエンドを起動する
 - テストは一時のデータベース（`DB_PATH`）で行い、テストの初めにサンプルデータを入れる。`data/app.db` とサンプルを変えない
-- AI サービスは偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘・テストの結果）を返し、届いた問い合わせを記録する。テストの中で、通らない受け入れ条件を返す・処理で要る項目を返さない（AC-99）などの応答を選べる
+- 既定ではテストから本物の AI サービスと AWS を呼ばない。本物の AI は、`REAL_AI_API_KEY`（Anthropic の API キー。ファイルに書かず、そのときの環境変数で渡す）を渡して `npx playwright test --grep @real-ai` と明示したときだけ呼ぶ。料金と時間がかかり、応答が毎回変わるので、確かめるのは「処理が終わり、結果の JSON があり、コンテナに API キーがない」までにし、完了条件の「すべてのテストを通す」には含めない（SDK の版を上げたときなどに手で流す。B-063）
+- AI の作業の隔離（AC-131・AC-132）は `e2e/sandbox-ai.spec.ts` で、本物の AI の経路（`AI_PROVIDER=real`）のバックエンドを別のポートと一時のデータベースで起動し、中継の送り先を Messages API のモック（テストの中で起動し、決まった応答をストリーミングで返し、届いた問い合わせを記録する）にして確かめる。モックは、AI に Bash でコンテナの中を調べさせ、その結果（道具の結果）を記録から確かめる。`factory-sandbox` のイメージとネットワークが要る
+- それ以外の AI の処理は、偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘・テストの結果）を返し、届いた問い合わせを記録する。テストの中で、通らない受け入れ条件を返す・処理で要る項目を返さない（AC-99）などの応答を選べる
 - プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ファクトリーが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
 - GitHub・S3・ECR は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリに代え、ECR には push しない
 - デプロイ（AC-124）は、テストでも本物の Docker で、ベースのイメージ（`node:22-bookworm-slim`）から作ったアプリのイメージを作り、コンテナを `127.0.0.1:{4000 + プロジェクト ID}` で起動して確かめる。リバースプロキシを通した振り分けと、ファクトリーのクッキーを渡さないこと・ファクトリーを起動し直しても止まらないこと（AC-126）は `e2e/compose.spec.ts` で確かめる（B-039）
@@ -162,9 +167,10 @@ software_foundry/
 
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129・AC-130 |
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129・AC-130 |
 | `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-128 |
 | `e2e/perf.spec.ts` | AC-68 |
+| `e2e/sandbox-ai.spec.ts` | AC-131・AC-132（`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |
 | `tsc --noEmit` / `npm run build` | AC-72 |
 | `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96・AC-117・AC-126 |
 | 手で確かめる（`infra/README.md`） | AC-118 |

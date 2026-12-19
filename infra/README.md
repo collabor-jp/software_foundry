@@ -82,6 +82,8 @@ sudo docker run --rm --entrypoint cat $FACTORY_IMAGE /app/compose.yaml | sudo te
 sudo docker network create factory-sandbox
 ```
 
+AI の作業のコンテナは、このネットワークの出入り口（ゲートウェイ）のアドレスの 3002 番（`AI_RELAY_PORT`）で待ち受けるファクトリーの中継に届く必要がある。ホストのファイアウォールでこの番号を止めない。AI のコンテナに API キーは渡さず、AI サービスの API には中継だけが届けばよい（B-063。`docs/security.md` 7.4.）
+
 ## 5. 環境変数
 
 `/opt/factory/.env` に書く。API キー・トークンは書かない。

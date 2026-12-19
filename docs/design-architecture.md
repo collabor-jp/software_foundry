@@ -60,21 +60,26 @@ flowchart LR
 - 業務ルールの判定と、ID から名称を引く処理は、バックエンドだけで行う。フロントエンドは表示と入力の形の検査だけを行う
 - データの正は、データベース `data/app.db`（SQLite3）と、プロジェクトごとの GitHub のリポジトリ。データベースは利用者・プロジェクトの状態・履歴の目録・ステップの時間・設定を持ち、リポジトリはプロジェクトのファイルを持つ。1 つの操作で複数の表とリポジトリを変えるときは、リポジトリへの書き込みが済んでからデータベースを 1 つのトランザクションで更新する（途中で失敗したら、作業場所を直前の履歴に戻し、データベースは変えない）
 - 業務データ（Excel・CSV）は、ファクトリーにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ファクトリーが読むのは、一覧に出すシート・列の名前・行の数だけ
-- AI サービス: 設定で選んだ Microsoft Foundry か Anthropic の API を、バックエンドの `ai/` から呼ぶ。どちらも Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かし、接続先だけを SDK に渡す環境変数で切り替える（Anthropic: `ANTHROPIC_API_KEY`。Microsoft Foundry: `CLAUDE_CODE_USE_FOUNDRY=1`・`ANTHROPIC_FOUNDRY_BASE_URL`・`ANTHROPIC_FOUNDRY_API_KEY`）。モデルは SDK の `model` に渡す（Microsoft Foundry ではデプロイ名）。接続の確認は、Anthropic は `https://api.anthropic.com/v1/messages`、Microsoft Foundry は「ベース URL」の `/v1/messages` に短い問い合わせを送る（B-062）。Claude Code（CLI）は使わない
-- AI が作業するときのコマンド（`npm install`・テストなど）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
+- AI サービス: 設定で選んだ Microsoft Foundry か Anthropic の API を、バックエンドの `ai/` から呼ぶ。どちらも Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす。モデルは SDK の `model` に渡す（Microsoft Foundry ではデプロイ名）。接続の確認は、Anthropic は `https://api.anthropic.com/v1/messages`、Microsoft Foundry は「ベース URL」の `/v1/messages` に短い問い合わせを送る（B-062）。Claude Code（CLI）を別に入れて使うことはしない
+- AI の作業の隔離（B-063。BR-29）: SDK の `query()` はバックエンドで呼び、進み具合と結果はいまと同じくバックエンドで受ける。道具を実行する SDK の CLI だけを、`spawnClaudeCodeProcess` で、隔離のコンテナ `factory-ai-p{id}`（`SANDBOX_IMAGE`。作業場所だけを `/work` に入れ、`docker run -i --rm`。メモリ 2GB・CPU 1 つまで、ネットワーク `factory-sandbox`）の中で動かす。イメージには、package-lock と同じ版の SDK の CLI を入れる
+  - 道具は `Read`・`Write`・`Edit`・`Glob`・`Grep`・`Bash`。AI は `app/` で `npm install`・`npm test` を流して自分で直せる。コンテナの外は見えないので、道具のパスは確かめない
+  - 中継: バックエンドは、`/api` とは別のポート（`AI_RELAY_PORT`。3002）で中継を待ち受ける。待ち受けるアドレスは、Linux の Docker（AWS の環境）では隔離のネットワーク `factory-sandbox` の出入り口（ゲートウェイ）のアドレス、Docker Desktop（開発のパソコン）では `127.0.0.1`（コンテナからは `host.docker.internal`）。AI の処理を始めるときに使い捨てのトークンを作り、コンテナには `ANTHROPIC_BASE_URL`（中継の URL）と `ANTHROPIC_API_KEY`（トークン）と `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` だけを渡す。中継は、動いている処理のトークンが `x-api-key` に付いた `/v1/messages`（`/v1/messages/` の下を含む）だけを、設定の API キーを付けて、Anthropic（`https://api.anthropic.com`）か Microsoft Foundry（「ベース URL」）に送り、応答（ストリーミングを含む）をそのまま返す。トークンが違うか処理が終わっていれば 401、ほかのパスは 404（AC-132）。処理が終わったら（成功でも失敗でも）トークンを消し、コンテナを止める
+  - テストのモック（AC-131）: 環境変数 `AI_UPSTREAM_URL` があれば、中継はそこへ送る（Messages API のモック）。`INFRA_MODE=aws` では起動しない（BR-29）
+  - 後片付け: バックエンドを起動したときに、残っている `factory-ai-` のコンテナをすべて止める
+- 作ったアプリのテスト（AI の処理の後にファクトリーが流すもの）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `factory-preview-p{id}` で起動する（動いていればそのまま）
   - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）、画面と API を出すパスは環境変数 `BASE_PATH`（`/factory/preview/p{id}`。B-056）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
   - `/factory/preview/p{id}/` への接続は、バックエンドが受け、ファクトリーのログインと BR-02（作った人と管理者だけ。ほかは 404）を確かめてから、パスを変えずにそのコンテナに中継する（node:http。WebSocket は中継しない）。`/factory/preview/p{id}` は `/factory/preview/p{id}/` に移す（B-056）
   - 中継で外すもの（B-056）: 作ったアプリに送る `Cookie` からファクトリーのログインのクッキーを外す。作ったアプリの応答からは、`Service-Worker-Allowed`（ファクトリー全体を受け持つ Service Worker を置かせない）・`Clear-Site-Data`（ファクトリーと社内のアプリのクッキーを消させない）と、Path が `/factory/preview/p{id}/` の外を指す `Set-Cookie` を外す
   - `POST /api/projects/:id/preview/opened` は、プレビューのコンテナを起動して、開く URL（`/factory/preview/p{id}/`）を返す
-  - 起動を確かめるとき（FR-64）: AI が作り終えたら（初版・プレビューの修正・改善）、プレビューのコンテナを起動し直す。止まったら、コンテナのログの最後の 60 行を AI に渡して直させ、もう一度起動する（3 回まで）。起動したコンテナはそのまま動かしておき、「プレビューを開く ↗」ですぐ開ける。AI の道具はファイルの読み書きだけで、AI は自分で起動を確かめられないため、ファクトリーが確かめる
+  - 起動を確かめるとき（FR-64）: AI が作り終えたら（初版・プレビューの修正・改善）、プレビューのコンテナを起動し直す。止まったら、コンテナのログの最後の 60 行を AI に渡して直させ、もう一度起動する（3 回まで）。起動したコンテナはそのまま動かしておき、「プレビューを開く ↗」ですぐ開ける。AI が自分で確かめたかにかかわらず、プレビューで開けることをファクトリーが確かめる
   - 止めるとき: 60 分（`PREVIEW_IDLE_MINUTES`）中継がなかったら止める。同時に 10 を超えたら、いちばん長く使われていないものを止める【推測】。AI がアプリを直したら止める（次に開くと直したアプリで起動する）。バックエンドを起動したときは、残っているプレビューのコンテナをすべて止める
   - 作業場所の `.gitignore` に `node_modules/` と `app/data/` を書き、作ったアプリの依存関係とプレビューで書いたデータを履歴に入れない
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
   - テスト（AI がアプリを直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す
   - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
-- 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
-- AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: []` で呼び、作業場所の上のフォルダとサーバーの利用者の設定・CLAUDE.md・スキルを読ませない。Glob の `pattern` と Grep の `glob` も、作業場所の外を指すもの（絶対パス・`..`）は断る
+- 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL` がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
+- AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: []` で呼び、サーバーの利用者の設定・CLAUDE.md・スキルを読ませない。作業場所の外は、隔離のコンテナに入れないので見えない（B-063）
 - 作業場所の使い回しをしない（BR-29）: 新しいプロジェクトの作業場所 `data/workspaces/p{id}` が残っていたら、`data/workspaces/.orphaned/p{id}-日時` に移してから作る。`INFRA_MODE=local` のリポジトリの代わり `data/remotes/{プロジェクト名}.git` が、リポジトリをまだ作っていないプロジェクトで残っていたら、同じように `data/remotes/.orphaned/` に移す。データベースだけを作り直したときに、前のプロジェクトのファイルが新しいプロジェクトに出て AI に渡るのを防ぐ
 - 作ったアプリの公開（リリース。B-039）: 「デプロイする」で、作ったアプリをファクトリーの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する。検証を挟まず本番に直接出す（検証はプレビューが受け持つ）
   - イメージを作る: 作業場所の `app/` を、`node_modules/` と `data/` を除いて `data/builds/p{id}/` に写し、ベースのイメージ（`APP_BASE_IMAGE`。Node の小さなイメージ。AWS の環境では ECR に写したもの）のコンテナを隔離のネットワーク `factory-sandbox` で起動して、そこで `npm ci`（なければ `npm install`）を流す（プレビューと同じ依存関係を、ベースのイメージと同じ OS で入れる）。続けて、ファクトリーが決めた Dockerfile（`FROM APP_BASE_IMAGE`・写したフォルダを `/app` に入れる・`USER node`・`npm start`）で `docker build` する（ビルドの中では外に出ない）
@@ -123,7 +128,7 @@ flowchart LR
 | 業務ロジック | `backend/src/store.ts` | 業務ルールの判定（BR-01〜BR-25）、ステップと段階の進め方、名称の解決と計算で求める値、1 つの操作を 1 つのトランザクションにまとめる指示 | SQL を書く、ファイルの形式を扱う、AI を呼ぶ |
 | データベース | `backend/src/db.ts` | データベースの接続（`DB_PATH`）、テーブルの作成、SQL、トランザクション、バックアップ | 業務ルールの判定 |
 | AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・デプロイ）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と処理数と作業の内容といまの作業を記録し、作業の行に入るたびと道具を使うたびに `job_events` に 1 行足す（B-047）。処理は区切りの名前で行を進め、予定にない区切りは行を足す（B-031）。% の分母は、同じ種類の処理の直近 10 回の処理数の平均（B-046） | 業務ルールの判定 |
-| AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Claude Agent SDK でのエージェントの実行と接続の確認（`anthropic.ts`。Anthropic と Microsoft Foundry）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
+| AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Claude Agent SDK でのエージェントの実行と接続の確認（`anthropic.ts`。Anthropic と Microsoft Foundry。CLI は隔離のコンテナで動かす）、API キーを付ける中継（`relay.ts`。B-063）、テスト用の偽の AI（`fake.ts`）、手順書のスキルを移したプロンプト（`prompts/`） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
 | プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、`/factory/preview/p{id}/` の中継（ログインの確かめと、外す見出し）、プロトタイプの配信 | 業務ルールの判定 |
