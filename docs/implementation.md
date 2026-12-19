@@ -16,6 +16,7 @@
 | 業務データを読む | `exceljs` | .xlsx と .csv のシート・列の名前・行の数を読める |
 | アプリ原案を読む | `mammoth`（.docx）・`pdf-parse`（.pdf） | AI に渡す文字を取り出す |
 | AI サービス（Anthropic・Microsoft Foundry） | `@anthropic-ai/claude-agent-sdk` | Claude Code と同じエージェントの仕組みを API から使える。Microsoft Foundry の Claude にも、環境変数を切り替えるだけでつなげる（手順書が AOAI の環境で Claude Code を使うやり方と同じ。B-062） |
+| 文書の表示 | `marked`（フロントエンド） | 4.・5.・6. で、AI が作った Markdown の全文を、見出し・箇条書き・表を整形して全文の横に出す（B-072）。中の HTML は文字のまま出し、リンクは http・https だけにする設定で使い、HTML を安全にするライブラリは足さない |
 | GitHub | `@octokit/rest` と git コマンド | リポジトリを作る（API）、コミット・push・前の状態に戻す（git） |
 | AWS | `@aws-sdk/client-s3`・`@aws-sdk/client-ecr`・`@aws-sdk/client-secrets-manager` | バックアップ、作ったアプリのイメージを ECR に push するためのログインのトークン（B-039）、API キーを持つ |
 | AI の作業の隔離 | Docker（サーバーに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
@@ -169,8 +170,8 @@ software_foundry/
 
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129・AC-130・AC-133・AC-134・AC-138・AC-144〜AC-146 |
-| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-128・AC-137 |
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129・AC-130・AC-133・AC-134・AC-138・AC-144〜AC-147 |
+| `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-128・AC-137・AC-148 |
 | `e2e/perf.spec.ts` | AC-68 |
 | `e2e/auto.spec.ts` | AC-139〜AC-143（自動モード。B-058） |
 | `e2e/sandbox-ai.spec.ts` | AC-131・AC-132・AC-135（`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |

@@ -126,7 +126,7 @@ flowchart LR
 |---|---|---|---|
 | 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・管理画面・設定）、フッターのエラーの知らせ（B-042） | 業務ルールの判定 |
 | 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-17。`admin/` は管理画面と設定） | ID から名称を引く |
-| 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・確認のダイアログ・処理中のモーダル・全文とサマリのタブ・直し方のタブ） | API を呼ぶ |
+| 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・確認のダイアログ・処理中のモーダル・全文と Markdown の表示・直す欄（B-072）） | API を呼ぶ |
 | API の呼び出し | `frontend/src/api.ts` | `fetch` を 1 か所にまとめ、失敗を `ApiError`（status・message・details）にして投げる。AI の処理の進み具合を取る | 画面ごとに `fetch` を書く |
 | 型 | `shared/types.ts` | 画面と API でやり取りするデータの型 | 実行するコードを置く（型だけにする） |
 | 起動 | `backend/src/index.ts` | Express の起動（開発は `127.0.0.1:3001`、AWS の環境は ALB からだけ受ける）、JSON の受け取り、ログインの確かめ、画面の配信、共通のエラー処理 | 業務の処理 |
@@ -145,7 +145,7 @@ flowchart LR
 
 ## 3.3. 処理の流れ
 
-### データの取り込み（1. 情報入力で業務データを置く）
+### データの取り込み（1. 初期設定・情報入力で業務データを置く）
 
 ```mermaid
 sequenceDiagram
@@ -246,7 +246,8 @@ sequenceDiagram
 | 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名と、進め方・前もって入れる値（`auto`。1. でだけ。FR-113。B-058） | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
 | 72 | `POST /api/projects/:id/auto/stop` | 自動モードを止める。処理が動いていれば `stopping` にし、その処理が終わったら止める（FR-114。B-058） | — | 200 `ProjectView` | 403・422（自動モードで進めていない） |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
-| 10 | `POST /api/projects/:id/check` | 内容をチェックする | — | 202 `JobRef` | 403・422 |
+| 73 | `PUT /api/projects/:id/stage/current` | 1. の「前へ」「次へ」で、いまの段階（0〜2）を記録する（BR-05。B-072） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422 |
+| 10 | `POST /api/projects/:id/check` | 内容をチェックする（1. の段階「進め方」でだけ。BR-05） | — | 202 `JobRef` | 403・422 |
 | 11 | `POST /api/projects/:id/advance` | 次のステップへ進む（5.・6. ではリリース） | — | 200 `ProjectView` | 403・422 |
 | 12 | `POST /api/projects/:id/stage` | 段階を進める（レビュー・テスト・リリースへ） | `StageInput` | 200 `ProjectView` | 403・422 |
 | 13 | `GET /api/jobs/:jobId` | AI の処理の進み具合 | — | 200 `JobView` | 404 |

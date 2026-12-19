@@ -103,7 +103,7 @@ erDiagram
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
 | 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
-| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。4. では、いま開いている内容（「前へ」「次へ」で記録する。B-054） | 1 |
+| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
@@ -192,7 +192,7 @@ erDiagram
 | 順番 | `idx` | 整数 | 必須 | 0 から。プロジェクト・種類の中で一意 | 1 |
 | 名前 | `title` | 文字列 | 必須 | 業務ルール・機能要件・受け入れ条件・未決事項・【推測】／作る機能・作らないもの・未決事項の扱い | 機能要件 |
 | ファイル | `path` | 文字列 | 必須 | 全文を持つリポジトリのファイル（と見出し） | docs/PRD.md#1.6. |
-| サマリ | `summary` | 文字列 | 必須 | まとめの文 | 初版で作る機能は 4 つです… |
+| サマリ | `summary` | 文字列 | 必須 | まとめの文（画面には出さない。B-072） | 初版で作る機能は 4 つです… |
 | 確かめる点 | `points` | 文字列 | 必須 | JSON の文字列の配列 | ["備品を貸し出す", "…"] |
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
@@ -619,7 +619,7 @@ export interface DesignSystemInput { designSystem: DesignSystem; }
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
-export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
+export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseInput { publicName: string; publicPath: string; } // publicPath が空なら既定の /factory/apps/{publicName}
@@ -677,7 +677,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 終えたステップ（`stepsDone`） | `step` より小さいステップは完了 | SC-01・SC-02 |
 | 密度ごとの質問の数（`densityCounts`） | 1. のチェックで AI が見積もった、分からない項目の数から求める（最小 ≤ 標準 ≤ しっかり） | SC-04 |
 | 残りの質問の数（`left`） | 質問の数 − 答えた数 | SC-04 |
-| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. はチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階で `checked` のリリースがあり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
+| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. は最後の段階（`stage` が 2）でチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階で `checked` のリリースがあり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
 | 読むだけ（`readOnly`） | 開いた人が作った人でなく、管理者のとき | SC-02 |
 | 次の版の番号（`nextVersion`） | 初めては v1.0.0。それ以降は、最後の版の 2 けた目を 1 つ上げ、3 けた目を 0 にする（BR-16） | SC-10 |
 | ステップの時間（`hours`） | プロジェクト・ステップごとの `endedAt − startedAt` の合計（時間、小数 1 けた）。`endedAt` が空の行があれば進行中 | SC-13 |
