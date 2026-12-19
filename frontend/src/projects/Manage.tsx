@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, Tabs, useApp, usePassword } from '../components/ui';
+import { Button, Dialog, Notes, Tabs, useApp } from '../components/ui';
 import { AppLogs } from './AppLogs';
 import { History } from './History';
 import { Jobs } from './Jobs';
@@ -10,8 +10,7 @@ const WORD = 'アーカイブ';
 
 // SC-17 プロジェクトの管理（「一般」「履歴」「処理の履歴」「公開中のアプリのログ」のタブ。B-003・B-047・B-060）
 export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void> }) {
-  const { navigate } = useApp();
-  const pw = usePassword(); // BR-33
+  const { fail, navigate } = useApp();
   const [tab, setTab] = useState<'general' | 'history' | 'jobs' | 'logs'>('general');
   const [confirm, setConfirm] = useState(false);
   const [word, setWord] = useState('');
@@ -21,10 +20,10 @@ export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: ()
   async function archive() {
     setBusy(true);
     try {
-      await api.post(`/projects/${p.id}/archive`, { password: pw.password });
+      await api.post(`/projects/${p.id}/archive`);
       navigate('/');
     } catch (e) {
-      pw.fail(e);
+      fail(e);
       setBusy(false);
     }
   }
@@ -49,7 +48,7 @@ export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: ()
                 <div className="text-[15px] font-bold">アーカイブ</div>
                 <div className="mt-1 text-[13px] text-sub">要らなくなったプロジェクトを一覧に出さなくします。データと GitHub のリポジトリは消えず、一覧の「アーカイブしたプロジェクトを表示」から戻せます。</div>
               </div>
-              <Button variant="danger" disabled={p.readOnly} onClick={() => { setWord(''); pw.reset(); setConfirm(true); }}>アーカイブ</Button>
+              <Button variant="danger" disabled={p.readOnly} onClick={() => { setWord(''); setConfirm(true); }}>アーカイブ</Button>
             </div>
           </>
         ) : tab === 'history' ? (
@@ -61,17 +60,18 @@ export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: ()
         )}
       </div>
       {confirm && (
-        <Dialog title="プロジェクトのアーカイブ" actions={<><Button variant="gray" onClick={() => setConfirm(false)}>キャンセル</Button><Button variant="danger" onClick={archive} disabled={busy || word !== WORD || !pw.password}>アーカイブ</Button></>}>
-          <p className="mt-0">一覧に出さなくなります。データと GitHub のリポジトリは消えず、一覧の「アーカイブしたプロジェクトを表示」から戻せます。</p>
-          <dl className="m-0 mb-3 grid grid-cols-[110px_1fr] gap-y-1">
-            <dt className="text-sub">アプリ名</dt><dd className="m-0">{name}</dd>
-            <dt className="text-sub">プロジェクト名</dt><dd className="m-0">{p.folder || '—'}</dd>
-          </dl>
+        <Dialog title="プロジェクトのアーカイブ" actions={<><Button variant="gray" onClick={() => setConfirm(false)}>キャンセル</Button><Button variant="danger" onClick={archive} disabled={busy || word !== WORD}>アーカイブ</Button></>}>
+          {/* docs/design-features.md SC-17 の箇条書き（B-075） */}
+          <Notes items={[
+            `一覧に出さなくなるもの: アプリ名「${name}」（プロジェクト名 ${p.folder || '—'}）`,
+            p.refs.appUrl && `止めるもの: 公開中のアプリ（${p.refs.appUrl}）。戻すと動かし直します`,
+            p.refs.repoName ? `残るもの: ファクトリーのデータ（ファイル・質問・履歴など）と、GitHub のリポジトリ「${p.refs.repoName}」` : '残るもの: ファクトリーのデータ（ファイル・質問・履歴など）',
+            '戻し方: 一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」',
+          ]} />
           <label className="block">
             <span className="mb-1 block">確かめるため、「{WORD}」と入れてください</span>
             <input type="text" value={word} onChange={(e) => setWord(e.target.value)} aria-label="確かめの言葉" className="w-full" />
           </label>
-          {pw.field}
         </Dialog>
       )}
     </div>

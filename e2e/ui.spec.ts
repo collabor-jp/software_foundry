@@ -938,12 +938,16 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   const dialog = page.getByRole('dialog', { name: 'プロジェクトのアーカイブ' });
   const ok = dialog.getByRole('button', { name: 'アーカイブ' });
   await expect(ok).toBeDisabled();
+  // 一覧に出さなくなるもの・残るもの・戻し方を、名前とともに箇条書きで出す（B-075）
+  const notes = dialog.getByRole('list', { name: '注意' }).getByRole('listitem');
+  await expect(notes.first()).toContainText(`プロジェクト名 ${folder}`);
+  await expect(notes.filter({ hasText: '残るもの' })).toHaveCount(1);
+  await expect(notes.filter({ hasText: '戻し方' })).toHaveCount(1);
+  await expect(dialog.getByLabel('パスワード', { exact: true })).toHaveCount(0); // BR-33 の対象にしない（B-075）
   await expect(dialog.getByLabel('確かめの言葉')).toHaveCSS('border-top-style', 'solid'); // 欄の枠線が見える（B-051）
   await dialog.getByLabel('確かめの言葉').fill('削除');
   await expect(ok).toBeDisabled();
   await dialog.getByLabel('確かめの言葉').fill('アーカイブ');
-  await expect(ok).toBeDisabled(); // BR-33 パスワードを入れるまで押せない
-  await dialog.getByLabel('パスワード', { exact: true }).fill(PASSWORD);
   await ok.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
@@ -977,6 +981,7 @@ test('AC-113 削除の確認のダイアログでプロジェクト名を入れ�
   const dialog = page.getByRole('dialog', { name: 'プロジェクトの削除' });
   const ok = dialog.getByRole('button', { name: '削除' });
   await expect(ok).toBeDisabled();
+  await expect(dialog.getByRole('list', { name: '注意' }).getByRole('listitem').first()).toContainText(`プロジェクト名 ${folder}`); // B-075
   await dialog.getByLabel('確かめの言葉').fill('削除');
   await expect(ok).toBeDisabled();
   await dialog.getByLabel('確かめの言葉').fill(folder);

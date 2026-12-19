@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
+import type { AiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
 import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
@@ -803,6 +803,9 @@ test('AC-112 削除は作った人がアーカイブしたものだけ。削除�
   expect((await (await login('tanaka')).delete(`api/projects/${id}`)).status()).toBe(404); // BR-02
   const admin = await login('yamamoto');
   expect((await admin.delete(`api/projects/${id}`)).status()).toBe(403);
+  // 削除のダイアログに出す名前（B-075）。公開する前は URL とデータのフォルダはない
+  const card = (await json<ProjectCard[]>(await api.get('api/projects?archived=1'))).find((c) => c.id === id);
+  expect(card?.refs).toEqual({ repoName: folder, appUrl: null, appDataName: null });
   const commits = Number(git(remote(folder), ['rev-list', '--count', 'main']));
   expect((await api.delete(`api/projects/${id}`, { data: { password: PASSWORD } })).status()).toBe(204);
   expect((await api.get(`api/projects/${id}`)).status()).toBe(404);
@@ -1016,7 +1019,7 @@ test('AC-119 ファクトリーは /factory の下で動き、ヘルスチェッ
   expect([r.status(), r.headers().location]).toEqual([301, '/factory/']);
 });
 
-test('AC-120 パスワードを付けない・誤ったときは、元に戻せない操作と権限・設定の操作を 422 で断り、何も変えない。正しいと通る', async () => {
+test('AC-120 パスワードを付けない・誤ったときは、元に戻せない操作と権限・設定の操作を 422 で断り、何も変えない。正しいと通る。アーカイブはパスワードなしで通る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   const id = await driveTo(api, 3);
@@ -1030,7 +1033,6 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   };
   // 付けないとき（失敗には数えない）
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`));
-  await refused(await api.post(`api/projects/${id}/archive`));
   await refused(await admin.post('api/admin/users', { data: newUser }));
   await refused(await admin.put('api/admin/ai-settings/factory', { data: SAMPLE_AI.factory }));
   // 保存した API キーを、入れ替えた接続先に送らせない
@@ -1047,7 +1049,7 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   await json(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: PASSWORD } }));
   await json(await admin.post('api/admin/users', { data: { ...newUser, password: PASSWORD } }), 201);
   await saveAi(admin, 'factory', SAMPLE_AI.factory); // 保存と接続の確かめ（パスワードを付ける）
-  expect((await api.post(`api/projects/${id}/archive`, { data: { password: PASSWORD } })).status()).toBe(204);
+  expect((await api.post(`api/projects/${id}/archive`)).status()).toBe(204); // アーカイブは BR-33 の対象にしない（B-075）
   await refused(await api.delete(`api/projects/${id}`));
   expect((await api.delete(`api/projects/${id}`, { data: { password: PASSWORD } })).status()).toBe(204);
 });

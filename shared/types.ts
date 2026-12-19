@@ -45,7 +45,8 @@ export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: s
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
 export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
-export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; }
+export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; refs: ProjectRefs; }
+export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; url: string | null; } // url: 公開した URL（デプロイの後）
 export interface PublishChoices { publicName: string; publicPath: string; appsBase: string; paths: string[]; deployed: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。publicPath はいまのパス（既定のパスなら空）、appsBase は既定のパスの前の部分（/factory/apps/）、paths はそのプロジェクトに登録されたパス、deployed はデプロイしたことがある（B-061）
@@ -55,7 +56,7 @@ export interface StepIntro { title: string; summary: string; flow: { name: strin
 export interface ProjectView extends Project {
   ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
-  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publish: PublishChoices;
+  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publish: PublishChoices; refs: ProjectRefs;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }

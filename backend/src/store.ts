@@ -1,6 +1,6 @@
 import type {
   AiSettingInput, AiSettingView, AnswerInput, AutoInputs, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
-  HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile,
+  HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
@@ -220,7 +220,7 @@ export function projectView(user: User, p: Project): ProjectView {
     readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[guideIdx] ?? guides[0] ?? '',
     previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `${BASE_PATH}/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
-    currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publish: publishChoices(p),
+    currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publish: publishChoices(p), refs: refsOf(p),
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
     pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? [...checkErrors(p), ...autoErrors(p)] : [], aiReady: aiReady(),
     intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
@@ -241,7 +241,11 @@ function card(p: Project): ProjectCard {
   const phase = phaseOf(p.step);
   const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${STAGES[p.step - 1][Math.min(p.stage, STAGES[p.step - 1].length - 1)]}` : 'これから始めます';
   return { id: p.id, folder: p.folder, appName: p.appName || '（アプリ名はまだありません）', phase, phaseLabel: PHASE_LABEL[phase], step: p.step, stepName: STEP_NAMES[p.step - 1],
-    stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedAt: p.startedAt, updatedAt: p.updatedAt, archived: !!p.archivedAt };
+    stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedAt: p.startedAt, updatedAt: p.updatedAt, archived: !!p.archivedAt, refs: refsOf(p) };
+}
+// アーカイブ・削除のダイアログに出す名前（B-075）。リポジトリ名は作った後、URL とデータのフォルダは公開した後だけ
+function refsOf(p: Project): ProjectRefs {
+  return { repoName: p.repoUrl ? p.folder : null, appUrl: urlOf(p), appDataName: p.publicPath ? p.publicName : null };
 }
 
 // ===== アーカイブ（FR-99・FR-100・BR-27。B-003） =====
@@ -252,12 +256,11 @@ function ownedForArchive(user: User, id: number): Project {
   if (p.ownerId !== user.id) throw user.role === 'admin' ? forbidden(MSG.E03) : notFound(MSG.E06);
   return p;
 }
-export function archiveProject(user: User, id: number, password: unknown): void {
+export function archiveProject(user: User, id: number): void {
   const p = ownedForArchive(user, id);
   if (p.archivedAt) return;
   if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07);
-  requireReauth(user, password); // BR-33
-  stopPreview(id, 'アーカイブしたため');
+  stopPreview(id, 'アーカイブしたため'); // パスワードは求めない（戻せるので BR-33 の対象にしない。B-075）
   stopApp(id); // BR-27 公開中のアプリを止める（データは残す。B-039）
   data.update('projects', { id }, { archivedAt: nowIso() });
 }

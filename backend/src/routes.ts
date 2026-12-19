@@ -93,7 +93,7 @@ api.get('/jobs/:jobId', h((u, req) => {
   store.getProjectView(u, j.projectId); // 見られるプロジェクトの処理だけ
   return j;
 }));
-api.post('/projects/:id/archive', h((u, req) => { store.archiveProject(u, id(req), req.body?.password); }));
+api.post('/projects/:id/archive', h((u, req) => { store.archiveProject(u, id(req)); }));
 api.post('/projects/:id/restore', h((u, req) => store.restoreProject(u, id(req))));
 api.delete('/projects/:id', h((u, req) => store.deleteProject(u, id(req), req.body?.password)));
 api.get('/projects/:id/jobs', h((u, req) => store.jobList(u, id(req))));

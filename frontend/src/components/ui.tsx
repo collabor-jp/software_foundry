@@ -56,6 +56,15 @@ export function Dialog({ title, children, actions, width = 480 }: { title: strin
   );
 }
 
+// アーカイブ・削除の確認のダイアログの箇条書き（null の行は出さない。B-075）
+export function Notes({ items }: { items: (string | null)[] }) {
+  return (
+    <ul className="m-0 mb-3 flex flex-col gap-1 rounded-lg bg-bg py-3 pl-8 pr-3.5 text-[13px]" aria-label="注意">
+      {items.filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}
+    </ul>
+  );
+}
+
 // ===== BR-33・FR-108 パスワードの入れ直し（B-056） =====
 // パスワードの誤りはダイアログの欄の下に出し、ほかの誤りはフッターに出す
 export function usePassword() {

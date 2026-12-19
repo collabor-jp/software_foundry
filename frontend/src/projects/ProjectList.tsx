@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ProjectCard, ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, PhaseLabel, useApp, usePassword } from '../components/ui';
+import { Button, Dialog, Notes, PhaseLabel, useApp, usePassword } from '../components/ui';
 import { dateTime } from '../format';
 
 // SC-01 プロジェクトの一覧
@@ -88,11 +88,14 @@ export function ProjectList() {
         const expected = removing.folder || '削除';
         return (
           <Dialog title="プロジェクトの削除" actions={<><Button variant="gray" onClick={() => setRemoving(null)}>キャンセル</Button><Button variant="danger" onClick={() => remove(removing)} disabled={busy || word !== expected || !pw.password}>削除</Button></>}>
-            <p className="mt-0">削除すると元に戻せません。ファクトリーからプロジェクトのデータが消えます。GitHub のリポジトリは「{removing.folder || 'プロジェクト名'}-deleted-日時」に名前を変えて残します。</p>
-            <dl className="m-0 mb-3 grid grid-cols-[110px_1fr] gap-y-1">
-              <dt className="text-sub">アプリ名</dt><dd className="m-0">{removing.appName}</dd>
-              <dt className="text-sub">プロジェクト名</dt><dd className="m-0">{removing.folder || '—'}</dd>
-            </dl>
+            <p className="mt-0">削除すると元に戻せません。</p>
+            {/* docs/design-features.md SC-01 の箇条書き（B-075） */}
+            <Notes items={[
+              `消えるもの: アプリ名「${removing.appName}」（プロジェクト名 ${removing.folder || '—'}）の、ファクトリーのデータ（ファイル・質問・履歴・ステップの時間・処理の記録）。利用状況からも消えます`,
+              removing.refs.appUrl && `消えるもの: 公開中のアプリ（${removing.refs.appUrl}）と、このプロジェクトに登録したアプリのパス`,
+              removing.refs.repoName && `名前を変えて残るもの: GitHub のリポジトリ「${removing.refs.repoName}」→「${removing.refs.repoName}-deleted-日時」`,
+              removing.refs.appDataName && `名前を変えて残るもの: 作ったアプリのデータのフォルダ「${removing.refs.appDataName}」→「${removing.refs.appDataName}-deleted-日時」`,
+            ]} />
             <label className="block">
               <span className="mb-1 block">確かめるため、「{expected}」と入れてください</span>
               <input type="text" value={word} onChange={(e) => setWord(e.target.value)} aria-label="確かめの言葉" className="w-full" />
