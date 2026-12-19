@@ -1,28 +1,17 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { Button, Check, Req, useApp } from '../components/ui';
+import { Button, Check, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
-
-const NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34（判定はバックエンド。ここは入力の形だけ）
 
 // SC-10 段階「リリース」。作ったアプリをデプロイし、公開した URL を開いて確かめてからリリースする（B-039）
 export function ReleaseStage({ p, reload }: StepProps) {
   const { run, fail } = useApp();
   const rel = p.currentRelease;
-  const pub = p.publish;
-  const [name, setName] = useState(pub.publicName);
-  const [path, setPath] = useState(pub.publicPath); // 空は既定の /factory/apps/{名前}
-  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const off = !!rel || p.readOnly;
-  const nameErr = NAME_RE.test(name.trim()) ? '' : '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
-  const choices = [{ value: '', label: `${pub.appsBase}${name.trim() || '（公開する URL の名前）'}/` }, ...pub.paths.map((x) => ({ value: x, label: `${x}/（管理者が登録したパス）` }))];
 
   async function deploy() {
-    setTried(true);
-    if (nameErr) return;
     setBusy(true);
-    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`, { publicName: name.trim(), publicPath: path }));
+    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`)); // BR-34 公開する URL はファクトリーが決める（B-097）
     setBusy(false);
     await reload();
   }
@@ -57,23 +46,11 @@ export function ReleaseStage({ p, reload }: StepProps) {
       <div className="mb-3 text-sub">版の番号 <b className="text-ink">{rel?.version ?? p.nextVersion}</b></div>
       <div className="flex gap-6">
         <div className="flex-1">
-          <div className="grid grid-cols-2 gap-4">
-            <label className="block">
-              <span className="mb-1 block font-bold">公開する URL の名前<Req /></span>
-              <input type="text" name="publicName" className="w-full" value={name} placeholder="例: bihin" onChange={(e) => setName(e.target.value)} disabled={off} aria-invalid={tried && !!nameErr} />
-              {tried && nameErr && <span className="text-[13px] text-error">{nameErr}</span>}
-            </label>
-            <label className="block">
-              <span className="mb-1 block font-bold">公開するパス<Req /></span>
-              <select name="publicPath" className="w-full" value={path} onChange={(e) => setPath(e.target.value)} disabled={off}>
-                {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-              </select>
-            </label>
-          </div>
+          {/* FR-81 公開する URL はファクトリーが決め、入力欄は置かない（BR-34。B-097） */}
+          <div className="text-sub">公開する URL <b className="text-ink" data-testid="publish-url">{p.publishUrl}</b></div>
           <p className="mb-0 mt-3 text-[13px] text-sub">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</p>
-          {pub.deployed && <p className="mb-0 mt-1 text-[13px] text-sub">名前かパスを変えると、作ったアプリのデータを新しい名前に移し、前の URL を開いた人を新しい URL に転送します（次に変えるまで）。</p>}
         </div>
-        <div className="w-64 pt-7">
+        <div className="w-64">
           {!rel && <Button onClick={deploy} disabled={busy || p.readOnly} className="w-full">デプロイする</Button>}
         </div>
       </div>

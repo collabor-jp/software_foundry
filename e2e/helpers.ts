@@ -86,22 +86,22 @@ export type Target = 1 | 2 | 3 | 4 | 5 | 'review' | 'test' | 'release' | 6;
 export async function toCheckStage(api: APIRequestContext, id: number): Promise<void> {
   await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 1 } }));
 }
-// 1. のチェックの後、最後の段階「進め方」に移る（手動で進めるとき。B-076・B-082）
+// 1. のチェックの後、最後の段階「実行モード」に移る（手動で進めるとき。B-076・B-082）
 export async function toLastStage1(api: APIRequestContext, id: number): Promise<void> {
   await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } }));
 }
 
 // API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
-export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number } = {}): Promise<number> {
+export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string } = {}): Promise<number> {
   const id = await drive(api, target, opts);
   await json(await api.post(`api/projects/${id}/intro`));
   return id;
 }
 
-async function drive(api: APIRequestContext, target: Target, opts: { failing?: number }): Promise<number> {
+async function drive(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string }): Promise<number> {
   const p = await json<ProjectView>(await api.post('api/projects'), 201);
   const id = p.id;
-  await json(await api.patch(`api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
+  await json(await api.patch(`api/projects/${id}`, { data: { folder: opts.folder ?? `app_p${id}`, appName: '備品管理アプリ' } })); // 公開する URL の名前は app-p{ID} になる（BR-34。B-097）
   await json(await upload(api, id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
   await json(await upload(api, id, 'data', [sample('備品台帳.csv'), sample('貸出記録.xlsx')]), 201);
   await toCheckStage(api, id);
@@ -157,13 +157,10 @@ export async function reviewAndTest(api: APIRequestContext, id: number, failing:
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));
 }
 
-// B-039 デプロイして、公開した URL を開き、確かめてリリースする。公開する URL の名前は、初めては app-p{ID}、2 回目からは前のまま
+// B-039 デプロイして、公開した URL を開き、確かめてリリースする。公開する URL の名前は、driveTo のプロジェクト名 app_p{ID} から決まる app-p{ID}（BR-34。B-097）
 export const publicNameOf = (id: number) => `app-p${id}`;
-// to を渡さなければ、デプロイしたことがあればいまの名前とパス、なければテスト用の名前と既定のパスでデプロイする
-export async function deploy(api: APIRequestContext, id: number, to?: { publicName: string; publicPath: string }): Promise<ReleaseView> {
-  const p = await project(api, id);
-  const data = to ?? (p.publish.deployed ? { publicName: p.publish.publicName, publicPath: p.publish.publicPath } : { publicName: publicNameOf(id), publicPath: '' });
-  await done(api, await api.post(`api/projects/${id}/releases`, { data }));
+export async function deploy(api: APIRequestContext, id: number): Promise<ReleaseView> {
+  await done(api, await api.post(`api/projects/${id}/releases`));
   return (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
 }
 export async function release(api: APIRequestContext, id: number): Promise<ProjectView> {

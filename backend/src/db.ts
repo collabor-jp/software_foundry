@@ -56,7 +56,6 @@ CREATE TABLE IF NOT EXISTS projects (
   released_version TEXT,
   public_name TEXT,
   public_path TEXT,
-  previous_path TEXT,
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
@@ -109,13 +108,6 @@ CREATE TABLE IF NOT EXISTS history (
 );
 CREATE INDEX IF NOT EXISTS history_project_at ON history(project_id, at DESC);
 ${NEW_RELEASES.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS')}
-CREATE TABLE IF NOT EXISTS app_paths (
-  id INTEGER PRIMARY KEY,
-  path TEXT NOT NULL UNIQUE,
-  project_id INTEGER NOT NULL REFERENCES projects(id),
-  created_by INTEGER NOT NULL REFERENCES users(id),
-  created_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS improvements (
   id INTEGER PRIMARY KEY,
   project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -244,8 +236,9 @@ if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).
 
 // 配布版をやめ、リリースはデプロイだけにした（B-039）。前のデータベースの releases から配布版の列を消し、公開する URL の名前とパスの列を足す
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'public_name')) db.exec('ALTER TABLE projects ADD COLUMN public_name TEXT; ALTER TABLE projects ADD COLUMN public_path TEXT');
-// 公開する URL を変えられるようにし、前のパスから転送する（B-061）
-if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'previous_path')) db.exec('ALTER TABLE projects ADD COLUMN previous_path TEXT');
+// 公開する URL はファクトリーが決め、変えない（BR-34。B-097）。管理者が登録したアプリのパスと、転送している前のパス（B-061）をなくす
+db.exec('DROP TABLE IF EXISTS app_paths');
+if ((db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'previous_path')) db.exec('ALTER TABLE projects DROP COLUMN previous_path');
 if ((db.prepare('PRAGMA table_info(releases)').all() as { name: string }[]).some((x) => x.name === 'target')) {
   // improvements が releases を参照するので、作り直すあいだは外部キーの確かめを止める（トランザクションの外でしか変えられない）
   db.pragma('foreign_keys = OFF');
@@ -288,7 +281,7 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings' | 'app_paths';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;
@@ -391,7 +384,6 @@ export function deleteProjectRows(projectId: number): void {
       'DELETE FROM step_times WHERE project_id = ?',
       'DELETE FROM improvements WHERE project_id = ?',
       'DELETE FROM releases WHERE project_id = ?',
-      'DELETE FROM app_paths WHERE project_id = ?',
       'DELETE FROM history WHERE project_id = ?',
       'DELETE FROM questions WHERE project_id = ?',
       'DELETE FROM project_files WHERE project_id = ?', // data_sheets は ON DELETE CASCADE で消える

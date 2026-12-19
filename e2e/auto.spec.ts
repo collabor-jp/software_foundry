@@ -5,16 +5,16 @@ import { PASSWORD, done, driveTo, json, login, project, publicNameOf } from './h
 // 自動モード（FR-113・FR-114・BR-36。B-058）
 
 type Status = ProjectView['autoStatus'];
-const inputsOf = (id: number) => ({ density: 'min', designSystem: 'spindle', publicName: publicNameOf(id), publicPath: '' });
+const INPUTS = { density: 'min' }; // 事前設定（B-097）
 
-// 1. まで進め、自動モードと前もって入れる値を保存する
+// 1. まで進め、自動モードと事前設定を保存する
 async function autoProject(api: APIRequestContext, inputs?: Record<string, string>): Promise<number> {
   const id = await driveTo(api, 1);
   const p = await project(api, id);
-  await json(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: true, inputs: inputs ?? inputsOf(id) } } }));
+  await json(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: true, inputs: inputs ?? INPUTS } } }));
   return id;
 }
-// 1. をチェックし、段階「前もって入れる値」まで移って終え、自動モードを始める（B-076）
+// 1. をチェックし、段階「事前設定」まで移って終え、自動モードを始める（B-076）
 async function startAuto(api: APIRequestContext, id: number): Promise<void> {
   await done(api, await api.post(`api/projects/${id}/check`));
   await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
@@ -43,30 +43,25 @@ test.describe('自動モード', () => {
     await fake(api, { specsQuestions: 0, failingAfterFix: 0, fail: null, delayMs: 0 });
   });
 
-  test('AC-139 前もって入れた値の誤りは「次のステップへ進む →」で断られ、直すと通る。手動では段階「前もって入れる値」は出ない', async () => {
+  test('AC-139 自動モードでは段階「事前設定」に密度だけが出る。誤りは「次のステップへ進む →」で断られ、直すと通る。手動では段階「事前設定」は出ない', async () => {
     const api = await login('sato');
-    const id = await autoProject(api, { ...inputsOf(0), publicName: 'Bad_Name' });
+    const id = await autoProject(api, { density: 'bad' });
     const p = await project(api, id);
-    // 前もって入れた値はチェックでは確かめない（B-076）
+    // 事前設定はチェックでは確かめない（B-076）
     await done(api, await api.post(`api/projects/${id}/check`));
     const last = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
-    expect(last.stageNames.at(-1)).toBe('前もって入れる値');
+    expect(last.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定']);
     expect(last.canAdvance).toBe(true);
     const ng = await api.post(`api/projects/${id}/advance`);
     expect(ng.status()).toBe(422);
-    expect((await ng.json()).error).toContain('自動モードで前もって入れる内容を正しく入れてください');
+    expect(await ng.json()).toMatchObject({ error: '自動モードの事前設定を正しく入れてください', details: ['密度を選んでください'] });
     expect((await project(api, id)).step).toBe(1);
-    // デザインシステムを選んでいないと断られる
-    await json(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: true, inputs: { ...inputsOf(id), designSystem: null } } } }));
-    const ng2 = await api.post(`api/projects/${id}/advance`);
-    expect(ng2.status()).toBe(422);
-    expect((await ng2.json()).details).toContain('デザインシステムを選んでください');
-    // 手動に戻すと、段階「前もって入れる値」はなくなり、「進め方」で進める
+    // 手動に戻すと、段階「事前設定」はなくなり、「実行モード」で進める
     const manual = await json<ProjectView>(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: false, inputs: null } } }));
-    expect(manual.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '進め方']);
+    expect(manual.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード']);
     expect([manual.stage, manual.checked, manual.canAdvance]).toEqual([2, true, true]);
     // 自動モードで直した値なら通る
-    await json(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: true, inputs: inputsOf(id) } } }));
+    await json(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: true, inputs: INPUTS } } }));
     await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
     expect((await json<ProjectView>(await api.post(`api/projects/${id}/advance`))).step).toBe(2);
     await api.post(`api/projects/${id}/auto/stop`);
@@ -80,18 +75,18 @@ test.describe('自動モード', () => {
     await fake(api, { specsQuestions: 1 });
     const id = await driveTo(api, 1);
     await page.goto(`projects/${id}`);
-    // 段階「アプリ原案・業務データ」でチェックし、「進め方」で自動モードを選んで、「前もって入れる値」に入れる（FR-113。B-076）
+    // 段階「アプリ原案・業務データ」でチェックし、「実行モード」で自動モードを選んで、「事前設定」で密度を選ぶ（FR-113。B-076・B-097）
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await expect(page.getByRole('button', { name: '次へ', exact: true })).toBeEnabled({ timeout: 20_000 });
     await page.getByRole('button', { name: '次へ', exact: true }).click();
     await page.getByRole('radio', { name: '自動モード' }).check();
     await expect.poll(async () => (await project(api, id)).autoMode).toBe(true);
     await page.getByRole('button', { name: '次へ', exact: true }).click();
+    const inputs = page.getByTestId('auto-inputs');
+    await expect(inputs.getByRole('combobox')).toHaveCount(1); // 事前設定は密度だけ（B-097）
+    await expect(page.getByLabel('公開する URL の名前')).toHaveCount(0);
     await page.getByLabel('密度').selectOption('min');
-    await page.getByLabel('作るアプリのデザインシステム').selectOption('spindle');
-    await page.getByLabel('公開する URL の名前').fill(publicNameOf(id));
-    await page.getByLabel('公開する URL の名前').blur();
-    await expect.poll(async () => (await project(api, id)).autoInputs?.publicName).toBe(publicNameOf(id));
+    await expect.poll(async () => (await project(api, id)).autoInputs?.density).toBe('min');
     await expect(page.getByRole('button', { name: '次のステップへ進む →' })).toBeEnabled();
     await page.getByRole('button', { name: '次のステップへ進む →' }).click();
     // 2. の 1 問目まで自動で進む（密度の選択と質問の一覧は飛ばす）
@@ -117,7 +112,7 @@ test.describe('自動モード', () => {
     expect(v.currentRelease?.checked).toBe(false); // BR-15 確かめてリリースするのは人
     // 履歴には、手で進めたときと同じ行が残る
     const texts = (await json<HistoryView[]>(await api.get(`api/projects/${id}/history`))).map((h) => h.text);
-    for (const t of ['密度「最小」を選びました', 'プロトタイプの版 1（Spindle）', '要件定義書・設計書を作りました', '実装計画を立てました', '初版を作りました', '段階「レビュー」に進みました', 'v1.0.0 をデプロイしました']) {
+    for (const t of ['密度「最小」を選びました', 'プロトタイプの版 1（Human Interface Guidelines）', '要件定義書・設計書を作りました', '実装計画を立てました', '初版を作りました', '段階「レビュー」に進みました', 'v1.0.0 をデプロイしました']) {
       expect(texts.some((x) => x.startsWith(t)), t).toBe(true);
     }
   });
@@ -135,9 +130,9 @@ test.describe('自動モード', () => {
     expect(p.autoReason).toContain('通らない受け入れ条件が残っています');
     expect([p.step, p.stage, p.failingAcceptance]).toEqual([5, 5, 1]);
     expect(p.currentRelease).toBeNull();
-    expect(p.publish.publicName).toBe(publicNameOf(id)); // 前もって入れた名前を既定にする
+    expect(p.publishUrl).toContain(`/factory/apps/${publicNameOf(id)}/`); // BR-34 ファクトリーが決めた URL（B-097）
     // 手で「デプロイする」を押すとデプロイでき、✓ を付けるまでリリースできない（BR-13）
-    await done(api, await api.post(`api/projects/${id}/releases`, { data: { publicName: publicNameOf(id), publicPath: '' } }));
+    await done(api, await api.post(`api/projects/${id}/releases`));
     const rel = (await project(api, id)).currentRelease;
     expect(rel?.imageTag).toBeTruthy();
     await json(await api.post(`api/projects/${id}/releases/${rel?.id}/opened`));

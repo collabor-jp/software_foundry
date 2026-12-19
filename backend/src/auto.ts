@@ -1,5 +1,5 @@
 import type { Job, Project, ProjectView, Question, User } from '../../shared/types.js';
-import { ACCEPTANCE_TEST, SMOKE_TEST } from './config.js';
+import { ACCEPTANCE_TEST, DEFAULT_DESIGN_SYSTEM, SMOKE_TEST } from './config.js';
 import * as data from './db.js';
 import { forbidden, rule } from './errors.js';
 import { setFinishHook } from './jobs.js';
@@ -47,7 +47,7 @@ function move(owner: User, id: number): Move {
       if (p.stage === 1) { store.startInterview(owner, id); return 'again'; }
       return unanswered('interview') ? 'wait' : advance();
     case 3:
-      if (p.protoVersion === 0) { store.createPrototype(owner, id, a.designSystem ?? ''); return 'job'; }
+      if (p.protoVersion === 0) { store.createPrototype(owner, id, DEFAULT_DESIGN_SYSTEM); return 'job'; } // FR-41 既定のデザインシステム（B-097）
       return advance(); // FR-47 の確認のダイアログは出さない
     case 4:
       if (data.count('review_items', { projectId: id, kind: 'specs' })) { store.setSpecsPosition(owner, id, 3); return advance(); } // 4 つの内容を最後まで進める
@@ -73,7 +73,7 @@ function move(owner: User, id: number): Move {
         case 5:
           if (v.currentRelease?.imageTag) return 'done'; // BR-15 URL を開いて確かめてリリースするのは人
           if (p.failingAcceptance > 0) throw new Error(REASON.failing);
-          store.createRelease(owner, id, { publicName: a.publicName, publicPath: a.publicPath });
+          store.createRelease(owner, id); // BR-34 公開する URL はファクトリーが決める（B-097）
           return 'job';
       }
     }

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { DesignSystem } from '../../shared/types.js';
 
 // 【推測】の値は docs/PRD.md 1.10. 未決事項。決まったらここだけを直す
 export const DB_PATH = path.resolve(process.env.DB_PATH ?? '../data/app.db');
@@ -61,5 +62,7 @@ export const BACKUP_DAYS = 30; // 【推測】
 export const DRAFT_EXT = ['.docx', '.pdf', '.md'];
 export const DATA_EXT = ['.xlsx', '.csv'];
 export const UNDECIDED = '未決事項にする';
+// FR-41 3. で最初に選んでおき、自動モードで使うデザインシステム（先頭の Human Interface Guidelines。B-097）
+export const DEFAULT_DESIGN_SYSTEM: DesignSystem = 'apple';
 export const ACCEPTANCE_TEST = '受け入れテスト（いつも含める）';
 export const SMOKE_TEST = 'スモークテスト';

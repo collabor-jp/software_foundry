@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AppPathView, ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api, BASE } from '../api';
 import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
@@ -19,15 +19,15 @@ export function Admin({ tab }: { tab: string }) {
   );
 }
 
-// SC-14・SC-15・SC-19 設定（タブは 接続設定・利用者リスト・アプリのパス の順。B-028・B-039）
+// SC-14・SC-15 設定（タブは 接続設定・利用者リスト の順。B-028）
 export function Settings({ tab }: { tab: string }) {
   const { navigate } = useApp();
-  const t = tab === 'users' || tab === 'paths' ? tab : 'ai';
+  const t = tab === 'users' ? tab : 'ai';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
-      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }, { key: 'paths', label: 'アプリのパス' }]} />
-      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'users' ? <Users /> : <AppPaths />}</div>
+      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }]} />
+      <div className="mt-4">{t === 'ai' ? <AiSettings /> : <Users />}</div>
     </section>
   );
 }
@@ -235,67 +235,6 @@ function Users() {
           <p className="mb-0 text-[13px] text-sub">初めてログインしたときに、パスワードを変えてもらいます。</p>
         </Dialog>
       )}
-    </div>
-  );
-}
-
-// SC-19 アプリのパス：IT 部門に申請して取ったパスを、使うプロジェクトに結ぶ（FR-110・BR-35。B-039）
-function AppPaths() {
-  const { fail } = useApp();
-  const [list, setList] = useState<AppPathView[]>([]);
-  const [projects, setProjects] = useState<UsageView['rows']>([]);
-  const [path, setPath] = useState('');
-  const [projectId, setProjectId] = useState(0);
-  const [tried, setTried] = useState(false);
-  const [asking, setAsking] = useState<'add' | AppPathView | null>(null); // BR-33 パスワードを入れ直してから登録・解除する
-  const load = useCallback(() => { api.get<AppPathView[]>('/admin/app-paths').then(setList, fail); }, [fail]);
-  useEffect(load, [load]);
-  useEffect(() => { api.get<UsageView>('/admin/usage').then((u) => setProjects(u.rows), fail); }, [fail]);
-  const errs = {
-    path: !/^\/[a-z0-9][a-z0-9-]{1,29}\/?$/.test(path.trim()) ? '/ で始まる英小文字・数字・- の 1 階層にしてください' : path.trim().replace(/\/$/, '') === BASE ? `${BASE} の下は登録できません` : '',
-    projectId: projectId ? '' : 'プロジェクトを選んでください',
-  };
-
-  function ask() {
-    setTried(true);
-    if (!errs.path && !errs.projectId) setAsking('add');
-  }
-  async function send(password: string) {
-    if (asking === 'add') {
-      await api.post<AppPathView>('/admin/app-paths', { path: path.trim(), projectId, password });
-      setPath(''); setProjectId(0); setTried(false);
-    } else if (asking) await api.delete(`/admin/app-paths/${asking.id}`, { password });
-    setAsking(null);
-    load();
-  }
-
-  return (
-    <div>
-      <p className="mt-0 text-sub">IT 部門に申請して取ったパスを、使うプロジェクトに登録します。登録したパスは、そのプロジェクトのリリースの「公開するパス」で選べます。</p>
-      <div className="mb-4 overflow-auto rounded-xl border border-line bg-white">
-        <table data-testid="app-paths">
-          <thead><tr><th>パス</th><th>プロジェクト</th><th>状態</th><th>登録した日</th><th></th></tr></thead>
-          <tbody>{list.map((a) => (
-            <tr key={a.id}><td>{a.path}/</td><td>{a.projectName}（{a.ownerName}）</td><td>{a.inUse ? '公開中のアプリが使っています' : a.forwarding ? '前のパスとして転送しています' : 'まだ使っていません'}</td><td>{a.createdAt.slice(0, 10)}</td>
-              <td>{!a.inUse && <Button variant="gray" onClick={() => setAsking(a)}>解除</Button>}</td></tr>
-          ))}</tbody>
-        </table>
-      </div>
-      <Card>
-        <div className="flex items-start gap-4">
-          <label className="block flex-1"><span className="mb-1 block font-bold">パス<Req /></span>
-            <input type="text" name="appPath" className="w-full" value={path} placeholder="例: /kintai" onChange={(e) => setPath(e.target.value)} aria-invalid={tried && !!errs.path} />
-            {tried && errs.path && <span className="text-[13px] text-error">{errs.path}</span>}</label>
-          <label className="block flex-1"><span className="mb-1 block font-bold">プロジェクト<Req /></span>
-            <select name="appPathProject" className="w-full" value={projectId} onChange={(e) => setProjectId(Number(e.target.value))} aria-invalid={tried && !!errs.projectId}>
-              <option value={0}>選んでください</option>
-              {projects.map((r) => <option key={r.projectId} value={r.projectId}>{r.appName}（{r.ownerName}）</option>)}
-            </select>
-            {tried && errs.projectId && <span className="text-[13px] text-error">{errs.projectId}</span>}</label>
-          <div className="pt-7"><Button onClick={ask} disabled={!!asking}>登録する</Button></div>
-        </div>
-      </Card>
-      {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={send} />}
     </div>
   );
 }

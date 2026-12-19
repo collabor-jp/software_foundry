@@ -15,7 +15,7 @@ const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ス�
 // SC-05 3. プロトタイピング
 export function Step3({ p, reload }: StepProps) {
   const { run } = useApp();
-  const [ds, setDs] = useState<DesignSystem | null>(p.designSystem);
+  const [ds, setDs] = useState<DesignSystem | null>(p.designSystem ?? SYSTEMS[0].key); // FR-41 最初は先頭を選んでおく（B-097）
   const [choosing, setChoosing] = useState(p.protoVersion === 0);
   const [text, setText] = useState('');
   const [layouts, setLayouts] = useState<number[] | null>(null);

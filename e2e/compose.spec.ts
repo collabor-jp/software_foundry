@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { deploy, done, driveTo, improve, json, loginPage, publicNameOf, reviewAndTest, TEST_DIR } from './helpers';
+import { done, driveTo, loginPage, publicNameOf, TEST_DIR } from './helpers';
 
 // AC-96・AC-117・AC-126 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
 // イメージのビルドに数分かかるので、COMPOSE_TEST=1 のときだけ流す（docs/implementation.md「テストの方針」）
@@ -119,23 +119,4 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
     expect((await fetch(url)).status).toBe(200);
   });
 
-  test('AC-133 名前を変えてデプロイすると、前の URL を開いた人が新しい URL に転送される', async ({ page }) => {
-    await loginPage(page, 'sato');
-    const api = page.request;
-    const id = await driveTo(api, 6);
-    const imp = await improve(api, id, 'B-001');
-    await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
-    await reviewAndTest(api, id, 0, 'release');
-    const base = `http://localhost:${PORT}/factory/apps`;
-    expect(await (await fetch(`${base}/${publicNameOf(id)}/count`)).text()).toBe('1'); // 前の版でデータを書く
-    const newName = `${publicNameOf(id)}-n`;
-    await deploy(api, id, { publicName: newName, publicPath: '' });
-    expect(await (await fetch(`${base}/${newName}/count`)).text()).toBe('2'); // 前の版のデータが残っている
-    for (const [from, to] of [[`/${publicNameOf(id)}/count?a=1`, `/${newName}/count?a=1`], [`/${publicNameOf(id)}`, `/${newName}/`]]) {
-      const res = await fetch(`${base}${from}`, { redirect: 'manual' });
-      expect(res.status, from).toBe(302);
-      const loc = new URL(res.headers.get('location') ?? '', base);
-      expect(loc.pathname + loc.search).toBe(`/factory/apps${to}`);
-    }
-  });
 });

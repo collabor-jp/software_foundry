@@ -141,7 +141,7 @@ api.post('/projects/:id/tests', h((u, req) => store.startTests(u, id(req), req.b
 api.get('/projects/:id/findings', h((u, req) => store.findingsOf(u, id(req))));
 api.post('/projects/:id/findings/apply', h((u, req) => store.applyFindings(u, id(req), req.body?.kind, req.body?.actions)));
 api.get('/projects/:id/releases', h((u, req) => store.releasesOf(u, id(req))));
-api.post('/projects/:id/releases', h((u, req) => store.createRelease(u, id(req), req.body)));
+api.post('/projects/:id/releases', h((u, req) => store.createRelease(u, id(req))));
 api.post('/projects/:id/releases/:releaseId/opened', h((u, req) => store.markOpened(u, id(req), id(req, 'releaseId')))); // BR-15
 api.put('/projects/:id/releases/:releaseId/check', h((u, req) => store.checkRelease(u, id(req), id(req, 'releaseId'), req.body ?? {})));
 
@@ -164,9 +164,6 @@ api.post('/admin/ai-settings/:target/test', h((u, req) => store.testAiSetting(u,
 api.get('/admin/users', h(() => store.users(), { admin: true }));
 api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
 // FR-110 アプリのパス（B-039）
-api.get('/admin/app-paths', h(() => store.appPaths(), { admin: true }));
-api.post('/admin/app-paths', h((u, req) => store.addAppPath(u, req.body ?? {}), { admin: true, status: 201 }));
-api.delete('/admin/app-paths/:pathId', h((u, req) => store.removeAppPath(u, id(req, 'pathId'), req.body?.password), { admin: true }));
 
 api.use((_req, res) => res.status(404).json({ error: MSG.E06 }));
 

@@ -60,8 +60,11 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(current).toContainText('プロジェクト名・アプリ名');
     const folder = page.locator('input[name=folder]');
     await expect(page.locator('label').filter({ has: folder })).toContainText('プロジェクト名を入れてください');
-    await folder.fill('備品 管理');
-    await expect(page.getByText('半角英数字と _・- だけにしてください（空白・日本語は使えません）')).toHaveCSS('color', 'rgb(217, 28, 11)');
+    // BR-03 英字で始まる 3〜30 文字の半角英数字と _・-（B-097）
+    for (const bad of ['備品 管理', '1bihin', 'ab']) {
+      await folder.fill(bad);
+      await expect(page.getByText('英字で始まる 3〜30 文字の半角英数字と _・- にしてください（空白・日本語は使えません）'), bad).toHaveCSS('color', 'rgb(217, 28, 11)');
+    }
     // 同じ名前は、「次へ」で保存するときに断られ、段階は移らない（BR-03）
     await folder.fill(used);
     await page.locator('input[name=appName]').fill('重複のアプリ');
@@ -90,7 +93,7 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(table.locator('tbody tr').filter({ hasText: '業務データ' })).toHaveCount(3);
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 貸出記録/ })).toContainText('貸出番号・備品番号・借りた人・貸出日・返却予定日・返却日');
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 利用者/ })).toContainText('2');
-    await expect(subNextBtn(page)).toBeDisabled(); // チェックが済むまで「進め方」へ進めない（BR-05。B-076）
+    await expect(subNextBtn(page)).toBeDisabled(); // チェックが済むまで「実行モード」へ進めない（BR-05。B-076）
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
@@ -135,7 +138,7 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(page.locator('input[name=folder]')).toHaveValue('');
     await expect(page.locator('input[name=appName]')).toHaveValue('');
     await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('初期設定・情報入力');
-    await expect(page.getByTestId('stepper').locator('li')).toHaveText([/プロジェクト名・アプリ名/, /アプリ原案・業務データ/, /進め方/]);
+    await expect(page.getByTestId('stepper').locator('li')).toHaveText([/プロジェクト名・アプリ名/, /アプリ原案・業務データ/, /実行モード/]);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロジェクト名・アプリ名');
     // 段階「アプリ原案・業務データ」まで「内容をチェックする ✓」を、最後の段階まで「次のステップへ進む →」を出さない（BR-05）
     await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toHaveCount(0);
@@ -178,7 +181,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toBeVisible();
   await expect(intro).toContainText('0→1 プロトタイピング');
   await expect(intro).toContainText('1. 初期設定・情報入力を始めます');
-  await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済み、進め方を選んだら');
+  await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済み、実行モードを選んだら');
   await expect(intro.locator('ol li')).toHaveCount(4);
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
@@ -204,7 +207,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toHaveCount(0);
 });
 
-test('AC-109 1. でチェックを済ませて「進め方」に進むと 1 か所から紙吹雪が出て消え、再読み込みでは出ない。2. で最後の質問に答えると 2 か所から出る', async ({ page }) => {
+test('AC-109 1. でチェックを済ませて「実行モード」に進むと 1 か所から紙吹雪が出て消え、再読み込みでは出ない。2. で最後の質問に答えると 2 か所から出る', async ({ page }) => {
   const confetti = page.getByTestId('confetti');
   await openAt(page, 1);
   await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
@@ -548,14 +551,14 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
 });
 
 test.describe('3. プロトタイピング', () => {
-  test('AC-42・AC-43・AC-44 参照は別のタブ。選ぶまで押せない。作ると Stepper が進み、履歴に版 1。開くと別のタブ', async ({ page, context }) => {
+  test('AC-42・AC-43・AC-44 参照は別のタブ。最初から Human Interface Guidelines を選んでいて押せる。作ると Stepper が進み、履歴に版 1。開くと別のタブ', async ({ page, context }) => {
     const { id } = await openAt(page, 3);
     const make = page.getByRole('button', { name: 'このデザインシステムでプロトタイプを作る' });
-    await expect(make).toBeDisabled();
+    await expect(page.getByRole('radio', { name: /Human Interface Guidelines/ })).toBeChecked(); // FR-41 最初は先頭（B-097）
+    await expect(make).toBeEnabled();
     const ref = page.getByTestId('design-systems').getByRole('link', { name: '参照 ↗' }).first();
     await expect(ref).toHaveAttribute('target', '_blank');
     await expect(ref).toHaveAttribute('href', 'https://developer.apple.com/design/human-interface-guidelines');
-    await page.getByRole('radio', { name: /Spindle/ }).click();
     await make.click();
     await modalGone(page);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロトタイプの修正');
@@ -785,24 +788,19 @@ test.describe('5. アプリ作成', () => {
     await expect(advanceBtn(page)).toBeEnabled();
   });
 
-  test('AC-61・AC-62・AC-63 タブはなく、公開する URL の名前とパスを決めてデプロイし、URL を開いて確かめてリリースすると 6. と v1.0.0', async ({ page }) => {
+  test('AC-61・AC-62・AC-63 タブも名前・パスの欄もなく、公開する URL が出る。デプロイし、URL を開いて確かめてリリースすると 6. と v1.0.0', async ({ page }) => {
     test.setTimeout(120_000);
     const { api, id } = await openAt(page, 'release');
     await expect(page.getByRole('tab')).toHaveCount(0);
     await expect(page.getByText('版の番号 v1.0.0')).toBeVisible();
-    const folder = (await project(api, id)).folder;
-    const name = page.locator('input[name=publicName]');
-    await expect(name).toHaveValue(folder.toLowerCase().replace(/_/g, '-')); // 既定はプロジェクト名を英小文字にしたもの
-    await name.fill(publicNameOf(id));
-    const pathSelect = page.locator('select[name=publicPath]');
-    await expect(pathSelect.locator('option')).toHaveText([`/factory/apps/${publicNameOf(id)}/`]); // 登録したパスがなければ既定のパスだけ
+    const url = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
+    // FR-81 公開する URL はファクトリーが決め、入力欄は置かない（BR-34。B-097）
+    await expect(page.getByTestId('publish-url')).toHaveText(url);
+    await expect(page.locator('input[name=publicName], select[name=publicPath]')).toHaveCount(0);
     await page.getByRole('button', { name: 'デプロイする' }).click();
     await deployGone(page);
-    const url = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
     await expect(page.getByTestId('public-url')).toHaveText(url);
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
-    await expect(name).toBeDisabled();
-    await expect(pathSelect).toBeDisabled();
     await expect(page.getByRole('button', { name: 'デプロイする' })).toHaveCount(0);
     const check = page.getByLabel('開いて確かめた');
     await expect(check).toBeDisabled();
@@ -1140,34 +1138,6 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
   }
 });
 
-test('AC-128 管理者が設定の「アプリのパス」でパスをプロジェクトに登録すると、一覧に出て、そのプロジェクトのリリースの段階の「公開するパス」に出る', async ({ page, browser }) => {
-  const sato = await login('sato');
-  const id = await driveTo(sato, 'release');
-  const appPath = `/kintai-${Date.now().toString(36)}`;
-  await loginPage(page, 'yamamoto');
-  await page.goto('settings/paths');
-  await expect(page.getByRole('tab', { name: 'アプリのパス' })).toHaveAttribute('aria-selected', 'true');
-  await page.locator('input[name=appPath]').fill('/factory');
-  await page.locator('select[name=appPathProject]').selectOption(String(id));
-  await page.getByRole('button', { name: '登録する' }).click();
-  await expect(page.getByText('/factory の下は登録できません')).toBeVisible();
-  await page.locator('input[name=appPath]').fill(appPath);
-  await page.getByRole('button', { name: '登録する' }).click();
-  await page.getByRole('textbox', { name: 'パスワード' }).fill(PASSWORD); // BR-33
-  await page.getByRole('button', { name: '続ける' }).click();
-  const row = page.getByTestId('app-paths').getByRole('row', { name: new RegExp(`${appPath}/`) });
-  await expect(row).toContainText('備品管理アプリ（佐藤');
-  await expect(row).toContainText('まだ使っていません');
-  await expect(row.getByRole('button', { name: '解除' })).toBeVisible();
-
-  const owner = await browser.newPage();
-  await owner.addLocatorHandler(introStart(owner), (b) => b.click());
-  await loginPage(owner, 'sato');
-  await owner.goto(`projects/${id}`);
-  await expect(owner.locator('select[name=publicPath]').locator('option')).toHaveText([/^\/factory\/apps\//, `${appPath}/（管理者が登録したパス）`]);
-  await owner.close();
-});
-
 test('AC-94 管理者にだけ「管理画面」（利用状況・コンソール）と「設定」（接続設定・利用者リスト）が出て、コンソールに処理が流れる（FR-10）', async ({ page, browser }) => {
   await loginPage(page, 'yamamoto');
   const menu = page.getByRole('navigation', { name: 'メニュー' });
@@ -1180,7 +1150,7 @@ test('AC-94 管理者にだけ「管理画面」（利用状況・コンソー�
   await menu.getByRole('button', { name: '設定' }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト', 'アプリのパス']);
+  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト']);
   await expect(page.getByRole('tab', { name: '接続設定（AIプロバイダー）' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId(/^ai-card-/)).toHaveCount(1);
   await expect(page.getByTestId('ai-card-factory')).toBeVisible();

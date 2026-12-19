@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
+import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
 import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
 
@@ -52,22 +52,22 @@ test('AC-06 4. で 3 つ目の内容にいるときに進むと 422。最後の�
   expect((await project(api, id)).step).toBe(5);
 });
 
-test('AC-147 1. の段階「プロジェクト名・アプリ名」でチェックと進むを送ると 422。段階「アプリ原案・業務データ」でチェックが通り、段階「進め方」で進める。チェックの前に「進め方」へは移れない', async () => {
+test('AC-147 1. の段階「プロジェクト名・アプリ名」でチェックと進むを送ると 422。段階「アプリ原案・業務データ」でチェックが通り、段階「実行モード」で進める。チェックの前に「実行モード」へは移れない', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 1);
   const first = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 0 } }));
   expect(first.stage).toBe(0);
-  expect(first.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '進め方']);
+  expect(first.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード']);
   expect((await api.post(`api/projects/${id}/check`)).status()).toBe(422);
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
-  expect((await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } })).status()).toBe(400); // 「前もって入れる値」は自動モードのときだけ
+  expect((await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } })).status()).toBe(400); // 「事前設定」は自動モードのときだけ
   await toCheckStage(api, id);
-  // BR-05 チェックの前に「進め方」へは移れない（B-076）
+  // BR-05 チェックの前に「実行モード」へは移れない（B-076）
   const early = await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } });
   expect(early.status()).toBe(422);
   expect((await early.json()).details).toEqual(['「内容をチェックする ✓」を済ませてください']);
   await done(api, await api.post(`api/projects/${id}/check`));
-  expect((await project(api, id)).canAdvance).toBe(false); // 進めるのは最後の段階「進め方」だけ
+  expect((await project(api, id)).canAdvance).toBe(false); // 進めるのは最後の段階「実行モード」だけ
   expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } }))).canAdvance).toBe(true);
   // BR-05 チェックの後でも、前の段階に戻ると進めない
   expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 1 } }))).canAdvance).toBe(false);
@@ -219,7 +219,7 @@ test('AC-14 デプロイした版をリリースする前にもう一度デプ�
   const id = await driveTo(api, 'release');
   const rel = await deploy(api, id);
   // デプロイした版は、リリースするまでもう一度デプロイしない（BR-15）
-  const res = await api.post(`api/projects/${id}/releases`, { data: { publicName: publicNameOf(id), publicPath: '' } });
+  const res = await api.post(`api/projects/${id}/releases`);
   expect(res.status()).toBe(422);
   expect((await res.json()).error).toBe('作った後は、この情報は変えられません');
   expect((await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } })).status()).toBe(422);
@@ -229,23 +229,20 @@ test('AC-14 デプロイした版をリリースする前にもう一度デプ�
   await json(await api.post(`api/projects/${id}/advance`));
 });
 
-test('AC-129 大文字を含む名前・ほかのプロジェクトが使っている名前・登録していないパス・ほかのプロジェクトが転送している前のパスになる名前でデプロイすると 422', async () => {
-  test.setTimeout(180_000);
+test('AC-129 公開する URL はプロジェクト名から決まり、名前やパスを送っても変わらない。ほかのプロジェクトと重なれば app-{ID}', async () => {
+  test.setTimeout(240_000);
   const api = await login('sato');
-  const first = await driveTo(api, 6);
-  // first の名前を変えてデプロイし、前のパス（/factory/apps/{前の名前}）から転送させる
-  const imp = await improve(api, first, 'B-001');
-  await json(await api.post(`api/projects/${first}/improvements/${imp}/next`, { data: { next: 'review' } }));
-  await reviewAndTest(api, first, 0, 'release');
-  await deploy(api, first, { publicName: `${publicNameOf(first)}-new`, publicPath: '' });
-  expect((await project(api, first)).previousPath).toBe(`/factory/apps/${publicNameOf(first)}`);
-  const id = await driveTo(api, 'release');
-  for (const data of [{ publicName: 'Bihin', publicPath: '' }, { publicName: `${publicNameOf(first)}-new`, publicPath: '' }, { publicName: publicNameOf(id), publicPath: '/kintai' },
-    { publicName: publicNameOf(first), publicPath: '' }]) {
-    const res = await api.post(`api/projects/${id}/releases`, { data });
-    expect(res.status(), JSON.stringify(data)).toBe(422);
-  }
-  expect((await project(api, id)).currentRelease).toBeNull();
+  const id = await driveTo(api, 'release', { folder: 'Kashidashi_Kanri' });
+  expect((await project(api, id)).publishUrl).toBe(`http://localhost:${appPort(id)}/factory/apps/kashidashi-kanri/`);
+  // BR-34 名前とパスは業務担当者が決めない（送っても使わない。B-097）
+  await done(api, await api.post(`api/projects/${id}/releases`, { data: { publicName: 'other', publicPath: '/kintai' } }));
+  expect(await project(api, id)).toMatchObject({ publicName: 'kashidashi-kanri', publicPath: '/factory/apps/kashidashi-kanri' });
+  expect((await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0].url).toBe(`http://localhost:${appPort(id)}/factory/apps/kashidashi-kanri/`);
+  // 同じ名前になるプロジェクトは app-{ID}
+  const other = await driveTo(api, 'release', { folder: 'kashidashi-kanri' });
+  const rel = await deploy(api, other);
+  expect(rel.url).toBe(`http://localhost:${appPort(other)}/factory/apps/app-${other}/`);
+  expect((await project(api, other)).publicName).toBe(`app-${other}`);
 });
 
 test('AC-124 デプロイすると URL で作ったアプリが応答し、2 回目にデプロイした後も 1 回目の版で書いたデータが残る', async () => {
@@ -267,37 +264,6 @@ test('AC-124 デプロイすると URL で作ったアプリが応答し、2 回
   expect(v2.checkLabel).toBe('開いて、前の版のデータが残っていることを確かめた');
   expect(await (await fetch(`${url}count`)).text()).toBe('2');
   expect(fs.readFileSync(path.join(TEST_DIR, 'apps', publicNameOf(id), 'count.txt'), 'utf8')).toBe('2');
-});
-
-test('AC-133 リリースした後に名前とパスを変えてデプロイすると、新しい URL で応答し、前の版のデータが残る', async () => {
-  test.setTimeout(240_000);
-  const api = await login('sato');
-  const admin = await login('yamamoto');
-  const id = await driveTo(api, 6);
-  const before = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
-  expect(await (await fetch(`${before}count`)).text()).toBe('1');
-  // IT 部門に取ったパスを、管理者が登録する
-  const appPath = `/k${Date.now().toString(36)}`;
-  await json(await admin.post('api/admin/app-paths', { data: { path: appPath, projectId: id, password: PASSWORD } }), 201);
-  const imp = await improve(api, id, 'B-001');
-  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
-  await reviewAndTest(api, id, 0, 'release');
-  const p = await project(api, id);
-  expect(p.publish).toMatchObject({ publicName: publicNameOf(id), publicPath: '', deployed: true, paths: [appPath] }); // 2 回目からは、いまの名前とパスが既定（FR-81）
-  const newName = `${publicNameOf(id)}-n`;
-  const v2 = await deploy(api, id, { publicName: newName, publicPath: appPath });
-  const after = `http://localhost:${appPort(id)}${appPath}/`;
-  expect(v2.url).toBe(after);
-  expect(v2.imageTag).toBe(`${newName}-v1.1.0`);
-  expect(await (await fetch(`${after}count`)).text()).toBe('2'); // 前の版のデータが残っている
-  const apps = fs.readdirSync(path.join(TEST_DIR, 'apps'));
-  expect(apps).toContain(newName);
-  expect(apps).not.toContain(publicNameOf(id));
-  const changed = await project(api, id);
-  expect(changed).toMatchObject({ publicName: newName, publicPath: appPath, previousPath: `/factory/apps/${publicNameOf(id)}` });
-  // 管理者の一覧では、いまのパスは使っている
-  const listed = await json<AppPathView[]>(await admin.get('api/admin/app-paths'));
-  expect(listed.find((a) => a.path === appPath)).toMatchObject({ inUse: true, forwarding: false });
 });
 
 test('AC-138 公開中のアプリのログは作った人と管理者が読め、ほかの業務担当者には 404。中身はコンソールに出さない', async () => {
@@ -339,28 +305,6 @@ test('AC-125 アーカイブすると公開中のアプリが止まり、戻す�
   expect(kept).toHaveLength(1);
   expect(Number(fs.readFileSync(path.join(TEST_DIR, 'apps', kept[0], 'count.txt'), 'utf8'))).toBeGreaterThanOrEqual(2);
   await expect(fetch(url)).rejects.toThrow();
-});
-
-test('AC-127 パスの登録は管理者だけ。/factory の下・登録済みのパスは 422、公開中のアプリが使っているパスの解除は 409', async () => {
-  test.setTimeout(180_000);
-  const api = await login('sato');
-  const admin = await login('yamamoto');
-  const id = await driveTo(api, 'release');
-  const path1 = `/k${Date.now().toString(36)}`;
-  expect((await api.post('api/admin/app-paths', { data: { path: path1, projectId: id, password: PASSWORD } })).status()).toBe(403);
-  expect((await admin.post('api/admin/app-paths', { data: { path: '/factory/x', projectId: id, password: PASSWORD } })).status()).toBe(422);
-  expect((await admin.post('api/admin/app-paths', { data: { path: '/factory', projectId: id, password: PASSWORD } })).status()).toBe(422);
-  expect((await admin.post('api/admin/app-paths', { data: { path: path1, projectId: id } })).status()).toBe(422); // BR-33
-  const added = await json<AppPathView>(await admin.post('api/admin/app-paths', { data: { path: path1, projectId: id, password: PASSWORD } }), 201);
-  expect((await admin.post('api/admin/app-paths', { data: { path: path1, projectId: id, password: PASSWORD } })).status()).toBe(422);
-  expect((await project(api, id)).publish.paths).toEqual([path1]);
-  // 登録したパスでデプロイすると、そのパスで公開し、解除できなくなる
-  await done(api, await api.post(`api/projects/${id}/releases`, { data: { publicName: publicNameOf(id), publicPath: path1 } }));
-  const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
-  expect(rel.url).toBe(`http://localhost:${appPort(id)}${path1}/`);
-  expect((await fetch(rel.url as string)).status).toBe(200);
-  expect((await json<AppPathView[]>(await admin.get('api/admin/app-paths'))).find((a) => a.id === added.id)?.inUse).toBe(true);
-  expect((await admin.delete(`api/admin/app-paths/${added.id}`, { data: { password: PASSWORD } })).status()).toBe(409);
 });
 
 test('AC-15・AC-66 v1.0.0 の後に改善をリリースすると v1.1.0。リリース待ちとまとめて版に入る', async () => {

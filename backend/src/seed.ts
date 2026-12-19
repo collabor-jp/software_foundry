@@ -27,7 +27,7 @@ const seed = JSON.parse(fs.readFileSync(path.join(SAMPLE, 'seed.json'), 'utf8'))
   aiSettings?: (Partial<AiSetting> & { apiKey: string })[]; projects: SeedProject[];
 };
 
-const TABLES = ['proposals', 'review_items', 'findings', 'improvements', 'releases', 'app_paths', 'step_times', 'history', 'questions', 'data_sheets', 'project_files', 'job_events', 'jobs', 'projects', 'ai_settings', 'sessions', 'users'];
+const TABLES = ['proposals', 'review_items', 'findings', 'improvements', 'releases', 'step_times', 'history', 'questions', 'data_sheets', 'project_files', 'job_events', 'jobs', 'projects', 'ai_settings', 'sessions', 'users'];
 db.pragma('foreign_keys = OFF');
 for (const t of TABLES) db.prepare(`DELETE FROM ${t}`).run();
 db.pragma('foreign_keys = ON');

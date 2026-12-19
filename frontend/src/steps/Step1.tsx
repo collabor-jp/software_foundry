@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AutoInputs, Density, DesignSystem, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
+import type { AutoInputs, Density, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Req, useApp } from '../components/ui';
 import { CheckButton, type StepProps } from '../projects/ProjectFrame';
-import { SYSTEMS } from './Step3';
 
-const FOLDER_HINT = '半角英数字と _・- のみ（空白・日本語は利用不可）';
+const FOLDER_HINT = '英字で始まる 3〜30 文字の半角英数字と _・- のみ（空白・日本語は利用不可）';
 const APP_HINT = '\\ / : * ? " < > | は含められません';
-const FOLDER_ERR = '半角英数字と _・- だけにしてください（空白・日本語は使えません）';
+const FOLDER_ERR = '英字で始まる 3〜30 文字の半角英数字と _・- にしてください（空白・日本語は使えません）';
 const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
-const NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34（判定はバックエンド。ここは入力の形だけ）
-const NAME_ERR = '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
 
-// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 進め方 →（自動モードのときだけ）前もって入れる値（B-072・B-076・B-082）
+// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 実行モード →（自動モードのときだけ）事前設定（B-072・B-076・B-082・B-097）
 export function Step1({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const [busy, setBusy] = useState(false);
@@ -31,7 +28,7 @@ export function Step1({ p, reload }: StepProps) {
     return () => window.removeEventListener('factory:check', on);
   });
 
-  const folderErr = folder && !/^[A-Za-z0-9_-]+$/.test(folder) ? FOLDER_ERR : showReq && !folder ? 'プロジェクト名を入れてください' : '';
+  const folderErr = folder && !/^[A-Za-z][A-Za-z0-9_-]{2,29}$/.test(folder) ? FOLDER_ERR : showReq && !folder ? 'プロジェクト名を入れてください' : '';
   const appErr = /[\\/:*?"<>|]/.test(appName) ? APP_ERR : showReq && !appName.trim() ? 'アプリ名を入れてください' : '';
 
   async function save(f: string, a: string): Promise<boolean> {
@@ -110,14 +107,11 @@ export function Step1({ p, reload }: StepProps) {
   );
 }
 
-// FR-113 進め方（段階「進め方」）と、自動モードで前もって入れる値（段階「前もって入れる値」。B-058・B-076）
+// FR-113 実行モード（段階「実行モード」）と、自動モードの事前設定（段階「事前設定」。B-058・B-076・B-097）
 function AutoMode({ p, reload, part }: StepProps & { part: 'mode' | 'inputs' }) {
   const { fail } = useApp();
   const [mode, setMode] = useState(p.autoMode);
-  const [inputs, setInputs] = useState<AutoInputs>(p.autoInputs ?? { density: 'std', designSystem: null, publicName: p.publish.publicName, publicPath: '' });
-  // 入れたものの形の誤りは項目の下に赤字で出す。足りない値と重なりは「次のステップへ進む →」でバックエンドが MSG-E51 で返す（B-076）
-  const nameErr = !NAME_RE.test(inputs.publicName) ? NAME_ERR : '';
-  const dsErr = p.checkError.includes('デザインシステムを選んでください') ? 'デザインシステムを選んでください' : '';
+  const [inputs, setInputs] = useState<AutoInputs>({ density: p.autoInputs?.density ?? 'std' });
 
   async function save(m: boolean, next: AutoInputs) {
     setMode(m);
@@ -128,12 +122,11 @@ function AutoMode({ p, reload, part }: StepProps & { part: 'mode' | 'inputs' }) 
     } catch (e) { fail(e); }
   }
   const set = (patch: Partial<AutoInputs>) => save(mode, { ...inputs, ...patch });
-  const choices = [{ value: '', label: `${p.publish.appsBase}${inputs.publicName || '（公開する URL の名前）'}/` }, ...p.publish.paths.map((x) => ({ value: x, label: `${x}/（管理者が登録したパス）` }))];
 
   if (part === 'mode') return (
     <div data-testid="auto-mode">
-      <h3 className="mb-2 mt-0 text-[15px]">進め方</h3>
-      <div className="flex gap-6" role="radiogroup" aria-label="進め方">
+      <h3 className="mb-2 mt-0 text-[15px]">実行モード</h3>
+      <div className="flex gap-6" role="radiogroup" aria-label="実行モード">
         <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="radio" name="mode" className="accent-primary" checked={!mode} onChange={() => save(false, inputs)} />手動で進める</label>
         <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="radio" name="mode" className="accent-primary" checked={mode} onChange={() => save(true, inputs)} />自動モード</label>
       </div>
@@ -142,32 +135,12 @@ function AutoMode({ p, reload, part }: StepProps & { part: 'mode' | 'inputs' }) 
   );
   return (
     <div data-testid="auto-inputs">
-      <h3 className="mb-2 mt-0 text-[15px]">前もって入れる値</h3>
+      <h3 className="mb-2 mt-0 text-[15px]">事前設定</h3>
         <div className="grid grid-cols-2 gap-4 rounded-xl border border-line p-4">
           <label className="block">
             <span className="mb-1 block font-bold">密度<Req /></span>
             <select className="w-full" value={inputs.density} onChange={(e) => set({ density: e.target.value as Density })}>
               <option value="min">最小</option><option value="std">標準</option><option value="full">しっかり</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="mb-1 block font-bold">作るアプリのデザインシステム<Req /></span>
-            <select className="w-full" value={inputs.designSystem ?? ''} aria-invalid={!!dsErr} onChange={(e) => set({ designSystem: (e.target.value || null) as DesignSystem | null })}>
-              <option value="">選んでください</option>
-              {SYSTEMS.map((s) => <option key={s.key} value={s.key}>{s.by} {s.name}</option>)}
-            </select>
-            {dsErr && <span className="mt-1 block text-[12px] text-error">{dsErr}</span>}
-          </label>
-          <label className="block">
-            <span className="mb-1 block font-bold">公開する URL の名前<Req /></span>
-            <input type="text" name="publicName" className="w-full" value={inputs.publicName} aria-invalid={!!nameErr}
-              onChange={(e) => setInputs({ ...inputs, publicName: e.target.value })} onBlur={() => set({ publicName: inputs.publicName.trim() })} />
-            <span className={`mt-1 block text-[12px] ${nameErr ? 'text-error' : 'text-sub'}`}>{nameErr || '英小文字で始まる 3〜30 文字の英小文字・数字・-'}</span>
-          </label>
-          <label className="block">
-            <span className="mb-1 block font-bold">公開するパス<Req /></span>
-            <select className="w-full" value={inputs.publicPath} onChange={(e) => set({ publicPath: e.target.value })}>
-              {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </label>
         </div>
