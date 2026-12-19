@@ -44,15 +44,20 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
       </div>
       <div className="text-[13px] text-sub">質問 {q.no} / {iv.total}・{q.category}</div>
       <p className="my-2 text-[16px] font-bold">{q.text}</p>
-      {section('① 選択肢から選ぶ（複数選べます）')}
-      <div className="grid grid-cols-2 gap-2">{options.map(card)}</div>
-      <div className="mt-4 border-t border-dashed border-line pt-3">
-        {section('② 文で答える・指定する')}
-        <input type="text" className="w-full" placeholder="選択肢にないときは、ここに書きます（選択肢と一緒でもかまいません）" value={cur.free} onChange={(e) => setFree(e.target.value)} aria-label="自由記述" />
-      </div>
-      <div className="mt-4 border-t border-dashed border-line pt-3">
-        {section('③ 未決事項にする')}
-        {card(undecided)}
+      {/* ①②③ は等しい幅の列にして、左からこの順に横に並べる（B-072） */}
+      <div className="grid grid-cols-3">
+        <div className="min-w-0 pr-4">
+          {section('① 選択肢から選ぶ（複数選べます）')}
+          <div className="flex flex-col gap-2">{options.map(card)}</div>
+        </div>
+        <div className="min-w-0 border-l border-dashed border-line px-4">
+          {section('② 文で答える・指定する')}
+          <input type="text" className="w-full" placeholder="選択肢にないときは、ここに書きます（選択肢と一緒でもかまいません）" value={cur.free} onChange={(e) => setFree(e.target.value)} aria-label="自由記述" />
+        </div>
+        <div className="flex min-w-0 flex-col items-start border-l border-dashed border-line pl-4">
+          {section('③ 未決事項にする')}
+          {card(undecided)}
+        </div>
       </div>
       <div className="mt-5 flex items-center gap-2">
         {prev && <Button variant="secondary" disabled={off} onClick={() => setBackTo(prev.id)}>← 前の質問</Button>}

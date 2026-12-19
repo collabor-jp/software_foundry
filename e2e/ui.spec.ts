@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ProjectView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, type Target } from './helpers';
+import { BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, toCheckStage, type Target } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
 async function confirmPassword(page: Page): Promise<void> {
@@ -28,6 +28,9 @@ async function openHistory(page: Page) {
   await page.getByRole('tab', { name: /^履歴（/ }).click();
 }
 const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のステップへ進む →' });
+// 1. の段階を「前へ」「次へ」で移る（B-072）
+const subNext = (page: Page) => page.getByRole('button', { name: '次へ', exact: true }).click();
+const subPrev = (page: Page) => page.getByRole('button', { name: '前へ', exact: true }).click();
 const notice = (page: Page) => page.getByTestId('notice');
 // FR-101 処理中のモーダルは終わっても「OK」を押すまで閉じない。AC-89 のほかのテストでは、出たら押して閉じる
 const jobOk = (page: Page) => page.getByTestId('job-modal').getByRole('button', { name: 'OK' });
@@ -41,45 +44,63 @@ const modalGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCo
 // B-039 デプロイは、アプリのイメージを作って起動を待つので長くかかる
 const deployGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 90_000 });
 
-test.describe('1. 情報入力', () => {
-  test('AC-03 プロジェクト名の誤りは赤字。同じ名前はチェックで 422 と理由', async ({ page }) => {
+test.describe('1. 初期設定・情報入力', () => {
+  test('AC-03 プロジェクト名の誤りは赤字。同じ名前は断られて理由が出る', async ({ page }) => {
     const api = await as(page, 'sato');
     const other = await driveTo(api, 2);
     const used = (await project(api, other)).folder;
     await page.goto('./');
     await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
+    const current = page.getByTestId('stepper').locator('[aria-current=step]');
+    // FR-24 名前を入れずに最後の段階でチェックすると、段階「プロジェクト名・アプリ名」に戻して示す（B-072）
+    await subNext(page);
+    await subNext(page);
+    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await expect(notice(page)).toContainText('必須項目（プロジェクト名・アプリ名）を正しく入れると進めます');
+    await expect(current).toContainText('プロジェクト名・アプリ名');
     const folder = page.locator('input[name=folder]');
+    await expect(page.locator('label').filter({ has: folder })).toContainText('プロジェクト名を入れてください');
     await folder.fill('備品 管理');
     await expect(page.getByText('半角英数字と _・- だけにしてください（空白・日本語は使えません）')).toHaveCSS('color', 'rgb(217, 28, 11)');
+    // 同じ名前は、「次へ」で保存するときに断られ、段階は移らない（BR-03）
     await folder.fill(used);
     await page.locator('input[name=appName]').fill('重複のアプリ');
-    await page.locator('input[name=appName]').blur();
-    await expect(page.getByText(`プロジェクト名 ${used}`).or(page.locator('body'))).toBeVisible();
-    await page.waitForTimeout(300);
-    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await subNext(page);
     await expect(notice(page)).toContainText('このプロジェクト名はすでに使われています');
+    await expect(current).toContainText('プロジェクト名・アプリ名');
+    await expect(folder).toHaveValue(used);
   });
 
   test('AC-04 アプリ名に / を入れると赤字の誤りが出て、進めない', async ({ page }) => {
     await openAt(page, 1);
+    await subPrev(page);
+    await subPrev(page);
     await page.locator('input[name=appName]').fill('備品/管理');
     await page.locator('input[name=appName]').blur();
     await expect(page.getByText('アプリ名に \\ / : * ? " < > | は使えません')).toBeVisible();
+    await subNext(page);
+    await subNext(page);
     await expect(advanceBtn(page)).toBeDisabled();
   });
 
   test('AC-05・AC-36 チェック後にアプリ名を変えると進めず、もう一度チェックすると進める。シートごとに 1 行', async ({ page }) => {
     await openAt(page, 1);
+    await subPrev(page);
     const table = page.getByTestId('files-table');
     await expect(table.locator('tbody tr').filter({ hasText: '業務データ' })).toHaveCount(3);
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 貸出記録/ })).toContainText('貸出番号・備品番号・借りた人・貸出日・返却予定日・返却日');
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 利用者/ })).toContainText('2');
+    await subNext(page);
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
     await expect(advanceBtn(page)).toBeEnabled();
+    await subPrev(page);
+    await subPrev(page);
     await page.locator('input[name=appName]').fill('備品管理アプリ 2');
     await page.locator('input[name=appName]').blur();
+    await subNext(page);
+    await subNext(page);
     await expect(advanceBtn(page)).toBeDisabled();
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
@@ -90,11 +111,13 @@ test.describe('1. 情報入力', () => {
     const api = await as(page, 'sato');
     await page.goto('./');
     await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
+    await subNext(page);
     await expect(page.getByRole('heading', { name: 'アップロード済みファイル' })).toBeVisible();
     await expect(page.getByText('ファイルはありません')).toBeVisible();
     await expect(page.getByTestId('files-table')).toHaveCount(0);
     const id = await driveTo(api, 1);
     await page.goto(`projects/${id}`);
+    await subPrev(page);
     const rows = page.getByTestId('files-table').locator('tbody tr');
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(0).locator('td')).toHaveText(['アプリ原案', 'アプリ原案_備品管理.md', '—', '—', '—']);
@@ -104,12 +127,41 @@ test.describe('1. 情報入力', () => {
     await expect(page.getByTestId('drop-draft')).not.toContainText('アプリ原案_備品管理.md');
   });
 
-  test('AC-31 新しいプロジェクトは 1. 情報入力が開き、名前が空', async ({ page }) => {
+  test('AC-31 新しいプロジェクトは 1. 初期設定・情報入力の段階「プロジェクト名・アプリ名」が開き、名前が空', async ({ page }) => {
     await loginPage(page, 'sato');
     await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
     await expect(page.locator('input[name=folder]')).toHaveValue('');
     await expect(page.locator('input[name=appName]')).toHaveValue('');
-    await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('情報入力');
+    await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('初期設定・情報入力');
+    await expect(page.getByTestId('stepper').locator('li')).toHaveText([/プロジェクト名・アプリ名/, /アプリ原案・業務データ/, /進め方/]);
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロジェクト名・アプリ名');
+    // 最後の段階まで「内容をチェックする ✓」と「次のステップへ進む →」は出さない（BR-05）
+    await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toHaveCount(0);
+    await expect(advanceBtn(page)).toHaveCount(0);
+  });
+
+  test('AC-148 「次へ」で段階を移り、再読み込みしても同じ段階。「前へ」で戻ると入れた名前が残る', async ({ page }) => {
+    await loginPage(page, 'sato');
+    await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
+    const folder = uniq('app');
+    await page.locator('input[name=folder]').fill(folder);
+    await page.locator('input[name=appName]').fill('備品管理アプリ');
+    await subNext(page);
+    const current = page.getByTestId('stepper').locator('[aria-current=step]');
+    await expect(current).toContainText('アプリ原案・業務データ');
+    await expect(page.getByTestId('drop-draft')).toBeVisible();
+    await page.reload();
+    await expect(current).toContainText('アプリ原案・業務データ');
+    await subNext(page);
+    await expect(current).toContainText('進め方');
+    await expect(page.getByRole('radiogroup', { name: '進め方' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '次へ', exact: true })).toHaveCount(0);
+    await subPrev(page);
+    await subPrev(page);
+    await expect(page.locator('input[name=folder]')).toHaveValue(folder);
+    await expect(page.locator('input[name=appName]')).toHaveValue('備品管理アプリ');
+    await expect(page.getByRole('button', { name: '前へ', exact: true })).toHaveCount(0);
   });
 });
 
@@ -120,7 +172,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   const intro = page.getByTestId('intro');
   await expect(intro).toBeVisible();
   await expect(intro).toContainText('0→1 プロトタイピング');
-  await expect(intro).toContainText('1. 情報入力を始めます');
+  await expect(intro).toContainText('1. 初期設定・情報入力を始めます');
   await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済んだら');
   await expect(intro.locator('ol li')).toHaveCount(3);
   await introStart(page).click();
@@ -132,6 +184,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   const id = Number(new URL(page.url()).pathname.split('/').pop());
   await json(await api.patch(`api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
   await json(await upload(api, id, 'draft', [{ name: 'a.md', buffer: Buffer.from('# 備品管理') }]), 201);
+  await toCheckStage(api, id);
   await done(api, await api.post(`api/projects/${id}/check`));
   await json(await api.post(`api/projects/${id}/advance`));
   await page.reload();
@@ -422,6 +475,14 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
     const opts = q.locator('.grid button');
     await expect(back).toHaveCount(0);
     for (const s of ['① 選択肢から選ぶ（複数選べます）', '② 文で答える・指定する', '③ 未決事項にする']) await expect(q).toContainText(s);
+    // ①②③ は等しい幅の列にして横に並べる（FR-33。B-072）
+    const cols = await Promise.all(['① 選択肢から選ぶ（複数選べます）', '② 文で答える・指定する', '③ 未決事項にする'].map(async (t) => (await q.getByText(t, { exact: true }).locator('..').boundingBox())!));
+    expect(cols[1].x).toBeGreaterThan(cols[0].x);
+    expect(cols[2].x).toBeGreaterThan(cols[1].x);
+    expect(Math.abs(cols[1].y - cols[0].y)).toBeLessThan(2);
+    expect(Math.abs(cols[2].y - cols[0].y)).toBeLessThan(2);
+    expect(Math.abs(cols[1].width - cols[0].width)).toBeLessThan(2);
+    expect(Math.abs(cols[2].width - cols[0].width)).toBeLessThan(2);
     await opts.nth(0).click();
     await next.click();
     await expect(q).toContainText('質問 2 / 3');
@@ -510,7 +571,7 @@ test.describe('3. プロトタイピング', () => {
     await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
     await page.reload();
     await advanceBtn(page).click();
-    await expect(page.getByRole('dialog', { name: 'プロトタイピングを終えますか？' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'プロトタイピングの終了確認' })).toBeVisible();
     await page.getByRole('button', { name: 'もう少し直す' }).click();
     expect((await project(api, id)).step).toBe(3);
     await advanceBtn(page).click();
@@ -523,14 +584,15 @@ test('AC-104 確認のダイアログは、いまの版のプロトタイプを�
   const { api, id } = await openAt(page, 3);
   await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
   await page.reload();
-  const dialog = page.getByRole('dialog', { name: 'プロトタイピングを終えますか？' });
+  const dialog = page.getByRole('dialog', { name: 'プロトタイピングの終了確認' });
   await advanceBtn(page).click();
   await expect(dialog.getByTestId('proto-not-opened')).toContainText('まだいまの版のプロトタイプを開いていません');
   await expect(dialog).not.toContainText('版の数');
   await expect(dialog).not.toContainText('直した回数');
   const [tab] = await Promise.all([context.waitForEvent('page'), dialog.getByRole('link', { name: 'プロトタイプを開く ↗' }).click()]);
   await tab.close();
-  await expect(dialog.getByTestId('proto-opened')).toContainText('いまの版のプロトタイプを開いて確かめました');
+  await expect(dialog.getByTestId('proto-opened')).toHaveText('いまの版のプロトタイプを開いて確かめました。'); // ✓ を付けず、黒字の本文で示す（B-072）
+  await expect(dialog.getByTestId('proto-opened')).toHaveCSS('color', 'rgb(8, 18, 26)');
   await page.getByRole('button', { name: 'もう少し直す' }).click();
   // 直して新しい版ができると、また「まだ…開いていません」になる
   await page.getByPlaceholder('例: 返却予定日を過ぎた行を赤くする').fill('返却予定日を過ぎた行を赤くする');
@@ -542,31 +604,36 @@ test('AC-104 確認のダイアログは、いまの版のプロトタイプを�
 });
 
 test.describe('4. 要件定義・設計', () => {
-  test('AC-75・AC-116・AC-50・AC-51・AC-52 タブ・修正とキャンセル・次へ・最後は進むボタン・保存は履歴に・提案の反映しない', async ({ page }) => {
+  test('AC-75・AC-116・AC-50・AC-51・AC-52 全文と Markdown の表示・直接編集と生成AIで編集とキャンセル・次へ・最後は進むボタン・保存は履歴に・提案の反映しない', async ({ page }) => {
     const { api, id } = await openAt(page, 4);
     await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
     await modalGone(page);
-    const tabs = page.getByRole('tablist', { name: '表示' }).getByRole('tab');
-    await expect(tabs).toHaveText(['全文', 'サマリ']);
-    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
-    await tabs.nth(0).click();
-    await expect(page.getByTestId('doc-body')).toContainText('BR-01');
-    // AC-116 はじめは直し方を出さず、「修正」で出す。「キャンセル」で書いたことを捨てて戻る
-    const fix = page.getByRole('button', { name: '修正', exact: true });
-    await expect(page.getByRole('tablist', { name: '直し方' })).toHaveCount(0);
+    // AC-75 サマリのタブはなく、左に全文、右に整形した表示が並ぶ（B-072）
+    await expect(page.getByRole('tablist', { name: '表示' })).toHaveCount(0);
+    await expect(page.getByText('サマリ', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('doc-body')).toContainText('| BR-01 |');
+    const view = page.getByTestId('doc-view');
+    await expect(view.locator('table')).toContainText('BR-01');
+    const [bodyBox, viewBox] = [await page.getByTestId('doc-body').boundingBox(), await view.boundingBox()];
+    expect(viewBox!.x).toBeGreaterThan(bodyBox!.x + bodyBox!.width - 1);
+    // AC-116 はじめは直す欄を出さず、「生成AIで編集」で出す。「キャンセル」で書いたことを捨てて戻る
+    const direct = page.getByRole('button', { name: '直接編集', exact: true });
+    const byAi = page.getByRole('button', { name: '生成AIで編集', exact: true });
+    await expect(page.getByLabel('業務に合わないところ')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '次へ' })).toBeEnabled();
-    await fix.click();
-    await expect(page.getByRole('tab', { name: '生成 AI に依頼' })).toHaveAttribute('aria-selected', 'true');
-    await expect(fix).toHaveCount(0);
+    await byAi.click();
+    await expect(page.getByLabel('業務に合わないところ')).toBeVisible();
+    await expect(byAi).toHaveCount(0);
+    await expect(direct).toHaveCount(0);
     await expect(page.getByRole('button', { name: '前へ' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '次へ' })).toBeDisabled();
     await page.getByLabel('業務に合わないところ').fill('取り消す文');
     await page.getByRole('button', { name: 'キャンセル' }).click();
-    await expect(page.getByRole('tablist', { name: '直し方' })).toHaveCount(0);
+    await expect(page.getByLabel('業務に合わないところ')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '次へ' })).toBeEnabled();
-    await fix.click();
+    await byAi.click();
     await expect(page.getByLabel('業務に合わないところ')).toHaveValue('');
-    // 提案を「反映しない」と内容は変わらない
+    // AC-52 提案を「反映しない」と内容は変わらない
     const before = await page.getByTestId('doc-body').innerText();
     await page.getByLabel('業務に合わないところ').fill('廃棄も入れる');
     await page.getByRole('button', { name: '修正内容を提案' }).click();
@@ -575,19 +642,24 @@ test.describe('4. 要件定義・設計', () => {
     await expect(dlg).toContainText('After');
     await dlg.getByRole('button', { name: '反映しない' }).click();
     await expect(page.getByTestId('doc-body')).toHaveText(before);
-    // 全文を直して保存する
-    await page.getByRole('tab', { name: '直接内容を修正' }).click();
-    await page.getByLabel('全文').fill(`${before}\n| BR-04 | 壊れた備品は貸し出さない |`);
+    await page.getByRole('button', { name: 'キャンセル' }).click();
+    // AC-51 「直接編集」で左の全文を直すと、右の表示も変わる。保存すると履歴に残る。中の HTML は文字のまま出す
+    await direct.click();
+    await page.getByLabel('全文').fill(`${before}\n| BR-04 | 壊れた備品は貸し出さない |\n\n<b>太字ではない</b>`);
+    await expect(view.locator('table')).toContainText('壊れた備品は貸し出さない');
+    await expect(view).toContainText('<b>太字ではない</b>');
+    await expect(view.locator('b')).toHaveCount(0);
     await page.getByRole('button', { name: '保存する' }).click();
-    await expect(page.getByTestId('doc-body')).toContainText('BR-04 | 壊れた備品は貸し出さない');
+    await expect(page.getByTestId('doc-body')).toContainText('| BR-04 | 壊れた備品は貸し出さない |');
+    await expect(view.locator('table')).toContainText('壊れた備品は貸し出さない');
     const hist = await (await api.get(`api/projects/${id}/history`)).json() as { text: string }[];
-    expect(hist[0].text).toBe('業務ルールを直しました（直接内容を修正）');
-    await expect(page.getByRole('tablist', { name: '直し方' })).toHaveCount(0); // 保存すると読む形に戻る
+    expect(hist[0].text).toBe('業務ルールを直しました（直接編集）');
+    await expect(page.getByLabel('全文')).toHaveCount(0); // 保存すると読む形に戻る
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '次へ' }).click();
     await expect(page.getByRole('heading', { name: '未決事項・【推測】' })).toBeVisible();
     await expect(page.getByRole('button', { name: '次へ' })).toHaveCount(0);
     await expect(advanceBtn(page)).toBeEnabled();
-    await fix.click();
+    await direct.click();
     await expect(advanceBtn(page)).toBeDisabled();
     await page.getByRole('button', { name: 'キャンセル' }).click();
     await expect(advanceBtn(page)).toBeEnabled();
@@ -716,7 +788,10 @@ test.describe('6. アプリ改善', () => {
     await modalGone(page);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('計画を承認する');
     await expect(page.getByTestId('backlog')).toHaveCount(0);
-    await page.getByRole('button', { name: '修正', exact: true }).click();
+    // 6. の計画も、サマリのタブはなく、全文と Markdown の表示を並べる（FR-20。B-072）
+    await expect(page.getByTestId('doc-body')).toBeVisible();
+    await expect(page.getByTestId('doc-view')).toBeVisible();
+    await page.getByRole('button', { name: '生成AIで編集', exact: true }).click();
     await expect(page.getByRole('button', { name: 'この計画で進める' })).toBeDisabled();
     await page.getByLabel('計画で直したいこと').fill('写真は 3 枚までにする');
     await page.getByRole('button', { name: '計画の修正' }).click();
@@ -985,7 +1060,7 @@ test('読むだけで開いたときは、操作のボタンを押せない（FR
   await page.goto(`projects/${id}`);
   await expect(page.getByTestId('readonly')).toBeVisible();
   await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toBeDisabled();
-  await expect(page.locator('input[name=folder]')).toBeDisabled();
+  await expect(page.getByRole('button', { name: '前へ', exact: true })).toBeDisabled();
   const created = await json<UserCreated | ProjectView>(await sato.get(`api/projects/${id}`));
   void created;
 });

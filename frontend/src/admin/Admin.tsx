@@ -4,7 +4,7 @@ import { api, BASE } from '../api';
 import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
 
-const STEP_COLS = ['1. 情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
+const STEP_COLS = ['1. 初期設定・情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
 // SC-13・SC-16 管理画面（タブは 利用状況・コンソール の順。B-028）
 export function Admin({ tab }: { tab: string }) {

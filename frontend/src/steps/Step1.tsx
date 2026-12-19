@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AutoInputs, Density, DesignSystem, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Req, useApp } from '../components/ui';
+import { Button, Req, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { SYSTEMS } from './Step3';
 
@@ -12,9 +12,10 @@ const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
 const NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34（判定はバックエンド。ここは入力の形だけ）
 const NAME_ERR = '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
 
-// SC-03 1. 情報入力
+// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 進め方（B-072）
 export function Step1({ p, reload }: StepProps) {
   const { fail, run } = useApp();
+  const [busy, setBusy] = useState(false);
   const [folder, setFolder] = useState(p.folder);
   const [appName, setAppName] = useState(p.appName);
   const [showReq, setShowReq] = useState(false);
@@ -46,42 +47,62 @@ export function Step1({ p, reload }: StepProps) {
     }
   }
 
+  // 入れかけの名前を保存してから段階を移り、いまの段階をバックエンドに記録する（BR-05）
+  async function move(to: number) {
+    setBusy(true);
+    if (await save(folder.trim(), appName.trim())) {
+      try { await api.put(`/projects/${p.id}/stage/current`, { index: to }); } catch (e) { fail(e); }
+      await reload();
+    }
+    setBusy(false);
+  }
+
   // 種別ごと（アプリ原案が先）に置いた順。p.files は置いた順
   const files = [...p.files.filter((f) => f.kind === 'draft'), ...p.files.filter((f) => f.kind === 'data')];
   return (
     <div>
-      <div className="mb-5 grid grid-cols-2 gap-5">
-        <label className="block">
-          <span className="mb-1 block font-bold">プロジェクト名<Req /></span>
-          <input type="text" name="folder" className="w-full" placeholder="例: equipment_inventory" value={folder} aria-invalid={!!folderErr} disabled={!!p.repoUrl && p.checked}
-            onChange={(e) => setFolder(e.target.value)} onBlur={() => save(folder.trim(), appName.trim())} />
-          <span className={`mt-1 block text-[12px] ${folderErr ? 'text-error' : 'text-sub'}`}>{folderErr || FOLDER_HINT}</span>
-        </label>
-        <label className="block">
-          <span className="mb-1 block font-bold">アプリ名<Req /></span>
-          <input type="text" name="appName" className="w-full" placeholder="例: 備品管理アプリ" value={appName} aria-invalid={!!appErr}
-            onChange={(e) => setAppName(e.target.value)} onBlur={() => save(folder.trim(), appName.trim())} />
-          <span className={`mt-1 block text-[12px] ${appErr ? 'text-error' : 'text-sub'}`}>{appErr || APP_HINT}</span>
-        </label>
-      </div>
-      <div className="mb-5 grid grid-cols-2 gap-5">
-        <Drop p={p} kind="draft" title="アプリ原案" hint=".docx・.pdf・.md（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".docx,.pdf,.md" reload={reload} />
-        <Drop p={p} kind="data" title="業務データ" hint=".xlsx・.csv（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".xlsx,.csv" reload={reload} />
-      </div>
-      <h3 className="mb-2 text-[15px]">アップロード済みファイル</h3>
-      {files.length === 0 ? <p className="text-faint">ファイルはありません</p> : (
-        <table data-testid="files-table">
-          <thead><tr><th className="w-28">種別</th><th>ファイル</th><th>シート</th><th>列の名前</th><th className="w-24 text-right">行の数</th></tr></thead>
-          <tbody>
-            {files.flatMap((f) => f.kind === 'draft'
-              ? [<tr key={f.id}><td>アプリ原案</td><td>{f.fileName}</td><td>—</td><td>—</td><td className="text-right">—</td></tr>]
-              : f.sheets.map((s) => (
-                <tr key={s.id}><td>業務データ</td><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td></tr>
-              )))}
-          </tbody>
-        </table>
+      {p.stage === 0 && (
+        <div className="mb-5 grid grid-cols-2 gap-5">
+          <label className="block">
+            <span className="mb-1 block font-bold">プロジェクト名<Req /></span>
+            <input type="text" name="folder" className="w-full" placeholder="例: equipment_inventory" value={folder} aria-invalid={!!folderErr} disabled={!!p.repoUrl && p.checked}
+              onChange={(e) => setFolder(e.target.value)} onBlur={() => save(folder.trim(), appName.trim())} />
+            <span className={`mt-1 block text-[12px] ${folderErr ? 'text-error' : 'text-sub'}`}>{folderErr || FOLDER_HINT}</span>
+          </label>
+          <label className="block">
+            <span className="mb-1 block font-bold">アプリ名<Req /></span>
+            <input type="text" name="appName" className="w-full" placeholder="例: 備品管理アプリ" value={appName} aria-invalid={!!appErr}
+              onChange={(e) => setAppName(e.target.value)} onBlur={() => save(folder.trim(), appName.trim())} />
+            <span className={`mt-1 block text-[12px] ${appErr ? 'text-error' : 'text-sub'}`}>{appErr || APP_HINT}</span>
+          </label>
+        </div>
       )}
-      <AutoMode p={p} reload={reload} showReq={showReq} />
+      {p.stage === 1 && (
+        <>
+        <div className="mb-5 grid grid-cols-2 gap-5">
+          <Drop p={p} kind="draft" title="アプリ原案" hint=".docx・.pdf・.md（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".docx,.pdf,.md" reload={reload} />
+          <Drop p={p} kind="data" title="業務データ" hint=".xlsx・.csv（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".xlsx,.csv" reload={reload} />
+        </div>
+        <h3 className="mb-2 text-[15px]">アップロード済みファイル</h3>
+        {files.length === 0 ? <p className="text-faint">ファイルはありません</p> : (
+          <table data-testid="files-table">
+            <thead><tr><th className="w-28">種別</th><th>ファイル</th><th>シート</th><th>列の名前</th><th className="w-24 text-right">行の数</th></tr></thead>
+            <tbody>
+              {files.flatMap((f) => f.kind === 'draft'
+                ? [<tr key={f.id}><td>アプリ原案</td><td>{f.fileName}</td><td>—</td><td>—</td><td className="text-right">—</td></tr>]
+                : f.sheets.map((s) => (
+                  <tr key={s.id}><td>業務データ</td><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td></tr>
+                )))}
+            </tbody>
+          </table>
+        )}
+        </>
+      )}
+      {p.stage === 2 && <AutoMode p={p} reload={reload} showReq={showReq} />}
+      <div className="mt-6 flex justify-end gap-2">
+        {p.stage > 0 && <Button variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
+        {p.stage < 2 && <Button disabled={busy || p.readOnly} onClick={() => move(p.stage + 1)}>次へ</Button>}
+      </div>
     </div>
   );
 }
@@ -107,7 +128,7 @@ function AutoMode({ p, reload, showReq }: StepProps & { showReq: boolean }) {
 
   return (
     <div data-testid="auto-mode">
-      <h3 className="mb-2 mt-5 text-[15px]">進め方</h3>
+      <h3 className="mb-2 mt-0 text-[15px]">進め方</h3>
       <div className="flex gap-6" role="radiogroup" aria-label="進め方">
         <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="radio" name="mode" className="accent-primary" checked={!mode} onChange={() => save(false, inputs)} />手動で進める</label>
         <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="radio" name="mode" className="accent-primary" checked={mode} onChange={() => save(true, inputs)} />自動モード</label>

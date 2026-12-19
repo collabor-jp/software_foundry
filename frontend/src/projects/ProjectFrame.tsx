@@ -13,7 +13,7 @@ import { Step6 } from '../steps/Step6';
 import { ReviewStage, TestStage } from '../steps/ReviewTest';
 import { ReleaseStage } from '../steps/Release';
 
-const STEPS = ['情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
+const STEPS = ['初期設定・情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
 const PHASES = [{ phase: '0→1' as const, steps: [1, 2, 3] }, { phase: '1→10' as const, steps: [4, 5] }, { phase: '10→100' as const, steps: [6] }];
 
 export interface StepProps { p: ProjectView; reload: () => Promise<void>; }
@@ -83,8 +83,8 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   else if ((p.step === 5 || p.step === 6) && p.stage === 5) body = <ReleaseStage {...props} />;
   else body = [<Step1 {...props} />, <Step2 {...props} />, <Step3 {...props} />, <Step4 {...props} />, <Step5 {...props} />, <Step6 {...props} />][p.step - 1];
 
-  // 一番下のボタンの帯：「内容をチェックする ✓」（1. だけ）と「次のステップへ進む →」（最後の段階だけ）
-  const lastStage = p.step === 1 || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
+  // 一番下のボタンの帯：「内容をチェックする ✓」（1. の最後の段階「進め方」だけ。B-072）と「次のステップへ進む →」（最後の段階だけ）
+  const lastStage = (p.step === 1 && p.stage === 2) || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
   const showBar = p.step !== 4 && lastStage;
   const onAdvance = () => (p.step === 3 ? setConfirm3(true) : advance());
   // FR-114 自動モードで進めているあいだは、作った人には自動モードの処理中のモーダルを出す（B-058）
@@ -157,10 +157,10 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
       )}
 
       {confirm3 && (
-        <Dialog title="プロトタイピングを終えますか？" actions={<><Button variant="gray" onClick={() => setConfirm3(false)}>もう少し直す</Button><Button onClick={advance} disabled={busy}>確認</Button></>}>
+        <Dialog title="プロトタイピングの終了確認" actions={<><Button variant="gray" onClick={() => setConfirm3(false)}>もう少し直す</Button><Button onClick={advance} disabled={busy}>確認</Button></>}>
           {/* FR-47 いまの版のプロトタイプを開いて確かめたかを主に示す（B-042） */}
           {p.previewOpened
-            ? <p className="mt-0 font-bold text-primary" data-testid="proto-opened">✓ いまの版のプロトタイプを開いて確かめました</p>
+            ? <p className="mt-0" data-testid="proto-opened">いまの版のプロトタイプを開いて確かめました。</p>
             : (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warn px-3.5 py-3" data-testid="proto-not-opened">
                 <span className="flex-1 font-bold text-warn-text">まだいまの版のプロトタイプを開いていません。開いて確かめてください</span>

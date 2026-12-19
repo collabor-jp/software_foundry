@@ -22,25 +22,25 @@ import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
 
 // ===== 名前と固定の文 =====
-export const STEP_NAMES = ['情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
+export const STEP_NAMES = ['初期設定・情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
 const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', '未決事項・【推測】'];
-const STAGES: string[][] = [[], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える'], ['作るアプリのデザインシステム', 'プロトタイプの修正'], SPEC_TITLES,
+const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '進め方'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える'], ['作るアプリのデザインシステム', 'プロトタイプの修正'], SPEC_TITLES,
   ['実装計画', 'アプリ作成', '動作確認', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
 const TEST_GUIDE = '全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
 const RELEASE_GUIDE = '公開する URL の名前とパスを確かめて「デプロイする」を押します。できたら「開く ↗」で公開した URL を開いて確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
-const GUIDES: string[][] = [[''],
+const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'アプリ原案と業務データを置きます（なくてもかまいません）。置いたら「次へ」を押します。', '進め方を選び、「内容をチェックする ✓」を押します。チェックが済むと、次のステップへ進めます。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
-  SPEC_TITLES.map((t, i) => `${t}を読みます。業務に合わないところがあれば「修正」を押して直します。${i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`),
-  ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「修正」を押して直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
-  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画のサマリを確かめます。直したいことがあれば「修正」を押して直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
+  SPEC_TITLES.map((t, i) => `${t}を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。${i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`),
+  ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
 // ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
 const SAME_AS_5 = '5. と同じです';
 const INTROS: Omit<StepIntro, 'title'>[] = [
   { summary: 'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。',
-    flow: [{ name: '名前を入れる', text: 'プロジェクト名とアプリ名を入れます' }, { name: 'ファイルを置く', text: 'アプリ原案と業務データを置きます（なくてもかまいません）' }, { name: '内容をチェックする', text: '「内容をチェックする ✓」で、入れた内容を確かめます' }],
+    flow: [{ name: 'プロジェクト名・アプリ名', text: 'プロジェクト名とアプリ名を入れます' }, { name: 'アプリ原案・業務データ', text: 'アプリ原案と業務データを置きます（なくてもかまいません）' }, { name: '進め方', text: '手動で進めるか自動モードかを選び、「内容をチェックする ✓」で、入れた内容を確かめます' }],
     done: '「内容をチェックする ✓」が済んだら' },
   { summary: 'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。',
     flow: [{ name: '密度を選ぶ', text: '聞く質問の数を「最小」「標準」「しっかり」から選びます' }, { name: '質問を確かめて更新する', text: 'これから聞く質問の一覧を確かめます' }, { name: '質問に答える', text: '選択肢か文で答えます。決められないことは「未決事項にする」にできます' }],
@@ -173,7 +173,7 @@ function autoErrors(p: Project): string[] {
 // BR-05・BR-06 各ステップの終わりの条件
 function canAdvance(p: Project): boolean {
   switch (p.step) {
-    case 1: return p.checked && checkErrors(p).length === 0 && autoErrors(p).length === 0;
+    case 1: return p.stage === 2 && p.checked && checkErrors(p).length === 0 && autoErrors(p).length === 0; // BR-05 最後の段階「進め方」だけ
     case 2: { const q = data.find<Question>('questions', { projectId: p.id, scene: 'interview' }); return q.length > 0 && q.every((x) => x.answer !== null); }
     case 3: return p.protoVersion >= 1 && p.stage === 1;
     case 4: return p.stage === 3 && data.count('review_items', { projectId: p.id, kind: 'specs' }) === 4; // BR-06 最後の内容まで進んだ
@@ -370,10 +370,11 @@ export async function addFiles(user: User, id: number, kind: FileKind, files: Up
 const CHECK_LINE = 'アプリ原案・業務データの読み取りと、分からないことの洗い出し';
 export function check(user: User, id: number): number {
   const p = own(user, id);
-  at(p, 1);
+  at(p, 1, [2]); // BR-05 最後の段階「進め方」でだけチェックする（B-072）
+  // FR-24 プロジェクト名・アプリ名の誤りは、段階「プロジェクト名・アプリ名」に戻して示す（B-072）
   const errors = checkErrors(p);
-  if (errors.length) throw rule(MSG.E21, errors);
-  if (data.find<Project>('projects', { folder: p.folder }).some((x) => x.id !== p.id)) throw rule(MSG.E22); // BR-03
+  if (errors.length) { patch(p, { stage: 0 }); throw rule(MSG.E21, errors); }
+  if (data.find<Project>('projects', { folder: p.folder }).some((x) => x.id !== p.id)) { patch(p, { stage: 0 }); throw rule(MSG.E22); } // BR-03
   const autoErr = autoErrors(p); // FR-113
   if (autoErr.length) throw rule(MSG.E51, autoErr);
   return startJob({ projectId: id, kind: 'check', title: '内容のチェック',
@@ -719,10 +720,18 @@ export function saveFull(user: User, id: number, kind: ReviewKind, idx: number, 
   if (!(full ?? '').trim()) throw bad(MSG.E10, ['全文を空にはできません']);
   const [file, heading] = splitPath(it.path);
   ws.writeSection(id, file, heading, full);
-  record(id, `${it.title}を直しました（直接内容を修正）`); // BR-07
+  record(id, `${it.title}を直しました（直接編集）`); // BR-07
   return reviewItems(user, id, kind)[idx];
 }
 // 4. の「前へ」「次へ」で、いま開いている内容を段階として記録する（BR-06。B-054）
+// BR-05 1. の「前へ」「次へ」で、いまの段階を記録する（B-072）
+export function setStep1Position(user: User, id: number, index: unknown): ProjectView {
+  const p = own(user, id);
+  at(p, 1);
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= STAGES[0].length) throw bad(MSG.E10, [`index は 0〜${STAGES[0].length - 1} の整数です`]);
+  patch(p, { stage: index });
+  return getProjectView(user, id);
+}
 export function setSpecsPosition(user: User, id: number, index: unknown): ProjectView {
   const p = own(user, id);
   at(p, 4);
@@ -756,7 +765,7 @@ export function applyProposal(user: User, id: number, idx: number, proposalId: n
   const [file, heading] = splitPath(it.path);
   ws.writeSection(id, file, heading, ws.read(id, `.factory/proposals/${proposalId}.md`));
   data.update('proposals', { id: proposalId }, { status: 'applied' });
-  record(id, `${it.title}を直しました（生成 AI に依頼: ${pr.ask}）`);
+  record(id, `${it.title}を直しました（生成AIで編集: ${pr.ask}）`);
   return reviewItems(user, id, 'specs')[idx];
 }
 export function makePlan(user: User, id: number): number {
@@ -784,7 +793,7 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
       const out = await runAi(aiProject(p), { kind: 'sectionFix', title: it.title, section: itemFull(id, it), ask: a }, progress, `「${it.title}」の修正`);
       const [file, heading] = splitPath(it.path);
       ws.writeSection(id, file, heading, out.full!); // normalize で確かめた（BR-29）
-      record(id, `実装計画の${it.title}を直しました（生成 AI に依頼: ${a}）`);
+      record(id, `実装計画の${it.title}を直しました（生成AIで編集: ${a}）`);
       return {};
     } });
 }
@@ -1080,7 +1089,7 @@ export function saveImprovementPlan(user: User, id: number, impId: number, full:
   if (!(full ?? '').trim()) throw bad(MSG.E10, ['全文を空にはできません']);
   data.update('improvements', { id: i.id }, { planFull: full, planFixes: i.planFixes + 1 });
   ws.write(id, `.factory/plans/${i.backlogNo}.md`, full);
-  record(id, `${i.backlogNo} の計画を直しました（直接内容を修正）`);
+  record(id, `${i.backlogNo} の計画を直しました（直接編集）`);
   return improvementView(impOf(p, impId));
 }
 export function fixImprovementPlan(user: User, id: number, impId: number, ask: string): number {

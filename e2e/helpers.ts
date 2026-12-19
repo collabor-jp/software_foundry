@@ -78,6 +78,11 @@ export function makeXlsx(rows: string[][], sheet = 'Sheet1'): Buffer {
 
 export type Target = 1 | 2 | 3 | 4 | 5 | 'review' | 'test' | 'release' | 6;
 
+// 1. の最後の段階「進め方」に移る（「内容をチェックする ✓」はここでだけ押せる。BR-05。B-072）
+export async function toCheckStage(api: APIRequestContext, id: number): Promise<void> {
+  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } }));
+}
+
 // API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
 export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number } = {}): Promise<number> {
   const id = await drive(api, target, opts);
@@ -91,7 +96,8 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   await json(await api.patch(`api/projects/${id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
   await json(await upload(api, id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
   await json(await upload(api, id, 'data', [sample('備品台帳.csv'), sample('貸出記録.xlsx')]), 201);
-  if (target === 1) return id;
+  await toCheckStage(api, id);
+  if (target === 1) return id; // 1. は、チェックする最後の段階「進め方」で返す（BR-05。B-072）
   await done(api, await api.post(`api/projects/${id}/check`));
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 2) return id;

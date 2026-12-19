@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
 import type { AiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI } from './helpers';
+import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -51,6 +51,26 @@ test('AC-06 4. で 3 つ目の内容にいるときに進むと 422。最後の�
   expect((await project(api, id)).step).toBe(5);
 });
 
+test('AC-147 1. の段階「プロジェクト名・アプリ名」でチェックと進むを送ると 422。段階「進め方」に移ると通る', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 1);
+  const first = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 0 } }));
+  expect(first.stage).toBe(0);
+  expect(first.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '進め方']);
+  expect((await api.post(`api/projects/${id}/check`)).status()).toBe(422);
+  expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
+  expect((await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } })).status()).toBe(400);
+  await toCheckStage(api, id);
+  await done(api, await api.post(`api/projects/${id}/check`));
+  // BR-05 チェックの後でも、前の段階に戻ると進めない
+  expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 1 } }))).canAdvance).toBe(false);
+  expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } }))).canAdvance).toBe(true);
+  await json(await api.post(`api/projects/${id}/advance`));
+  expect((await project(api, id)).step).toBe(2);
+  // 1. のほかのステップでは段階を移せない
+  expect((await api.put(`api/projects/${id}/stage/current`, { data: { index: 0 } })).status()).toBe(422);
+});
+
 test('AC-07 直接修正と提案の反映は通り、それぞれ履歴に残る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 4);
@@ -58,13 +78,13 @@ test('AC-07 直接修正と提案の反映は通り、それぞれ履歴に残�
   const history = async () => (await json<{ text: string }[]>(await api.get(`api/projects/${id}/history`)))[0].text;
   const saved = await json<ReviewItemView>(await api.put(`api/projects/${id}/reviews/specs/1`, { data: { full: '## 1.6. 機能要件\n\n直した' } }));
   expect(saved.full).toContain('直した');
-  expect(await history()).toBe('機能要件を直しました（直接内容を修正）');
+  expect(await history()).toBe('機能要件を直しました（直接編集）');
   const job = await done(api, await api.post(`api/projects/${id}/reviews/specs/1/proposals`, { data: { text: '返却の延長も入れる' } }));
   const proposal = job.result?.proposal as { id: number; changes: unknown[] };
   expect(proposal.changes.length).toBeGreaterThan(0);
   const item = await json<ReviewItemView>(await api.post(`api/projects/${id}/reviews/specs/1/proposals/${proposal.id}/apply`));
   expect(item.full).toContain('返却の延長も入れる');
-  expect(await history()).toBe('機能要件を直しました（生成 AI に依頼: 返却の延長も入れる）');
+  expect(await history()).toBe('機能要件を直しました（生成AIで編集: 返却の延長も入れる）');
 });
 
 test('AC-54 実装計画ができる前に「この実装計画で作る」を送ると 422', async () => {
@@ -428,7 +448,7 @@ test('AC-20 同じログイン ID の利用者は 422', async () => {
   expect((await res.json()).error).toBe('このログイン ID はすでに使われています');
 });
 
-test('AC-21 1. に入って 30 分後に 2. へ進むと、利用状況の 1. 情報入力が 0.5', async () => {
+test('AC-21 1. に入って 30 分後に 2. へ進むと、利用状況の 1. 初期設定・情報入力が 0.5', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 1);
   await done(api, await api.post(`api/projects/${id}/check`));
@@ -797,6 +817,7 @@ test('AC-112 削除は作った人がアーカイブしたものだけ。削除�
   const p = await json<ProjectView>(await api.post('api/projects'), 201);
   await json(await api.patch(`api/projects/${p.id}`, { data: { folder, appName: '備品管理アプリ' } }));
   await json(await upload(api, p.id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
+  await toCheckStage(api, p.id);
   await done(api, await api.post(`api/projects/${p.id}/check`));
   expect(fs.existsSync(remote(folder))).toBe(true);
 });
@@ -934,6 +955,7 @@ test('AC-101 作業場所とリポジトリの場所にフォルダが残って�
 
   await json(await api.patch(`api/projects/${b.id}`, { data: { folder, appName: 'じゃんけんアプリ' } }));
   await json(await upload(api, b.id, 'draft', [{ name: 'アプリ原案_じゃんけん.md', buffer: Buffer.from('# じゃんけん\n') }]), 201);
+  await toCheckStage(api, b.id);
   await done(api, await api.post(`api/projects/${b.id}/check`));
   expect(fs.existsSync(path.join(remote(folder), '前のファイル'))).toBe(false);
   expect(git(remote(folder), ['ls-tree', '-r', '--name-only', 'main'])).not.toContain('前のアプリ原案.md');

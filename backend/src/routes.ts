@@ -81,6 +81,7 @@ api.post('/projects/:id/files', (req, res, next) => {
     next();
   });
 }, h((u, req) => store.addFiles(u, id(req), req.body?.kind as FileKind, (req.files as Express.Multer.File[]) ?? []), { status: 201 }));
+api.put('/projects/:id/stage/current', h((u, req) => store.setStep1Position(u, id(req), req.body?.index)));
 api.post('/projects/:id/check', h((u, req) => store.check(u, id(req))));
 api.post('/projects/:id/advance', h((u, req) => auto.advance(u, id(req))));
 api.post('/projects/:id/auto/stop', h((u, req) => auto.stop(u, id(req)))); // FR-114（B-058）

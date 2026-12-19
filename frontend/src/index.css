@@ -47,3 +47,17 @@ h1, h2, h3 { font-weight: 700; }
   100% { transform: translate(calc(var(--dx) * 1.4), calc(var(--up) + 260px)) rotate(var(--r)); opacity: 0; }
 }
 .confetti-piece { position: absolute; bottom: 0; animation: confetti 2.4s cubic-bezier(0.2, 0.7, 0.4, 1) both; }
+
+/* FR-20 全文の Markdown の表示（B-072）。Tailwind の初期化で消える見出し・箇条書き・表の形を戻す */
+.md > :first-child { margin-top: 0; }
+.md h1, .md h2 { font-size: 16px; margin: 16px 0 6px; }
+.md h3, .md h4, .md h5, .md h6 { font-size: 14px; margin: 12px 0 4px; }
+.md p { margin: 6px 0; }
+.md ul { list-style: disc; padding-left: 20px; margin: 6px 0; }
+.md ol { list-style: decimal; padding-left: 20px; margin: 6px 0; }
+.md table { margin: 8px 0; }
+.md th { position: static; }
+.md code { background: var(--color-bg); border-radius: 4px; padding: 0 4px; font-size: 13px; }
+.md pre { background: var(--color-bg); border-radius: 8px; padding: 8px 12px; overflow: auto; }
+.md pre code { padding: 0; }
+.md blockquote { border-left: 3px solid var(--color-line); margin: 6px 0; padding-left: 12px; color: var(--color-sub); }

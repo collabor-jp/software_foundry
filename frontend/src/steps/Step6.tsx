@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BacklogView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Check, Dialog, Req, Tabs, useApp } from '../components/ui';
+import { Button, Check, Dialog, Req, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
-import { FixPanel } from './FixPanel';
+import { DocPane, EditButtons, type FixMode } from './FixPanel';
 import { openPreview } from './Step5';
 
 // SC-11 6. アプリ改善
@@ -73,17 +73,16 @@ export function Step6({ p, reload }: StepProps) {
 function PlanStage({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const imp = p.currentImprovement;
-  const [view, setView] = useState<'full' | 'summary'>('summary');
-  const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<FixMode>(null);
+  const editing = mode !== null;
   const [busy, setBusy] = useState(false);
   if (!imp) return null;
-  const lines = imp.planFull.split('\n');
 
   async function save(full: string) {
     setBusy(true);
     try {
       await api.put(`/projects/${p.id}/improvements/${imp?.id}/plan`, { full });
-      setEditing(false);
+      setMode(null);
     } catch (e) { fail(e); }
     setBusy(false);
     await reload();
@@ -92,7 +91,7 @@ function PlanStage({ p, reload }: StepProps) {
     setBusy(true);
     const r = await run('改善の計画の修正', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/plan/fixes`, { text: ask }));
     setBusy(false);
-    if (r) setEditing(false);
+    if (r) setMode(null);
     await reload();
   }
   async function approve() {
@@ -106,14 +105,10 @@ function PlanStage({ p, reload }: StepProps) {
     <div className="rounded-xl border border-line p-5">
       <h3 className="mb-2 mt-0 text-[17px]">{imp.backlogNo} の計画</h3>
       <p className="mt-0 text-sub">{imp.text}</p>
-      <Tabs label="表示" value={view} onChange={setView} tabs={[{ key: 'full', label: '全文' }, { key: 'summary', label: 'サマリ' }]} />
-      <div className="my-3 rounded-lg bg-bg p-4" data-testid="plan-body">
-        {view === 'summary' ? <ul className="m-0">{lines.slice(1).map((l) => <li key={l}>{l.replace(/^\d+\.\s*/, '')}</li>)}</ul> : <div className="whitespace-pre-wrap">{imp.planFull}</div>}
-      </div>
-      {editing && <FixPanel original={imp.planFull} fullLabel="計画の全文" askLabel="計画で直したいこと" askRows={3} askButton="計画の修正" busy={busy} onSave={save} onAsk={fix} onCancel={() => setEditing(false)} />}
+      <DocPane key={`${imp.id}-${mode}`} full={imp.planFull} mode={mode} fullLabel="計画の全文" askLabel="計画で直したいこと" askRows={3} askButton="計画の修正" busy={busy} onSave={save} onAsk={fix} onCancel={() => setMode(null)} />
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
         <div className="flex items-center gap-3">
-          {!editing && <Button variant="secondary" onClick={() => setEditing(true)} disabled={p.readOnly}>修正</Button>}
+          {!editing && <EditButtons onPick={setMode} disabled={p.readOnly} />}
           <span className="text-[13px] text-sub">計画を {imp.planFixes} 回直しました（履歴に残っています）</span>
         </div>
         <Button ai onClick={approve} disabled={busy || editing || p.readOnly}>この計画で進める</Button>

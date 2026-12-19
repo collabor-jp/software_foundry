@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { JobView, ProjectView, ProposalView, ReviewItemView, ReviewKind } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, Stepper, Tabs, useApp } from '../components/ui';
-import { FixPanel } from './FixPanel';
+import { Button, Dialog, Stepper, useApp } from '../components/ui';
+import { DocPane, EditButtons, type FixMode } from './FixPanel';
 
-// 作った文書と計画を、全文・サマリのタブで読み、「修正」を押したときだけ直す（4. の 4 つの内容と 5. の実装計画で共通。FR-20。B-054）
+// 作った文書と計画を、全文と Markdown の表示で読み、「直接編集」「生成AIで編集」を押したときだけ直す（4. の 4 つの内容と 5. の実装計画で共通。FR-20。B-054・B-072）
 export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: ReviewKind; reload: () => Promise<void>; last: { label: string; onClick: () => void; disabled: boolean } }) {
   const { fail, run } = useApp();
   const [items, setItems] = useState<ReviewItemView[]>([]);
   // 4. はいまの内容を段階として持つ（BR-06）。5. の実装計画は画面だけの状態
   const [idx, setIdx] = useState(kind === 'specs' ? p.stage : 0);
-  const [view, setView] = useState<'full' | 'summary'>('summary');
-  const [editing, setEditing] = useState(false);
+  const [mode, setMode] = useState<FixMode>(null);
+  const editing = mode !== null;
   const [proposal, setProposal] = useState<ProposalView | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -33,7 +33,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
     setBusy(true);
     try {
       await api.put(`/projects/${p.id}/reviews/${kind}/${idx}`, { full });
-      setEditing(false);
+      setMode(null);
     } catch (e) { fail(e); }
     setBusy(false);
     await after();
@@ -43,7 +43,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
     const r = await run(kind === 'specs' ? '修正内容の提案' : '実装計画の修正', () => api.post(`/projects/${p.id}/reviews/${kind}/${idx}/${kind === 'specs' ? 'proposals' : 'fixes'}`, { text: ask }));
     setBusy(false);
     if (r && kind === 'specs') setProposal(((r as JobView).result?.proposal as ProposalView) ?? null);
-    else if (r) setEditing(false);
+    else if (r) setMode(null);
     await after();
   }
   async function apply() {
@@ -52,7 +52,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
     try {
       await api.post(`/projects/${p.id}/reviews/specs/${idx}/proposals/${proposal.id}/apply`);
       setProposal(null);
-      setEditing(false);
+      setMode(null);
     } catch (e) { fail(e); }
     setBusy(false);
     await after();
@@ -62,26 +62,15 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
   return (
     <div className="rounded-xl border border-line p-5" data-testid={`review-${kind}`}>
       {kind === 'plan' && <div className="mb-3"><Stepper small names={items.map((i) => i.title)} current={idx} done={(i) => i < idx} /></div>}
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between">
         <h3 className="m-0 text-[17px]">{it.title}</h3>
         <span className="text-sub">{idx + 1} / {items.length}</span>
       </div>
-      <Tabs label="表示" value={view} onChange={setView} tabs={[{ key: 'full', label: '全文' }, { key: 'summary', label: 'サマリ' }]} />
-      <div className="my-3 max-h-[260px] overflow-auto rounded-lg bg-bg p-4" data-testid="doc-body">
-        {view === 'summary' ? (
-          <>
-            <p className="mt-0">{it.summary}</p>
-            <ul className="mb-0">{it.points.map((pt) => <li key={pt}>{pt}</li>)}</ul>
-          </>
-        ) : <div className="whitespace-pre-wrap">{it.full}</div>}
-      </div>
-      {editing && (
-        <FixPanel key={it.id} original={it.full} fullLabel="全文" busy={busy} onSave={saveFull} onAsk={askAi} onCancel={() => setEditing(false)}
-          askLabel={kind === 'specs' ? '業務に合わないところ' : '実装計画で直したいこと'} askRows={kind === 'specs' ? 2 : 3}
-          askPlaceholder={kind === 'specs' ? '業務に合わないところを書きます' : '実装計画で直したいことを書きます'} askButton={kind === 'specs' ? '修正内容を提案' : '計画の修正'} />
-      )}
+      <DocPane key={`${it.id}-${mode}`} full={it.full} mode={mode} fullLabel="全文" busy={busy} onSave={saveFull} onAsk={askAi} onCancel={() => setMode(null)}
+        askLabel={kind === 'specs' ? '業務に合わないところ' : '実装計画で直したいこと'} askRows={kind === 'specs' ? 2 : 3}
+        askPlaceholder={kind === 'specs' ? '業務に合わないところを書きます' : '実装計画で直したいことを書きます'} askButton={kind === 'specs' ? '修正内容を提案' : '計画の修正'} />
       <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-        <div>{!editing && <Button variant="secondary" onClick={() => setEditing(true)} disabled={p.readOnly}>修正</Button>}</div>
+        <div>{!editing && <EditButtons onPick={setMode} disabled={p.readOnly} />}</div>
         <div className="flex gap-2">
           <Button variant="gray" disabled={idx === 0 || editing} onClick={() => move(idx - 1)}>前へ</Button>
           {isLast ? <Button onClick={last.onClick} disabled={last.disabled || editing}>{last.label}</Button>
