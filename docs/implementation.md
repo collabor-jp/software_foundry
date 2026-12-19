@@ -174,7 +174,7 @@ software_foundry/
 | `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-128・AC-137・AC-148 |
 | `e2e/perf.spec.ts` | AC-68 |
 | `e2e/auto.spec.ts` | AC-139〜AC-143（自動モード。B-058） |
-| `e2e/sandbox-ai.spec.ts` | AC-131・AC-132・AC-135（`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |
+| `e2e/sandbox-ai.spec.ts` | AC-131・AC-132・AC-135・AC-149（`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |
 | `tsc --noEmit` / `npm run build` | AC-72 |
 | `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96・AC-117・AC-126・AC-133 の転送・AC-136 |
 | 手で確かめる（`infra/README.md`） | AC-118 |
