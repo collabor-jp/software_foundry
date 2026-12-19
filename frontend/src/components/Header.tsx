@@ -19,15 +19,15 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
   );
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-line bg-white px-6">
-      <button type="button" onClick={() => me && me.aiReady && navigate('/')} className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0">
+      <button type="button" onClick={() => me && navigate('/')} className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0">
         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-[16px] font-bold text-white">業</span>
         <span className="text-[15px] font-bold text-ink">業務アプリ作成ソフトウェアファクトリー</span>
       </button>
       {me && (
         <nav aria-label="パンくずリスト" className="flex items-center gap-1.5 text-[14px] text-sub">
           ›
-          <button type="button" onClick={() => navigate('/')} disabled={!me.aiReady} title={!me.aiReady ? '生成 AI の接続を確かめると使えます' : undefined} aria-current={path === '/' ? 'page' : undefined}
-            className={`h-8 rounded-full border-0 px-3 text-[13px] font-bold ${path === '/' ? 'bg-selected text-green' : 'bg-transparent text-sub'} ${!me.aiReady ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>プロジェクト</button>
+          <button type="button" onClick={() => navigate('/')} aria-current={path === '/' ? 'page' : undefined}
+            className={`h-8 rounded-full border-0 px-3 text-[13px] font-bold ${path === '/' ? 'bg-selected text-green' : 'bg-transparent text-sub'} cursor-pointer`}>プロジェクト</button>
           {inProject && <>› <b className="text-ink">{name || '（アプリ名はまだありません）'}</b></>}
         </nav>
       )}

@@ -2,8 +2,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage } from './helpers';
+import type { AiSettingView, ProjectAiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
+import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -51,24 +51,70 @@ test('AC-06 4. で 3 つ目の内容にいるときに進むと 422。最後の�
   expect((await project(api, id)).step).toBe(5);
 });
 
-test('AC-147 1. の段階「プロジェクト名・アプリ名」でチェックと進むを送ると 422。段階「進め方」に移ると通る', async () => {
+test('AC-147 1. の段階「プロジェクト名・アプリ名」でチェックと進むを送ると 422。段階「アプリ原案・業務データ」でチェックが通り、段階「進め方」で進める。チェックの前に「進め方」へは移れない', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 1);
   const first = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 0 } }));
   expect(first.stage).toBe(0);
-  expect(first.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '進め方']);
+  expect(first.stageNames).toEqual(['プロジェクト名・アプリ名', '生成 AI の接続', 'アプリ原案・業務データ', '進め方']);
   expect((await api.post(`api/projects/${id}/check`)).status()).toBe(422);
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
-  expect((await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } })).status()).toBe(400);
+  expect((await api.put(`api/projects/${id}/stage/current`, { data: { index: 4 } })).status()).toBe(400); // 「前もって入れる値」は自動モードのときだけ
   await toCheckStage(api, id);
+  // BR-05 チェックの前に「進め方」へは移れない（B-076）
+  const early = await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } });
+  expect(early.status()).toBe(422);
+  expect((await early.json()).details).toEqual(['「内容をチェックする ✓」を済ませてください']);
   await done(api, await api.post(`api/projects/${id}/check`));
+  expect((await project(api, id)).canAdvance).toBe(false); // 進めるのは最後の段階「進め方」だけ
+  expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }))).canAdvance).toBe(true);
   // BR-05 チェックの後でも、前の段階に戻ると進めない
   expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 1 } }))).canAdvance).toBe(false);
-  expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } }))).canAdvance).toBe(true);
+  expect((await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }))).canAdvance).toBe(true);
   await json(await api.post(`api/projects/${id}/advance`));
   expect((await project(api, id)).step).toBe(2);
   // 1. のほかのステップでは段階を移せない
   expect((await api.put(`api/projects/${id}/stage/current`, { data: { index: 0 } })).status()).toBe(422);
+});
+
+test('AC-150 段階「生成 AI の接続」で、誤った API キーでは保存されず「次へ」も 422。正しい API キーで保存されて「次へ」が通る。応答に API キーはない', async () => {
+  const api = await login('sato');
+  const p = await json<ProjectView>(await api.post('api/projects'), 201);
+  await json(await api.patch(`api/projects/${p.id}`, { data: { folder: uniq('app'), appName: '備品管理アプリ' } }));
+  await json(await api.put(`api/projects/${p.id}/stage/current`, { data: { index: 1 } }));
+  const unset = await json<ProjectAiSettingView>(await api.get(`api/projects/${p.id}/ai-setting`));
+  expect(unset.source).toBeNull();
+  expect((await project(api, p.id)).aiReady).toBe(false);
+  const own = { source: 'own', provider: 'anthropic', model: 'claude-sonnet-5-5', password: PASSWORD };
+  const bad = await api.put(`api/projects/${p.id}/ai-setting`, { data: { ...own, apiKey: 'bad-key-150' } });
+  expect(bad.status()).toBe(422);
+  expect((await bad.json()).error).toContain('接続できませんでした。');
+  expect(await json<ProjectAiSettingView>(await api.get(`api/projects/${p.id}/ai-setting`))).toEqual(unset);
+  const blocked = await api.put(`api/projects/${p.id}/stage/current`, { data: { index: 2 } });
+  expect(blocked.status()).toBe(422);
+  expect((await blocked.json()).details).toEqual(['生成 AI の接続を確かめてください']);
+  const okText = await (await api.put(`api/projects/${p.id}/ai-setting`, { data: { ...own, apiKey: 'good-key-150' } })).text();
+  expect(okText).not.toContain('good-key-150');
+  const saved = JSON.parse(okText) as ProjectAiSettingView;
+  expect(saved).toMatchObject({ source: 'own', provider: 'anthropic', model: 'claude-sonnet-5-5', hasKey: true });
+  expect(saved.verifiedAt).not.toBeNull();
+  expect((await json<ProjectView>(await api.put(`api/projects/${p.id}/stage/current`, { data: { index: 2 } }))).stage).toBe(2);
+  // 保存した API キーのまま、モデルだけを変えられる（API キーは空でよい）
+  expect((await json<ProjectAiSettingView>(await api.put(`api/projects/${p.id}/ai-setting`, { data: { ...own, model: 'claude-haiku-5-5' } }))).model).toBe('claude-haiku-5-5');
+});
+
+test('AC-152 管理者はほかの人のプロジェクトの接続を API キーなしで読めるが、保存は 403。ほかの業務担当者は 404', async () => {
+  const sato = await login('sato');
+  const id = await driveTo(sato, 1);
+  await json(await sato.put(`api/projects/${id}/ai-setting`, { data: { source: 'own', provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'secret-key-152', password: PASSWORD } }));
+  const admin = await login('yamamoto');
+  const text = await (await admin.get(`api/projects/${id}/ai-setting`)).text();
+  expect(text).not.toContain('secret-key-152');
+  expect(JSON.parse(text)).toMatchObject({ source: 'own', hasKey: true });
+  expect((await admin.put(`api/projects/${id}/ai-setting`, { data: { source: 'factory', password: PASSWORD } })).status()).toBe(403);
+  const tanaka = await login('tanaka');
+  expect((await tanaka.get(`api/projects/${id}/ai-setting`)).status()).toBe(404);
+  expect((await tanaka.put(`api/projects/${id}/ai-setting`, { data: { source: 'factory', password: PASSWORD } })).status()).toBe(404);
 });
 
 test('AC-07 直接修正と提案の反映は通り、それぞれ履歴に残る', async () => {
@@ -452,6 +498,7 @@ test('AC-21 1. に入って 30 分後に 2. へ進むと、利用状況の 1. �
   const api = await login('sato');
   const id = await driveTo(api, 1);
   await done(api, await api.post(`api/projects/${id}/check`));
+  await toLastStage1(api, id);
   await json(await api.post('api/test/shift-step', { data: { projectId: id, minutes: 30 } }));
   await json(await api.post(`api/projects/${id}/advance`));
   const admin = await login('yamamoto');
@@ -703,16 +750,20 @@ test('UserCreated の仮のパスワードで登録した人は、変えるま�
   expect((await ctx.get('api/projects')).status()).toBe(200);
 });
 
-test('AC-76 保存し直して接続を確かめる前は AI を使う操作が 409、確かめると通る', async () => {
+test('AC-76 ファクトリーの設定を使うプロジェクトは、保存し直して接続を確かめる前は AI を使う操作が 409、確かめると通る。プロジェクトの接続を使うプロジェクトはそのあいだも通る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   const id = await driveTo(api, 1);
+  const ownId = await driveTo(api, 1);
+  await json(await api.put(`api/projects/${ownId}/ai-setting`, { data: { source: 'own', provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: 'own-key-76', password: PASSWORD } }));
   try {
     await json(await admin.put('api/admin/ai-settings/factory', { data: { ...SAMPLE_AI.factory, password: PASSWORD } }));
     const blocked = await api.post(`api/projects/${id}/check`);
     expect(blocked.status()).toBe(409);
-    expect((await blocked.json()).error).toBe('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
+    expect((await blocked.json()).error).toBe('このプロジェクトの生成 AI の接続が確認できていません。プロジェクトの管理の「一般」で接続を確かめてください（ファクトリーの設定を使うときは、管理者に設定を頼んでください）');
     expect((await project(api, id)).aiReady).toBe(false);
+    expect((await project(api, ownId)).aiReady).toBe(true);
+    await done(api, await api.post(`api/projects/${ownId}/check`));
     const r = await json<{ ok: boolean }>(await admin.post('api/admin/ai-settings/factory/test', { data: { ...SAMPLE_AI.factory, apiKey: undefined, password: PASSWORD } }));
     expect(r.ok).toBe(true);
     await done(api, await api.post(`api/projects/${id}/check`));
@@ -733,11 +784,11 @@ test('AC-77 接続できない API キーが保存されていると、起動時
     expect(factory?.verifiedAt).toBeNull();
     expect(factory?.verifyError).toContain('API キーが正しくありません');
     expect((await api.post(`api/projects/${id}/check`)).status()).toBe(409);
-    expect((await json<{ aiReady: boolean }>(await api.get('api/auth/me'))).aiReady).toBe(false);
+    expect((await project(api, id)).aiReady).toBe(false);
   } finally {
     await saveAi(admin, 'factory', SAMPLE_AI.factory);
   }
-  expect((await json<{ aiReady: boolean }>(await api.get('api/auth/me'))).aiReady).toBe(true);
+  expect((await project(api, id)).aiReady).toBe(true);
 });
 
 test('AC-88 初版でプレビューが起動しなければ、直す行が足され、処理数に数える', async () => {
@@ -1037,6 +1088,11 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   await refused(await admin.put('api/admin/ai-settings/factory', { data: SAMPLE_AI.factory }));
   // 保存した API キーを、入れ替えた接続先に送らせない
   await refused(await admin.post('api/admin/ai-settings/factory/test', { data: { provider: 'foundry', endpoint: 'https://attacker.example.com', model: 'd' } }));
+  // プロジェクトの接続を書き換えて、業務データをほかの AI サービスに送らせない（B-076）
+  const aiBefore = await json<ProjectAiSettingView>(await api.get(`api/projects/${id}/ai-setting`));
+  await refused(await api.put(`api/projects/${id}/ai-setting`, { data: { source: 'own', provider: 'foundry', endpoint: 'https://attacker.example.com', model: 'd', apiKey: 'k' } }));
+  await refused(await api.put(`api/projects/${id}/ai-setting`, { data: { source: 'own', provider: 'foundry', endpoint: 'https://attacker.example.com', model: 'd', apiKey: 'k', password: 'wrong-password' } }));
+  expect(await json<ProjectAiSettingView>(await api.get(`api/projects/${id}/ai-setting`))).toEqual(aiBefore);
   // 誤ったとき
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: 'wrong-password' } }));
   await refused(await admin.post('api/admin/users', { data: { ...newUser, password: 'wrong-password' } }));

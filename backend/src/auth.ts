@@ -1,4 +1,3 @@
-import { aiReady } from './ai/provider.js';
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { Me, User } from '../../shared/types.js';
@@ -73,7 +72,7 @@ export function changePassword(user: User, current: string, next: string): void 
 }
 
 export function toMe(u: User): Me {
-  return { id: u.id, name: u.name, role: u.role, mustChangePassword: u.mustChangePassword, aiReady: aiReady() };
+  return { id: u.id, name: u.name, role: u.role, mustChangePassword: u.mustChangePassword };
 }
 
 function cookieToken(req: Request): string | undefined {

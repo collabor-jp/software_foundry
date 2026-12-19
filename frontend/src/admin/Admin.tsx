@@ -72,16 +72,16 @@ function Usage() {
 }
 
 function AiSettings() {
-  const { fail, refreshMe } = useApp();
+  const { fail } = useApp();
   const [list, setList] = useState<AiSettingView[] | null>(null);
-  const load = useCallback(() => { api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail); refreshMe(); }, [fail, refreshMe]);
+  const load = useCallback(() => { api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail); }, [fail]);
   useEffect(load, [load]);
   if (!list) return null;
   const ready = list.every((s) => s.verifiedAt);
   return (
     <div>
-      {!ready && <div className="mb-3 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">生成 AI の接続を確かめると、プロジェクトを使えるようになります。</div>}
-      <p className="mt-0 text-sub">ファクトリーが使う生成 AI を選び、接続の情報を入れます。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+      {!ready && <div className="mb-3 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">接続を確かめると、「ファクトリーの設定を使う」プロジェクトで AI を使えるようになります。</div>}
+      <p className="mt-0 text-sub">ファクトリーの設定の生成 AI を選び、接続の情報を入れます。プロジェクトの生成 AI の接続で「ファクトリーの設定を使う」を選んだプロジェクトが使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
       <div className="grid grid-cols-2 gap-4">
         {list.map((s) => <AiCard key={`${s.target}-${s.updatedAt}-${s.verifiedAt}-${s.verifyError}`} s={s} onSaved={load} />)}
       </div>
@@ -90,9 +90,9 @@ function AiSettings() {
 }
 
 // Anthropic で選べるモデル。Microsoft Foundry のモデルはデプロイ名なので、Anthropic に切り替えたときにここにないものは先頭に戻す（B-062）
-const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+export const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 const TITLE: Record<AiTarget, [string, string]> = {
-  factory: ['ファクトリーが使う AI', '要件定義書・設計書やアプリを作るときに使います'],
+  factory: ['ファクトリーの設定', '「ファクトリーの設定を使う」プロジェクトが、要件定義書・設計書やアプリを作るときに使います'],
 };
 function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
   const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ provider: s.provider, endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });

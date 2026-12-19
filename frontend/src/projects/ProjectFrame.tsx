@@ -83,9 +83,12 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   else if ((p.step === 5 || p.step === 6) && p.stage === 5) body = <ReleaseStage {...props} />;
   else body = [<Step1 {...props} />, <Step2 {...props} />, <Step3 {...props} />, <Step4 {...props} />, <Step5 {...props} />, <Step6 {...props} />][p.step - 1];
 
-  // 一番下のボタンの帯：「内容をチェックする ✓」（1. の最後の段階「進め方」だけ。B-072）と「次のステップへ進む →」（最後の段階だけ）
-  const lastStage = (p.step === 1 && p.stage === 2) || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
-  const showBar = p.step !== 4 && lastStage;
+  // 一番下のボタンの帯：「内容をチェックする ✓」（1. の段階「アプリ原案・業務データ」だけ。B-072・B-076）と「次のステップへ進む →」（最後の段階だけ）
+  const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
+  const showCheck = p.step === 1 && p.stage === 2;
+  const showBar = p.step !== 4 && (lastStage || showCheck);
+  // FR-09 接続を入れる前の段階（1. の名前・生成 AI の接続）では、接続の注意を出さない（B-076）
+  const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage <= 1);
   const onAdvance = () => (p.step === 3 ? setConfirm3(true) : advance());
   // FR-114 自動モードで進めているあいだは、作った人には自動モードの処理中のモーダルを出す（B-058）
   const autoActive = (p.autoStatus === 'running' || p.autoStatus === 'stopping') && !p.readOnly;
@@ -118,7 +121,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
       <section className="relative flex h-[calc(100vh-137px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white">
         {burst && !manage && <Confetti key={burst.key} spots={burst.spots} onEnd={endBurst} />}
         {manage ? (
-          <Manage p={p} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
+          <Manage p={p} reload={reload} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
         ) : (
           <>
             <div className="flex-1 overflow-auto p-6">
@@ -128,15 +131,15 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
               {p.guide
                 ? <div className="mb-5 flex items-baseline gap-3 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span className="flex-1" data-testid="guide"><b>ガイド：</b>{p.guide}</span><IntroLink onClick={() => setIntroAgain(true)} /></div>
                 : <div className="mb-3 flex justify-end"><IntroLink onClick={() => setIntroAgain(true)} /></div>}
-              {!p.aiReady && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>}
+              {showAiNotice && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">このプロジェクトの生成 AI の接続が確認できていません。プロジェクトの管理の「一般」で接続を確かめてください（ファクトリーの設定を使うときは、管理者に設定を頼んでください）</div>}
               <AiBlocked.Provider value={!p.aiReady}>
                 <fieldset disabled={p.readOnly} className="m-0 min-w-0 border-0 p-0">{body}</fieldset>
               </AiBlocked.Provider>
             </div>
             {showBar && (
               <div className="flex items-center justify-between border-t border-line px-6 py-3">
-                <div><AiBlocked.Provider value={!p.aiReady}>{p.step === 1 && <CheckButton p={p} reload={reload} />}</AiBlocked.Provider></div>
-                <Button onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>
+                <div><AiBlocked.Provider value={!p.aiReady}>{showCheck && <CheckButton p={p} reload={reload} />}</AiBlocked.Provider></div>
+                {lastStage && <Button onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>}
               </div>
             )}
           </>

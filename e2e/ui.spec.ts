@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ProjectView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, toCheckStage, type Target } from './helpers';
+import { BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, toCheckStage, toLastStage1, type Target } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
 async function confirmPassword(page: Page): Promise<void> {
@@ -31,6 +31,13 @@ const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のス�
 // 1. の段階を「前へ」「次へ」で移る（B-072）
 const subNext = (page: Page) => page.getByRole('button', { name: '次へ', exact: true }).click();
 const subPrev = (page: Page) => page.getByRole('button', { name: '前へ', exact: true }).click();
+const subNextBtn = (page: Page) => page.getByRole('button', { name: '次へ', exact: true });
+// 1. の段階「生成 AI の接続」で、ファクトリーの設定のまま「接続を確かめて保存する」（BR-38・BR-33。B-076）
+async function connectInUi(page: Page): Promise<void> {
+  await page.getByTestId('ai-connection').getByRole('button', { name: '接続を確かめて保存する' }).click();
+  await confirmPassword(page);
+  await expect(page.getByTestId('ai-connection-status')).toContainText('接続できました（');
+}
 const notice = (page: Page) => page.getByTestId('notice');
 // FR-101 処理中のモーダルは終わっても「OK」を押すまで閉じない。AC-89 のほかのテストでは、出たら押して閉じる
 const jobOk = (page: Page) => page.getByTestId('job-modal').getByRole('button', { name: 'OK' });
@@ -52,8 +59,9 @@ test.describe('1. 初期設定・情報入力', () => {
     await page.goto('./');
     await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
     const current = page.getByTestId('stepper').locator('[aria-current=step]');
-    // FR-24 名前を入れずに最後の段階でチェックすると、段階「プロジェクト名・アプリ名」に戻して示す（B-072）
+    // FR-24 名前を入れずに段階「アプリ原案・業務データ」でチェックすると、段階「プロジェクト名・アプリ名」に戻して示す（B-072・B-076）
     await subNext(page);
+    await connectInUi(page);
     await subNext(page);
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await expect(notice(page)).toContainText('必須項目（プロジェクト名・アプリ名）を正しく入れると進めます');
@@ -80,30 +88,33 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(page.getByText('アプリ名に \\ / : * ? " < > | は使えません')).toBeVisible();
     await subNext(page);
     await subNext(page);
-    await expect(advanceBtn(page)).toBeDisabled();
+    await expect(subNextBtn(page)).toBeDisabled(); // チェックが済むまで先へ進めない（BR-05。B-076）
+    await expect(advanceBtn(page)).toHaveCount(0);
   });
 
   test('AC-05・AC-36 チェック後にアプリ名を変えると進めず、もう一度チェックすると進める。シートごとに 1 行', async ({ page }) => {
     await openAt(page, 1);
-    await subPrev(page);
     const table = page.getByTestId('files-table');
     await expect(table.locator('tbody tr').filter({ hasText: '業務データ' })).toHaveCount(3);
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 貸出記録/ })).toContainText('貸出番号・備品番号・借りた人・貸出日・返却予定日・返却日');
     await expect(table.getByRole('row', { name: /貸出記録\.xlsx 利用者/ })).toContainText('2');
-    await subNext(page);
+    await expect(subNextBtn(page)).toBeDisabled(); // チェックが済むまで「進め方」へ進めない（BR-05。B-076）
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
+    await subNext(page);
     await expect(advanceBtn(page)).toBeEnabled();
+    await subPrev(page);
     await subPrev(page);
     await subPrev(page);
     await page.locator('input[name=appName]').fill('備品管理アプリ 2');
     await page.locator('input[name=appName]').blur();
     await subNext(page);
     await subNext(page);
-    await expect(advanceBtn(page)).toBeDisabled();
+    await expect(subNextBtn(page)).toBeDisabled();
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
+    await subNext(page);
     await expect(advanceBtn(page)).toBeEnabled();
   });
 
@@ -112,12 +123,13 @@ test.describe('1. 初期設定・情報入力', () => {
     await page.goto('./');
     await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
     await subNext(page);
+    await connectInUi(page);
+    await subNext(page);
     await expect(page.getByRole('heading', { name: 'アップロード済みファイル' })).toBeVisible();
     await expect(page.getByText('ファイルはありません')).toBeVisible();
     await expect(page.getByTestId('files-table')).toHaveCount(0);
     const id = await driveTo(api, 1);
     await page.goto(`projects/${id}`);
-    await subPrev(page);
     const rows = page.getByTestId('files-table').locator('tbody tr');
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(0).locator('td')).toHaveText(['アプリ原案', 'アプリ原案_備品管理.md', '—', '—', '—']);
@@ -133,9 +145,9 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(page.locator('input[name=folder]')).toHaveValue('');
     await expect(page.locator('input[name=appName]')).toHaveValue('');
     await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('初期設定・情報入力');
-    await expect(page.getByTestId('stepper').locator('li')).toHaveText([/プロジェクト名・アプリ名/, /アプリ原案・業務データ/, /進め方/]);
+    await expect(page.getByTestId('stepper').locator('li')).toHaveText([/プロジェクト名・アプリ名/, /生成 AI の接続/, /アプリ原案・業務データ/, /進め方/]);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロジェクト名・アプリ名');
-    // 最後の段階まで「内容をチェックする ✓」と「次のステップへ進む →」は出さない（BR-05）
+    // 段階「アプリ原案・業務データ」まで「内容をチェックする ✓」を、最後の段階まで「次のステップへ進む →」を出さない（BR-05）
     await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toHaveCount(0);
     await expect(advanceBtn(page)).toHaveCount(0);
   });
@@ -148,15 +160,18 @@ test.describe('1. 初期設定・情報入力', () => {
     await page.locator('input[name=appName]').fill('備品管理アプリ');
     await subNext(page);
     const current = page.getByTestId('stepper').locator('[aria-current=step]');
+    await expect(current).toContainText('生成 AI の接続');
+    await expect(page.getByTestId('ai-connection')).toBeVisible();
+    await page.reload();
+    await expect(current).toContainText('生成 AI の接続');
+    // BR-05 接続を確かめるまで「次へ」を押せない（B-076）
+    await expect(subNextBtn(page)).toBeDisabled();
+    await connectInUi(page);
+    await subNext(page);
     await expect(current).toContainText('アプリ原案・業務データ');
     await expect(page.getByTestId('drop-draft')).toBeVisible();
-    await page.reload();
-    await expect(current).toContainText('アプリ原案・業務データ');
-    await subNext(page);
-    await expect(current).toContainText('進め方');
-    await expect(page.getByRole('radiogroup', { name: '進め方' })).toBeVisible();
     await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '次へ', exact: true })).toHaveCount(0);
+    await expect(subNextBtn(page)).toBeDisabled();
     await subPrev(page);
     await subPrev(page);
     await expect(page.locator('input[name=folder]')).toHaveValue(folder);
@@ -173,8 +188,8 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toBeVisible();
   await expect(intro).toContainText('0→1 プロトタイピング');
   await expect(intro).toContainText('1. 初期設定・情報入力を始めます');
-  await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済んだら');
-  await expect(intro.locator('ol li')).toHaveCount(3);
+  await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済み、進め方を選んだら');
+  await expect(intro.locator('ol li')).toHaveCount(4);
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
   await page.reload();
@@ -186,6 +201,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await json(await upload(api, id, 'draft', [{ name: 'a.md', buffer: Buffer.from('# 備品管理') }]), 201);
   await toCheckStage(api, id);
   await done(api, await api.post(`api/projects/${id}/check`));
+  await toLastStage1(api, id);
   await json(await api.post(`api/projects/${id}/advance`));
   await page.reload();
   await expect(intro).toContainText('2. 企画インタビューを始めます');
@@ -198,12 +214,13 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toHaveCount(0);
 });
 
-test('AC-109 1. でチェックを済ませると 1 か所から紙吹雪が出て消え、再読み込みでは出ない。2. で最後の質問に答えると 2 か所から出る', async ({ page }) => {
+test('AC-109 1. でチェックを済ませて「進め方」に進むと 1 か所から紙吹雪が出て消え、再読み込みでは出ない。2. で最後の質問に答えると 2 か所から出る', async ({ page }) => {
   const confetti = page.getByTestId('confetti');
   await openAt(page, 1);
-  await expect(advanceBtn(page)).toBeDisabled();
   await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
   await modalGone(page);
+  await expect(confetti).toHaveCount(0);
+  await subNext(page);
   await expect(confetti).toHaveAttribute('data-spots', '1');
   await expect(confetti).toHaveCount(0, { timeout: 5_000 });
   await page.reload();
@@ -1070,30 +1087,55 @@ test('読むだけで開いたときは、操作のボタンを押せない（FR
   void created;
 });
 
-test('AC-78 接続が確認できていないと、管理者は「接続設定（AIプロバイダー）」が開いて「プロジェクト」を押せず、業務担当者は知らせだけ', async ({ page, browser }) => {
+test('AC-78 ファクトリーの設定の接続が確認できていなくても、ログインするとプロジェクトの一覧が出る。ファクトリーの設定を使うプロジェクトには知らせが出る', async ({ page, browser }) => {
   const admin = await login('yamamoto');
+  const sato = await login('sato');
+  const id = await driveTo(sato, 2);
   await json(await admin.put('api/admin/ai-settings/factory', { data: { ...SAMPLE_AI.factory, password: PASSWORD } }));
   try {
-    await loginPage(page, 'yamamoto', undefined, false);
-    await expect(page).toHaveURL(/\/settings\/ai$/);
-    await expect(page.getByTestId('ai-setup')).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeDisabled();
+    // 管理者は設定の画面に移されず、「プロジェクト」を押せる（B-076）
+    await loginPage(page, 'yamamoto');
+    await expect(page).not.toHaveURL(/\/settings\/ai$/);
+    await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
+    await page.goto('settings/ai');
+    await expect(page.getByTestId('ai-setup')).toHaveText('接続を確かめると、「ファクトリーの設定を使う」プロジェクトで AI を使えるようになります。');
     await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認');
 
+    // 業務担当者は一覧と「＋ 新しいプロジェクト」が出て、ファクトリーの設定を使うプロジェクトの中に知らせが出る
     const other = await browser.newPage();
-    await loginPage(other, 'sato', undefined, false);
-    await expect(other.getByTestId('ai-not-ready')).toHaveText('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
-    await expect(other.getByRole('button', { name: '選択' })).toHaveCount(0);
+    await loginPage(other, 'sato');
+    await expect(other.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeVisible();
+    await other.goto(`projects/${id}`);
+    await expect(other.getByTestId('ai-not-ready')).toHaveText('このプロジェクトの生成 AI の接続が確認できていません。プロジェクトの管理の「一般」で接続を確かめてください（ファクトリーの設定を使うときは、管理者に設定を頼んでください）');
     await other.close();
 
     await page.getByTestId('ai-card-factory').getByRole('button', { name: '接続を確かめる' }).click();
     await confirmPassword(page); // BR-33
     await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
     await expect(page.getByTestId('ai-setup')).toHaveCount(0);
-    await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
   } finally {
     await saveAi(admin, 'factory', SAMPLE_AI.factory);
   }
+});
+
+test('AC-150（画面）プロジェクトの管理の「一般」で、プロジェクトの接続を入れられる。誤った API キーではカードに理由が出る', async ({ page }) => {
+  const { api, id } = await openAt(page, 2);
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
+  const card = page.getByTestId('ai-connection');
+  await expect(page.getByTestId('ai-connection-status')).toContainText('接続できました（');
+  await card.getByRole('radio', { name: 'このプロジェクトの接続を入れる' }).check();
+  await card.getByRole('radio', { name: 'Anthropic（Claude）' }).check();
+  await card.getByLabel('API キー').fill('bad-key-ui');
+  await card.getByRole('button', { name: '接続を確かめて保存する' }).click();
+  await confirmPassword(page);
+  await expect(page.getByTestId('ai-connection-status')).toContainText('接続できませんでした。');
+  expect((await json<{ source: string }>(await api.get(`api/projects/${id}/ai-setting`))).source).toBe('factory');
+  await card.getByLabel('API キー').fill('good-key-ui');
+  await card.getByRole('button', { name: '接続を確かめて保存する' }).click();
+  await confirmPassword(page);
+  await expect(page.getByTestId('ai-connection-status')).toContainText('接続できました（');
+  expect((await json<{ source: string }>(await api.get(`api/projects/${id}/ai-setting`))).source).toBe('own');
+  await expect(card.getByLabel('API キー')).toHaveAttribute('placeholder', '●●●●●●●●（保存済み）');
 });
 
 test('AC-128 管理者が設定の「アプリのパス」でパスをプロジェクトに登録すると、一覧に出て、そのプロジェクトのリリースの段階の「公開するパス」に出る', async ({ page, browser }) => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AutoInputs, Density, DesignSystem, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Req, useApp } from '../components/ui';
+import { AiConnection } from '../projects/AiConnection';
 import type { StepProps } from '../projects/ProjectFrame';
 import { SYSTEMS } from './Step3';
 
@@ -12,7 +13,7 @@ const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
 const NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34（判定はバックエンド。ここは入力の形だけ）
 const NAME_ERR = '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
 
-// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 進め方（B-072）
+// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → 生成 AI の接続 → アプリ原案・業務データ → 進め方 →（自動モードのときだけ）前もって入れる値（B-072・B-076）
 export function Step1({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,8 @@ export function Step1({ p, reload }: StepProps) {
           </label>
         </div>
       )}
-      {p.stage === 1 && (
+      {p.stage === 1 && <AiConnection p={p} onSaved={reload} />}
+      {p.stage === 2 && (
         <>
         <div className="mb-5 grid grid-cols-2 gap-5">
           <Drop p={p} kind="draft" title="アプリ原案" hint=".docx・.pdf・.md（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".docx,.pdf,.md" reload={reload} />
@@ -98,22 +100,24 @@ export function Step1({ p, reload }: StepProps) {
         )}
         </>
       )}
-      {p.stage === 2 && <AutoMode p={p} reload={reload} showReq={showReq} />}
+      {p.stage >= 3 && <AutoMode p={p} reload={reload} part={p.stage === 3 ? 'mode' : 'inputs'} />}
       <div className="mt-6 flex justify-end gap-2">
         {p.stage > 0 && <Button variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
-        {p.stage < 2 && <Button disabled={busy || p.readOnly} onClick={() => move(p.stage + 1)}>次へ</Button>}
+        {/* BR-05 接続を確かめるまで・チェックが済むまで先へ進めない（判定はバックエンド。B-076） */}
+        {p.stage < p.stageNames.length - 1 && <Button disabled={busy || p.readOnly || (p.stage === 1 && !p.aiReady) || (p.stage === 2 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
       </div>
     </div>
   );
 }
 
-// FR-113 進め方。自動モードでは、後のステップで選ぶ値を前もって入れる（B-058）
-function AutoMode({ p, reload, showReq }: StepProps & { showReq: boolean }) {
+// FR-113 進め方（段階「進め方」）と、自動モードで前もって入れる値（段階「前もって入れる値」。B-058・B-076）
+function AutoMode({ p, reload, part }: StepProps & { part: 'mode' | 'inputs' }) {
   const { fail } = useApp();
   const [mode, setMode] = useState(p.autoMode);
   const [inputs, setInputs] = useState<AutoInputs>(p.autoInputs ?? { density: 'std', designSystem: null, publicName: p.publish.publicName, publicPath: '' });
-  const nameErr = inputs.publicName && !NAME_RE.test(inputs.publicName) ? NAME_ERR : showReq && mode && !inputs.publicName ? NAME_ERR : '';
-  const dsErr = showReq && mode && !inputs.designSystem ? 'デザインシステムを選んでください' : '';
+  // 入れたものの形の誤りは項目の下に赤字で出す。足りない値と重なりは「次のステップへ進む →」でバックエンドが MSG-E51 で返す（B-076）
+  const nameErr = !NAME_RE.test(inputs.publicName) ? NAME_ERR : '';
+  const dsErr = p.checkError.includes('デザインシステムを選んでください') ? 'デザインシステムを選んでください' : '';
 
   async function save(m: boolean, next: AutoInputs) {
     setMode(m);
@@ -126,7 +130,7 @@ function AutoMode({ p, reload, showReq }: StepProps & { showReq: boolean }) {
   const set = (patch: Partial<AutoInputs>) => save(mode, { ...inputs, ...patch });
   const choices = [{ value: '', label: `${p.publish.appsBase}${inputs.publicName || '（公開する URL の名前）'}/` }, ...p.publish.paths.map((x) => ({ value: x, label: `${x}/（管理者が登録したパス）` }))];
 
-  return (
+  if (part === 'mode') return (
     <div data-testid="auto-mode">
       <h3 className="mb-2 mt-0 text-[15px]">進め方</h3>
       <div className="flex gap-6" role="radiogroup" aria-label="進め方">
@@ -134,7 +138,11 @@ function AutoMode({ p, reload, showReq }: StepProps & { showReq: boolean }) {
         <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="radio" name="mode" className="accent-primary" checked={mode} onChange={() => save(true, inputs)} />自動モード</label>
       </div>
       <p className="mb-2.5 mt-1.5 text-[12px] text-sub">自動モードでは、2. の質問と 4. の足りない業務の判断の質問に答えるほかは、デプロイして公開した URL が出るまで自動で進めます。プロトタイプ・要件定義書・実装計画は、後から履歴と画面で見直せます</p>
-      {mode && (
+    </div>
+  );
+  return (
+    <div data-testid="auto-inputs">
+      <h3 className="mb-2 mt-0 text-[15px]">前もって入れる値</h3>
         <div className="grid grid-cols-2 gap-4 rounded-xl border border-line p-4">
           <label className="block">
             <span className="mb-1 block font-bold">密度<Req /></span>
@@ -163,7 +171,6 @@ function AutoMode({ p, reload, showReq }: StepProps & { showReq: boolean }) {
             </select>
           </label>
         </div>
-      )}
     </div>
   );
 }

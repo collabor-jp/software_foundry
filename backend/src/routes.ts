@@ -82,6 +82,9 @@ api.post('/projects/:id/files', (req, res, next) => {
   });
 }, h((u, req) => store.addFiles(u, id(req), req.body?.kind as FileKind, (req.files as Express.Multer.File[]) ?? []), { status: 201 }));
 api.put('/projects/:id/stage/current', h((u, req) => store.setStep1Position(u, id(req), req.body?.index)));
+// BR-38 プロジェクトの生成 AI の接続（B-076）
+api.get('/projects/:id/ai-setting', h((u, req) => store.projectAiSetting(u, id(req))));
+api.put('/projects/:id/ai-setting', h((u, req) => store.saveProjectAiSetting(u, id(req), req.body ?? {})));
 api.post('/projects/:id/check', h((u, req) => store.check(u, id(req))));
 api.post('/projects/:id/advance', h((u, req) => auto.advance(u, id(req))));
 api.post('/projects/:id/auto/stop', h((u, req) => auto.stop(u, id(req)))); // FR-114（B-058）

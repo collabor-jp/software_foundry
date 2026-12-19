@@ -1,7 +1,6 @@
-import type { AiSetting } from '../../../shared/types.js';
 import { FAKE_DELAY_MS } from '../config.js';
 import * as ws from '../workspace.js';
-import type { AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
+import type { AiConn, AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
 export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; }
@@ -113,7 +112,7 @@ function edit(section: string, ask: string): string {
 }
 
 export const fake: AiRunner = {
-  async test(setting: AiSetting, apiKey: string) {
+  async test(setting: AiConn, apiKey: string) {
     if (!apiKey || apiKey.startsWith('bad')) return { ok: false, message: 'API キーが正しくありません' };
     return { ok: true, message: `${setting.provider === 'foundry' ? 'Microsoft Foundry' : 'Anthropic'} に接続できました` };
   },

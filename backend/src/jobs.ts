@@ -5,7 +5,7 @@ import { conflict } from './errors.js';
 import { log, logError } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
-import { requireAiReady, verifyAll } from './ai/provider.js';
+import { requireAiReady, verifyProject } from './ai/provider.js';
 import type { Progress } from './ai/types.js';
 
 export interface JobSpec {
@@ -76,7 +76,7 @@ function finished(id: number): void {
 
 // BR-19 1 つのプロジェクトで、AI の時間がかかる処理は同時に 1 つだけ
 export function startJob(spec: JobSpec): number {
-  if (!spec.noAi) requireAiReady(); // BR-26
+  if (!spec.noAi) requireAiReady(spec.projectId); // BR-26
   if (data.count('jobs', { projectId: spec.projectId, status: 'running' })) throw conflict(MSG.E07);
   const initial: JobLine[] = spec.lines.map((l) => (typeof l === 'string' ? { text: l, state: 'todo', counts: false } : { ...l, state: 'todo' }));
   let id: number;
@@ -121,7 +121,7 @@ export function startJob(spec: JobSpec): number {
       data.update('jobs', { id }, { status: 'failed', error: `${spec.failMessage ?? MSG.E31}（${reason}）`, finishedAt: nowIso() });
       logError(`処理が失敗しました job=${id} project=${spec.projectId} kind=${spec.kind}`, e);
       finished(id);
-      if (!spec.noAi) void verifyAll().catch(() => undefined); // FR-09 接続できなくなっていないか確かめ直す
+      if (!spec.noAi) void verifyProject(spec.projectId).catch(() => undefined); // FR-09 そのプロジェクトの接続が、できなくなっていないか確かめ直す
     }
   })();
   return id;

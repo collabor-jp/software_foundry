@@ -44,7 +44,7 @@ export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: s
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; } // aiReady は ProjectView で返す（B-076）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; refs: ProjectRefs; }
 export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
@@ -78,6 +78,11 @@ export interface UsageCell { hours: number | null; inProgress: boolean; slow: bo
 export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
 export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
+// プロジェクトの生成 AI の接続（BR-38。B-076）
+export type AiSource = 'factory' | 'own';
+export interface ProjectAiSetting { projectId: number; source: AiSource; provider: AiProvider | null; endpoint: string | null; model: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+// 行がなければ source は null（未設定）。factory: ファクトリーの設定の生成 AI・モデル・状態。API キーの値は返さない
+export interface ProjectAiSettingView { source: AiSource | null; provider: AiProvider | null; endpoint: string | null; model: string | null; hasKey: boolean; verifiedAt: string | null; verifyError: string | null; factory: { provider: AiProvider; model: string; verifiedAt: string | null; verifyError: string | null } | null; }
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; }
@@ -105,6 +110,7 @@ export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
 export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; model?: string; }
+export interface ProjectAiSettingInput extends ReauthInput { source: AiSource; provider?: AiProvider; endpoint?: string; apiKey?: string; model?: string; } // source が own のとき provider・model（Microsoft Foundry は endpoint）が要る。apiKey は保存済みなら空でよい
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 export interface AppPathInput extends ReauthInput { path: string; projectId: number; }
 

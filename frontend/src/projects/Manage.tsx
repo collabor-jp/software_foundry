@@ -2,14 +2,15 @@ import { useState } from 'react';
 import type { ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Dialog, Notes, Tabs, useApp } from '../components/ui';
+import { AiConnection } from './AiConnection';
 import { AppLogs } from './AppLogs';
 import { History } from './History';
 import { Jobs } from './Jobs';
 
 const WORD = 'アーカイブ';
 
-// SC-17 プロジェクトの管理（「一般」「履歴」「処理の履歴」「公開中のアプリのログ」のタブ。B-003・B-047・B-060）
-export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void> }) {
+// SC-17 プロジェクトの管理（「一般」は生成 AI の接続とアーカイブ。B-076。「一般」「履歴」「処理の履歴」「公開中のアプリのログ」のタブ。B-003・B-047・B-060）
+export function Manage({ p, onClose, onRestored, reload }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void>; reload: () => Promise<void> }) {
   const { fail, navigate } = useApp();
   const [tab, setTab] = useState<'general' | 'history' | 'jobs' | 'logs'>('general');
   const [confirm, setConfirm] = useState(false);
@@ -43,6 +44,7 @@ export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: ()
               <dt className="text-sub">アプリ名</dt><dd className="m-0">{name}</dd>
               <dt className="text-sub">作った人</dt><dd className="m-0">{p.ownerName}</dd>
             </dl>
+            <div className="mb-5"><AiConnection p={p} onSaved={reload} /></div>
             <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#F2B8B2] px-5 py-4">
               <div className="min-w-[320px] flex-1">
                 <div className="text-[15px] font-bold">アーカイブ</div>

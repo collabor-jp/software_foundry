@@ -1,20 +1,20 @@
 import http from 'node:http';
 import { Readable } from 'node:stream';
-import type { AiSetting } from '../../../shared/types.js';
 import { AI_RELAY_PORT, AI_UPSTREAM_URL } from '../config.js';
 import { log, logError } from '../log.js';
 import * as ws from '../workspace.js';
+import type { AiConn } from './types.js';
 
 // B-063 AI のコンテナから AI サービスへの中継。API キーはコンテナに渡さず、ここで付ける（BR-29・docs/security.md 7.4.）
 // コンテナには AI の処理ごとの使い捨てのトークンだけを渡し、処理が動いているあいだだけ受け付ける
-const open = new Map<string, { setting: AiSetting; apiKey: string }>();
+const open = new Map<string, { setting: AiConn; apiKey: string }>();
 let containerUrl = '';
 
-export const foundryBase = (s: AiSetting) => (s.endpoint ?? '').replace(/\/+$/, '');
+export const foundryBase = (s: AiConn) => (s.endpoint ?? '').replace(/\/+$/, '');
 // 送り先。テストでは Messages API のモック（AI_UPSTREAM_URL。aws では起動しない）
-export const upstreamOf = (s: AiSetting) => AI_UPSTREAM_URL || (s.provider === 'foundry' ? foundryBase(s) : 'https://api.anthropic.com');
+export const upstreamOf = (s: AiConn) => AI_UPSTREAM_URL || (s.provider === 'foundry' ? foundryBase(s) : 'https://api.anthropic.com');
 // Microsoft Foundry は API キーを api-key か x-api-key の見出しで受ける
-export const keyHeaders = (s: AiSetting, apiKey: string): Record<string, string> => ({ 'x-api-key': apiKey, ...(s.provider === 'foundry' ? { 'api-key': apiKey } : {}) });
+export const keyHeaders = (s: AiConn, apiKey: string): Record<string, string> => ({ 'x-api-key': apiKey, ...(s.provider === 'foundry' ? { 'api-key': apiKey } : {}) });
 
 export function startRelay(): void {
   const addr = ws.relayAddress();
@@ -32,7 +32,7 @@ export function relayUrl(): string {
   if (!containerUrl) throw new Error('AI の中継が動いていません（Docker と隔離のネットワーク factory-sandbox を確かめてください）');
   return containerUrl;
 }
-export function openRelay(token: string, setting: AiSetting, apiKey: string): void { open.set(token, { setting, apiKey }); }
+export function openRelay(token: string, setting: AiConn, apiKey: string): void { open.set(token, { setting, apiKey }); }
 export function closeRelay(token: string): void { open.delete(token); }
 
 async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {

@@ -78,9 +78,18 @@ export function makeXlsx(rows: string[][], sheet = 'Sheet1'): Buffer {
 
 export type Target = 1 | 2 | 3 | 4 | 5 | 'review' | 'test' | 'release' | 6;
 
-// 1. の最後の段階「進め方」に移る（「内容をチェックする ✓」はここでだけ押せる。BR-05。B-072）
+// 1. の段階「生成 AI の接続」で、ファクトリーの設定を使うにする（BR-38。B-076）
+export async function connectFactory(api: APIRequestContext, id: number): Promise<void> {
+  await json(await api.put(`api/projects/${id}/ai-setting`, { data: { source: 'factory', password: PASSWORD } }));
+}
+// 1. の段階「アプリ原案・業務データ」に移る（「内容をチェックする ✓」はここでだけ押せる。接続を確かめてから進める。BR-05。B-072・B-076）
 export async function toCheckStage(api: APIRequestContext, id: number): Promise<void> {
+  await connectFactory(api, id);
   await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } }));
+}
+// 1. のチェックの後、最後の段階「進め方」に移る（手動で進めるとき。B-076）
+export async function toLastStage1(api: APIRequestContext, id: number): Promise<void> {
+  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
 }
 
 // API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
@@ -97,8 +106,9 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   await json(await upload(api, id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
   await json(await upload(api, id, 'data', [sample('備品台帳.csv'), sample('貸出記録.xlsx')]), 201);
   await toCheckStage(api, id);
-  if (target === 1) return id; // 1. は、チェックする最後の段階「進め方」で返す（BR-05。B-072）
+  if (target === 1) return id; // 1. は、チェックする段階「アプリ原案・業務データ」で返す（BR-05。B-076）
   await done(api, await api.post(`api/projects/${id}/check`));
+  await toLastStage1(api, id);
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 2) return id;
   await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));

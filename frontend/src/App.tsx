@@ -69,15 +69,9 @@ export function App() {
     }
   }, [fail]);
 
-  const refreshMe = useCallback(() => { api.get<Me>('/auth/me').then(setMe, () => undefined); }, []);
   const jobOpen = job !== null;
-  const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, refreshMe, jobOpen } : null), [me, showError, fail, run, navigate, refreshMe, jobOpen]);
-
-  // FR-09 生成 AI の接続が確認できていなければ、管理者は設定の「接続設定（AIプロバイダー）」を開く
-  const adminBlocked = !!me && !me.mustChangePassword && me.role === 'admin' && !me.aiReady;
-  useEffect(() => {
-    if (adminBlocked && path !== '/settings/ai' && path !== '/password') { window.history.replaceState(null, '', `${BASE}/settings/ai`); navigate('/settings/ai'); }
-  }, [adminBlocked, path, navigate]);
+  // FR-09 ログインのときに生成 AI の接続で止めない（プロジェクトごとに接続を持つため。B-076）
+  const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, jobOpen } : null), [me, showError, fail, run, navigate, jobOpen]);
 
   if (me === undefined) return null;
   if (!me || me.mustChangePassword || !ctx) {
@@ -98,7 +92,6 @@ export function App() {
       <Header me={me} path={path} navigate={navigate} onLogout={() => { setMe(null); setError(null); }} />
       <main className="mx-auto max-w-[1440px] px-6 pb-14 pt-6">
         {path === '/password' ? <Login me={me} change fail={fail} onDone={(m) => { setMe(m); navigate('/'); }} />
-          : !me.aiReady && me.role !== 'admin' ? <div className="rounded-lg border border-warn bg-[#FFF6EB] px-4 py-3 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>
           : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} manage={!!projectMatch[2]} />
           : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'usage'} />
           : settingsMatch && me.role === 'admin' ? <Settings tab={settingsMatch[1] ?? 'ai'} />
