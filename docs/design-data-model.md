@@ -111,6 +111,7 @@ erDiagram
 | プレビューを開いた | `previewOpened` | 真偽 | 必須 | 作ったり直したりすると 0 に戻す（BR-09）。3. では、いまの版のプロトタイプを開いたかを表し、新しい版ができると 0 に戻す（FR-47。B-042） | 0 |
 | 通らない受け入れ条件の数 | `failingAcceptance` | 整数 | 必須 | 0 以上（BR-13） | 0 |
 | いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
+| レビューを省いた | `reviewSkipped` | 真偽 | 必須 | 6. でレビューをスキップしたら 1。レビューの段階に入るとき・リリースしたとき・リリースをスキップしたときに 0 に戻す（BR-12。B-095） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
 | テストを作った | `testsCreated` | 真偽 | 必須 | いまのテストの段階で「テストの作成」を終えたら 1。`testRound` を 0 に戻すときに 0 に戻す（B-090） | 0 |
 | テストケースを直した | `testsChanged` | 真偽 | 必須 | テストを作った後に、業務担当者がテストケースの一覧を直したら 1。「テストの実行」で AI がテストのコードを合わせたら 0 に戻す（BR-38。B-090） | 0 |
@@ -351,6 +352,7 @@ CREATE TABLE projects (
   test_round INTEGER NOT NULL DEFAULT 0,
   tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)),
   tests_changed INTEGER NOT NULL DEFAULT 0 CHECK (tests_changed IN (0, 1)),
+  review_skipped INTEGER NOT NULL DEFAULT 0 CHECK (review_skipped IN (0, 1)),
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   intro_seen TEXT NOT NULL DEFAULT '[]',
@@ -553,7 +555,7 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null;
-  reviewRound: number; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; introSeen: Step[];
+  reviewRound: number; reviewSkipped: boolean; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
 }
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
