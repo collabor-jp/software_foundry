@@ -528,15 +528,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <sc-if value="{{buildDone}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">
-<textarea rows="3" value="{{P.pvFixDraft}}" onChange="{{setPvFixDraft}}" aria-label="プレビューで直したいこと" placeholder="プレビューで動きに問題があれば、直したいことを書きます&#10;例: 返却ボタンを押しても一覧から消えない" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+<textarea rows="3" value="{{P.pvFixDraft}}" onChange="{{setPvFixDraft}}" aria-label="アプリで直したいこと" placeholder="プレビューで動きに問題があれば、直したいことを書きます&#10;例: 返却ボタンを押しても一覧から消えない" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
 <div style="display:flex;flex-direction:column;gap:8px">
-<button onClick="{{sendPvFix}}" disabled="{{pvFixEmpty}}" style="background:#EBECED;color:#08121A;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プレビューの修正</button>
 <button onClick="{{openBuildPreview}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 18px;white-space:nowrap;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューを開く ↗</button>
+<button onClick="{{sendPvFix}}" disabled="{{pvFixEmpty}}" style="background:#EBECED;color:#08121A;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">アプリの修正</button>
 </div>
 </div>
 <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px">
-<sc-if value="{{pvNotOpened}}" hint-placeholder-val="{{ true }}"><span style="font-size:12px;color:#464D53">プレビューを開くと押せます</span></sc-if>
-<button onClick="{{toReview}}" disabled="{{pvNotOpened}}" style="background:{{pvBtnBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プレビューの動作確認（OK）</button>
+<sc-if value="{{pvNotOpened}}" hint-placeholder-val="{{ true }}"><span style="font-size:12px;color:#464D53">プレビューを開いて動作確認をしてください</span></sc-if>
+<button onClick="{{toReview}}" disabled="{{pvNotOpened}}" style="background:{{pvBtnBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">アプリの動作確認（OK）</button>
 </div>
 </sc-if>
 </sc-if>
@@ -950,7 +950,7 @@ const INTROS = [
   {summary:'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。', flow:[['密度を選ぶ','聞く質問の数を「最小」「標準」「しっかり」から選びます'],['質問を確かめて更新する','これから聞く質問の一覧を確かめます'],['質問に答える','選択肢か文で答えます。決められないことは「未決事項にする」にできます']], done:'すべての質問に答えたら'},
   {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['作るアプリのデザインシステム','画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）'},
   {summary:'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。', flow:[['業務ルール','守る決まりを確かめます'],['機能要件','アプリでできることを確かめます'],['受け入れ条件','完成したと言える条件を確かめます'],['未決事項・【推測】','決めていないことと、AI が推測したことを確かめます']], done:'最後の「未決事項・【推測】」まで進んだら'},
-  {summary:'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。', flow:[['実装計画','作る機能・作らないもの・未決事項の扱いを確かめます'],['アプリ作成','AI がアプリを作ります'],['動作確認','プレビューを開いて動きを確かめます'],['レビュー','AI がコードとセキュリティを確かめ、指摘を直します'],['テスト','AI がテストを作って流し、通らないところを直します'],['リリース','デプロイして、公開した URL を開いて確かめてからリリースします']], done:'公開した URL を確かめてリリースしたら'},
+  {summary:'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。', flow:[['実装計画','作る機能・作らないもの・未決事項の扱いを確かめます'],['アプリ作成','AI がアプリを作ります'],['動作確認・修正','プレビューを開いて動きを確かめ、直したいことを AI に直させます'],['レビュー','AI がコードとセキュリティを確かめ、指摘を直します'],['テスト','AI がテストを作って流し、通らないところを直します'],['リリース','デプロイして、公開した URL を開いて確かめてからリリースします']], done:'公開した URL を確かめてリリースしたら'},
   {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選びます'],['計画を承認する','AI が出す直し方の計画を確かめます'],['作って確かめる','AI が直したものを、プレビューで確かめます'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選べます'},
 ];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
@@ -1001,13 +1001,13 @@ const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務�
   ['密度を選ぶ','質問を確かめて更新する','質問に答える'],
   ['作るアプリのデザインシステム','プロトタイプの修正'],
   DOCS.map(d => d.title),
-  ['実装計画','アプリ作成','動作確認','レビュー','テスト','リリース'],
+  ['実装計画','アプリ作成','動作確認・修正','レビュー','テスト','リリース'],
   ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビュー','テスト','リリース']];
 const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。','実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。','2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「プレビューの修正」を押します。よければ「プレビューの動作確認（OK）」を押します（プレビューを開くと押せます）。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作確認（OK）」を押します（プレビューを開くと押せます）。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
@@ -1201,7 +1201,7 @@ class Component extends DCLogic {
     const inBuild = (vs === 4 || vs === 5);
     const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています'
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています'
-      : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「プレビューの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
+      : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「アプリの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
       : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
       : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && !P.rel.checked[P.rel.tab] ? 'デプロイしました（' + relVer + '）。URL を開いて確かめます'
       : '';
@@ -1308,7 +1308,7 @@ class Component extends DCLogic {
       pvNotOpened: !P.pvOpened, pvBtnBg: P.pvOpened ? '#298737' : '#B5B8BA',
       setPvFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.pvFixDraft = v; return p; }); },
       pvFixEmpty: !(P.pvFixDraft || '').trim(),
-      sendPvFix: () => { const txt = (P.pvFixDraft || '').trim(); if (!txt) return; this.run('プレビューの修正', ['直したいことを読んでいます','原因を探しています','アプリを直しています','関係するテストを流しています','プレビューを起動し直しています'],
+      sendPvFix: () => { const txt = (P.pvFixDraft || '').trim(); if (!txt) return; this.run('アプリの修正', ['直したいことを読んでいます','原因を探しています','アプリを直しています','関係するテストを流しています','プレビューを起動し直しています'],
         () => this.upd(p => { p.pvFixDraft = ''; p.pvOpened = false; return this.addHist(p, 'プレビューを直した: ' + txt); })); },
       toRelease: () => this.upd(p => { p.stage = 'release'; return p; }),
       impGoDisabled: !P.impChecked || P.dest < 0,
