@@ -67,7 +67,8 @@ function move(owner: User, id: number): Move {
           if (!v.reviewDone) { store.applyFindings(owner, id, 'review', []); return 'job'; } // BR-11 対処はすべて「修正」
           store.stage(owner, id, 'test'); return 'again';
         case 4:
-          if (!p.testRound) { store.startTests(owner, id, [ACCEPTANCE_TEST, SMOKE_TEST], false); return 'job'; }
+          if (!p.testsCreated) { store.startTests(owner, id, [ACCEPTANCE_TEST, SMOKE_TEST], false); return 'job'; }
+          if (!p.testRound) { store.runTests(owner, id); return 'job'; } // B-090 作ったテストケースはそのまま流す
           if (!v.testDone) { store.applyFindings(owner, id, 'test', []); return 'job'; }
           store.stage(owner, id, 'release'); return 'again';
         case 5:

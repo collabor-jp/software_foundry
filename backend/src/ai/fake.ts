@@ -89,6 +89,11 @@ function setTestScript(p: AiProject, test: string): void {
   pkg.scripts.test = test;
   ws.write(p.id, 'app/package.json', `${JSON.stringify(pkg, null, 2)}\n`);
 }
+// BR-38 テストケースの一覧（docs/テストケース.json。B-090）
+function writeCaseList(p: AiProject, codes: (keyof typeof CASES)[]): void {
+  const list = codes.map((c) => ({ code: c, kind: c.startsWith('AC-') ? 'acceptance' : 'smoke', text: CASES[c].slice(c.length + 1) }));
+  ws.write(p.id, 'docs/テストケース.json', `${JSON.stringify(list, null, 2)}\n`);
+}
 // 偽の AI の作業場所の PRD（specsDocs）の受け入れ条件 AC-01〜AC-03 に合わせたテストケース
 const CASES = { 'AC-01': 'AC-01 貸出中の備品は貸し出せない', 'AC-02': 'AC-02 期限を過ぎた貸し出しが一覧に出る', 'AC-03': 'AC-03 誤りのある Excel は取り込まない', 'ST-1': 'ST-1 画面が開く' };
 
@@ -127,7 +132,7 @@ export const fake: AiRunner = {
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
     if (fakeOptions.omit === task.kind) {
-      if (task.kind === 'test' || task.kind === 'fix') setTestScript(p, 'node -e ""');
+      if (task.kind === 'test' || task.kind === 'testSync' || task.kind === 'fix') setTestScript(p, 'node -e ""'); // test では一覧（docs/テストケース.json）も書かない（B-090）
       return {};
     }
     switch (task.kind) {
@@ -189,6 +194,13 @@ export const fake: AiRunner = {
       case 'test': {
         // AC-01 とスモークテストが通らず、AC-03 はテストがない（AC-144）
         writeTests(p, [CASES['AC-01'], CASES['AC-02'], CASES['ST-1']], ['AC-01', 'ST-1']);
+        writeCaseList(p, ['AC-01', 'AC-02', 'ST-1']);
+        return {};
+      }
+      case 'testSync': {
+        // BR-38 直した一覧に合わせてテストを作り直す（AC-01 とスモークテスト ST-1 は通らないまま。B-090）
+        const list = JSON.parse(ws.read(p.id, 'docs/テストケース.json') || '[]') as { code: string; text: string }[];
+        writeTests(p, list.map((c) => `${c.code} ${c.text}`), ['AC-01', 'ST-1'].filter((f) => list.some((c) => c.code === f)));
         return {};
       }
       case 'fix': {
@@ -197,6 +209,7 @@ export const fake: AiRunner = {
         if (task.scope === 'review') return { failing: [] };
         // 受け入れ条件のうち failingAfterFix 件は、直しても通らないまま（BR-13）。ほかはテストを作って通す
         writeTests(p, Object.values(CASES), acc.slice(0, fakeOptions.failingAfterFix));
+        writeCaseList(p, Object.keys(CASES) as (keyof typeof CASES)[]);
         return {};
       }
       case 'improvePlan': {

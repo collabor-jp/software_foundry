@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS projects (
   public_path TEXT,
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
+  tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)),
+  tests_changed INTEGER NOT NULL DEFAULT 0 CHECK (tests_changed IN (0, 1)),
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   archived_at TEXT,
@@ -230,6 +232,10 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 // 処理数の列を足す（B-046）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'count')) db.exec('ALTER TABLE jobs ADD COLUMN count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0)');
+// テストを作ったか・テストケースを直したかの列を足す（B-090）。前からテストの結果があるプロジェクトは、作ったものとする
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'tests_created')) {
+  db.exec('ALTER TABLE projects ADD COLUMN tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)); ALTER TABLE projects ADD COLUMN tests_changed INTEGER NOT NULL DEFAULT 0 CHECK (tests_changed IN (0, 1)); UPDATE projects SET tests_created = 1 WHERE test_round > 0');
+}
 // 指摘の結果をピルの短い文にした（B-089）。前のデータベースの結果も書き換える
 db.exec(`UPDATE findings SET result = '修正済み' WHERE result = '直しました';
   UPDATE findings SET result = '修正できず' WHERE result = '直せませんでした';
@@ -279,7 +285,7 @@ db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(publ
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'testsCreated', 'testsChanged', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 

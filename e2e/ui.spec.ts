@@ -743,7 +743,7 @@ test.describe('5. アプリ作成', () => {
     await expect(hint).toHaveCount(0);
   });
 
-  test('AC-57・AC-58・AC-59・AC-60・AC-86 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストは 2 種', async ({ page }) => {
+  test('AC-57・AC-58・AC-59・AC-60・AC-86・AC-154 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストは 2 種、作ってタブで確かめてから流す', async ({ page }) => {
     await openAt(page, 'review');
     await page.getByRole('button', { name: 'レビューを始める' }).click();
     await modalGone(page);
@@ -762,7 +762,15 @@ test.describe('5. アプリ作成', () => {
     const fixed = page.getByTestId('quadrants').getByRole('checkbox', { checked: true });
     await expect(fixed).toHaveCount(2);
     await expect(page.getByTestId('quadrants').getByRole('checkbox', { name: '受け入れテスト（いつも含める）' })).toBeDisabled();
-    await page.getByRole('button', { name: '選んだテストを始める（2 種）' }).click();
+    await page.getByRole('button', { name: 'テストの作成' }).click();
+    await modalGone(page);
+    // AC-60 種類ごとのタブと、テストケースの表（B-090）
+    await expect(page.getByRole('tab', { name: '受け入れテスト（2）' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'スモークテスト（1）' })).toBeVisible();
+    await expect(page.getByTestId('test-cases').locator('tbody tr')).toHaveCount(2);
+    await expect(page.getByTestId('test-cases').locator('tr[data-code="AC-01"]').getByRole('button', { name: '消す' })).toHaveCount(0); // BR-38
+    // AC-154 テストの実行で結果の表
+    await page.getByRole('button', { name: 'テストの実行' }).click();
     await modalGone(page);
     await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3);
     await expect(page.getByTestId('findings-test').locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
@@ -787,11 +795,41 @@ test.describe('5. アプリ作成', () => {
     await expect(fix).toBeInViewport();
   });
 
+  test('AC-155 スモークテストを足して直し、消してから流すと、足したものが残り、消したものは流れない', async ({ page }) => {
+    const { id } = await openAt(page, 'test');
+    await page.getByRole('button', { name: 'テストの作成' }).click();
+    await modalGone(page);
+    await page.getByRole('tab', { name: 'スモークテスト（1）' }).click();
+    await page.getByRole('button', { name: '＋ スモークテストの追加' }).click();
+    const dlg = page.getByRole('dialog', { name: 'スモークテストの追加' });
+    await dlg.getByLabel('確かめること').fill('備品の一覧が開く');
+    await dlg.getByRole('button', { name: '保存する' }).click();
+    const rows = page.getByTestId('test-cases');
+    await expect(rows.locator('tr[data-code="ST-2"]')).toContainText('備品の一覧が開く');
+    await rows.locator('tr[data-code="ST-2"]').getByRole('button', { name: '直す' }).click();
+    const edit = page.getByRole('dialog', { name: 'テストケース ST-2 を直す' });
+    await edit.getByLabel('確かめること').fill('備品の一覧が開き、貸出中が分かる');
+    await edit.getByRole('button', { name: '保存する' }).click();
+    await expect(rows.locator('tr[data-code="ST-2"]')).toContainText('貸出中が分かる');
+    await rows.locator('tr[data-code="ST-1"]').getByRole('button', { name: '消す' }).click();
+    await page.getByRole('dialog', { name: 'このテストケースを消しますか？' }).getByRole('button', { name: '消す' }).click();
+    await expect(page.getByRole('tab', { name: 'スモークテスト（1）' })).toBeVisible();
+    await page.getByRole('button', { name: 'テストの実行' }).click();
+    await modalGone(page);
+    // 偽の AI は一覧に合わせてテストを作り直す。消した ST-1 は流れず、AC-01 と、テストのない AC-03 が残る
+    await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(2);
+    await expect(page.getByTestId('findings-test').locator('tr[data-code="ST-1"]')).toHaveCount(0);
+    const cases = await (await page.request.get(`api/projects/${id}/test-cases`)).json() as { code: string }[];
+    expect(cases.map((c) => c.code)).toEqual(['AC-01', 'AC-02', 'ST-2']);
+  });
+
   test('AC-12 受け入れ条件が 1 つ通らないと、注意と条件が出て、確かめるまで進めない', async ({ page }) => {
     await openAt(page, 'test');
     await page.request.post('api/test/fake', { data: { failingAfterFix: 1 } });
     try {
-      await page.getByRole('button', { name: '選んだテストを始める（2 種）' }).click();
+      await page.getByRole('button', { name: 'テストの作成' }).click();
+      await modalGone(page);
+      await page.getByRole('button', { name: 'テストの実行' }).click();
       await modalGone(page);
       await page.getByRole('button', { name: '修正する' }).click();
       await modalGone(page);

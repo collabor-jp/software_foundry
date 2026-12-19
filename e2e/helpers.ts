@@ -152,6 +152,7 @@ export async function reviewAndTest(api: APIRequestContext, id: number, failing:
   if (until === 'test') return;
   await json(await api.post('api/test/fake', { data: { failingAfterFix: failing } }));
   await done(api, await api.post(`api/projects/${id}/tests`, { data: { tests: ['受け入れテスト（いつも含める）', 'スモークテスト'], limited: false } }));
+  await done(api, await api.post(`api/projects/${id}/tests/run`)); // B-090 作ってから流す
   await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }));
   await json(await api.post('api/test/fake', { data: { failingAfterFix: 0 } }));
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));

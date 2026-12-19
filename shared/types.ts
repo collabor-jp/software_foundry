@@ -19,7 +19,7 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときにファクトリーが決め、変えない。BR-34。B-039・B-097）
-  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
+  reviewRound: number; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（FR-113・FR-114。B-058）
 }
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
@@ -92,6 +92,9 @@ export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
+export type TestCaseKind = 'acceptance' | 'smoke';
+export interface TestCaseView { code: string; kind: TestCaseKind; text: string; } // 作業場所の docs/テストケース.json の 1 件（BR-38。B-090）
+export interface TestCaseInput { text: string; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }

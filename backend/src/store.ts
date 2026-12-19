@@ -2,7 +2,7 @@ import type {
   AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
+  ReviewKind, Role, Step, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -29,7 +29,7 @@ const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ�
   ['実装計画', 'アプリ作成', '動作確認・修正', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
-const TEST_GUIDE = '全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
+const TEST_GUIDE = 'どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめ、直したいものがあれば直してから「テストの実行」を押します。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
 const RELEASE_GUIDE = '公開する URL を確かめて「デプロイする」を押します。できたら「開く ↗」で公開した URL を開いて確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
 const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。', '実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。', '2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
@@ -100,7 +100,7 @@ function record(projectId: number, text: string): void {
   const p = data.findOne<Project>('projects', { id: projectId }) as Project;
   const sha = ws.commit(projectId, text);
   const snapshot = { step: p.step, stage: p.stage, checked: p.checked, density: p.density, designSystem: p.designSystem, protoVersion: p.protoVersion,
-    previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, testRound: p.testRound };
+    previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, testRound: p.testRound, testsCreated: p.testsCreated, testsChanged: p.testsChanged };
   const now = nowIso();
   data.insert('history', { projectId, at: now, step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
   data.update('projects', { id: projectId }, { updatedAt: now }); // 一覧の最終更新（FR-11。B-042）
@@ -400,7 +400,7 @@ export function advance(user: User, id: number): ProjectView {
         endTime(id);
       } else endTime(id);
       startTime(id, 6);
-      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, reviewRound: 0, testRound: 0, previewOpened: false });
+      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false, previewOpened: false });
     } else {
       endTime(id);
       startTime(id, p.step + 1);
@@ -419,7 +419,7 @@ export function stage(user: User, id: number, next: string, auto = false): Proje
   if (next === 'review') {
     at(p, 5, [2]);
     if (!p.previewOpened && !auto) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-09
-    patch(p, { stage: 3, reviewRound: 0, testRound: 0 });
+    patch(p, { stage: 3, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false });
   } else if (next === 'test') {
     if (p.stage !== 3 || !roundDone(p, 'review')) throw rule(MSG.E23); // BR-10
     patch(p, { stage: 4 });
@@ -893,28 +893,123 @@ export function startTests(user: User, id: number, tests: string[], limited: boo
   const chosen = [...new Set(tests ?? [])].sort();
   // BR-10 受け入れテストとスモークテストはいつも含める。ほかは選べない（B-006）
   if (limited || chosen.length !== 2 || !chosen.includes(ACCEPTANCE_TEST) || !chosen.includes(SMOKE_TEST)) throw rule(MSG.E23, ['受け入れテストとスモークテストは外せません。ほかのテストを選べるのは 10→100 で対応します']);
-  if (p.testRound && !roundDone(p, 'test')) throw rule(MSG.E23, ['いまのテストの結果を先に対処してください']);
-  const round = data.maxOf('findings', 'round', { projectId: id, kind: 'test' }) + 1;
-  return startJob({ projectId: id, kind: 'test', title: 'テスト',
-    lines: [...aiLines('テストの作成'), counted(TEST_RUN)],
+  if (p.testsCreated) throw rule(MSG.E23, ['テストはもう作りました。「テストの実行」で流します']);
+  return startJob({ projectId: id, kind: 'test', title: 'テストの作成',
+    lines: aiLines(TEST_MAKE),
     run: async (progress) => {
-      await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, 'テストの作成');
-      const found = await testedFindings(p, progress);
-      data.tx(() => {
-        for (const f of found) data.insert('findings', { projectId: id, round, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: f.isAcceptance, action: 'fix' });
-        patch(p, { testRound: round });
-      });
-      record(id, `テストをしました（指摘 ${found.length} 件）`);
+      await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, TEST_MAKE);
+      const cases = readTestCases(id, true); // BR-29 一覧が読めなければ処理を失敗にする
+      patch(p, { testsCreated: true, testsChanged: false });
+      record(id, `テストを作りました（テストケース ${cases.length} 件）`);
       return {};
     } });
+}
+// FR-116 テストを流す。一覧を直していれば、先に AI にテストのコードを合わせさせる（BR-38。B-090）
+export function runTests(user: User, id: number): number {
+  const p = own(user, id);
+  atStage(p, 4);
+  if (!p.testsCreated) throw rule(MSG.E23, ['先に「テストの作成」でテストを作ってください']);
+  if (p.testRound) throw rule(MSG.E23, ['テストはもう流しました']);
+  const sync = p.testsChanged;
+  const round = data.maxOf('findings', 'round', { projectId: id, kind: 'test' }) + 1;
+  return startJob({ projectId: id, kind: 'testRun', title: 'テストの実行',
+    lines: [...(sync ? aiLines(TEST_SYNC) : []), counted(TEST_TALLY)],
+    run: async (progress) => {
+      if (sync) await runAi(aiProject(p), { kind: 'testSync' }, progress, TEST_SYNC);
+      const found = await testedFindings(p, progress, TEST_TALLY);
+      data.tx(() => {
+        for (const f of found) data.insert('findings', { projectId: id, round, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: f.isAcceptance, action: 'fix' });
+        patch(p, { testRound: round, testsChanged: false }); // 流せなかったときは、次の実行でもう一度合わせる
+      });
+      record(id, `テストを流しました（指摘 ${found.length} 件）`);
+      return {};
+    } });
+}
+const TEST_MAKE = 'テストのコードとテストケースの一覧の作成';
+const TEST_SYNC = 'テストケースに合わせたテストのコードの修正';
+const TEST_TALLY = 'テストの結果の集計';
+
+// ===== テストケースの一覧（FR-115・BR-38。B-090） =====
+// 作業場所の docs/テストケース.json に持つ（履歴から戻すとテストのコードと一緒に戻り、リポジトリを引き継げば残る）
+const CASES_FILE = 'docs/テストケース.json';
+const CASE_CODE = { acceptance: /^AC-\d+$/, smoke: /^ST-\d+$/ } as const;
+const MAX_CASE_TEXT = 1000;
+// strict: AI が書いた直後に確かめる。読めない・形が違う・1 件もないときは失敗にする（BR-29）
+function readTestCases(projectId: number, strict = false): TestCaseView[] {
+  const raw = ws.read(projectId, CASES_FILE);
+  let list: TestCaseView[] = [];
+  try {
+    const arr = raw ? JSON.parse(raw) as unknown : [];
+    if (!Array.isArray(arr)) throw new Error('配列ではありません');
+    list = arr.map((x: Record<string, unknown>) => {
+      const kind = x?.kind === 'acceptance' || x?.kind === 'smoke' ? x.kind : null;
+      const code = typeof x?.code === 'string' ? x.code.trim() : '';
+      const text = typeof x?.text === 'string' ? x.text.trim() : '';
+      if (!kind || !CASE_CODE[kind].test(code) || !text) throw new Error(`形が違うテストケースがあります（${code || '番号なし'}）`);
+      return { code, kind, text };
+    });
+    if (new Set(list.map((c) => c.code)).size !== list.length) throw new Error('同じ番号のテストケースがあります');
+    if (strict && !list.length) throw new Error('テストケースが 1 件もありません');
+  } catch (e) {
+    if (strict) throw new Error(`テストケースの一覧（${CASES_FILE}）が読めませんでした: ${(e as Error).message}`);
+    logError(`テストケースの一覧が読めませんでした project=${projectId}`, e);
+    return [];
+  }
+  const no = (c: string) => Number(c.slice(3));
+  return list.sort((a, b) => (a.kind === b.kind ? no(a.code) - no(b.code) : a.kind === 'acceptance' ? -1 : 1));
+}
+export function testCases(user: User, id: number): TestCaseView[] {
+  getProject(user, id, false);
+  return readTestCases(id);
+}
+// BR-38 直せるのは「テストの作成」の後、「テストの実行」の前だけ
+function editableCases(user: User, id: number): { p: Project; list: TestCaseView[] } {
+  const p = own(user, id);
+  atStage(p, 4);
+  if (!p.testsCreated || p.testRound) throw rule(MSG.E23, ['テストケースを直せるのは、「テストの作成」の後、「テストの実行」の前だけです']);
+  return { p, list: readTestCases(id) };
+}
+function caseText(text: unknown): string {
+  const t = typeof text === 'string' ? text.trim() : '';
+  if (!t) throw bad(MSG.E10, ['確かめることを入れてください']);
+  if (t.length > MAX_CASE_TEXT) throw bad(MSG.E10, [`確かめることは ${MAX_CASE_TEXT.toLocaleString()} 文字までにしてください`]);
+  return t;
+}
+function saveCases(p: Project, list: TestCaseView[], text: string): void {
+  ws.write(p.id, CASES_FILE, `${JSON.stringify(list, null, 2)}\n`);
+  patch(p, { testsChanged: true });
+  record(p.id, text);
+}
+export function addTestCase(user: User, id: number, text: unknown): TestCaseView {
+  const t = caseText(text);
+  const { p, list } = editableCases(user, id);
+  const code = `ST-${Math.max(0, ...list.filter((c) => c.kind === 'smoke').map((c) => Number(c.code.slice(3)))) + 1}`;
+  const c: TestCaseView = { code, kind: 'smoke', text: t };
+  saveCases(p, [...list, c], `テストケース ${code} を足しました（${t}）`);
+  return c;
+}
+export function updateTestCase(user: User, id: number, code: string, text: unknown): TestCaseView {
+  const t = caseText(text);
+  const { p, list } = editableCases(user, id);
+  const c = list.find((x) => x.code === code);
+  if (!c) throw notFound(MSG.E06);
+  saveCases(p, list.map((x) => (x.code === code ? { ...x, text: t } : x)), `テストケース ${code} を直しました（${t}）`);
+  return { ...c, text: t };
+}
+export function deleteTestCase(user: User, id: number, code: string): void {
+  const { p, list } = editableCases(user, id);
+  const c = list.find((x) => x.code === code);
+  if (!c) throw notFound(MSG.E06);
+  if (c.kind === 'acceptance') throw rule(MSG.E23, ['受け入れテストは消せません']); // BR-10・BR-38
+  saveCases(p, list.filter((x) => x.code !== code), `テストケース ${code} を消しました`);
 }
 // BR-37 テストの段階の結果は、AI の申告ではなく、ファクトリーが流したテストの JUnit XML で決める（B-040）
 // 作業場所の PRD の受け入れ条件のうち、テストケースのないものは通らない扱いにする。流せなければ処理を失敗にする（ws.runAppTests）
 const TEST_RUN = 'テストの実行';
 const codeKey = (code: string) => code.replace(/-0*(\d+)$/, '-$1'); // AC-1 と AC-01 を同じ条件にする
 type TestFinding = { code: string; text: string; why: string; isAcceptance: boolean };
-async function testedFindings(p: Project, progress: Progress): Promise<TestFinding[]> {
-  await progress.enter(TEST_RUN, true);
+async function testedFindings(p: Project, progress: Progress, line = TEST_RUN): Promise<TestFinding[]> {
+  await progress.enter(line, true);
   const cases = ws.runAppTests(p.id);
   const acs = [...new Set(ws.read(p.id, 'docs/PRD.md').match(/\bAC-\d+\b/g) ?? [])];
   const tested = new Set<string>();
@@ -1120,7 +1215,7 @@ export function nextImprovement(user: User, id: number, impId: number, next: str
   if (!i.checked) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
   data.tx(() => {
     data.update('improvements', { id: i.id }, { next });
-    if (next === 'review') patch(p, { stage: 3, reviewRound: 0, testRound: 0 });
+    if (next === 'review') patch(p, { stage: 3, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false });
     else {
       data.update('improvements', { id: i.id }, { status: 'pending' });
       endTime(id, { step: 6 });
