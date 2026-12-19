@@ -1,6 +1,7 @@
 import { log, run } from './log.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Octokit } from '@octokit/rest';
 import type { BacklogItem } from '../../shared/types.js';
 import { GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, WORKSPACES } from './config.js';
@@ -219,6 +220,41 @@ export function runInSandbox(projectId: number, command: string[]): string {
   return run('docker', ['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', SANDBOX_IMAGE, ...command], {
     encoding: 'utf8', timeout: 15 * 60_000, stdio: ['ignore', 'pipe', 'pipe'],
   });
+}
+
+// B-063 AI（SDK の CLI）を、作業場所だけを /work に入れた隔離のコンテナで動かす。SDK とは標準入出力でやり取りする
+// 環境変数は値を引数に書かず（ps で見えないように）、docker の環境から -e 名前 で渡す。ファクトリーの環境変数は渡さない
+const aiName = (projectId: number) => `factory-ai-p${projectId}`;
+export function spawnAiInSandbox(projectId: number, args: string[], env: Record<string, string>): ChildProcessWithoutNullStreams {
+  ensureIgnore(projectId);
+  stopAiInSandbox(projectId);
+  const names = Object.keys(env);
+  const dockerArgs = ['run', '-i', '--rm', '--init', '--name', aiName(projectId), '--memory', '2g', '--cpus', '1', '--network', 'factory-sandbox',
+    '-v', `${dir(projectId)}:/work`, '-w', '/work', ...names.flatMap((n) => ['-e', n]), SANDBOX_IMAGE, 'claude', ...args];
+  log(`$ docker run ${aiName(projectId)} claude（環境変数 ${names.join('・')}）`, 'cmd');
+  const child = spawn('docker', dockerArgs, { stdio: 'pipe', env: { PATH: process.env.PATH, HOME: process.env.HOME, DOCKER_HOST: process.env.DOCKER_HOST, ...env } });
+  // 誤りの出力は読み続け（詰まらないように）、止まったときだけ最後の 300 文字を出す
+  let tail = '';
+  child.stderr.on('data', (d: Buffer) => { tail = (tail + d.toString('utf8')).slice(-300); });
+  child.on('exit', (code) => { if (code) log(`AI のコンテナが止まりました（${code}）${tail.trim()}`, 'error'); });
+  return child;
+}
+export function stopAiInSandbox(projectId: number): void {
+  try { run('docker', ['rm', '-f', aiName(projectId)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch { /* なければよい */ }
+}
+// バックエンドを起動したときに、前に動いていた AI のコンテナを止める
+export function stopAllAiInSandbox(): void {
+  const ids = run('docker', ['ps', '-aq', '--filter', 'name=factory-ai-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
+  if (ids.length) run('docker', ['rm', '-f', ...ids], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+}
+// B-063 中継を待ち受けるアドレスと、AI のコンテナから見たそのアドレス（docs/design-architecture.md）
+// Docker Desktop（開発のパソコン）はホストの 127.0.0.1 に host.docker.internal で届く。Linux の Docker は隔離のネットワークの出入り口で待ち受ける
+export function relayAddress(): { listen: string; fromContainer: string } {
+  const os = run('docker', ['info', '-f', '{{.OperatingSystem}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (/Docker Desktop/i.test(os)) return { listen: '127.0.0.1', fromContainer: 'host.docker.internal' };
+  const gw = run('docker', ['network', 'inspect', 'factory-sandbox', '-f', '{{range .IPAM.Config}}{{.Gateway}} {{end}}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split(/\s+/)[0];
+  if (!gw) throw new Error('隔離のネットワーク factory-sandbox の出入り口のアドレスが分かりません');
+  return { listen: gw, fromContainer: gw };
 }
 
 // 作ったアプリのテストを、同じイメージの使い捨てのコンテナで流す（B-026）。通らなくても止めず、結果を返す

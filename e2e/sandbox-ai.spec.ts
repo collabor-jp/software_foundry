@@ -1,0 +1,171 @@
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { expect, request, test, type APIRequestContext } from '@playwright/test';
+import type { AddressInfo } from 'node:net';
+import { driveTo, json, PASSWORD, saveAi, waitJob } from './helpers';
+
+// B-063 AI（Claude Agent SDK の CLI）を隔離のコンテナで動かす経路を、本物の AI の経路（AI_PROVIDER=real）のバックエンドで確かめる
+// 中継の送り先は Messages API のモック（AI_UPSTREAM_URL）。REAL_AI_API_KEY があるときだけ、@real-ai で本物の Anthropic に送る
+// 要るもの: Docker・factory-sandbox のイメージ（SDK の CLI 入り）とネットワーク（infra/README.md）
+test.describe.configure({ mode: 'serial', timeout: 180_000 });
+
+const KEY = 'sample-key'; // e2e/seed-ai.json の架空の API キー
+const PORT = 3011;
+const RELAY_PORT = 3012;
+const DIR = path.resolve('data/test-ai');
+
+interface Seen { path: string; apiKey: string; body: { stream?: boolean; tools?: { name: string }[]; messages?: { role: string; content: unknown }[] } }
+
+// 決まった応答を返す Messages API のモック。道具に Bash があり、まだ道具の結果がなければ Bash を使わせ、あれば結果の JSON を返す
+function startMock(command: string): Promise<{ url: string; seen: Seen[]; close: () => void }> {
+  const seen: Seen[] = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (d) => { raw += d; });
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) as Seen['body'] : {};
+      seen.push({ path: req.url ?? '', apiKey: String(req.headers['x-api-key'] ?? ''), body });
+      const hasResult = (body.messages ?? []).some((m) => Array.isArray(m.content) && (m.content as { type: string }[]).some((c) => c.type === 'tool_result'));
+      const useBash = !hasResult && (body.tools ?? []).some((t) => t.name === 'Bash');
+      const block = useBash ? { type: 'tool_use', id: 'toolu_01', name: 'Bash', input: { command } } : { type: 'text', text: '```json\n{"unknowns":3}\n```' };
+      const stop = useBash ? 'tool_use' : 'end_turn';
+      const message = { id: 'msg_01', type: 'message', role: 'assistant', model: 'mock', content: [] as unknown[], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
+      if (!body.stream) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...message, content: [block], stop_reason: stop }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const ev = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+      ev('message_start', { message });
+      if (block.type === 'tool_use') {
+        ev('content_block_start', { index: 0, content_block: { ...block, input: {} } });
+        ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } });
+      } else {
+        ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+        ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: block.text } });
+      }
+      ev('content_block_stop', { index: 0 });
+      ev('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } });
+      ev('message_stop', {});
+      res.end();
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() });
+  }));
+}
+
+// 本物の AI の経路のバックエンドを、一時のデータベースで起動する
+async function startBackend(env: Record<string, string>): Promise<ChildProcess> {
+  fs.rmSync(DIR, { recursive: true, force: true });
+  const base = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT), ...env };
+  execFileSync('npx', ['tsx', 'src/seed.ts'], { cwd: path.resolve('backend'), env: { ...base, SEED_AI: path.resolve('e2e/seed-ai.json') }, stdio: 'ignore' });
+  const child = spawn('npx', ['tsx', 'src/index.ts'], { cwd: path.resolve('backend'), env: base, stdio: 'ignore' });
+  for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((r) => setTimeout(r, 300))) {
+    try { if ((await fetch(`http://127.0.0.1:${PORT}/factory/api/health`)).ok) break; } catch { /* まだ */ }
+  }
+  // 中継が待ち受けるまで待つ（起動の後に Docker に聞いてから待ち受ける）
+  await new Promise((r) => setTimeout(r, 1500));
+  return child;
+}
+
+async function loginAt(loginId: string): Promise<APIRequestContext> {
+  const ctx = await request.newContext({ baseURL: `http://127.0.0.1:${PORT}/factory/` });
+  await json(await ctx.post('api/auth/login', { data: { loginId, password: PASSWORD } }));
+  return ctx;
+}
+
+// 中継の宛先（Docker Desktop は 127.0.0.1、Linux の Docker は隔離のネットワークの出入り口）
+function relayHost(): string {
+  const os = execFileSync('docker', ['info', '-f', '{{.OperatingSystem}}'], { encoding: 'utf8' });
+  if (/Docker Desktop/i.test(os)) return '127.0.0.1';
+  return execFileSync('docker', ['network', 'inspect', 'factory-sandbox', '-f', '{{range .IPAM.Config}}{{.Gateway}} {{end}}'], { encoding: 'utf8' }).trim().split(/\s+/)[0];
+}
+
+// 処理のあいだに AI のコンテナの環境変数を読む（API キーが入っていないことを確かめる）
+async function containerEnv(projectId: number, until: Promise<unknown>): Promise<string> {
+  let env = '';
+  let finished = false;
+  void until.finally(() => { finished = true; });
+  while (!finished && !env) {
+    try { env = execFileSync('docker', ['inspect', '-f', '{{json .Config.Env}}', `factory-ai-p${projectId}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* まだ */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return env;
+}
+
+const toolResults = (seen: Seen[]) => seen.flatMap((s) => (s.body.messages ?? []).flatMap((m) => Array.isArray(m.content)
+  ? (m.content as { type: string; content?: unknown }[]).filter((c) => c.type === 'tool_result').map((c) => JSON.stringify(c.content)) : [])).join('\n');
+
+test.describe('Messages API のモック', () => {
+  let backend: ChildProcess;
+  let mock: Awaited<ReturnType<typeof startMock>>;
+  const dbPath = path.join(DIR, 'app.db');
+
+  test.beforeAll(async () => {
+    mock = await startMock(`pwd; ls -R /work/data; env; ls ${dbPath} 2>&1; ls /work/.. 2>&1`);
+    backend = await startBackend({ AI_UPSTREAM_URL: mock.url });
+  });
+  test.afterAll(() => { backend?.kill(); mock?.close(); });
+
+  test('AC-131 AI の Bash は隔離のコンテナで動き、コンテナに API キーがなく、中継がキーを付ける', async () => {
+    const api = await loginAt('sato');
+    const id = await driveTo(api, 1);
+    const job = waitJob(api, await api.post(`api/projects/${id}/check`));
+    const env = await containerEnv(id, job);
+    const j = await job;
+    expect(j.status, j.error ?? '').toBe('done');
+    // コンテナの環境変数には中継の URL とトークンだけがあり、API キーはない
+    expect(env).toContain('ANTHROPIC_BASE_URL=');
+    expect(env).not.toContain(KEY);
+    // Bash の結果: 作業場所のファイルが /work に見え、ファクトリーのデータベースと作業場所の外は見えない
+    const out = toolResults(mock.seen);
+    expect(out).toContain('/work');
+    expect(out).toContain('備品台帳.csv');
+    expect(out).toContain('No such file');
+    expect(out).toContain('ANTHROPIC_BASE_URL');
+    expect(out).not.toContain(KEY);
+    // AI の問い合わせは中継を通り、設定の API キーが付いてモックに届いた
+    const viaRelay = mock.seen.filter((s) => (s.body.tools ?? []).some((t) => t.name === 'Bash'));
+    expect(viaRelay.length).toBeGreaterThan(0);
+    for (const s of viaRelay) expect(s.apiKey).toBe(KEY);
+    // 結果の JSON がファクトリーに届いた
+    expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
+  });
+
+  test('AC-132 処理が動いていないときと違うトークンは 401、ほかのパスは 404 で、AI サービスに送らない', async () => {
+    const relay = `http://${relayHost()}:${RELAY_PORT}`;
+    const before = mock.seen.length;
+    const post = (p: string, key: string) => fetch(`${relay}${p}`, { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: '{"model":"m","max_tokens":1,"messages":[]}' });
+    expect((await post('/v1/messages', 'wrong-token')).status).toBe(401);
+    expect((await post('/v1/messages', KEY)).status).toBe(401);
+    expect((await post('/v1/models', 'wrong-token')).status).toBe(404);
+    expect((await fetch(`${relay}/v1/messages`)).status).toBe(404);
+    expect(mock.seen.length).toBe(before);
+  });
+});
+
+// 本物の AI（料金がかかる）。REAL_AI_API_KEY=… npx playwright test --grep @real-ai のときだけ流す（docs/implementation.md「テストの方針」）
+test.describe('本物の AI @real-ai', () => {
+  test.skip(!process.env.REAL_AI_API_KEY, 'REAL_AI_API_KEY がないので飛ばします');
+  let backend: ChildProcess;
+  test.beforeAll(async () => { backend = await startBackend({}); });
+  test.afterAll(() => { backend?.kill(); });
+
+  test('本物の AI で内容のチェックが終わり、コンテナに API キーがない', async () => {
+    const key = process.env.REAL_AI_API_KEY ?? '';
+    const admin = await loginAt('yamamoto');
+    await saveAi(admin, 'factory', { provider: 'anthropic', model: process.env.REAL_AI_MODEL ?? 'claude-haiku-5-5', apiKey: key });
+    const api = await loginAt('sato');
+    const id = await driveTo(api, 1);
+    const job = waitJob(api, await api.post(`api/projects/${id}/check`));
+    const env = await containerEnv(id, job);
+    const j = await job;
+    expect(j.status, j.error ?? '').toBe('done');
+    expect(env).toContain('ANTHROPIC_BASE_URL=');
+    expect(env).not.toContain(key);
+    expect(typeof JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe('number');
+  });
+});

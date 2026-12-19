@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import express from 'express';
-import { BACKUP_DAYS, BACKUP_DIR, BASE_PATH, HOST, INFRA_MODE, PORT, RELEASE_BUCKET } from './config.js';
+import { AI_PROVIDER, BACKUP_DAYS, BACKUP_DIR, BASE_PATH, HOST, INFRA_MODE, PORT, RELEASE_BUCKET } from './config.js';
 import { backupTo, deleteExpiredSessions } from './db.js';
 import { nowIso, today } from './dates.js';
 import { failRunningJobs } from './jobs.js';
@@ -10,6 +10,8 @@ import { previewRelay, servePreview, startPreviewSweeper } from './preview.js';
 import { api } from './routes.js';
 import { uploadBackup } from './aws.js';
 import { dropAppSetting, verifyAll } from './ai/provider.js';
+import { startRelay } from './ai/relay.js';
+import { stopAllAiInSandbox } from './workspace.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -57,6 +59,10 @@ app.use(BASE_PATH, base);
 
 failRunningJobs();
 startPreviewSweeper();
+// B-063 本物の AI は隔離のコンテナで動かす。前に動いていた AI のコンテナを止め、API キーを付ける中継を起動する
+if (AI_PROVIDER === 'real') {
+  try { stopAllAiInSandbox(); startRelay(); } catch (e) { logError('AI の中継の起動', e); }
+}
 // FR-09 起動したときに、生成 AI の接続を確かめ直す
 void dropAppSetting().then(verifyAll).catch((e) => logError('生成 AI の接続の確かめ', e));
 

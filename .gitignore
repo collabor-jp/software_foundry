@@ -10,6 +10,7 @@ data/builds/
 data/proxy/
 data/releases/
 data/test/
+data/test-ai/
 test-results/
 playwright-report/
 data/backend.log

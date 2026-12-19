@@ -59,8 +59,12 @@ export function activityOf(tool: string, target: string, root: string): string {
   const rel = root && target.startsWith(root) ? path.relative(root, target) || '.' : target;
   if (tool === 'Read' || tool === 'read_file') return `読んでいます: ${rel}`;
   if (tool === 'Write' || tool === 'Edit' || tool === 'write_file') return `編集しています: ${rel}`;
+  if (tool === 'Bash') return `コマンドを動かしています: ${commandHead(target)}`;
   return rel ? `探しています: ${rel}` : '探しています';
 }
+
+// B-063 コマンドは最初の 2 語だけを出す（引数に業務データが入りうるため）
+export const commandHead = (cmd: string) => cmd.trim().split(/\s+/).slice(0, 2).join(' ');
 
 // FR-101 区切りの中の進み具合のため、AI に最初に作業の手順を立てさせる
 export interface AiRunner {

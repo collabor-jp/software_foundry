@@ -9,7 +9,7 @@
 
 - Node.js 22・npm・git
 - Google Chrome（画面とテストで使う）
-- Docker（作ったアプリのプレビューとテスト、AI のコマンドを、隔離のコンテナで動かすため）
+- Docker（AI の作業と、作ったアプリのプレビュー・テストを、隔離のコンテナで動かすため）
 - 生成 AI の API キー 1 つ（ファクトリーが使う AI。Microsoft Foundry か Anthropic。作ったアプリの中で使う AI は、作ったアプリの側で設定する）
 
 ### はじめの 1 回
@@ -20,7 +20,7 @@ cd backend && npm install && cd ..
 cd frontend && npm install && cd ..
 cd backend && npm run seed       # data/app.db にサンプルデータを入れる
 cd ..
-docker build -f infra/sandbox.Dockerfile -t factory-sandbox .   # 隔離のコンテナのイメージ
+docker build -f infra/sandbox.Dockerfile -t factory-sandbox .   # 隔離のコンテナのイメージ（AI の CLI 入り）
 docker network create factory-sandbox                            # 隔離のコンテナのネットワーク
 ```
 
@@ -95,3 +95,4 @@ cd frontend && npx tsc --noEmit && npm run build
 | 設定「アプリのパス」 | IT 部門に申請して取ったパス（例: `/kintai`）を、パスワードを入れ直して、使うプロジェクトに登録する。公開中のアプリが使っていないパスは解除できる |
 | 同じホスト名での守り | ファクトリー・プレビュー・公開中のアプリ・社内のほかのアプリは同じホスト名で動くので、削除・アーカイブ・履歴から戻す・利用者の登録・生成 AI の設定・アプリのパスの登録と解除はパスワードを入れ直させ、プレビューの中継と公開中のアプリへの振り分けではファクトリーのクッキーと危ない見出しを外し、ファクトリーをほかのページの枠の中に出させない |
 | AI の結果の確かめ | AI の結果に、その処理で要る項目（質問・提案の全文・指摘・直せなかった指摘・計画など）が欠けていたら、決まった値で補わずに処理を失敗にし、何も変えない。AI には、そのプロジェクトの作業場所のファイルだけを読ませる（ファクトリーやパソコンの設定・CLAUDE.md は読ませない） |
+| AI の作業の隔離 | AI は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動き、`npm install`・`npm test` などのコマンドを自分で流して直す。API キーはコンテナに渡さず、ファクトリーの中継（3002 番）が付けて AI サービスに送る |

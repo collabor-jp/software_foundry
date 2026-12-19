@@ -5,8 +5,8 @@ import type { AiProject, AiTask } from '../types.js';
 // 作ったアプリの決まり（B-026）。プレビューは app/ だけを入れたコンテナで `npm ci && npm start` を動かし、テストは `npm test` で流す
 const APP_RULES = [
   '\n# 作ったアプリの決まり（守らないとプレビューが起動しない）',
-  '- アプリのファイルは、すべて app/ の下に置く（app/package.json を必ず作る。app/package-lock.json は手で書かない。ファクトリーがコンテナの npm install で作る）',
-  '- 依存関係は、組み合わせて動く版にそろえる（例: tailwindcss と @tailwindcss/vite は同じ版）。AI はコマンドを動かせないので、ファクトリーがコンテナで起動して確かめ、起動しなければログを渡して直させる',
+  '- アプリのファイルは、すべて app/ の下に置く（app/package.json を必ず作る。app/package-lock.json は手で書かず、npm install で作る）',
+  '- 依存関係は、組み合わせて動く版にそろえる（例: tailwindcss と @tailwindcss/vite は同じ版）。作り終えたら app/ で `npm install` と `npm test` を流し、通るまで直す。ファクトリーもコンテナで起動して確かめ、起動しなければログを渡して直させる',
   '- `npm start` で、環境変数 PORT の番号（なければ 3000）で、0.0.0.0 で待ち受ける。画面と API を同じ番号で出す',
   '- 画面と API は、環境変数 BASE_PATH のパス（例: /factory/preview/p8。なければ空）の下で出す。サーバーは BASE_PATH から始まるパスで受け、BASE_PATH だけのときは BASE_PATH/ に移す。画面からは、API・画像・CSS・JavaScript を相対パス（`api/items`・`./app.js`）で呼び、`/api` のような / から始まるパスを使わない（社内の共有の入口の下で、パスを付けて動かすため。B-056）',
   '- クッキーを使うときは、Path を BASE_PATH/ にする',

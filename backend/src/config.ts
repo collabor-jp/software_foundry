@@ -16,7 +16,8 @@ export const INFRA_MODE = process.env.INFRA_MODE ?? 'local';
 // BR-29 書き間違いで開発やテストの動き（偽の AI・ローカルの代わり）にならないよう、決まった値でなければ起動しない
 const envError = !['real', 'fake'].includes(AI_PROVIDER) ? `AI_PROVIDER は real か fake にしてください（いまは ${AI_PROVIDER}）`
   : !['local', 'aws'].includes(INFRA_MODE) ? `INFRA_MODE は local か aws にしてください（いまは ${INFRA_MODE}）`
-  : AI_PROVIDER === 'fake' && INFRA_MODE === 'aws' ? '偽の AI（AI_PROVIDER=fake）は AWS の環境（INFRA_MODE=aws）では使えません' : '';
+  : AI_PROVIDER === 'fake' && INFRA_MODE === 'aws' ? '偽の AI（AI_PROVIDER=fake）は AWS の環境（INFRA_MODE=aws）では使えません'
+  : process.env.AI_UPSTREAM_URL && INFRA_MODE === 'aws' ? 'AI_UPSTREAM_URL（テストのモック）は AWS の環境（INFRA_MODE=aws）では使えません' : '';
 if (envError) {
   console.error(`起動できません: ${envError}`);
   process.exit(1);
@@ -32,6 +33,9 @@ export const PREVIEW_IDLE_MINUTES = Number(process.env.PREVIEW_IDLE_MINUTES ?? 6
 export const PREVIEW_MAX = 10;
 // B-055 AWS の環境では ECR のイメージをダイジェストで渡す（infra/README.md）
 export const SANDBOX_IMAGE = process.env.SANDBOX_IMAGE || 'factory-sandbox';
+// B-063 AI のコンテナから AI サービスへの中継の番号と、テストで送り先にする Messages API のモック（BR-29。aws では起動しない）
+export const AI_RELAY_PORT = Number(process.env.AI_RELAY_PORT ?? 3002);
+export const AI_UPSTREAM_URL = (process.env.AI_UPSTREAM_URL ?? '').replace(/\/+$/, '');
 // データベースのバックアップを置く S3 のバケット（名前は配布版を置いていたときのまま。B-039）
 export const RELEASE_BUCKET = process.env.RELEASE_BUCKET ?? 'factory-release';
 // B-039 公開中のアプリ：ベースのイメージ・ECR のリポジトリ・リバースプロキシのコンテナの名前（なければ開発。振り分けを書かない）・待ち受けの番号の始まり

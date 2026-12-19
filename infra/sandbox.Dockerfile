@@ -3,8 +3,16 @@
 # 作り方: docker build -f infra/sandbox.Dockerfile -t factory-sandbox .
 # 外に出られる先を npm のレジストリと AI サービスの API だけにするため、docker network create factory-sandbox で作ったネットワークに、
 # EC2 のセキュリティグループ（または プロキシ）で出口を絞って使う
+# B-063 AI（Claude Agent SDK の CLI）もこのコンテナで動かす。API キーは入れず、ファクトリーの中継（AI_RELAY_PORT）に送る
 FROM mcr.microsoft.com/playwright:v1.66.0-noble
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+# SDK の CLI は、バックエンドの package-lock.json と同じ版を入れる（SDK と CLI の版がずれないように）
+COPY backend/package-lock.json /tmp/backend-lock.json
+RUN V=$(node -p "require('/tmp/backend-lock.json').packages['node_modules/@anthropic-ai/claude-agent-sdk'].version") \
+ && A=$(case $(uname -m) in aarch64) echo arm64;; *) echo x64;; esac) \
+ && npm install -g --no-audit --no-fund @anthropic-ai/claude-agent-sdk-linux-$A@$V \
+ && ln -s $(npm root -g)/@anthropic-ai/claude-agent-sdk-linux-$A/claude /usr/local/bin/claude \
+ && rm /tmp/backend-lock.json && claude --version
 RUN useradd -m worker && mkdir -p /work && chown worker /work
 USER worker
 WORKDIR /work
