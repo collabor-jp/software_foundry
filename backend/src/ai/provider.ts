@@ -7,6 +7,7 @@ import { MSG } from '../messages.js';
 import { nowIso } from '../dates.js';
 import { log } from '../log.js';
 import { buildPrompt } from './prompts/index.js';
+import * as ws from '../workspace.js';
 import { anthropic } from './anthropic.js';
 import { fake } from './fake.js';
 import { normalize } from './normalize.js';
@@ -28,6 +29,7 @@ export function settingOf(target: AiTarget): AiSetting & { secretRef: string } {
 export async function runAi(project: AiProject, task: AiTask, progress: Progress, aiLine: string): Promise<AiOutput> {
   const s = settingOf('factory');
   const key = await getSecret(s.secretRef);
+  ws.ensureKit(project.id, project.appName); // FR-111
   const prompt = await buildPrompt(project, task);
   await progress.enter(aiLine, true);
   log(`AI に頼みます kind=${task.kind} provider=${AI_PROVIDER === 'fake' ? 'fake' : s.provider} model=${s.model} 指示 ${prompt.length} 文字`, 'ai');

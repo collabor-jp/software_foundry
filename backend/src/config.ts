@@ -10,6 +10,8 @@ export const APPS_DIR = path.join(WORK_DIR, 'apps');
 export const BUILDS_DIR = path.join(WORK_DIR, 'builds');
 export const PROXY_DIR = path.join(WORK_DIR, 'proxy');
 export const BACKUP_DIR = path.join(WORK_DIR, 'backup');
+// B-064 作業場所に置く手順書のスターターキット
+export const STARTER_KIT = path.resolve('starter-kit');
 export const LOG_FILE = path.join(WORK_DIR, 'backend.log');
 export const AI_PROVIDER = process.env.AI_PROVIDER ?? 'real';
 export const INFRA_MODE = process.env.INFRA_MODE ?? 'local';

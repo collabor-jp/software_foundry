@@ -135,6 +135,13 @@ test.describe('Messages API のモック', () => {
     expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
   });
 
+  test('AC-135 AI は作業場所の CLAUDE.md とスターターキットのスキルを読む', async () => {
+    // AC-131 の「内容をチェックする」でモックが受けた問い合わせ（システムプロンプト・道具・会話）
+    const sent = mock.seen.filter((s) => (s.body.tools ?? []).some((t) => t.name === 'Bash')).map((s) => JSON.stringify(s.body)).join('\n');
+    expect(sent).toContain('備品管理アプリ（0→1 のフェーズ: プロトタイピング）');
+    expect(sent).toContain('planning-interview');
+  });
+
   test('AC-132 処理が動いていないときと違うトークンは 401、ほかのパスは 404 で、AI サービスに送らない', async () => {
     const relay = `http://${relayHost()}:${RELAY_PORT}`;
     const before = mock.seen.length;

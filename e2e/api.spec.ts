@@ -428,6 +428,24 @@ test('AC-35 プロジェクト名と同じ名前のリポジトリに、docs/ �
   expect(files).toContain('data/業務データ/貸出記録.xlsx');
 });
 
+test('AC-134 スターターキットがリポジトリに入り、AI の処理の前に足りないファイルだけが足される', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  const p = await project(api, id);
+  const files = git(remote(p.folder), ['ls-tree', '-r', '--name-only', 'main']).split('\n');
+  for (const f of ['CLAUDE.md', '.claude/skills/planning-interview/SKILL.md', '.claude/skills/create-prototype/SKILL.md', 'docs/requirements-design-template.md']) expect(files).toContain(f);
+  const md = git(remote(p.folder), ['show', 'main:CLAUDE.md']);
+  expect(md).toContain('# 備品管理アプリ（0→1 のフェーズ: プロトタイピング）');
+  expect(md).not.toContain('{アプリ名}');
+  // CLAUDE.md を書き換え、スキルを 1 つ消してから AI の処理をする
+  const wsDir = path.join(TEST_DIR, 'workspaces', `p${id}`);
+  fs.writeFileSync(path.join(wsDir, 'CLAUDE.md'), '# 書き換えた CLAUDE.md\n');
+  fs.rmSync(path.join(wsDir, '.claude/skills/create-prototype/SKILL.md'));
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  expect(fs.readFileSync(path.join(wsDir, 'CLAUDE.md'), 'utf8')).toBe('# 書き換えた CLAUDE.md\n');
+  expect(fs.existsSync(path.join(wsDir, '.claude/skills/create-prototype/SKILL.md'))).toBe(true);
+});
+
 test('AC-41 最後の質問に答えると、企画書とインタビュー記録ができ、答えがすべて入る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 3);

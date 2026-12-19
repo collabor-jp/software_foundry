@@ -24,7 +24,8 @@ export const anthropic: AiRunner = {
   async run(setting, apiKey, project, task, prompt, progress): Promise<AiOutput> {
     let text = '';
     // BR-24 WebFetch・WebSearch は使わせない（業務データを設定の AI サービスのほかに送らない）。作業場所の外はコンテナに入れないので見えない
-    const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'];
+    // B-064 Skill: 作業場所のスターターキットのスキルを読ませる
+    const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'Skill'];
     const root = '/work';
     const token = randomBytes(24).toString('hex');
     openRelay(token, setting, apiKey);
@@ -37,8 +38,9 @@ export const anthropic: AiRunner = {
           cwd: root,
           model: setting.model, // Microsoft Foundry ではデプロイ名
           tools: TOOLS,
-          // BR-29 サーバーの利用者の設定・フック・CLAUDE.md を読ませない（既定ではすべて読む）
-          settingSources: [],
+          // BR-29 作業場所（/work）の CLAUDE.md・スキル・設定だけを読ませる（B-064）。サーバーの利用者の設定とファクトリーの CLAUDE.md はコンテナに入れないので読めない
+          settingSources: ['project'],
+          skills: 'all',
           canUseTool: async (name, input) => (TOOLS.includes(name) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'この道具は使えません' }),
           permissionMode: 'default', // allowedTools に入れると canUseTool を通らないため、許可は canUseTool だけで決める
           env,

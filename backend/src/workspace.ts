@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Octokit } from '@octokit/rest';
 import type { BacklogItem } from '../../shared/types.js';
-import { GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, WORKSPACES } from './config.js';
+import { GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, STARTER_KIT, WORKSPACES } from './config.js';
 import { getSecret } from './aws.js';
 import { nowIso } from './dates.js';
 
@@ -37,6 +37,22 @@ export function init(projectId: number): void {
   ensureIgnore(projectId);
   git(projectId, ['add', '-A']);
   git(projectId, ['commit', '-q', '--allow-empty', '-m', 'プロジェクトを始めました']);
+}
+
+// FR-111 手順書のスターターキットのうち、作業場所に足りないファイルだけを置き（上書きしない）、CLAUDE.md に残っている {アプリ名} を埋める（B-064）
+export function ensureKit(projectId: number, appName: string): void {
+  const root = dir(projectId);
+  for (const rel of fs.readdirSync(STARTER_KIT, { recursive: true, encoding: 'utf8' })) {
+    const from = path.join(STARTER_KIT, rel);
+    const to = path.join(root, rel);
+    if (fs.statSync(from).isFile() && !fs.existsSync(to)) {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(from, to);
+    }
+  }
+  const md = path.join(root, 'CLAUDE.md');
+  const text = fs.readFileSync(md, 'utf8');
+  if (appName && text.includes('{アプリ名}')) fs.writeFileSync(md, text.replaceAll('{アプリ名}', appName));
 }
 
 // 作ったアプリの依存関係と、プレビューで書いたデータは、履歴に入れない（B-026）

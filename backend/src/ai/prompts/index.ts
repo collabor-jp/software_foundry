@@ -15,23 +15,34 @@ const APP_RULES = [
   '- node_modules と app/data/ は履歴に入れない（.gitignore に書いてある）',
 ].join('\n');
 
-// 手順書のスキル（planning-interview・create-prototype・要件定義書と設計書のテンプレート・実装・レビュー・テスト・リリース）を移したプロンプト
+// FR-111 手順書のスターターキット（作業場所の CLAUDE.md・.claude/skills/・docs/requirements-design-template.md）の手順で作業させる（B-064）
+// ここには、どの手順をするかと、ファクトリーで変わるところだけを書く。手順の中身はスキルとテンプレートが正
+const FACTORY_RULES = [
+  '# ファクトリーで作業するときの決まり（スキル・テンプレート・CLAUDE.md と食い違うときは、こちらに従う）',
+  '- 作業場所の CLAUDE.md と、指示で名指ししたスキル（.claude/skills/）・テンプレートの手順で作業する',
+  '- 業務担当者には AskUserQuestion で聞かない。聞くことは結果の JSON で返す（ファクトリーの画面で聞く）。答えは、タスクの answers で渡す',
+  '- 止まって待たない。手順の「止まる」「答えを待つ」「表示する」は、そこで作業を終えて結果を返すことと読む',
+  '- アプリ原案と業務データは、もう docs/アプリ原案/ と data/業務データ/ に置いてある。資料の受け取りとコピーはしない',
+  '- 画面の確かめ方は、いつもローカル（docs/プロトタイプ_画面イメージ/index.html）にする',
+  '- git のコミット・push・タグはしない（ファクトリーが履歴に残す）',
+].join('\n');
+
 const INSTRUCTIONS: Record<AiTask['kind'], string> = {
-  estimate: 'アプリ原案と業務データを読み、分かること・分からないこと・資料どうしの食い違いを洗い出す。分からない項目の数を unknowns に入れた JSON を返す。',
-  questions: 'プロトタイプ企画書の章立てで足りない情報を、業務担当者に聞く質問にする。カテゴリーは「業務の流れ」「業務ルール」「初版の範囲」「使う人と場面」。questions の JSON を返す。',
-  planningDocs: '答えから、docs/プロトタイプ_企画書（アプリ名）.md の初期版と docs/プロトタイプ_インタビュー記録.md を書く。業務と機能のそれぞれの初版の範囲も書く。',
-  prototype: '企画書と選んだデザインシステムから、docs/プロトタイプ_画面イメージ/index.html の 1 ファイルでプロトタイプを作る（直す）。決まったことを企画書に、理由をインタビュー記録に書き足す。',
-  specsQuestions: '要件定義書・設計書のテンプレートに流し込むのに足りない業務の判断だけを、10 問までの questions の JSON で返す。',
-  specs: '企画書・プロトタイプ・業務データ・インタビュー記録・質疑の記録をテンプレートに流し込み、CLAUDE.md と docs/ の 8 つのドキュメントを作る。確かめる 4 つの内容のサマリを items の JSON で返す。',
-  proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes の JSON で返す。ファイルは直さない。',
-  sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full の JSON で返す。',
-  plan: '要件定義書・設計書から実装計画を立て、docs/実装計画.md に書く。作る機能・作らないもの・未決事項の扱いの 3 つのサマリを items の JSON で返す。',
-  build: '実装計画と要件定義書・設計書のとおりに、アプリを作る（直す）。受け入れ条件のテストも作る。' + APP_RULES,
+  estimate: 'スキル planning-interview の手順 2「足りない情報を洗い出す」をする。分からない項目（資料どうしの食い違いを含む）の数を unknowns で返す。',
+  questions: 'スキル planning-interview の手順 4「聞く」の質問を、聞く順番のとおりに、タスクの count 問まで作る。カテゴリーは「業務の流れ」「業務ルール」「初版の範囲」「使う人と場面」。選択肢に「未決事項にする」と「その他」は入れない（画面が付ける）。',
+  planningDocs: 'スキル planning-interview の手順 4 のインタビュー記録と、手順 5「企画書の初期版を作る」をする。質問と答えはタスクの answers。',
+  prototype: 'スキル create-prototype の手順 1・2・4b をする（企画書が足りなくても止まらず、【推測】で補って企画書の「8. 未決事項」に載せる）。タスクの designSystem を見た目に使い、fix があれば、CLAUDE.md の作業ルールの「プロトタイプを直すとき」のとおりに直す。',
+  specsQuestions: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに流し込むのに足りない業務の判断だけを、10 問までの questions で返す。ファイルは作らない。',
+  specs: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers は docs/質疑の記録.md に残す。',
+  proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes で返す。ファイルは直さない。',
+  sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full で返す。',
+  plan: 'CLAUDE.md の「5. 開発の進め方」の 1→10 のとおりに実装計画を立て、docs/実装計画.md に書く。',
+  build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件のテストも作る。タスクの note があれば、それに合わせて直す。' + APP_RULES,
   // B-039 公開中のアプリはファクトリーと同じオリジンで社内の誰でも開くので、ファクトリーの API を呼んでいないかを確かめる（docs/security.md 7.1.）
-  review: 'コードのレビューとセキュリティのレビューをし、指摘を findings の JSON で返す（番号は SR-n・CR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。',
-  test: '選んだテストを作って流し、通らなかったものを findings の JSON で返す（受け入れ条件は AC-n で isAcceptance を true）。',
-  fix: '対処が「修正」の指摘を直し、受け入れテストを流し直す。まだ通らない受け入れ条件の番号を failing の JSON で返す。',
-  improvePlan: 'バックログの 1 件について、要件定義書・設計書を先に直す計画を planFull の JSON で返す。',
+  review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
+  test: 'タスクの tests のテストを作って流し、通らなかったものを返す（受け入れ条件は AC-n で isAcceptance を true）。',
+  fix: 'タスクの findings を直し、受け入れテストを流し直す。まだ通らない受け入れ条件の番号を failing で返す。',
+  improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
 };
 
 
@@ -55,7 +66,7 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
 
 // 業務データとアプリ原案の中身も、そのまま渡す（BR-24。管理画面で設定した AI サービスにだけ送る）
 export async function buildPrompt(project: AiProject, task: AiTask): Promise<string> {
-  const parts = [`# 指示\n${INSTRUCTIONS[task.kind]}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
+  const parts = [FACTORY_RULES, `# 指示\n${INSTRUCTIONS[task.kind]}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
   for (const f of ws.list(project.id, 'docs/アプリ原案')) {
     const buf = ws.readBuffer(project.id, `docs/アプリ原案/${f}`);
     if (buf) parts.push(`# アプリ原案 ${f}\n${await draftAsText(f, buf).catch(() => '')}`);
