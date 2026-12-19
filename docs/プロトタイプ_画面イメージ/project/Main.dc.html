@@ -303,7 +303,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>公開するパス <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>/factory/apps/equipment-inventory/</option></select></label>
 </div>
 </sc-if>
-<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:20px">
+<!-- B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ行の左端に置く -->
+<div style="display:flex;align-items:center;gap:8px;margin-top:20px">
+<div style="flex-grow:1;display:flex"><sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">内容をチェックする ✓</button></sc-if></div>
 <sc-if value="{{s1CanPrev}}" hint-placeholder-val="{{ false }}"><button onClick="{{s1Prev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">前へ</button></sc-if>
 <sc-if value="{{s1CanNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{s1Next}}" disabled="{{s1NextDisabled}}" style="background:{{s1NextBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
 </div>
@@ -711,7 +713,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <sc-if value="{{showActionBar}}" hint-placeholder-val="{{ true }}">
 <div style="flex-shrink:0;background:#FFFFFF;border-top:1px solid #D8D9DA;padding:12px 24px;display:flex;align-items:center;gap:12px">
-<div style="flex-grow:1;display:flex"><sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">内容をチェックする ✓</button></sc-if></div>
+<div style="flex-grow:1"></div>
 <sc-if value="{{showNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">次のステップへ進む →</button></sc-if>
 </div>
 </sc-if>
@@ -1466,7 +1468,7 @@ class Component extends DCLogic {
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
       needCheck: vs === 0 && (P.s1Sub || 0) === 1, // B-076 段階「アプリ原案・業務データ」でチェックする
-      showNext: showNext, showActionBar: !st.historyOpen && (vs === 0 || showNext),
+      showNext: showNext, showActionBar: !st.historyOpen && showNext, // B-085 1. のチェックは段階の行に移した
       nextDisabled: !!blockMsg || (vs === 0 && !P.checked),
       footMsg: footSt.text, footMsgFg: FOOT[footSt.kind].fg, footIcon: FOOT[footSt.kind].icon, footIconBg: FOOT[footSt.kind].bg, footKindLabel: FOOT[footSt.kind].label, footHasIcon: footSt.kind !== 'none',
       checkStep: () => {
