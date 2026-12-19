@@ -22,7 +22,7 @@
 | Amazon Data Lifecycle Manager | EC2 のボリュームのスナップショットを毎日取り、7 日分残す（公開中のアプリのデータを守る。B-039） |
 | Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32） |
 | GitHub の Organization | プロジェクトごとのリポジトリ（検証用の環境では、検証用の Organization） |
-| CloudWatch Logs | バックエンドのログ（ロググループ `factory`） |
+| CloudWatch Logs | バックエンドのログ（ロググループ `factory`）と、公開中のアプリのログ（ロググループ `factory-apps`。ストリームはアプリごとに `factory-app-p{プロジェクト ID}`。B-060）。どちらも 30 日残す |
 
 EC2 の IAM ロールには、SSM で入る権限（`AmazonSSMManagedInstanceCore`）、上の S3・Secrets Manager を使う権限、CloudWatch Logs に書く権限、ECR の 5 つのリポジトリから取る権限（`ecr:GetAuthorizationToken`・`ecr:BatchGetImage`・`ecr:GetDownloadUrlForLayer`）だけを付ける。push の権限は `factory-apps` にだけ付ける（`ecr:BatchCheckLayerAvailability`・`ecr:InitiateLayerUpload`・`ecr:UploadLayerPart`・`ecr:CompleteLayerUpload`・`ecr:PutImage`。B-039）。SSH（22 番）は開けない。
 

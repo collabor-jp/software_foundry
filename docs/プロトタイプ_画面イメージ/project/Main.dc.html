@@ -160,6 +160,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button role="tab" aria-selected="{{mgmtGeneralSel}}" onClick="{{mgmtGeneral}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtGeneralLine}};color:{{mgmtGeneralFg}}">一般</button>
 <button role="tab" aria-selected="{{mgmtHistorySel}}" onClick="{{mgmtHistory}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtHistoryLine}};color:{{mgmtHistoryFg}}">履歴（{{historyCount}}）</button>
 <button role="tab" aria-selected="{{mgmtJobsSel}}" onClick="{{mgmtJobs}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtJobsLine}};color:{{mgmtJobsFg}}">処理の履歴</button>
+<button role="tab" aria-selected="{{mgmtLogsSel}}" onClick="{{mgmtLogs}}" style="border:none;background:none;padding:8px 16px;font-size:14px;font-weight:bold;cursor:pointer;border-bottom:3px solid {{mgmtLogsLine}};color:{{mgmtLogsFg}}">公開中のアプリのログ</button>
 </div>
 <sc-if value="{{mgmtIsGeneral}}" hint-placeholder-val="{{ true }}">
 <dl style="display:grid;grid-template-columns:140px 1fr;gap:8px 16px;margin:0 0 20px;font-size:14px">
@@ -207,6 +208,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-for list="{{j.events}}" as="e" hint-placeholder-count="4"><div style="color:{{e.fg}};padding-left:{{e.indent}}"><span style="color:#8A9096">{{e.at}}</span> {{e.text}}</div></sc-for>
 </div></sc-if>
 </div></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{mgmtIsLogs}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:12px;margin:0 0 16px">
+<p style="margin:0;font-size:13px;color:#464D53;flex-grow:1">公開中のアプリが出したログの最後の 500 行です。デプロイで入れ替えると、前の版のログはここから消えます。</p>
+<button style="background:#FFFFFF;border:1px solid #B5B8BA;border-radius:999px;padding:6px 16px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px;white-space:nowrap">読み直す</button>
+</div>
+<div style="background:#1E1E1E;border-radius:6px;padding:10px 14px;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.6;height:480px;overflow:auto">
+<sc-for list="{{appLogs}}" as="l" hint-placeholder-count="4"><div style="color:#FFFFFF;white-space:pre-wrap"><span style="color:#8A9096">{{l.at}}</span> {{l.text}}</div></sc-for>
 </div>
 </sc-if>
 </div>
@@ -1224,9 +1234,17 @@ class Component extends DCLogic {
       openMgmt: () => this.setState({historyOpen: true, mgmtTab:'general'}),
       navMgmtBg: st.historyOpen ? '#E7F5E9' : 'transparent', navMgmtFg: st.historyOpen ? '#237B31' : '#464D53',
       showArchived: st.showArchived, toggleArchived: () => this.setState({showArchived: !st.showArchived}),
-      mgmtIsGeneral: st.mgmtTab === 'general', mgmtIsHistory: st.mgmtTab === 'history', mgmtIsJobs: st.mgmtTab === 'jobs',
+      mgmtIsGeneral: st.mgmtTab === 'general', mgmtIsHistory: st.mgmtTab === 'history', mgmtIsJobs: st.mgmtTab === 'jobs', mgmtIsLogs: st.mgmtTab === 'logs',
       mgmtJobs: () => this.setState({mgmtTab:'jobs'}), mgmtJobsSel: st.mgmtTab === 'jobs' ? 'true' : 'false',
       mgmtJobsLine: st.mgmtTab === 'jobs' ? '#298737' : 'transparent', mgmtJobsFg: st.mgmtTab === 'jobs' ? '#237B31' : '#464D53',
+      mgmtLogs: () => this.setState({mgmtTab:'logs'}), mgmtLogsSel: st.mgmtTab === 'logs' ? 'true' : 'false',
+      mgmtLogsLine: st.mgmtTab === 'logs' ? '#298737' : 'transparent', mgmtLogsFg: st.mgmtTab === 'logs' ? '#237B31' : '#464D53',
+      appLogs: [
+        {at:'2026-12-18 11:02:10', text:'listening on 3000 (/factory/apps/bihin/)'},
+        {at:'2026-12-18 11:05:42', text:'GET /factory/apps/bihin/api/items 200'},
+        {at:'2026-12-18 11:06:03', text:'POST /factory/apps/bihin/api/loans 400 返却予定日がありません'},
+        {at:'2026-12-18 11:06:20', text:'POST /factory/apps/bihin/api/loans 201'},
+      ],
       jobs: [
         {id:1, at:'2026-12-18 10:42', title:'プロトタイプの作成', state:'済み', stateFg:'#237B31', took:'3 分 12 秒', events:[['10:42:05','line','企画書とデザインシステムの読み取り'],['10:42:31','activity','読んでいます: docs/PRD.md'],['10:43:02','activity','探しています: **/*.html'],['10:44:10','activity','編集しています: prototype/index.html']]},
         {id:2, at:'2026-12-18 10:20', title:'企画書の作成', state:'済み', stateFg:'#237B31', took:'1 分 40 秒', events:[['10:20:01','line','インタビューの答えの読み取り'],['10:20:30','activity','編集しています: docs/企画書.md']]},

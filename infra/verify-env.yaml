@@ -254,6 +254,12 @@ Resources:
     Properties:
       LogGroupName: factory
       RetentionInDays: 30
+  # 公開中のアプリのログ（B-060）
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: factory-apps
+      RetentionInDays: 30
 
   # EC2 の IAM ロール: SSM で入る・ECR から取る（push は factory-apps だけ）・S3・Secrets Manager・CloudWatch Logs だけ（docs/security.md 7.4.）
   InstanceRole:

@@ -89,11 +89,12 @@ flowchart LR
   - イメージを作る: 作業場所の `app/` を、`node_modules/` と `data/` を除いて `data/builds/p{id}/` に写し、ベースのイメージ（`APP_BASE_IMAGE`。Node の小さなイメージ。AWS の環境では ECR に写したもの）のコンテナを隔離のネットワーク `factory-sandbox` で起動して、そこで `npm ci`（なければ `npm install`）を流す（プレビューと同じ依存関係を、ベースのイメージと同じ OS で入れる）。続けて、ファクトリーが決めた Dockerfile（`FROM APP_BASE_IMAGE`・写したフォルダを `/app` に入れる・`USER node`・`npm start`）で `docker build` する（ビルドの中では外に出ない）
   - ECR に置く: `{APP_REPOSITORY}:{publicName}-{version}` のタグで push する。ECR にログインするトークンは `@aws-sdk/client-ecr` の `GetAuthorizationToken` で取る。`INFRA_MODE=local` では push せず、ローカルのイメージのタグにする
   - 名前を変えたとき（BR-15。B-061）: 入れ替える前にコンテナを消し、データのフォルダ `data/apps/{前の名前}/` を `data/apps/{新しい名前}/` に移す（新しい名前のフォルダがもうあれば、何も変えずに MSG-E50）。新しい版が起動しなければ、フォルダを戻し、前の版のイメージを前の名前・パスで起動し直す。パスだけを変えたときは、イメージを作り直さなくても `BASE_PATH` で変わるが、版と一緒に変えるのでいつも作る
-  - 入れ替える: コンテナ `factory-app-p{id}` を、新しいイメージで起動し直す。待ち受けの番号は `PORT`（3000）、パスは `BASE_PATH`（`publicPath`）。ホストの `127.0.0.1:{4000 + プロジェクト ID}` にだけ公開し、作ったアプリのデータ `data/apps/{publicName}/` をコンテナの `/app/data` にマウントする（作ったアプリの決まり「書くデータは app/data/ に置く」のまま、版をまたいで残る）。メモリ 512MB・CPU 1 つまで、ネットワークは `factory-sandbox`、`--restart unless-stopped`（ファクトリーやホストを起動し直しても動く）。180 秒のうちに応答しなければ、前の版のイメージで起動し直し、MSG-E50 を返す（コンテナのログの最後はコンソールに出す）
+  - 入れ替える: コンテナ `factory-app-p{id}` を、新しいイメージで起動し直す。待ち受けの番号は `PORT`（3000）、パスは `BASE_PATH`（`publicPath`）。ホストの `127.0.0.1:{4000 + プロジェクト ID}` にだけ公開し、作ったアプリのデータ `data/apps/{publicName}/` をコンテナの `/app/data` にマウントする（作ったアプリの決まり「書くデータは app/data/ に置く」のまま、版をまたいで残る）。メモリ 512MB・CPU 1 つまで、ネットワークは `factory-sandbox`、`--restart unless-stopped`（ファクトリーやホストを起動し直しても動く）。`INFRA_MODE=aws` では、ログを Docker の `awslogs` で CloudWatch Logs のロググループ `factory-apps`（30 日残す）のストリーム `factory-app-p{id}` に送る（`INFRA_MODE=local` は Docker の既定のまま）。180 秒のうちに応答しなければ、前の版のイメージで起動し直し、MSG-E50 を返す（コンテナのログの最後はコンソールに出す）
   - 振り分ける: ファクトリーが、リバースプロキシに読ませるフォルダ（`data/proxy/`。リバースプロキシのコンテナの `/etc/nginx/apps/`）に `p{id}.conf`（`location {publicPath}/` を `127.0.0.1:{4000 + ID}` に送る。`{publicPath}` は `{publicPath}/` に移す。`previousPath` があれば、`{previousPath}` とその下を、続きのパスと問い合わせの文字列をつけたまま `{publicPath}/` の下に 302 で転送する。301 にしないのは、ブラウザが覚えてしまい、後で前のパスに戻したときに転送がめぐるため。B-061）を書き、`docker kill -s HUP {PROXY_CONTAINER}` で読み直させる。`PROXY_CONTAINER` がないとき（`npm run dev`）は振り分けを書かず、公開した URL は `http://localhost:{4000 + ID}{publicPath}/` にする（作ったアプリは `BASE_PATH` の下で動くので、中継なしで開ける）
   - 振り分けで守ること（`docs/security.md` 7.1.）: 作ったアプリに送る `Cookie` からファクトリーのログインのクッキー（`factory_session`）を外す。作ったアプリの応答から `Service-Worker-Allowed`・`Clear-Site-Data` を外し、`Set-Cookie` の Path を `{publicPath}/` に書き換える（プレビューの中継と同じ）。ファクトリーのログインは確かめない（社内のネットワークから誰でも届く。利用者の答え 2026-12-19）
   - アーカイブ・削除（BR-27・BR-32）: アーカイブで `docker stop`、戻すと `docker start`。削除では、コンテナと振り分けを消し、データのフォルダの名前を変えて残す（`docs/design-data-model.md` 4.4.）。ECR のイメージは消さない。履歴から戻しても、公開中のアプリは変えない（次のデプロイで入れ替わる）
   - コンテナの状態はデータベースに持たず、Docker から読む。版は `releases.imageTag` に持つ
+  - ログを見る（FR-112。B-060）: `docker logs --tail 500 --timestamps factory-app-p{id}`（標準出力と標準エラーをまとめる）で読み、行ごとに時刻と内容に分けて返す。`awslogs` でも Docker の dual logging（Docker 20.10 から既定で有効）で読める。コンテナがなければ `deployed: false`。ログの中身はファクトリーのログ（コンソール）に出さない。採らなかった案: CloudWatch Logs から読む（前の版のログも見られるが、`@aws-sdk/client-cloudwatch-logs` を足し、`INFRA_MODE=local` の代わりの仕組みも要るため。利用者の答え 2026-12-19）
 - 採らなかった案:
   - Claude Code（CLI）を裏で動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
   - 複数の企業で 1 つの環境を共有する … 質疑の記録 #5 で企業ごとに分けると決めた
@@ -250,6 +251,7 @@ sequenceDiagram
 | 15 | `POST /api/projects/:id/history/:historyId/restore` | この状態に戻す | `ReauthInput`（BR-33） | 200 `ProjectView` | 403・404・409・422（パスワード） |
 | 65 | `GET /api/projects/:id/jobs` | 処理の履歴の一覧（新しい順。FR-105。B-047） | — | 200 `JobSummary[]` | 404 |
 | 66 | `GET /api/projects/:id/jobs/:jobId/events` | 処理の細かい内容（起きた順。B-047） | — | 200 `JobEvent[]` | 404 |
+| 71 | `GET /api/projects/:id/app-logs` | 公開中のアプリのログの最後の 500 行（古い順。FR-112。B-060） | — | 200 `AppLogView` | 404 |
 | 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
 | 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
 | 18 | `POST /api/projects/:id/interview/start` | 質問を開始する | — | 200 `InterviewView` | 403・422 |
