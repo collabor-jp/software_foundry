@@ -4,7 +4,11 @@ import path from 'node:path';
 import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
 import type { FindingView, JobView, ProjectView, ReviewItemView, InterviewView, BacklogView, ReleaseView } from '../shared/types';
 
-export const BASE = 'http://localhost:5173/factory/'; // B-056 ファクトリーは /factory の下で動く
+import { APP_PORT_BASE, FRONTEND_PORT } from './ports';
+
+export const BASE = `http://localhost:${FRONTEND_PORT}/factory/`; // B-056 ファクトリーは /factory の下で動く
+// 公開中のアプリのホストの番号（B-039・B-077）
+export const appPort = (projectId: number) => APP_PORT_BASE + projectId;
 export const PASSWORD = 'sample-pass-1234';
 export const SAMPLE = path.resolve('data/sample');
 export const TEST_DIR = path.resolve('data/test');

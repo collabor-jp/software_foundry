@@ -116,7 +116,7 @@ software_foundry/
 | backend/ | `npm run build` | `tsc` |
 | backend/ | `npm run seed` | `data/sample/seed.json` のサンプルデータを `DB_PATH` のデータベースに入れる（入っていれば消して入れ直す。`data/app.db` に入れるときは確かめてから）。`INFRA_MODE=aws` では断る（BR-29） |
 | backend/ | `npm run create-admin -- ログインID 氏名` | 利用者のいないデータベースに管理者を 1 人作り、仮のパスワードを出す。AWS の環境を作ったときに 1 回だけ使う（FR-102） |
-| frontend/ | `npm run dev` | `vite`（`http://localhost:5173/factory/`、`base: '/factory/'`、`strictPort: true`。B-056）。待ち受けの番号は環境変数 `PORT`（既定 5173）、`/factory/api` と `/factory/preview` の転送先のバックエンドの番号は `BACKEND_PORT`（既定 3001）。テストは 15173・13001 で起動する（B-077） |
+| frontend/ | `npm run dev` | `vite`（`http://localhost:5173/factory/`、`base: '/factory/'`、`strictPort: true`。B-056）。待ち受けの番号は環境変数 `PORT`（既定 5173）、`/factory/api` と `/factory/preview` の転送先のバックエンドの番号は `BACKEND_PORT`（既定 3001）。テストは 15173・13001 で起動する。Vite は同じキャッシュのフォルダ（`node_modules/.vite`）で 2 つ目の dev サーバーを起動しないので、5173 のほかの番号ではキャッシュを `node_modules/.vite-{番号}` に分ける（B-077） |
 | frontend/ | `npm run build` | `tsc --noEmit && vite build` |
 | プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ファクトリー・隔離のコンテナ・リバースプロキシのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker pull`・`docker tag`・`docker push` で社内の ECR に同じダイジェストのまま写す（B-055） |
 | サーバー（`/opt/factory`） | `docker compose --profile pull pull && docker compose up -d` | AWS の環境で、ECR からイメージを取って起動する。設定は同じフォルダの `.env`（秘密の情報は書かない。`infra/README.md`）（B-027・B-055） |

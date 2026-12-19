@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ProjectView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, toCheckStage, toLastStage1, type Target } from './helpers';
+import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, toCheckStage, toLastStage1, type Target } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
 async function confirmPassword(page: Page): Promise<void> {
@@ -760,7 +760,7 @@ test.describe('5. アプリ作成', () => {
     await expect(pathSelect.locator('option')).toHaveText([`/factory/apps/${publicNameOf(id)}/`]); // 登録したパスがなければ既定のパスだけ
     await page.getByRole('button', { name: 'デプロイする' }).click();
     await deployGone(page);
-    const url = `http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/`;
+    const url = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
     await expect(page.getByTestId('public-url')).toHaveText(url);
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
     await expect(name).toBeDisabled();

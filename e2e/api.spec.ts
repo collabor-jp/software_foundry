@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
 import type { AiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
+import { BACKEND_PORT, TEST_NAMES } from './ports';
+import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -253,7 +254,7 @@ test('AC-124 デプロイすると URL で作ったアプリが応答し、2 回
   const id = await driveTo(api, 6);
   const v1 = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
   expect(v1.imageTag).toBe(`${publicNameOf(id)}-v1.0.0`);
-  const url = `http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/`;
+  const url = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
   expect(v1.url).toBe(url);
   expect((await fetch(url)).status).toBe(200);
   expect(await (await fetch(`${url}count`)).text()).toBe('1');
@@ -273,7 +274,7 @@ test('AC-133 リリースした後に名前とパスを変えてデプロイす�
   const api = await login('sato');
   const admin = await login('yamamoto');
   const id = await driveTo(api, 6);
-  const before = `http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/`;
+  const before = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
   expect(await (await fetch(`${before}count`)).text()).toBe('1');
   // IT 部門に取ったパスを、管理者が登録する
   const appPath = `/k${Date.now().toString(36)}`;
@@ -285,7 +286,7 @@ test('AC-133 リリースした後に名前とパスを変えてデプロイす�
   expect(p.publish).toMatchObject({ publicName: publicNameOf(id), publicPath: '', deployed: true, paths: [appPath] }); // 2 回目からは、いまの名前とパスが既定（FR-81）
   const newName = `${publicNameOf(id)}-n`;
   const v2 = await deploy(api, id, { publicName: newName, publicPath: appPath });
-  const after = `http://localhost:${4000 + id}${appPath}/`;
+  const after = `http://localhost:${appPort(id)}${appPath}/`;
   expect(v2.url).toBe(after);
   expect(v2.imageTag).toBe(`${newName}-v1.1.0`);
   expect(await (await fetch(`${after}count`)).text()).toBe('2'); // 前の版のデータが残っている
@@ -305,7 +306,7 @@ test('AC-138 公開中のアプリのログは作った人と管理者が読め�
   const admin = await login('yamamoto');
   const other = await login('tanaka');
   const id = await driveTo(api, 6);
-  expect(await (await fetch(`http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/count`)).text()).toBe('1');
+  expect(await (await fetch(`http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/count`)).text()).toBe('1');
   const mine = await json<AppLogView>(await api.get(`api/projects/${id}/app-logs`));
   expect(mine.deployed).toBe(true);
   // 標準出力（起動）と標準エラー（count）が、時刻の順に並ぶ
@@ -324,7 +325,7 @@ test('AC-125 アーカイブすると公開中のアプリが止まり、戻す�
   test.setTimeout(180_000);
   const api = await login('sato');
   const id = await driveTo(api, 6);
-  const url = `http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/`;
+  const url = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
   expect(await (await fetch(`${url}count`)).text()).toBe('1');
   expect((await api.post(`api/projects/${id}/archive`, { data: { password: PASSWORD } })).status()).toBe(204);
   await expect(fetch(url)).rejects.toThrow();
@@ -356,7 +357,7 @@ test('AC-127 パスの登録は管理者だけ。/factory の下・登録済み�
   // 登録したパスでデプロイすると、そのパスで公開し、解除できなくなる
   await done(api, await api.post(`api/projects/${id}/releases`, { data: { publicName: publicNameOf(id), publicPath: path1 } }));
   const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
-  expect(rel.url).toBe(`http://localhost:${4000 + id}${path1}/`);
+  expect(rel.url).toBe(`http://localhost:${appPort(id)}${path1}/`);
   expect((await fetch(rel.url as string)).status).toBe(200);
   expect((await json<AppPathView[]>(await admin.get('api/admin/app-paths'))).find((a) => a.id === added.id)?.inUse).toBe(true);
   expect((await admin.delete(`api/admin/app-paths/${added.id}`, { data: { password: PASSWORD } })).status()).toBe(409);
@@ -920,7 +921,7 @@ const tsx = path.resolve('backend/node_modules/.bin/tsx');
 function runBackend(script: string, env: Record<string, string>, args: string[] = []): { status: number; out: string } {
   try {
     const out = execFileSync(tsx, [script, ...args], { cwd: path.resolve('backend'), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...env } });
+      env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
     return { status: 0, out };
   } catch (e) {
     const err = e as { status: number | null; stdout?: string; stderr?: string };
@@ -984,7 +985,7 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
 
   // そのデータベースでバックエンドを起動し、仮のパスワードでログインすると、パスワードの変更が求められる
   const server = spawn(tsx, ['src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore',
-    env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local' } });
+    env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES } });
   try {
     const ctx = await request.newContext({ baseURL: 'http://127.0.0.1:3998/factory/' });
     for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
@@ -996,6 +997,37 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
     expect((await ctx.post('api/auth/login', { data: { loginId: 'second_admin', password: pw } })).status()).toBe(401);
   } finally {
     server.kill();
+  }
+});
+
+test('AC-150 テストの設定でサンプルデータを入れ直してファクトリーを起動しても、開発中のファクトリーのコンテナは消えない', async () => {
+  const B077 = path.join(TEST_DIR, 'b077');
+  fs.rmSync(B077, { recursive: true, force: true });
+  const env = { DB_PATH: path.join(B077, 'app.db'), WORK_DIR: B077, AI_PROVIDER: 'real', PORT: '3997', AI_RELAY_PORT: '13997' };
+  const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const exists = (name: string) => docker('ps', '-aq', '--filter', `name=^/${name}$`) !== '';
+  // 開発中のファクトリー（名前の頭 factory）のコンテナと、テストのファクトリー（factory-test）のコンテナを置く
+  const dev = ['factory-app-p99999', 'factory-preview-p99999', 'factory-ai-p99999'];
+  const mine = dev.map((n) => n.replace(/^factory-/, `${TEST_NAMES.CONTAINER_PREFIX}-`));
+  for (const n of [...dev, ...mine]) {
+    try { docker('rm', '-f', n); } catch { /* なければよい */ }
+    docker('create', '--name', n, 'factory-sandbox', 'true');
+  }
+  let server: ReturnType<typeof spawn> | undefined;
+  try {
+    const seeded = runBackend('src/seed.ts', env);
+    expect(seeded.status, seeded.out).toBe(0);
+    server = spawn(tsx, ['src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
+    for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
+      try { if ((await fetch('http://127.0.0.1:3997/factory/api/health')).ok) break; } catch { /* まだ起動していない */ }
+      if (Date.now() > until) throw new Error('バックエンドが起動しません');
+    }
+    // 起動の片付け（プレビュー・AI）とサンプルデータの入れ直し（公開中のアプリ）は、テストの頭のコンテナだけを消す
+    await expect.poll(() => mine.filter(exists), { timeout: 10_000 }).toEqual([]);
+    expect(dev.filter(exists)).toEqual(dev);
+  } finally {
+    server?.kill();
+    for (const n of [...dev, ...mine]) try { docker('rm', '-f', n); } catch { /* なければよい */ }
   }
 });
 
@@ -1020,7 +1052,7 @@ test('AC-119 ファクトリーは /factory の下で動き、ヘルスチェッ
   expect(res.status()).toBe(200);
   expect(res.headers()['set-cookie']).toMatch(/^factory_session=[^;]+;.*Path=\/factory(;|$)/m);
   // バックエンドは /factory の外では答えず、末尾の / なしは / 付きに移す
-  const backend = await request.newContext({ baseURL: 'http://127.0.0.1:3001' });
+  const backend = await request.newContext({ baseURL: `http://127.0.0.1:${BACKEND_PORT}` });
   expect((await backend.get('/api/health')).status()).toBe(404);
   const r = await backend.get('/factory', { maxRedirects: 0 });
   expect([r.status(), r.headers().location]).toEqual([301, '/factory/']);
@@ -1063,7 +1095,7 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
 
 test('AC-122 ファクトリーの応答に X-Frame-Options: DENY と frame-ancestors \'none\' が付く', async () => {
   const api = await login('sato');
-  const backend = await request.newContext({ baseURL: 'http://127.0.0.1:3001' });
+  const backend = await request.newContext({ baseURL: `http://127.0.0.1:${BACKEND_PORT}` });
   for (const res of [await api.get('api/health'), await api.get('api/projects'), await backend.get('/factory/')]) {
     expect(res.headers()['x-frame-options']).toBe('DENY');
     expect(res.headers()['content-security-policy']).toContain("frame-ancestors 'none'");

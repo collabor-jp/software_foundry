@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AppLogView, Project } from '../../shared/types.js';
-import { APP_BASE_IMAGE, APP_PORT_BASE, APP_REPOSITORY, APPS_DIR, AWS_REGION, BUILDS_DIR, INFRA_MODE, PROXY_CONTAINER, PROXY_DIR } from './config.js';
+import { APP_BASE_IMAGE, APP_PORT_BASE, APP_REPOSITORY, APPS_DIR, AWS_REGION, BUILDS_DIR, CONTAINER_PREFIX, INFRA_MODE, PROXY_CONTAINER, PROXY_DIR } from './config.js';
 import { ecrLogin } from './aws.js';
 import { nowIso } from './dates.js';
 import { log, logError, run } from './log.js';
@@ -15,7 +15,7 @@ const START_TIMEOUT_MS = 180_000;
 const LOG_LINES = 500;
 // 処理中のモーダルの行（docs/design-features.md の処理の一覧「デプロイする」）
 export const DEPLOY_LINES = ['アプリのイメージの作成', 'ECR への保存', '公開中のアプリの入れ替え'];
-const nameOf = (projectId: number) => `factory-app-p${projectId}`;
+const nameOf = (projectId: number) => `${CONTAINER_PREFIX}-app-p${projectId}`;
 export const portOf = (projectId: number) => APP_PORT_BASE + projectId;
 const dataDir = (publicName: string) => path.join(APPS_DIR, publicName);
 const confFile = (projectId: number) => path.join(PROXY_DIR, `p${projectId}.conf`);
@@ -32,7 +32,7 @@ export function urlOf(p: Project): string | null {
 // p はデプロイした後の名前とパス、before はデプロイする前のプロジェクト（名前とパスを変えるとき・起動しないときに戻すため。B-061）
 export async function deploy(p: Published, before: Project, version: string, enter: (line: string) => Promise<void>): Promise<string> {
   const tag = `${p.publicName}-${version}`;
-  const image = INFRA_MODE === 'aws' ? `${APP_REPOSITORY}:${tag}` : `factory-apps:${tag}`;
+  const image = INFRA_MODE === 'aws' ? `${APP_REPOSITORY}:${tag}` : `${CONTAINER_PREFIX}-apps:${tag}`;
   if (INFRA_MODE === 'aws' && !APP_REPOSITORY) throw new Error('APP_REPOSITORY（作ったアプリの ECR のリポジトリ）が設定されていません');
 
   await enter(DEPLOY_LINES[0]);
@@ -228,7 +228,7 @@ export function retireApp(p: Project, suffix: string): void {
 // サンプルデータを入れ直すときに、前のデータベースの公開中のアプリを消す
 export function removeAllApps(): void {
   try {
-    const ids = docker(['ps', '-aq', '--filter', 'name=factory-app-']).split('\n').filter(Boolean);
+    const ids = docker(['ps', '-aq', '--filter', `name=${CONTAINER_PREFIX}-app-`]).split('\n').filter(Boolean);
     if (ids.length) docker(['rm', '-f', ...ids]);
   } catch { /* Docker がないとき */ }
 }

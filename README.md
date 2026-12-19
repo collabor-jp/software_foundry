@@ -63,7 +63,7 @@ cd backend && npx tsc --noEmit && npm run build  # 型の検査とビルド
 cd frontend && npx tsc --noEmit && npm run build
 ```
 
-テストは、パソコンの Google Chrome で動かします。テストの前に、3001・5173 番を使っているプロセスを止めてください。
+テストは、パソコンの Google Chrome で動かします。テストのファクトリーは、開発のポートに 10000 を足した番号（13001・15173 など）と、コンテナの名前の頭 `factory-test` で動くので、開発中のアプリを止めずに流せます。
 
 ### 本番の環境
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import type { Project, User } from '../../shared/types.js';
 import { COOKIE as AUTH_COOKIE, currentUser } from './auth.js';
-import { BASE_PATH, PREVIEW_IDLE_MINUTES, PREVIEW_MAX, SANDBOX_IMAGE } from './config.js';
+import { BASE_PATH, CONTAINER_PREFIX, PREVIEW_IDLE_MINUTES, PREVIEW_MAX, SANDBOX_IMAGE } from './config.js';
 import * as data from './db.js';
 import { conflict } from './errors.js';
 import { log, logError, run } from './log.js';
@@ -39,7 +39,7 @@ const running = new Map<number, Running>();
 const starting = new Map<number, Promise<number>>();
 
 const docker = (args: string[]) => run('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const nameOf = (projectId: number) => `factory-preview-p${projectId}`;
+const nameOf = (projectId: number) => `${CONTAINER_PREFIX}-preview-p${projectId}`;
 
 // 起動できなかったときの誤り。log はコンテナのログの最後（AI に渡して直させる。FR-64）
 type StartError = Error & { log?: string };
@@ -78,7 +78,7 @@ const runner = {
   },
   stopAll() {
     try {
-      const ids = docker(['ps', '-aq', '--filter', 'name=factory-preview-']).split('\n').filter(Boolean);
+      const ids = docker(['ps', '-aq', '--filter', `name=${CONTAINER_PREFIX}-preview-`]).split('\n').filter(Boolean);
       if (ids.length) docker(['rm', '-f', ...ids]);
     } catch (e) { logError('プレビューのコンテナを止める', e); }
   },

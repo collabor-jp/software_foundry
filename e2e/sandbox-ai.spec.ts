@@ -5,6 +5,7 @@ import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
 import type { AddressInfo } from 'node:net';
 import { driveTo, json, PASSWORD, saveAi, waitJob } from './helpers';
+import { CONTAINER_PREFIX, TEST_NAMES } from './ports';
 
 // B-063 AI（Claude Agent SDK の CLI）を隔離のコンテナで動かす経路を、本物の AI の経路（AI_PROVIDER=real）のバックエンドで確かめる
 // 中継の送り先は Messages API のモック（AI_UPSTREAM_URL）。REAL_AI_API_KEY があるときだけ、@real-ai で本物の Anthropic に送る
@@ -60,7 +61,7 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
 // 本物の AI の経路のバックエンドを、一時のデータベースで起動する
 async function startBackend(env: Record<string, string>): Promise<ChildProcess> {
   fs.rmSync(DIR, { recursive: true, force: true });
-  const base = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT), ...env };
+  const base = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', ...TEST_NAMES, PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT), ...env };
   execFileSync('npx', ['tsx', 'src/seed.ts'], { cwd: path.resolve('backend'), env: { ...base, SEED_AI: path.resolve('e2e/seed-ai.json') }, stdio: 'ignore' });
   const child = spawn('npx', ['tsx', 'src/index.ts'], { cwd: path.resolve('backend'), env: base, stdio: 'ignore' });
   for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((r) => setTimeout(r, 300))) {
@@ -90,7 +91,7 @@ async function containerEnv(projectId: number, until: Promise<unknown>): Promise
   let finished = false;
   void until.finally(() => { finished = true; });
   while (!finished && !env) {
-    try { env = execFileSync('docker', ['inspect', '-f', '{{json .Config.Env}}', `factory-ai-p${projectId}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* まだ */ }
+    try { env = execFileSync('docker', ['inspect', '-f', '{{json .Config.Env}}', `${CONTAINER_PREFIX}-ai-p${projectId}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* まだ */ }
     await new Promise((r) => setTimeout(r, 200));
   }
   return env;
@@ -160,7 +161,7 @@ test('AC-149 中継のポートをほかのプロセスが使っていると、�
   await new Promise<void>((r) => other.listen(RELAY_PORT, relayHost(), r));
   try {
     fs.rmSync(DIR, { recursive: true, force: true });
-    const env = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT) };
+    const env = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', ...TEST_NAMES, PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT) };
     const child = spawn('npx', ['tsx', 'src/index.ts'], { cwd: path.resolve('backend'), env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout?.on('data', (d) => { out += d; });

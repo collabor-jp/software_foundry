@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Octokit } from '@octokit/rest';
 import type { BacklogItem } from '../../shared/types.js';
-import { GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, STARTER_KIT, WORKSPACES } from './config.js';
+import { CONTAINER_PREFIX, GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, STARTER_KIT, WORKSPACES } from './config.js';
 import { getSecret } from './aws.js';
 import { nowIso } from './dates.js';
 
@@ -240,7 +240,7 @@ export function runInSandbox(projectId: number, command: string[]): string {
 
 // B-063 AI（SDK の CLI）を、作業場所だけを /work に入れた隔離のコンテナで動かす。SDK とは標準入出力でやり取りする
 // 環境変数は値を引数に書かず（ps で見えないように）、docker の環境から -e 名前 で渡す。ファクトリーの環境変数は渡さない
-const aiName = (projectId: number) => `factory-ai-p${projectId}`;
+const aiName = (projectId: number) => `${CONTAINER_PREFIX}-ai-p${projectId}`;
 export function spawnAiInSandbox(projectId: number, args: string[], env: Record<string, string>): ChildProcessWithoutNullStreams {
   ensureIgnore(projectId);
   stopAiInSandbox(projectId);
@@ -260,7 +260,7 @@ export function stopAiInSandbox(projectId: number): void {
 }
 // バックエンドを起動したときに、前に動いていた AI のコンテナを止める
 export function stopAllAiInSandbox(): void {
-  const ids = run('docker', ['ps', '-aq', '--filter', 'name=factory-ai-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
+  const ids = run('docker', ['ps', '-aq', '--filter', `name=${CONTAINER_PREFIX}-ai-`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
   if (ids.length) run('docker', ['rm', '-f', ...ids], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 // B-063 中継を待ち受けるアドレスと、AI のコンテナから見たそのアドレス（docs/design-architecture.md）
