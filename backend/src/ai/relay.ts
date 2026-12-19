@@ -20,7 +20,11 @@ export function startRelay(): void {
   const addr = ws.relayAddress();
   containerUrl = `http://${addr.fromContainer}:${AI_RELAY_PORT}`;
   http.createServer((req, res) => { handle(req, res).catch((e) => { logError('AI の中継', e); if (!res.headersSent) res.writeHead(502); res.end(); }); })
-    .on('error', (e) => logError('AI の中継', e))
+    // B-074 待ち受けられないまま動き続けると、コンテナの問い合わせがほかのプロセスに届いて 401 で止まるので、起動を止める（AC-149）
+    .on('error', (e) => {
+      console.error(`起動できません: AI の中継のポート ${AI_RELAY_PORT} で待ち受けられません（${(e as Error).message}）`);
+      process.exit(1);
+    })
     .listen(AI_RELAY_PORT, addr.listen, () => log(`AI の中継 http://${addr.listen}:${AI_RELAY_PORT}（コンテナからは ${containerUrl}）`));
 }
 

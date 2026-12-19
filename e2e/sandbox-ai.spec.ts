@@ -154,6 +154,28 @@ test.describe('Messages API のモック', () => {
   });
 });
 
+test('AC-149 中継のポートをほかのプロセスが使っていると、理由を出して起動しない', async () => {
+  // 残っていた前のバックエンドの代わりに、中継のポートで待ち受けておく
+  const other = http.createServer((_req, res) => res.end());
+  await new Promise<void>((r) => other.listen(RELAY_PORT, relayHost(), r));
+  try {
+    fs.rmSync(DIR, { recursive: true, force: true });
+    const env = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT) };
+    const child = spawn('npx', ['tsx', 'src/index.ts'], { cwd: path.resolve('backend'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout?.on('data', (d) => { out += d; });
+    child.stderr?.on('data', (d) => { out += d; });
+    const code = await new Promise<number | null>((r) => {
+      const timer = setTimeout(() => { child.kill(); r(null); }, 30_000);
+      child.on('exit', (c) => { clearTimeout(timer); r(c); });
+    });
+    expect(code, out).toBe(1);
+    expect(out).toContain(`起動できません: AI の中継のポート ${RELAY_PORT} で待ち受けられません`);
+  } finally {
+    other.close();
+  }
+});
+
 // 本物の AI（料金がかかる）。REAL_AI_API_KEY=… npx playwright test --grep @real-ai のときだけ流す（docs/implementation.md「テストの方針」）
 test.describe('本物の AI @real-ai', () => {
   test.skip(!process.env.REAL_AI_API_KEY, 'REAL_AI_API_KEY がないので飛ばします');
