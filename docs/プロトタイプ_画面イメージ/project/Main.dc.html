@@ -1097,8 +1097,8 @@ class Component extends DCLogic {
         note: p.released ? ('リリース済み ' + p.version + (p.loop ? '・改善を続けています' : '')) : 'まだリリースしていません',
         segs: STEPS.map((s, i) => ({bg: doneOf(p, i) ? '#298737' : (i === p.cur ? '#7BC583' : '#D8D9DA')})),
         archived: !!p.archived, openLabel: p.archived ? '通常のプロジェクトに戻す' : '選択',
-        remove: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトの削除', body:'削除すると元に戻せません。ファクトリーからプロジェクトのデータが消えます。GitHub のリポジトリは「' + (p.folder || 'プロジェクト名') + '-deleted-日時」に名前を変えて残します。',
-          items:['アプリ名: ' + (p.name || '—'), 'プロジェクト名: ' + (p.folder || '—')], ok:'削除', cancel:'キャンセル', danger:true, pw:true, typed: p.folder || '削除',
+        remove: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトの削除', body:'削除すると元に戻せません。',
+          items:['消えるもの: アプリ名「' + (p.name || '—') + '」（プロジェクト名 ' + (p.folder || '—') + '）の、ファクトリーのデータ（ファイル・質問・履歴・ステップの時間・処理の記録）。利用状況からも消えます', '名前を変えて残るもの: GitHub のリポジトリ「' + (p.folder || 'プロジェクト名') + '」→「' + (p.folder || 'プロジェクト名') + '-deleted-日時」'], ok:'削除', cancel:'キャンセル', danger:true, pw:true, typed: p.folder || '削除',
           run: () => { this.setState({projects: this.state.projects.filter(x => x.id !== p.id)}); this.say('「' + p.name + '」を削除しました'); }}}),
         open: () => p.archived ? (this.setState({projects: st.projects.map(x => x.id === p.id ? Object.assign({}, x, {archived:false}) : x)}), this.say('「' + p.name + '」を通常のプロジェクトに戻しました'))
           : this.setState({view:'project', pid:p.id, ivLogOpen:null, fullOpen:false, chatOpen:false, pickLayout:false, historyOpen:false}) };
@@ -1265,8 +1265,8 @@ class Component extends DCLogic {
       mgmtGeneralSel: st.mgmtTab === 'general' ? 'true' : 'false', mgmtHistorySel: st.mgmtTab === 'history' ? 'true' : 'false',
       mgmtGeneralLine: st.mgmtTab === 'general' ? '#298737' : 'transparent', mgmtHistoryLine: st.mgmtTab === 'history' ? '#298737' : 'transparent',
       mgmtGeneralFg: st.mgmtTab === 'general' ? '#237B31' : '#464D53', mgmtHistoryFg: st.mgmtTab === 'history' ? '#237B31' : '#464D53',
-      archive: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトのアーカイブ', body:'一覧に出さなくなります。データと GitHub のリポジトリは消えず、一覧の「アーカイブしたプロジェクトを表示」から戻せます。',
-        items:['アプリ名: ' + (P.name || '—'), 'プロジェクト名: ' + (P.folder || '—')], ok:'アーカイブ', cancel:'キャンセル', danger:true, pw:true, typed:'アーカイブ',
+      archive: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトのアーカイブ', body:'',
+        items:['一覧に出さなくなるもの: アプリ名「' + (P.name || '—') + '」（プロジェクト名 ' + (P.folder || '—') + '）', '残るもの: ファクトリーのデータ（ファイル・質問・履歴など）と、GitHub のリポジトリ「' + (P.folder || 'プロジェクト名') + '」', '戻し方: 一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」'], ok:'アーカイブ', cancel:'キャンセル', danger:true, pw:false, typed:'アーカイブ',
         run: () => { this.setState({projects: st.projects.map(x => x.id === P.id ? Object.assign({}, x, {archived:true}) : x), view:'projects', historyOpen:false}); this.say('「' + P.name + '」をアーカイブしました。一覧の「アーカイブしたプロジェクトを表示」から戻せます'); }}}),
       historyBtnBg: st.historyOpen ? '#298737' : '#FFFFFF', historyBtnFg: st.historyOpen ? '#FFFFFF' : '#237B31',
       hasStepper: SUBS[vs].length > 0, stepper: stepperView,
