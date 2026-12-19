@@ -32,7 +32,10 @@ export function Step4({ p, reload }: StepProps) {
   }
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    await run('要件定義書・設計書の作成', () => api.post(`/projects/${p.id}/specs/answers`, { questionId: q.id, ...a }));
+    const call = () => api.post(`/projects/${p.id}/specs/answers`, { questionId: q.id, ...a });
+    // 自動モードでは、最後の答えの後の処理は自動モードの処理中のモーダルで見せる（B-058）
+    if (p.autoStatus === 'waiting') await call().catch(fail);
+    else await run('要件定義書・設計書の作成', call);
     setBusy(false);
     await load();
     await reload();

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
+import type { AutoInputs, Density, DesignSystem, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Req, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
+import { SYSTEMS } from './Step3';
 
 const FOLDER_HINT = '半角英数字と _・- のみ（空白・日本語は利用不可）';
 const APP_HINT = '\\ / : * ? " < > | は含められません';
 const FOLDER_ERR = '半角英数字と _・- だけにしてください（空白・日本語は使えません）';
 const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
+const NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34（判定はバックエンド。ここは入力の形だけ）
+const NAME_ERR = '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
 
 // SC-03 1. 情報入力
 export function Step1({ p, reload }: StepProps) {
@@ -77,6 +80,68 @@ export function Step1({ p, reload }: StepProps) {
               )))}
           </tbody>
         </table>
+      )}
+      <AutoMode p={p} reload={reload} showReq={showReq} />
+    </div>
+  );
+}
+
+// FR-113 進め方。自動モードでは、後のステップで選ぶ値を前もって入れる（B-058）
+function AutoMode({ p, reload, showReq }: StepProps & { showReq: boolean }) {
+  const { fail } = useApp();
+  const [mode, setMode] = useState(p.autoMode);
+  const [inputs, setInputs] = useState<AutoInputs>(p.autoInputs ?? { density: 'std', designSystem: null, publicName: p.publish.publicName, publicPath: '' });
+  const nameErr = inputs.publicName && !NAME_RE.test(inputs.publicName) ? NAME_ERR : showReq && mode && !inputs.publicName ? NAME_ERR : '';
+  const dsErr = showReq && mode && !inputs.designSystem ? 'デザインシステムを選んでください' : '';
+
+  async function save(m: boolean, next: AutoInputs) {
+    setMode(m);
+    setInputs(next);
+    try {
+      await api.patch<ProjectView>(`/projects/${p.id}`, { folder: p.folder, appName: p.appName, auto: { mode: m, inputs: m ? next : p.autoInputs } });
+      await reload();
+    } catch (e) { fail(e); }
+  }
+  const set = (patch: Partial<AutoInputs>) => save(mode, { ...inputs, ...patch });
+  const choices = [{ value: '', label: `${p.publish.appsBase}${inputs.publicName || '（公開する URL の名前）'}/` }, ...p.publish.paths.map((x) => ({ value: x, label: `${x}/（管理者が登録したパス）` }))];
+
+  return (
+    <div data-testid="auto-mode">
+      <h3 className="mb-2 mt-5 text-[15px]">進め方</h3>
+      <div className="flex gap-6" role="radiogroup" aria-label="進め方">
+        <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="radio" name="mode" className="accent-primary" checked={!mode} onChange={() => save(false, inputs)} />手動で進める</label>
+        <label className="inline-flex cursor-pointer items-center gap-1.5"><input type="radio" name="mode" className="accent-primary" checked={mode} onChange={() => save(true, inputs)} />自動モード</label>
+      </div>
+      <p className="mb-2.5 mt-1.5 text-[12px] text-sub">自動モードでは、2. の質問と 4. の足りない業務の判断の質問に答えるほかは、デプロイして公開した URL が出るまで自動で進めます。プロトタイプ・要件定義書・実装計画は、後から履歴と画面で見直せます</p>
+      {mode && (
+        <div className="grid grid-cols-2 gap-4 rounded-xl border border-line p-4">
+          <label className="block">
+            <span className="mb-1 block font-bold">密度<Req /></span>
+            <select className="w-full" value={inputs.density} onChange={(e) => set({ density: e.target.value as Density })}>
+              <option value="min">最小</option><option value="std">標準</option><option value="full">しっかり</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block font-bold">作るアプリのデザインシステム<Req /></span>
+            <select className="w-full" value={inputs.designSystem ?? ''} aria-invalid={!!dsErr} onChange={(e) => set({ designSystem: (e.target.value || null) as DesignSystem | null })}>
+              <option value="">選んでください</option>
+              {SYSTEMS.map((s) => <option key={s.key} value={s.key}>{s.by} {s.name}</option>)}
+            </select>
+            {dsErr && <span className="mt-1 block text-[12px] text-error">{dsErr}</span>}
+          </label>
+          <label className="block">
+            <span className="mb-1 block font-bold">公開する URL の名前<Req /></span>
+            <input type="text" name="publicName" className="w-full" value={inputs.publicName} aria-invalid={!!nameErr}
+              onChange={(e) => setInputs({ ...inputs, publicName: e.target.value })} onBlur={() => set({ publicName: inputs.publicName.trim() })} />
+            <span className={`mt-1 block text-[12px] ${nameErr ? 'text-error' : 'text-sub'}`}>{nameErr || '英小文字で始まる 3〜30 文字の英小文字・数字・-'}</span>
+          </label>
+          <label className="block">
+            <span className="mb-1 block font-bold">公開するパス<Req /></span>
+            <select className="w-full" value={inputs.publicPath} onChange={(e) => set({ publicPath: e.target.value })}>
+              {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+          </label>
+        </div>
       )}
     </div>
   );

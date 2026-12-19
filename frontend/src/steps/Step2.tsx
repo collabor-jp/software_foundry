@@ -36,7 +36,9 @@ export function Step2({ p, reload }: StepProps) {
   }
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    const out = await run('企画書の作成', () => api.post(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }));
+    const call = () => api.post(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a });
+    // 自動モードでは、最後の答えの後の処理は自動モードの処理中のモーダルで見せる（B-058）
+    const out = p.autoStatus === 'waiting' ? await call().catch((e: unknown) => { fail(e); return null; }) : await run('企画書の作成', call);
     setBusy(false);
     if (out && !isJob(out) && 'questions' in (out as object) && (out as InterviewView).left === 0) setOpen(true);
     if (out && 'status' in (out as object)) setOpen(true);

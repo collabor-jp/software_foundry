@@ -1,5 +1,5 @@
 import type {
-  AiSettingInput, AiSettingView, AnswerInput, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiSettingInput, AiSettingView, AnswerInput, AutoInputs, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
@@ -148,10 +148,32 @@ function checkErrors(p: Project): string[] {
   return e;
 }
 
+// BR-34 公開する URL の名前とパスの誤り（デプロイするときと、自動モードで前もって入れたとき。B-058）
+function publishErrors(p: Project, publicName: string, asked: string): string[] {
+  const publicPath = asked || `${BASE_PATH}/apps/${publicName}`;
+  const others = data.find<Project>('projects').filter((o) => o.id !== p.id);
+  const details: string[] = [];
+  if (!PUBLIC_NAME_RE.test(publicName)) details.push(PUBLIC_NAME_RULE);
+  else if (others.some((o) => o.publicName === publicName)) details.push('この名前はほかのプロジェクトが使っています');
+  if (asked && !data.count('app_paths', { projectId: p.id, path: asked })) details.push('公開するパスは、既定のパスか、管理者がこのプロジェクトに登録したパスを選んでください');
+  else if (others.some((o) => o.publicPath === publicPath || o.previousPath === publicPath)) details.push('このパスはほかのプロジェクトが使っています');
+  return details;
+}
+// FR-113 自動モードで前もって入れた値の誤り（B-058）
+function autoErrors(p: Project): string[] {
+  if (!p.autoMode) return [];
+  const a = p.autoInputs;
+  if (!a) return ['自動モードで前もって入れる内容を入れてください'];
+  const e: string[] = [];
+  if (!['min', 'std', 'full'].includes(a.density)) e.push('密度を選んでください');
+  if (!a.designSystem || !(a.designSystem in DS_NAME)) e.push('デザインシステムを選んでください');
+  return [...e, ...publishErrors(p, a.publicName, a.publicPath)];
+}
+
 // BR-05・BR-06 各ステップの終わりの条件
 function canAdvance(p: Project): boolean {
   switch (p.step) {
-    case 1: return p.checked && checkErrors(p).length === 0;
+    case 1: return p.checked && checkErrors(p).length === 0 && autoErrors(p).length === 0;
     case 2: { const q = data.find<Question>('questions', { projectId: p.id, scene: 'interview' }); return q.length > 0 && q.every((x) => x.answer !== null); }
     case 3: return p.protoVersion >= 1 && p.stage === 1;
     case 4: return p.stage === 3 && data.count('review_items', { projectId: p.id, kind: 'specs' }) === 4; // BR-06 最後の内容まで進んだ
@@ -177,6 +199,7 @@ function publishChoices(p: Project): PublishChoices {
   if (p.publicName && p.publicPath) {
     return { publicName: p.publicName, publicPath: p.publicPath === `${appsBase}${p.publicName}` ? '' : p.publicPath, appsBase, paths, deployed: true };
   }
+  if (p.autoInputs) return { publicName: p.autoInputs.publicName, publicPath: p.autoInputs.publicPath, appsBase, paths, deployed: false }; // B-058 前もって入れた値
   const name = p.folder.toLowerCase().replace(/_/g, '-');
   return { publicName: PUBLIC_NAME_RE.test(name) ? name : '', publicPath: '', appsBase, paths, deployed: false };
 }
@@ -199,7 +222,7 @@ export function projectView(user: User, p: Project): ProjectView {
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publish: publishChoices(p),
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
-    pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? checkErrors(p) : [], aiReady: aiReady(),
+    pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? [...checkErrors(p), ...autoErrors(p)] : [], aiReady: aiReady(),
     intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
     showIntro: p.ownerId === user.id && !p.introSeen.includes(p.step), // BR-31 読むだけで開いたときは自動で出さない
   };
@@ -284,9 +307,21 @@ export function createProject(user: User): ProjectView {
   return getProjectView(user, id);
 }
 
-export function updateNames(user: User, id: number, folder: string, appName: string): ProjectView {
+// FR-113 進め方と前もって入れる値の形（B-058）。値の誤りは「内容をチェックする ✓」で示す
+function autoInputOf(auto: unknown): { autoMode: boolean; autoInputs: AutoInputs | null } {
+  const a = auto as { mode?: unknown; inputs?: Partial<AutoInputs> | null };
+  if (typeof a !== 'object' || a === null || typeof a.mode !== 'boolean') throw bad(MSG.E10, ['auto.mode は真偽です']);
+  const i = a.inputs;
+  if (i === null || i === undefined) return { autoMode: a.mode, autoInputs: null };
+  if (typeof i !== 'object' || typeof i.publicName !== 'string' || typeof i.publicPath !== 'string' || typeof i.density !== 'string'
+    || (i.designSystem !== null && typeof i.designSystem !== 'string')) throw bad(MSG.E10, ['前もって入れる値の形が正しくありません']);
+  return { autoMode: a.mode, autoInputs: { density: i.density, designSystem: i.designSystem ?? null, publicName: i.publicName.trim(), publicPath: i.publicPath.trim().replace(/\/$/, '') } };
+}
+
+export function updateNames(user: User, id: number, folder: string, appName: string, auto?: unknown): ProjectView {
   const p = own(user, id);
   at(p, 1);
+  const autoPatch = auto === undefined ? {} : autoInputOf(auto);
   const f = (folder ?? '').trim();
   const a = (appName ?? '').trim();
   const details: string[] = [];
@@ -295,7 +330,7 @@ export function updateNames(user: User, id: number, folder: string, appName: str
   if (details.length) throw bad(MSG.E10, details);
   if (p.repoUrl && f !== p.folder) throw rule(MSG.E25, ['リポジトリを作った後は、プロジェクト名を変えられません']);
   if (f && data.find<Project>('projects', { folder: f }).some((x) => x.id !== p.id)) throw rule(MSG.E22); // BR-03
-  patch(p, { folder: f, appName: a, checked: false }); // BR-05 変えたらもう一度チェックする
+  patch(p, { folder: f, appName: a, ...autoPatch, checked: false }); // BR-05 変えたらもう一度チェックする
   return getProjectView(user, id);
 }
 
@@ -339,6 +374,8 @@ export function check(user: User, id: number): number {
   const errors = checkErrors(p);
   if (errors.length) throw rule(MSG.E21, errors);
   if (data.find<Project>('projects', { folder: p.folder }).some((x) => x.id !== p.id)) throw rule(MSG.E22); // BR-03
+  const autoErr = autoErrors(p); // FR-113
+  if (autoErr.length) throw rule(MSG.E51, autoErr);
   return startJob({ projectId: id, kind: 'check', title: '内容のチェック',
     lines: aiLines(CHECK_LINE),
     run: async (progress) => {
@@ -382,12 +419,13 @@ export function advance(user: User, id: number): ProjectView {
 }
 
 // 段階を進める（レビュー・テスト・リリースへ）
-export function stage(user: User, id: number, next: string): ProjectView {
+// auto: 自動モードでは、プレビューを開く代わりに、ファクトリーが起動を確かめている（FR-64。BR-36。B-058）
+export function stage(user: User, id: number, next: string, auto = false): ProjectView {
   const p = own(user, id);
   if (p.step !== 5 && p.step !== 6) throw rule(MSG.E23);
   if (next === 'review') {
     at(p, 5, [2]);
-    if (!p.previewOpened) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-09
+    if (!p.previewOpened && !auto) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-09
     patch(p, { stage: 3, reviewRound: 0, testRound: 0 });
   } else if (next === 'test') {
     if (p.stage !== 3 || !roundDone(p, 'review')) throw rule(MSG.E23); // BR-10
@@ -436,7 +474,9 @@ export function restore(user: User, id: number, historyId: number, password: unk
   data.tx(() => {
     endTime(id);
     startTime(id, h.snapshot.step ?? h.step);
-    patch(p, h.snapshot);
+    // BR-36 履歴から戻すと、自動モードを止める（B-058）
+    const autoStop = p.autoStatus === 'waiting' ? { autoStatus: 'stopped' as const, autoReason: '履歴から戻しました' } : {};
+    patch(p, { ...h.snapshot, ...autoStop });
   });
   record(id, `${display(h.at)} の状態に戻しました`);
   return getProjectView(user, id);
@@ -911,12 +951,7 @@ export function createRelease(user: User, id: number, input: ReleaseInput): numb
   const asked = String(input?.publicPath ?? '').trim().replace(/\/$/, '');
   const publicPath = asked || `${BASE_PATH}/apps/${publicName}`;
   if (publicName !== p.publicName || publicPath !== p.publicPath) { // BR-15 名前とパスはデプロイするときに変えられる（B-061）
-    const others = data.find<Project>('projects').filter((o) => o.id !== id);
-    const details: string[] = []; // BR-34
-    if (!PUBLIC_NAME_RE.test(publicName)) details.push(PUBLIC_NAME_RULE);
-    else if (others.some((o) => o.publicName === publicName)) details.push('この名前はほかのプロジェクトが使っています');
-    if (asked && !data.count('app_paths', { projectId: id, path: asked })) details.push('公開するパスは、既定のパスか、管理者がこのプロジェクトに登録したパスを選んでください');
-    else if (others.some((o) => o.publicPath === publicPath || o.previousPath === publicPath)) details.push('このパスはほかのプロジェクトが使っています');
+    const details = publishErrors(p, publicName, asked); // BR-34
     if (details.length) throw rule(MSG.E10, details);
   }
   // BR-15 パスを変えたら、直前のパスから転送する（次に変えるまで）

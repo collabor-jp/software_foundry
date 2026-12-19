@@ -1,0 +1,144 @@
+import type { Job, Project, ProjectView, Question, User } from '../../shared/types.js';
+import { ACCEPTANCE_TEST, SMOKE_TEST } from './config.js';
+import * as data from './db.js';
+import { forbidden, rule } from './errors.js';
+import { setFinishHook } from './jobs.js';
+import { log } from './log.js';
+import { MSG } from './messages.js';
+import * as store from './store.js';
+
+// ===== 自動モード（FR-113・FR-114・BR-36。B-058） =====
+// 処理が終わるたびに、プロジェクトの状態から次の操作を決め、作った人として手で操作したときと同じ store.ts の関数を呼ぶ
+// 人が操作するのは、2.・4. の質問の答えと、デプロイの後のリリースだけ（BR-36）
+
+const REASON = {
+  asked: '止めるように頼まれました',
+  failing: '通らない受け入れ条件が残っています。下の一覧を確かめてから「デプロイする」を押してください', // BR-13 デプロイの前で止める
+  restarted: 'バックエンドが再起動しました',
+};
+const MAX_MOVES = 12; // すぐ終わる操作を続けて行う回数の上限（決められないまま回り続けないため）
+
+type Move = 'job' | 'wait' | 'done' | 'again';
+
+const projectOf = (id: number) => data.findOne<Project>('projects', { id });
+
+function setStatus(id: number, autoStatus: Project['autoStatus'], autoReason: string | null = null): void {
+  data.update('projects', { id }, { autoStatus, autoReason });
+}
+function stopWith(id: number, reason: string): void {
+  setStatus(id, 'stopped', reason);
+  log(`自動モードを止めました project=${id}（${reason}）`, 'ai');
+}
+function reasonOf(e: unknown): string {
+  const err = e as { message?: string; details?: string[] };
+  return [err.message ?? String(e), ...(err.details ?? [])].join(' ');
+}
+
+// いまの状態から、次の操作を 1 つ行う
+function move(owner: User, id: number): Move {
+  const p = projectOf(id) as Project;
+  const a = p.autoInputs;
+  if (!a) throw rule(MSG.E51);
+  const advance = (): Move => { store.advance(owner, id); return 'again'; };
+  const unanswered = (scene: Question['scene']) => data.find<Question>('questions', { projectId: id, scene }).some((q) => q.answer === null);
+  switch (p.step) {
+    case 2:
+      if (p.stage === 0) { store.setDensity(owner, id, a.density); return 'job'; }
+      if (p.stage === 1) { store.startInterview(owner, id); return 'again'; }
+      return unanswered('interview') ? 'wait' : advance();
+    case 3:
+      if (p.protoVersion === 0) { store.createPrototype(owner, id, a.designSystem ?? ''); return 'job'; }
+      return advance(); // FR-47 の確認のダイアログは出さない
+    case 4:
+      if (data.count('review_items', { projectId: id, kind: 'specs' })) { store.setSpecsPosition(owner, id, 3); return advance(); } // 4 つの内容を最後まで進める
+      if (unanswered('specs')) return 'wait';
+      store.generateSpecs(owner, id);
+      return 'job';
+    case 5: {
+      const v: ProjectView = store.getProjectView(owner, id);
+      switch (p.stage) {
+        case 0:
+          if (data.count('review_items', { projectId: id, kind: 'plan' })) store.build(owner, id); // 実装計画を承認する
+          else store.makePlan(owner, id);
+          return 'job';
+        case 2: store.stage(owner, id, 'review', true); return 'again';
+        case 3:
+          if (!p.reviewRound) { store.startReview(owner, id); return 'job'; }
+          if (!v.reviewDone) { store.applyFindings(owner, id, 'review', []); return 'job'; } // BR-11 対処はすべて「修正」
+          store.stage(owner, id, 'test'); return 'again';
+        case 4:
+          if (!p.testRound) { store.startTests(owner, id, [ACCEPTANCE_TEST, SMOKE_TEST], false); return 'job'; }
+          if (!v.testDone) { store.applyFindings(owner, id, 'test', []); return 'job'; }
+          store.stage(owner, id, 'release'); return 'again';
+        case 5:
+          if (v.currentRelease?.imageTag) return 'done'; // BR-15 URL を開いて確かめてリリースするのは人
+          if (p.failingAcceptance > 0) throw new Error(REASON.failing);
+          store.createRelease(owner, id, { publicName: a.publicName, publicPath: a.publicPath });
+          return 'job';
+      }
+    }
+  }
+  throw new Error('自動モードで、次の操作を決められませんでした');
+}
+
+// 次の処理を始めるか、答えを待つか、終えるまで進める
+function proceed(id: number): void {
+  const p = projectOf(id);
+  if (!p) return;
+  if (p.autoStatus === 'stopping') { stopWith(id, REASON.asked); return; }
+  if (p.autoStatus !== 'running') return;
+  const owner = data.findOne<User>('users', { id: p.ownerId }) as User;
+  try {
+    for (let i = 0; i < MAX_MOVES; i++) {
+      const m = move(owner, id);
+      if (m === 'job') return;
+      if (m === 'wait') { setStatus(id, 'waiting'); return; }
+      if (m === 'done') { setStatus(id, 'done'); log(`自動モードでデプロイまで進めました project=${id}`, 'ai'); return; }
+    }
+    throw new Error('自動モードで、次の操作を決められませんでした');
+  } catch (e) {
+    stopWith(id, reasonOf(e));
+  }
+}
+
+// AI の処理の失敗・プレビューが起動しない（MSG-E45）・デプロイの失敗で止める（BR-36）
+setFinishHook((projectId: number, job: Job) => {
+  const p = projectOf(projectId);
+  if (!p || (p.autoStatus !== 'running' && p.autoStatus !== 'stopping')) return;
+  if (job.status === 'failed') { stopWith(projectId, job.error ?? MSG.E31); return; }
+  if (job.result?.error) { stopWith(projectId, job.result.error); return; }
+  proceed(projectId);
+});
+
+// FR-25 次のステップへ進む。1. を自動モードで終えたら、自動モードを始める（止めた自動モードは、もう一度は始めない）
+export function advance(user: User, id: number): ProjectView {
+  const v = store.advance(user, id);
+  if (v.step !== 2 || !v.autoMode || v.autoStatus !== null) return v;
+  setStatus(id, 'running');
+  log(`自動モードを始めました project=${id}`, 'ai');
+  proceed(id);
+  return store.getProjectView(user, id);
+}
+
+// 2.・4. の最後の質問に答えて AI の処理が始まったら、また自動で進める
+export function answered<T>(id: number, out: T): T {
+  if (typeof out === 'number' && projectOf(id)?.autoStatus === 'waiting') setStatus(id, 'running');
+  return out;
+}
+
+// FR-114 自動モードを止める。処理が動いていれば、その処理が終わってから止める
+export function stop(user: User, id: number): ProjectView {
+  const v = store.getProjectView(user, id);
+  if (v.readOnly) throw forbidden(MSG.E03); // BR-02
+  if (v.autoStatus === 'running' && v.runningJobId) setStatus(id, 'stopping');
+  else if (v.autoStatus === 'running' || v.autoStatus === 'waiting') stopWith(id, REASON.asked);
+  else throw rule(MSG.E23);
+  return store.getProjectView(user, id);
+}
+
+// バックエンドを起動したときは、動いていた処理と同じに、自動モードも止める
+export function stopRunningAutos(): void {
+  for (const s of ['running', 'stopping'] as const) {
+    for (const p of data.find<Project>('projects', { autoStatus: s })) stopWith(p.id, REASON.restarted);
+  }
+}

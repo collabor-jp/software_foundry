@@ -21,7 +21,10 @@ export interface Project {
   publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（デプロイしたときに入り、デプロイで変えられる。BR-15・BR-34。B-039・B-061）
   previousPath: string | null; // 転送している前のパス（次に変えるまで。BR-15。B-061）
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
+  autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（FR-113・FR-114。B-058）
 }
+export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
+export interface AutoInputs { density: Density; designSystem: DesignSystem | null; publicName: string; publicPath: string; } // publicPath は既定のパスなら空文字
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
@@ -82,7 +85,7 @@ export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 // ===== 画面から送る型（〇〇Input） =====
 export interface LoginInput { loginId: string; password: string; }
 export interface PasswordInput { currentPassword: string; newPassword: string; }
-export interface ProjectNameInput { folder: string; appName: string; }
+export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 進め方と前もって入れる値（B-058）
 export interface StageInput { next: 'review' | 'test' | 'release'; }
 export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）

@@ -3,6 +3,7 @@ import multer from 'multer';
 import type { Density, FileKind, ReviewKind, User } from '../../shared/types.js';
 import { AI_PROVIDER, MAX_FILE_BYTES } from './config.js';
 import * as auth from './auth.js';
+import * as auto from './auto.js';
 import { AppError, tooLarge, bad } from './errors.js';
 import { getJob } from './jobs.js';
 import { consoleAfter, logError } from './log.js';
@@ -70,7 +71,7 @@ api.post('/auth/password', h((u, req) => { auth.changePassword(u, req.body?.curr
 api.get('/projects', h((u, req) => store.listProjects(u, req.query.archived === '1')));
 api.post('/projects', h((u) => store.createProject(u), { status: 201 }));
 api.get('/projects/:id', h((u, req) => store.getProjectView(u, id(req))));
-api.patch('/projects/:id', h((u, req) => store.updateNames(u, id(req), req.body?.folder, req.body?.appName)));
+api.patch('/projects/:id', h((u, req) => store.updateNames(u, id(req), req.body?.folder, req.body?.appName, req.body?.auto)));
 api.post('/projects/:id/files', (req, res, next) => {
   upload.array('files')(req, res, (err: unknown) => {
     if (err) {
@@ -81,7 +82,8 @@ api.post('/projects/:id/files', (req, res, next) => {
   });
 }, h((u, req) => store.addFiles(u, id(req), req.body?.kind as FileKind, (req.files as Express.Multer.File[]) ?? []), { status: 201 }));
 api.post('/projects/:id/check', h((u, req) => store.check(u, id(req))));
-api.post('/projects/:id/advance', h((u, req) => store.advance(u, id(req))));
+api.post('/projects/:id/advance', h((u, req) => auto.advance(u, id(req))));
+api.post('/projects/:id/auto/stop', h((u, req) => auto.stop(u, id(req)))); // FR-114（B-058）
 api.post('/projects/:id/intro', h((u, req) => store.markIntro(u, id(req))));
 api.post('/projects/:id/stage', h((u, req) => store.stage(u, id(req), req.body?.next)));
 api.get('/jobs/:jobId', h((u, req) => {
@@ -103,7 +105,7 @@ api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore
 api.get('/projects/:id/interview', h((u, req) => store.interview(u, id(req))));
 api.post('/projects/:id/interview/density', h((u, req) => store.setDensity(u, id(req), (req.body?.density ?? null) as Density | null)));
 api.post('/projects/:id/interview/start', h((u, req) => store.startInterview(u, id(req))));
-api.post('/projects/:id/interview/answers', h((u, req) => store.answer(u, id(req), Number(req.body?.questionId), req.body ?? {})));
+api.post('/projects/:id/interview/answers', h((u, req) => auto.answered(id(req), store.answer(u, id(req), Number(req.body?.questionId), req.body ?? {}))));
 
 // ===== 3. プロトタイピング =====
 api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req), req.body?.designSystem)));
@@ -114,7 +116,7 @@ api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesi
 // ===== 4. 要件定義・設計と 5. の実装計画 =====
 api.post('/projects/:id/specs', h((u, req) => store.generateSpecs(u, id(req))));
 api.get('/projects/:id/specs/questions', h((u, req) => store.specsInterview(u, id(req))));
-api.post('/projects/:id/specs/answers', h((u, req) => store.answerSpecs(u, id(req), Number(req.body?.questionId), req.body ?? {})));
+api.post('/projects/:id/specs/answers', h((u, req) => auto.answered(id(req), store.answerSpecs(u, id(req), Number(req.body?.questionId), req.body ?? {}))));
 const kindOf = (req: Request): ReviewKind => {
   const k = req.params.kind;
   if (k !== 'specs' && k !== 'plan') throw new AppError(404, MSG.E06);

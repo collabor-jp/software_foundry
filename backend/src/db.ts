@@ -62,7 +62,11 @@ CREATE TABLE IF NOT EXISTS projects (
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   archived_at TEXT,
-  intro_seen TEXT NOT NULL DEFAULT '[]'
+  intro_seen TEXT NOT NULL DEFAULT '[]',
+  auto_mode INTEGER NOT NULL DEFAULT 0 CHECK (auto_mode IN (0, 1)),
+  auto_inputs TEXT,
+  auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done')),
+  auto_reason TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS projects_folder ON projects(folder) WHERE folder <> '';
 CREATE TABLE IF NOT EXISTS project_files (
@@ -257,11 +261,18 @@ if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).s
       ALTER TABLE ai_settings_new RENAME TO ai_settings;`);
   })();
 }
+// 自動モードの列を足す（B-058）
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'auto_mode')) {
+  db.exec(`ALTER TABLE projects ADD COLUMN auto_mode INTEGER NOT NULL DEFAULT 0 CHECK (auto_mode IN (0, 1));
+    ALTER TABLE projects ADD COLUMN auto_inputs TEXT;
+    ALTER TABLE projects ADD COLUMN auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done'));
+    ALTER TABLE projects ADD COLUMN auto_reason TEXT`);
+}
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
-const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'opened', 'acceptanceAck', 'isAcceptance']);
+const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 

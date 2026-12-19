@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Button, Req, useApp } from '../components/ui';
 import { PrototypeLink, type StepProps } from '../projects/ProjectFrame';
 
-const SYSTEMS: { key: DesignSystem; name: string; by: string; url: string }[] = [
+export const SYSTEMS: { key: DesignSystem; name: string; by: string; url: string }[] = [
   { key: 'apple', name: 'Human Interface Guidelines', by: 'Apple', url: 'https://developer.apple.com/design/human-interface-guidelines' },
   { key: 'material', name: 'Material Design', by: 'Google', url: 'https://m3.material.io' },
   { key: 'digital', name: 'Design System', by: 'デジタル庁', url: 'https://design.digital.go.jp' },

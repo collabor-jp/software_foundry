@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Phase, ProjectView, StepIntro } from '../../../shared/types';
+import type { JobView, Phase, ProjectView, StepIntro } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, Stepper, useApp, AiBlocked } from '../components/ui';
+import { Button, Dialog, JobProgress, Stepper, useApp, AiBlocked } from '../components/ui';
 import { PHASE_LABEL } from '../format';
 import { Manage } from './Manage';
 import { Step1 } from '../steps/Step1';
@@ -87,6 +87,8 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   const lastStage = p.step === 1 || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
   const showBar = p.step !== 4 && lastStage;
   const onAdvance = () => (p.step === 3 ? setConfirm3(true) : advance());
+  // FR-114 自動モードで進めているあいだは、作った人には自動モードの処理中のモーダルを出す（B-058）
+  const autoActive = (p.autoStatus === 'running' || p.autoStatus === 'stopping') && !p.readOnly;
 
   return (
     <div className="flex items-start gap-4">
@@ -122,6 +124,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
             <div className="flex-1 overflow-auto p-6">
               {p.readOnly && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="readonly">読むだけで開いています（作った人: {p.ownerName}）</div>}
               {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, 3) : p.stage} /></div>}
+              <AutoNotice p={p} reload={reload} />
               {p.guide
                 ? <div className="mb-5 flex items-baseline gap-3 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span className="flex-1" data-testid="guide"><b>ガイド：</b>{p.guide}</span><IntroLink onClick={() => setIntroAgain(true)} /></div>
                 : <div className="mb-3 flex justify-end"><IntroLink onClick={() => setIntroAgain(true)} /></div>}
@@ -141,7 +144,9 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
       </section>
 
       {/* FR-103 ステップのはじめの説明。自動で出すかはバックエンドが決める（BR-31） */}
-      {!manage && (p.showIntro || introAgain) && (
+      {autoActive && !manage && <AutoModal id={id} onEnd={reload} />}
+
+      {!manage && !autoActive && (p.showIntro || introAgain) && (
         <IntroDialog intro={p.intro} phase={p.phase} ok={introAgain ? '閉じる' : '始める'} busy={busy}
           onClose={async () => {
             if (introAgain) { setIntroAgain(false); return; }
@@ -164,6 +169,76 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
             )}
           <p className="mb-0 text-[13px] text-sub">足りない機能や細かい直しは、4. 要件定義・設計や 10→100 で足せます。</p>
         </Dialog>
+      )}
+    </div>
+  );
+}
+
+// FR-114 自動モードを止める（処理が動いていれば、その処理が終わってから止まる）
+async function stopAuto(id: number): Promise<void> {
+  await api.post<ProjectView>(`/projects/${id}/auto/stop`);
+}
+
+// FR-114 自動モードの処理中のモーダル。プロジェクトと動いている処理を 1 秒ごとに取り直し、止まるか質問を待つと閉じる（B-058）
+function AutoModal({ id, onEnd }: { id: number; onEnd: () => Promise<void> }) {
+  const { fail } = useApp();
+  const [v, setV] = useState<ProjectView | null>(null);
+  const [job, setJob] = useState<JobView | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const pv = await api.get<ProjectView>(`/projects/${id}`);
+        if (!alive) return;
+        setV(pv);
+        if (pv.autoStatus !== 'running' && pv.autoStatus !== 'stopping') { void onEnd(); return; }
+        if (pv.runningJobId) { const j = await api.get<JobView>(`/jobs/${pv.runningJobId}`); if (alive) setJob(j); }
+      } catch (e) { fail(e); }
+      if (alive) timer = setTimeout(tick, 1000);
+    };
+    timer = setTimeout(tick, 0);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [id, onEnd, fail]);
+
+  async function stop() {
+    setBusy(true);
+    try { await stopAuto(id); setV((x) => (x ? { ...x, autoStatus: 'stopping' } : x)); } catch (e) { fail(e); }
+    setBusy(false);
+  }
+  const stageName = v?.stageNames[v.stage];
+  return (
+    <Dialog title="自動モードで進めています" width={560}>
+      <div data-testid="auto-modal">
+        <p className="mb-3 mt-0 text-center font-bold" data-testid="auto-now">いま: {v ? `${v.step}. ${v.stepName}${stageName ? `（${stageName}）` : ''}` : '準備しています'}</p>
+        <JobProgress job={job} />
+        <div className="mt-4 flex items-center justify-end gap-3">
+          {v?.autoStatus === 'stopping'
+            ? <span className="text-[13px] font-bold text-sub" data-testid="auto-stopping">いまの処理が終わったら止めます</span>
+            : <Button variant="gray" onClick={stop} disabled={busy}>自動モードを止める</Button>}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+// FR-114 自動モードの知らせ（ステップの画面の上。リリースすると出さない）
+function AutoNotice({ p, reload }: StepProps) {
+  const { fail } = useApp();
+  if (!p.autoStatus || p.step > 5) return null;
+  const text = {
+    running: '自動モードで進めています',
+    stopping: '自動モードで進めています',
+    waiting: '自動モード：質問に答えると、自動で続きます',
+    stopped: `自動モードを止めました（${p.autoReason ?? ''}）。ここから手で続けます`,
+    done: '自動モード：デプロイしました。公開した URL を開いて確かめ、✓ を付けてリリースしてください',
+  }[p.autoStatus];
+  return (
+    <div className={`mb-4 flex items-center gap-3 rounded-lg border px-4 py-2 font-bold ${p.autoStatus === 'stopped' ? 'border-warn bg-[#FFF6EB] text-warn-text' : 'border-primary bg-selected text-green'}`} data-testid="auto-notice">
+      <span className="flex-1">{text}</span>
+      {p.autoStatus === 'waiting' && !p.readOnly && (
+        <Button variant="gray" onClick={() => { stopAuto(p.id).then(reload, fail); }}>自動モードを止める</Button>
       )}
     </div>
   );

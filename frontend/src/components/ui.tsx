@@ -113,13 +113,27 @@ function useElapsed(startedAt: string | undefined, finishedAt: string | null | u
 
 // FR-101 終わっても失敗しても閉じず、「OK」で閉じる
 export function JobModal({ job, title, onClose }: { job: JobView | null; title: string; onClose: () => void }) {
+  return (
+    <Dialog title={job?.title ?? title} width={560}>
+      <JobProgress job={job}>
+        {!!job && job.status !== 'running' && (
+          <div className="flex w-full justify-end">
+            <Button onClick={onClose}>OK</Button>
+          </div>
+        )}
+      </JobProgress>
+    </Dialog>
+  );
+}
+
+// 処理中のモーダルの中身（ふつうの処理と、自動モードで共通。B-058）
+export function JobProgress({ job, children }: { job: JobView | null; children?: ReactNode }) {
   const finished = !!job && job.status !== 'running';
   const pct = job?.status === 'done' ? 100 : job?.percent ?? 0;
   const elapsed = useElapsed(job?.startedAt, finished ? job?.finishedAt : null);
   const c = 2 * Math.PI * 50;
   const now = job?.status === 'done' ? '終わりました' : job?.status === 'failed' ? '途中で止まりました' : job?.lines.find((l) => l.state === 'now')?.text ?? '準備しています';
   return (
-    <Dialog title={job?.title ?? title} width={560}>
       <div className="flex flex-col items-center gap-3.5" data-testid="job-modal">
         <div className="relative h-[120px] w-[120px]">
           <svg width="120" height="120" viewBox="0 0 120 120" aria-label={`${pct}%`} role="img">
@@ -145,13 +159,8 @@ export function JobModal({ job, title, onClose }: { job: JobView | null; title: 
           ))}
         </ul>
         {job?.status === 'failed' && <div className="w-full text-[13px] text-error" data-testid="job-error">{job.error ?? 'AI の処理が途中で止まりました。もう一度お試しください。'}</div>}
-        {finished && (
-          <div className="flex w-full justify-end">
-            <Button onClick={onClose}>OK</Button>
-          </div>
-        )}
+        {children}
       </div>
-    </Dialog>
   );
 }
 

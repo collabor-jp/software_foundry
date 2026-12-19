@@ -64,6 +64,16 @@ export function enterLine(lines: JobLine[], text: string, counts = false): JobLi
   return out;
 }
 
+// 処理が終わったとき（成功・失敗）に呼ぶ。自動モードが次の操作を決める（auto.ts。B-058）
+// 同じ流れの中で次の処理を始めるので、そのあいだにほかの AI の処理が入らない（BR-19）
+type FinishHook = (projectId: number, job: Job) => void;
+let onFinish: FinishHook = () => undefined;
+export function setFinishHook(hook: FinishHook): void { onFinish = hook; }
+function finished(id: number): void {
+  const j = getJob(id) as Job;
+  try { onFinish(j.projectId, j); } catch (e) { logError(`処理の後の操作に失敗しました job=${id}`, e); }
+}
+
 // BR-19 1 つのプロジェクトで、AI の時間がかかる処理は同時に 1 つだけ
 export function startJob(spec: JobSpec): number {
   if (!spec.noAi) requireAiReady(); // BR-26
@@ -103,12 +113,14 @@ export function startJob(spec: JobSpec): number {
       const result = await spec.run(progress);
       data.update('jobs', { id }, { status: 'done', percent: 100, count, lines: lines.map((l) => ({ ...l, state: 'done' })), activity: null, result, finishedAt: nowIso() });
       log(`処理が終わりました job=${id} kind=${spec.kind}`, 'ai');
+      finished(id);
     } catch (e) {
       // 途中で失敗したら、作業場所を直前の履歴に戻し、プロジェクトのステップ・段階は変えない
       try { ws.discard(spec.projectId); } catch { /* 作業場所がまだないとき */ }
       const reason = (e as { message?: string }).message ?? '';
       data.update('jobs', { id }, { status: 'failed', error: `${spec.failMessage ?? MSG.E31}（${reason}）`, finishedAt: nowIso() });
       logError(`処理が失敗しました job=${id} project=${spec.projectId} kind=${spec.kind}`, e);
+      finished(id);
       if (!spec.noAi) void verifyAll().catch(() => undefined); // FR-09 接続できなくなっていないか確かめ直す
     }
   })();

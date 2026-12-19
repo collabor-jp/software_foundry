@@ -5,6 +5,7 @@ import { AI_PROVIDER, BACKUP_DAYS, BACKUP_DIR, BASE_PATH, HOST, INFRA_MODE, PORT
 import { backupTo, deleteExpiredSessions } from './db.js';
 import { nowIso, today } from './dates.js';
 import { failRunningJobs } from './jobs.js';
+import { stopRunningAutos } from './auto.js';
 import { log, logError } from './log.js';
 import { previewRelay, servePreview, startPreviewSweeper } from './preview.js';
 import { api } from './routes.js';
@@ -58,6 +59,7 @@ app.use((req, res, next) => {
 app.use(BASE_PATH, base);
 
 failRunningJobs();
+stopRunningAutos();
 startPreviewSweeper();
 // B-063 本物の AI は隔離のコンテナで動かす。前に動いていた AI のコンテナを止め、API キーを付ける中継を起動する
 if (AI_PROVIDER === 'real') {
