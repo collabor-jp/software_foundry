@@ -47,6 +47,7 @@ software_foundry/
 ├── backend/
 │   ├── package.json
 │   ├── tsconfig.json
+│   ├── starter-kit/               # 作業場所に置く手順書のスターターキット（CLAUDE.md・.claude/skills/・docs/requirements-design-template.md。B-064）
 │   └── src/
 │       ├── index.ts               # Express の起動（開発は 127.0.0.1:3001）、ログインの確かめ、画面の配信、共通のエラー処理
 │       ├── routes.ts              # API の定義
@@ -64,7 +65,7 @@ software_foundry/
 │       │   ├── anthropic.ts       # Claude Agent SDK（Anthropic と Microsoft Foundry）。CLI を隔離のコンテナで動かす
 │       │   ├── relay.ts           # AI のコンテナから AI サービスへの中継（API キーを付ける。B-063）
 │       │   ├── fake.ts            # テスト用の偽の AI（決まった応答・届いた問い合わせの記録）
-│       │   └── prompts/           # 手順書のスキルを移したプロンプトとテンプレート
+│       │   └── prompts/           # 工程ごとに、どのスキルのどの手順をするか・結果の JSON の形・作ったアプリの決まり（B-064）
 │       ├── errors.ts              # エラーの種類
 │       └── messages.ts            # エラーの文言
 ├── data/                          # サンプルデータ（sample/）・データベース（app.db）・作業場所（workspaces/）・バックアップ（backup/）
@@ -167,10 +168,10 @@ software_foundry/
 
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129・AC-130・AC-133 |
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-127・AC-129・AC-130・AC-133・AC-134 |
 | `e2e/ui.spec.ts` | AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-128 |
 | `e2e/perf.spec.ts` | AC-68 |
-| `e2e/sandbox-ai.spec.ts` | AC-131・AC-132（`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |
+| `e2e/sandbox-ai.spec.ts` | AC-131・AC-132・AC-135（`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |
 | `tsc --noEmit` / `npm run build` | AC-72 |
 | `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96・AC-117・AC-126・AC-133 の転送 |
 | 手で確かめる（`infra/README.md`） | AC-118 |
