@@ -1197,7 +1197,7 @@ export function removeAppPath(user: User, pathId: number, password: unknown): vo
   const forwarding = data.findOne<Project>('projects', { previousPath: a.path });
   if (forwarding) {
     data.update('projects', { id: forwarding.id }, { previousPath: null }); // 管理者の操作なので、最後に直した日時は変えない
-    writeRoute({ ...forwarding, previousPath: null });
+    void writeRoute({ ...forwarding, previousPath: null });
   }
   log(`アプリのパスを解除しました path=${a.path}`);
 }

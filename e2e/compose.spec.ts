@@ -120,9 +120,10 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
     const imp = await improve(api, id, 'B-001');
     await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
     await reviewAndTest(api, id, 0, 'release');
+    const base = `http://localhost:${PORT}/factory/apps`;
+    expect(await (await fetch(`${base}/${publicNameOf(id)}/count`)).text()).toBe('1'); // 前の版でデータを書く
     const newName = `${publicNameOf(id)}-n`;
     await deploy(api, id, { publicName: newName, publicPath: '' });
-    const base = `http://localhost:${PORT}/factory/apps`;
     expect(await (await fetch(`${base}/${newName}/count`)).text()).toBe('2'); // 前の版のデータが残っている
     for (const [from, to] of [[`/${publicNameOf(id)}/count?a=1`, `/${newName}/count?a=1`], [`/${publicNameOf(id)}`, `/${newName}/`]]) {
       const res = await fetch(`${base}${from}`, { redirect: 'manual' });

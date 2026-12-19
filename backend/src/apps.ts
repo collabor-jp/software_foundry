@@ -41,7 +41,7 @@ export async function deploy(p: Published, before: Project, version: string, ent
   if (INFRA_MODE === 'aws') await pushImage(image);
   await enter(DEPLOY_LINES[2]);
   await swap(p, before, image);
-  writeRoute(p);
+  await writeRoute(p);
   log(`アプリを公開しました project=${p.id} image=${tag} path=${p.publicPath}/`);
   return tag;
 }
@@ -151,7 +151,7 @@ export function appLogs(projectId: number): AppLogView {
 // ===== リバースプロキシの振り分け（infra/nginx.conf.template が data/proxy/*.conf を読む） =====
 // ファクトリーのクッキーを外し（$app_cookie）、ファクトリーに効く見出しを外し、クッキーの Path をこのアプリの下にする（docs/security.md 7.1.）
 // 前のパスからは、続きのパスと問い合わせの文字列をつけたまま転送する（BR-15。B-061）。301 にしないのは、ブラウザが覚え、後で前のパスに戻すと転送がめぐるため
-export function writeRoute(p: Project): void {
+export async function writeRoute(p: Project): Promise<void> {
   if (!PROXY_CONTAINER || !p.publicPath) return;
   const at = p.publicPath;
   const prev = p.previousPath ? `location = ${p.previousPath} {
@@ -178,18 +178,34 @@ location ${at}/ {
   proxy_cookie_path ~^.*$ ${at}/;
 }
 ${prev}`);
-  reloadProxy();
+  await reloadProxy();
 }
 
 function removeRoute(projectId: number): void {
   if (!fs.existsSync(confFile(projectId))) return;
   fs.rmSync(confFile(projectId));
-  reloadProxy();
+  void reloadProxy();
 }
 
-function reloadProxy(): void {
+// nginx は HUP を受けると、読み直しを待たずに戻る。新しいワーカーが立ち上がり、前のワーカーが受け付けをやめる（is shutting down になるか、終わる）までは、
+// 新しい接続を前の振り分けで受けることがあるので、そこまで待つ（B-066）
+const PROXY_RELOAD_TIMEOUT_MS = 10_000;
+const proxyWorkers = (): string[] => docker(['exec', PROXY_CONTAINER, 'ps', '-o', 'pid,args']).split('\n')
+  .filter((l) => /nginx: worker process$/.test(l)).map((l) => l.trim().split(/\s+/)[0]);
+const reloaded = (before: string[]): boolean => {
+  const now = proxyWorkers();
+  return now.length > 0 && now.every((w) => !before.includes(w));
+};
+// 失敗しても投げない（振り分けを書いたことは取り消さず、ログに出す）
+async function reloadProxy(): Promise<void> {
   if (!PROXY_CONTAINER) return;
-  try { docker(['kill', '-s', 'HUP', PROXY_CONTAINER]); } catch (e) { logError('リバースプロキシに振り分けを読み直させる', e); }
+  try {
+    const before = proxyWorkers();
+    docker(['kill', '-s', 'HUP', PROXY_CONTAINER]);
+    for (const until = Date.now() + PROXY_RELOAD_TIMEOUT_MS; !reloaded(before); await new Promise((r) => setTimeout(r, 200))) {
+      if (Date.now() > until) throw new Error('新しいワーカーが立ち上がりません（振り分けの設定の誤りなど）');
+    }
+  } catch (e) { logError('リバースプロキシに振り分けを読み直させる', e); }
 }
 
 // ===== アーカイブ・削除（BR-27・BR-32） =====
