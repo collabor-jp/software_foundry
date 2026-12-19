@@ -887,6 +887,25 @@ test.describe('5. アプリ作成', () => {
 });
 
 test.describe('6. アプリ改善', () => {
+  test('AC-164 6. のリリースで「スキップ」を押し、確認のダイアログで「スキップする」と、1 件を選ぶ段階に戻ってリリース待ちに出る', async ({ page }) => {
+    test.setTimeout(180_000);
+    const { api, id } = await openAt(page, 6);
+    const imp = await improve(api, id, 'B-001');
+    await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+    await reviewAndTest(api, id, 0, 'release');
+    await page.reload();
+    await page.getByRole('button', { name: 'スキップ（次の修正に取り組む）' }).click();
+    const d = page.getByRole('dialog', { name: 'リリースのスキップ' });
+    await expect(d).toContainText('この修正はリリースせず、次のリリースでまとめて出します。次のリリースの前に、レビューとテストをもう一度します。');
+    await d.getByRole('button', { name: 'やめる' }).click();
+    await expect(d).toHaveCount(0);
+    await page.getByRole('button', { name: 'スキップ（次の修正に取り組む）' }).click();
+    await d.getByRole('button', { name: 'スキップする' }).click();
+    await expect(page.getByTestId('pending')).toContainText('まだリリースしていない修正: B-001');
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('取り組む 1 件を選ぶ');
+    expect((await project(api, id)).releasedVersion).toBe('v1.0.0');
+  });
+
   test('AC-160 6. のレビューで対象を選べ、0 にすると始められない。セキュリティだけ・いまの修正だけで始めると SR の指摘だけ', async ({ page }) => {
     test.setTimeout(180_000);
     const { api, id } = await openAt(page, 6);

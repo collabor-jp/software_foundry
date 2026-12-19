@@ -1190,6 +1190,22 @@ export function createRelease(user: User, id: number, input: ReleaseInput = {}):
     throw e;
   }
 }
+// BR-40 6. のリリースを、デプロイする前だけスキップする。いまの修正はリリース待ちにし、次のリリースでまとめて出す（B-094）
+export function skipRelease(user: User, id: number): ProjectView {
+  const p = own(user, id);
+  atStage(p, 5);
+  if (p.step !== 6) throw rule(MSG.E23, ['リリースをスキップできるのは 6. アプリ改善だけです']);
+  if (currentRelease(p)) throw rule(MSG.E23, ['デプロイした後はスキップできません。確かめてリリースしてください']);
+  const done = data.find<Improvement>('improvements', { projectId: id }).filter((i) => i.status === 'built');
+  data.tx(() => {
+    for (const i of done) data.update('improvements', { id: i.id }, { status: 'pending' });
+    endTime(id, { step: 6 });
+    startTime(id, 6);
+    patch(p, { stage: 0, previewOpened: false, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false, failingAcceptance: 0 });
+  });
+  record(id, `リリースをスキップしました（${done.map((i) => i.backlogNo).join('・')} は次のリリースでまとめて出します）`);
+  return getProjectView(user, id);
+}
 export function releasesOf(user: User, id: number): ReleaseView[] {
   const p = getProject(user, id, false);
   return data.find<Release>('releases', { projectId: id }, 'id DESC').map((r) => releaseView(p, r));

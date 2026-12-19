@@ -148,6 +148,7 @@ api.get('/projects/:id/findings', h((u, req) => store.findingsOf(u, id(req))));
 api.post('/projects/:id/findings/apply', h((u, req) => store.applyFindings(u, id(req), req.body?.kind, req.body?.actions)));
 api.get('/projects/:id/releases', h((u, req) => store.releasesOf(u, id(req))));
 api.post('/projects/:id/releases', h((u, req) => store.createRelease(u, id(req), req.body ?? {})));
+api.post('/projects/:id/releases/skip', h((u, req) => store.skipRelease(u, id(req))));
 api.get('/projects/:id/deploy-targets', h((u, req) => store.deployOptions(u, id(req))));
 api.post('/projects/:id/releases/:releaseId/opened', h((u, req) => store.markOpened(u, id(req), id(req, 'releaseId')))); // BR-15
 api.put('/projects/:id/releases/:releaseId/check', h((u, req) => store.checkRelease(u, id(req), id(req, 'releaseId'), req.body ?? {})));

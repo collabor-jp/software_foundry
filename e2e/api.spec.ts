@@ -455,6 +455,32 @@ test('AC-163 6. で版の番号を v2.0.0 にしてリリースすると v2.0.0�
   expect(await project(api, id)).toMatchObject({ releasedVersion: 'v2.0.0', nextVersion: 'v2.1.0' });
 });
 
+test('AC-164 6. のリリースをデプロイする前にスキップすると、1 件を選ぶ段階に戻って修正はリリース待ちになる。デプロイした後と 5. では 422', async () => {
+  test.setTimeout(300_000);
+  const api = await login('sato');
+  const five = await driveTo(api, 'release');
+  expect((await api.post(`api/projects/${five}/releases/skip`)).status()).toBe(422);
+  const id = await toReview6(api);
+  await reviewAndTest(api, id, 0, 'release');
+  const before = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`))).length;
+  const after = await json<ProjectView>(await api.post(`api/projects/${id}/releases/skip`));
+  expect(after).toMatchObject({ step: 6, stage: 0, pendingCount: 1, releasedVersion: 'v1.0.0', nextVersion: 'v1.1.0' });
+  expect((await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`))).length).toBe(before);
+  // 次の修正を作ってリリースすると、スキップした B-001 もまとめて出る
+  const imp = await improve(api, id, 'B-002');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, id, 0, 'release');
+  const rel = await deploy(api, id);
+  expect((await api.post(`api/projects/${id}/releases/skip`)).status()).toBe(422); // デプロイした後
+  await json(await api.post(`api/projects/${id}/releases/${rel.id}/opened`));
+  await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } }));
+  const p = await json<ProjectView>(await api.post(`api/projects/${id}/advance`));
+  expect(p).toMatchObject({ releasedVersion: 'v1.1.0', pendingCount: 0 });
+  const items = (await json<BacklogView>(await api.get(`api/projects/${id}/backlog`))).items.map((b) => b.no);
+  expect(items).not.toContain('B-001');
+  expect(items).not.toContain('B-002');
+});
+
 test('AC-138 公開中のアプリのログは作った人と管理者が読め、ほかの業務担当者には 404。中身はコンソールに出さない', async () => {
   test.setTimeout(180_000);
   const api = await login('sato');
