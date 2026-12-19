@@ -51,7 +51,7 @@ flowchart LR
   - データのフォルダ（`/opt/factory/data`）は、ホストと同じパスでマウントする。隔離とプレビューのコンテナに渡す `-v 作業場所:/work` のパスは、ホストの Docker が読むため
   - 止まったら Docker が起動し直す（`restart: unless-stopped`）。ログは Docker の `awslogs` で CloudWatch Logs に送る
 - パスとリバースプロキシ（B-056）: 社内の ALB は、1 つの社内のホスト名・1 つの HTTPS 443 のリスナーを、アプリごとのパスで分けて共有し、パスをそのまま転送する。ファクトリーには `/factory` と `/factory/*` のルールを 1 つだけ申請し、EC2 の 80 番に送る
-  - EC2 の上では、リバースプロキシ（nginx）のコンテナが 80 番で受け、`/factory/` をバックエンド（`127.0.0.1:3001`）に送る。`/factory` は `/factory/` に移し、ほかのパスは 404 を返す。作ったアプリへの振り分け（`/factory/apps/<公開する URL の名前>/` と、アプリのために取ったパス）は、ファクトリーがデプロイのときに書く（下の「作ったアプリの公開」。B-039）。ファクトリーを更新して起動し直しても、リバースプロキシとその下のアプリは止まらない
+  - EC2 の上では、リバースプロキシ（nginx）のコンテナが 80 番で受け、`/factory/` をバックエンド（`127.0.0.1:3001`）に送る。`/factory` は `/factory/` に移し、ほかのパスは 404 を返す。作ったアプリへの振り分け（`/factory/apps/<公開する URL の名前>/`）は、ファクトリーがデプロイのときに書く（下の「作ったアプリの公開」。B-039）。ファクトリーを更新して起動し直しても、リバースプロキシとその下のアプリは止まらない
   - イメージは `infra/proxy.Dockerfile`（nginx の公式のイメージに `infra/nginx.conf` を入れたもの）で作り、ファクトリー・隔離のコンテナと同じように ECR に置いて、`.env` の `PROXY_IMAGE` にダイジェストで書く。ネットワークはホストと同じ（`network_mode: host`）
   - バックエンドは、環境変数 `BASE_PATH`（`/factory`）の下で、画面・API・プレビュー・プロトタイプを出す。AWS の環境でも `127.0.0.1` で待ち受け、リバースプロキシからだけ受ける。ログインのクッキーの Path は `BASE_PATH`。`/factory/api/health` はログインなしで 200 を返す（ファクトリーが動いているかを確かめる）。ALB のヘルスチェックは、リバースプロキシが自分で 200 を返す `/factory/__proxy/health`（`location =` の完全一致なので、ファクトリーへの振り分けとぶつからない）。ファクトリーを更新しているあいだも、公開中のアプリは動いているので、ターゲットを unhealthy にしないため。ファクトリーだけが止まったことは ALB では検知しない（B-059）
   - 開発のパソコンでは、リバースプロキシを使わず、Vite が `/factory/` で画面を出し、`/factory/api` と `/factory/preview` をバックエンドに転送する（`http://localhost:5173/factory/`）。本番と同じパスで確かめるため
@@ -89,9 +89,9 @@ flowchart LR
 - 作ったアプリの公開（リリース。B-039）: 「デプロイする」で、作ったアプリをファクトリーの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する。検証を挟まず本番に直接出す（検証はプレビューが受け持つ）
   - イメージを作る: 作業場所の `app/` を、`node_modules/` と `data/` を除いて `data/builds/p{id}/` に写し、ベースのイメージ（`APP_BASE_IMAGE`。Node の小さなイメージ。AWS の環境では ECR に写したもの）のコンテナを隔離のネットワーク `factory-sandbox` で起動して、そこで `npm ci`（なければ `npm install`）を流す（プレビューと同じ依存関係を、ベースのイメージと同じ OS で入れる）。続けて、ファクトリーが決めた Dockerfile（`FROM APP_BASE_IMAGE`・写したフォルダを `/app` に入れる・`USER node`・`npm start`）で `docker build` する（ビルドの中では外に出ない）
   - ECR に置く: `{APP_REPOSITORY}:{publicName}-{version}` のタグで push する。ECR にログインするトークンは `@aws-sdk/client-ecr` の `GetAuthorizationToken` で取る。`INFRA_MODE=local` では push せず、ローカルのイメージのタグにする
-  - 名前を変えたとき（BR-15。B-061）: 入れ替える前にコンテナを消し、データのフォルダ `data/apps/{前の名前}/` を `data/apps/{新しい名前}/` に移す（新しい名前のフォルダがもうあれば、何も変えずに MSG-E50）。新しい版が起動しなければ、フォルダを戻し、前の版のイメージを前の名前・パスで起動し直す。パスだけを変えたときは、イメージを作り直さなくても `BASE_PATH` で変わるが、版と一緒に変えるのでいつも作る
+  - 名前とパスを決める（BR-34。B-097）: 初めてデプロイするときに、ファクトリーが `publicName` と `publicPath`（`/factory/apps/{publicName}`）を決めて持つ。その後のデプロイでは変えない
   - 入れ替える: コンテナ `{CONTAINER_PREFIX}-app-p{id}` を、新しいイメージで起動し直す。待ち受けの番号は `PORT`（3000）、パスは `BASE_PATH`（`publicPath`）。ホストの `127.0.0.1:{APP_PORT_BASE + プロジェクト ID}`（`APP_PORT_BASE` の既定は 4000。テストは 14000。B-077）にだけ公開し、作ったアプリのデータ `data/apps/{publicName}/` をコンテナの `/app/data` にマウントする（作ったアプリの決まり「書くデータは app/data/ に置く」のまま、版をまたいで残る）。メモリ 512MB・CPU 1 つまで、ネットワークは `factory-sandbox`、`--restart unless-stopped`（ファクトリーやホストを起動し直しても動く）。`INFRA_MODE=aws` では、ログを Docker の `awslogs` で CloudWatch Logs のロググループ `factory-apps`（30 日残す）のストリーム `factory-app-p{id}` に送る（`INFRA_MODE=local` は Docker の既定のまま）。180 秒のうちに応答しなければ、前の版のイメージで起動し直し、MSG-E50 を返す（コンテナのログの最後はコンソールに出す）
-  - 振り分ける: ファクトリーが、リバースプロキシに読ませるフォルダ（`data/proxy/`。リバースプロキシのコンテナの `/etc/nginx/apps/`）に `p{id}.conf`（`location {publicPath}/` を `127.0.0.1:{APP_PORT_BASE + ID}` に送る。`{publicPath}` は `{publicPath}/` に移す。`previousPath` があれば、`{previousPath}` とその下を、続きのパスと問い合わせの文字列をつけたまま `{publicPath}/` の下に 302 で転送する。301 にしないのは、ブラウザが覚えてしまい、後で前のパスに戻したときに転送がめぐるため。B-061）を書き、`docker kill -s HUP {PROXY_CONTAINER}` で読み直させる。nginx は読み直しを待たずに戻り、前のワーカーが受け付けをやめるまでは新しい接続を前の振り分けで受けることがあるので、HUP の前のワーカーの PID を控え、受け付けているワーカーがすべて新しいものに替わるまで（最長 10 秒）待ってからデプロイを終える。立ち上がらなければ（振り分けの設定の誤りなど）、ログに出す（B-066）。`PROXY_CONTAINER` がないとき（`npm run dev`）は振り分けを書かず、公開した URL は `http://localhost:{APP_PORT_BASE + ID}{publicPath}/` にする（作ったアプリは `BASE_PATH` の下で動くので、中継なしで開ける）
+  - 振り分ける: ファクトリーが、リバースプロキシに読ませるフォルダ（`data/proxy/`。リバースプロキシのコンテナの `/etc/nginx/apps/`）に `p{id}.conf`（`location {publicPath}/` を `127.0.0.1:{APP_PORT_BASE + ID}` に送る。`{publicPath}` は `{publicPath}/` に移す）を書き、`docker kill -s HUP {PROXY_CONTAINER}` で読み直させる。nginx は読み直しを待たずに戻り、前のワーカーが受け付けをやめるまでは新しい接続を前の振り分けで受けることがあるので、HUP の前のワーカーの PID を控え、受け付けているワーカーがすべて新しいものに替わるまで（最長 10 秒）待ってからデプロイを終える。立ち上がらなければ（振り分けの設定の誤りなど）、ログに出す（B-066）。`PROXY_CONTAINER` がないとき（`npm run dev`）は振り分けを書かず、公開した URL は `http://localhost:{APP_PORT_BASE + ID}{publicPath}/` にする（作ったアプリは `BASE_PATH` の下で動くので、中継なしで開ける）
   - 振り分けで守ること（`docs/security.md` 7.1.）: 作ったアプリに送る `Cookie` からファクトリーのログインのクッキー（`factory_session`）を外す。作ったアプリの応答から `Service-Worker-Allowed`・`Clear-Site-Data` を外し、`Set-Cookie` の Path を `{publicPath}/` に書き換える（プレビューの中継と同じ）。ファクトリーのログインは確かめない（社内のネットワークから誰でも届く。利用者の答え 2026-12-19）
   - アーカイブ・削除（BR-27・BR-32）: アーカイブで `docker stop`、戻すと `docker start`。削除では、コンテナと振り分けを消し、データのフォルダの名前を変えて残す（`docs/design-data-model.md` 4.4.）。ECR のイメージは消さない。履歴から戻しても、公開中のアプリは変えない（次のデプロイで入れ替わる）
   - コンテナの状態はデータベースに持たず、Docker から読む。版は `releases.imageTag` に持つ
@@ -243,7 +243,7 @@ sequenceDiagram
 | 61 | `POST /api/projects/:id/archive` | アーカイブする（BR-27。B-003。パスワードは求めない。B-075） | — | 204 | 403（管理者）・404・409 |
 | 62 | `POST /api/projects/:id/restore` | アーカイブから戻す（BR-27。B-003） | — | 200 `ProjectCard` | 403・404 |
 | 67 | `DELETE /api/projects/:id` | アーカイブしたプロジェクトを削除する。GitHub のリポジトリは名前を変えて残す（BR-32。B-051） | `ReauthInput`（BR-33） | 204 | 403（管理者）・404・409（アーカイブしていない・AI の処理中）・422（パスワード）・502（リポジトリの名前を変えられない） |
-| 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名と、進め方・前もって入れる値（`auto`。1. でだけ。FR-113。B-058） | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
+| 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名と、実行モード・事前設定（`auto`。1. でだけ。FR-113。B-058・B-097） | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
 | 72 | `POST /api/projects/:id/auto/stop` | 自動モードを止める。処理が動いていれば `stopping` にし、その処理が終わったら止める（FR-114。B-058） | — | 200 `ProjectView` | 403・422（自動モードで進めていない） |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
 | 73 | `PUT /api/projects/:id/stage/current` | 1. の「前へ」「次へ」で、いまの段階（0〜2。自動モードのときは 0〜3）を記録する。先へ進む条件（BR-05）を満たさなければ断る（B-072・B-076・B-082） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422（MSG-E52） |
@@ -284,7 +284,7 @@ sequenceDiagram
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
 | 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
 | 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
-| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。失敗したら前の版のまま。処理の結果に MSG-E50） | `ReleaseInput` | 202 `JobRef` | 400・403・409・422 |
+| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。失敗したら前の版のまま。処理の結果に MSG-E50） | — | 202 `JobRef` | 400・403・409・422 |
 | 42 | `POST /api/projects/:id/releases/:releaseId/opened` | 公開した URL を開いたことを記録する（BR-15。B-039） | — | 200 `ReleaseView` | 403・404 |
 | 43 | `PUT /api/projects/:id/releases/:releaseId/check` | 確かめた・通らない受け入れ条件を確かめた | `ReleaseCheckInput` | 200 `ReleaseView` | 403・422 |
 | 44 | `GET /api/projects/:id/backlog` | バックログとリリース待ちの修正 | — | 200 `BacklogView` | 404 |
@@ -301,9 +301,6 @@ sequenceDiagram
 | 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ）。Anthropic で接続できたときは、`GET /v1/models` で取ったモデルの ID の一覧を `models` に入れる（取れなければ入れない。B-087） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
-| 68 | `GET /api/admin/app-paths` | アプリのパスの一覧（FR-110。B-039） | — | 200 `AppPathView[]` | 403 |
-| 69 | `POST /api/admin/app-paths` | アプリのパスを登録する（BR-35） | `AppPathInput`（`password` を含む。BR-33） | 201 `AppPathView` | 400・403・404（プロジェクト）・422 |
-| 70 | `DELETE /api/admin/app-paths/:pathId` | アプリのパスを解除する（BR-35） | `ReauthInput`（BR-33） | 204 | 403・404・409（公開中のアプリが使っている）・422（パスワード） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
 | 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10） | — | 200 `ConsoleLine[]` | 403 |
 

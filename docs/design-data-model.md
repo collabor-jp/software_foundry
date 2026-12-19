@@ -42,7 +42,6 @@ erDiagram
 | 処理の細かい内容 | `job_events` | `JobEvent` | トランザクション | 読む・追加 | 0 |
 | 指摘 | `findings` | `Finding` | トランザクション | 読む・追加・更新 | 6 |
 | リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
-| アプリのパス | `app_paths` | `AppPath` | マスタ | 読む・追加・削除（管理者。BR-35） | 0 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
 | AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | 1 |
 
@@ -98,12 +97,12 @@ erDiagram
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
 | プロジェクト ID | `id` | 整数 | 必須 | 主キー。最大値 + 1 | 1 |
-| プロジェクト名 | `folder` | 文字列 | 任意（チェックの前は空でよい） | 半角英数字と `_`・`-`。空でなければ一意（BR-03） | equipment_inventory |
+| プロジェクト名 | `folder` | 文字列 | 任意（チェックの前は空でよい） | 英字で始まる 3〜30 文字の半角英数字と `_`・`-`（B-097 より前のプロジェクトは半角英数字と `_`・`-` のまま。形はバックエンドで確かめ、テーブルの制約は変えない）。空でなければ一意（BR-03） | equipment_inventory |
 | アプリ名 | `appName` | 文字列 | 任意（同上） | `\ / : * ? " < > |` を含めない（BR-04） | 備品管理アプリ |
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
 | 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
-| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 進め方・3 前もって入れる値（B-082。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す） | 1 |
+| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 実行モード・3 事前設定（B-082・B-097。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
@@ -113,14 +112,13 @@ erDiagram
 | いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
-| 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに入る。デプロイするときに変えられ、変えるとデータのフォルダを移す（BR-15。B-061）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
-| 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入る。デプロイするときに変えられる（BR-15。B-061）。`/factory/apps/{publicName}` か、`app_paths` のそのプロジェクトのパス。末尾の `/` は付けない。空でなければ、ほかのプロジェクトの `publicPath`・`previousPath` と重ならない（BR-34）（B-039） | /kintai |
-| 転送している前のパス | `previousPath` | 文字列 | 任意 | デプロイで `publicPath` を変えると、変える前の値が入り、次に変えるまで、リバースプロキシがそこから `publicPath` に転送する（BR-15。B-061）。その `app_paths` を管理者が解除すると空にする（BR-35）。末尾の `/` は付けない | /factory/apps/kintai-shukei |
+| 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに、ファクトリーが決めて入れ、その後は変えない（BR-34。B-097）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
+| 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、その後は変えない。`/factory/apps/{publicName}`（B-097 より前に、管理者が登録したパスでデプロイしたプロジェクトは、そのパスのまま）。末尾の `/` は付けない。空でなければ一意（BR-34）（B-039） | /factory/apps/kintai-shukei |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
 | 自動モード | `autoMode` | 真偽 | 必須 | 既定 0。1. でだけ変えられる。変えるとチェック済みを外す（FR-113・BR-05。B-058） | 1 |
-| 前もって入れた値 | `autoInputs` | JSON | 任意 | 自動モードで 1. に入れた `{ density, designSystem, publicName, publicPath }`（`publicPath` は既定のパスなら空文字）。デプロイするまで `publicName`・`publicPath` の列には入れない（その列は、デプロイしたことを表すため）。履歴の `snapshot` には入れない（B-058） | {"density":"std","designSystem":"spindle","publicName":"equipment","publicPath":""} |
+| 事前設定 | `autoInputs` | JSON | 任意 | 自動モードで 1. の段階「事前設定」に入れた `{ density }`。B-097 より前に入れた `designSystem`・`publicName`・`publicPath` は読まない。履歴の `snapshot` には入れない（B-058・B-097） | {"density":"std"} |
 | 自動モードの状態 | `autoStatus` | 文字列 | 任意 | 空（始めていない）・`running`（進めている）・`waiting`（質問の答えを待っている）・`stopping`（止めるように頼まれ、いまの処理の終わりを待っている）・`stopped`（止めた）・`done`（デプロイまで進めた）。履歴の `snapshot` には入れない（FR-114。B-058） | running |
 | 自動モードを止めた理由 | `autoReason` | 文字列 | 任意 | `stopped` のときの理由（`docs/design-features.md` の SC-02） | 止めるように頼まれました |
 | アーカイブした日時 | `archivedAt` | 日時 | 任意 | 空ならアーカイブしていない。空でなければ、一覧には「アーカイブしたプロジェクトを表示」のときだけ出し、開けない（BR-27。B-003・B-051） | 2026-12-18T10:20:00+09:00 |
@@ -264,18 +262,6 @@ erDiagram
 | 通らない受け入れ条件を確かめた | `acceptanceAck` | 真偽 | 必須 | BR-13 | 0 |
 | リリースした日時 | `releasedAt` | 日時 | 任意 | — | 2026-12-17T15:00:00+09:00 |
 
-### アプリのパス（app_paths）
-
-管理者が登録した、IT 部門に申請して取ったパス（FR-110・BR-35。B-039）。
-
-| 列名 | キー | 型 | 必須 | 制約 | 例 |
-|---|---|---|---|---|---|
-| アプリのパス ID | `id` | 整数 | 必須 | 主キー | 1 |
-| パス | `path` | 文字列 | 必須 | `/` で始まる英小文字・数字・`-` の 1 階層（2〜30 文字。末尾の `/` は付けない）。`/factory` とその下は不可。一意（BR-35） | /kintai |
-| プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 4 |
-| 登録した人 | `createdBy` | 整数 | 必須 | 外部キー → users（管理者） | 1 |
-| 登録した日時 | `createdAt` | 日時 | 必須 | — | 2026-12-19T10:00:00+09:00 |
-
 ### 改善（improvements）
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
@@ -305,6 +291,8 @@ erDiagram
 | 確かめて失敗した理由 | `verifyError` | 文字列 | 任意 | 自動の確かめ（起動・AI の処理の失敗の後）か「接続を確かめる」で失敗したときの理由。API キーを入れない | HTTP 401 |
 
 B-076 で持っていた、プロジェクトの生成 AI の接続（`project_ai_settings`）は、B-082 でなくした。バックエンドを起動したときに、テーブルが残っていれば、`own` の行の API キーのシークレット（`factory/ai/p{projectId}`）を消してから、テーブルを消す。
+
+B-039・B-061 で持っていた、管理者が登録したアプリのパス（`app_paths`）と、転送している前のパス（`projects.previous_path`）は、B-097 でなくした。バックエンドを起動したときに、残っていればテーブルと列を消す（リバースプロキシの振り分けに残った前のパスからの転送は、そのプロジェクトの次のデプロイで消える）。
 
 ### テーブルの作成
 
@@ -498,14 +486,6 @@ CREATE TABLE releases (
   CHECK (checked = 0 OR opened = 1)
 );
 
-CREATE TABLE app_paths (
-  id INTEGER PRIMARY KEY,
-  path TEXT NOT NULL UNIQUE CHECK (path GLOB '/[a-z0-9]*' AND substr(path, 2) NOT GLOB '*[^a-z0-9-]*' AND length(path) BETWEEN 3 AND 31 AND path <> '/factory'),
-  project_id INTEGER NOT NULL REFERENCES projects(id),
-  created_by INTEGER NOT NULL REFERENCES users(id),
-  created_at TEXT NOT NULL
-);
-
 CREATE TABLE ai_settings (
   target TEXT PRIMARY KEY CHECK (target = 'factory'),
   provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')),
@@ -547,12 +527,12 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
-  publicName: string | null; publicPath: string | null; previousPath: string | null;
+  publicName: string | null; publicPath: string | null;
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
 }
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
-export interface AutoInputs { density: Density; designSystem: DesignSystem | null; publicName: string; publicPath: string; } // publicPath は既定のパスなら空文字
+export interface AutoInputs { density: Density; } // 事前設定（B-097）
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
@@ -566,7 +546,6 @@ export interface JobResult { error?: string; proposal?: ProposalView; [key: stri
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
-export interface AppPath { id: number; path: string; projectId: number; createdBy: number; createdAt: string; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
 export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; model: string; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
@@ -577,13 +556,11 @@ export interface ProjectCard { id: number; folder: string; appName: string; phas
 export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前。repoName: GitHub のリポジトリ名（作った後）、appUrl: 公開中のアプリの URL（デプロイの後）、appDataName: 作ったアプリのデータのフォルダの名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
 export interface ReleaseView extends Release { checkLabel: string; failingAcceptance: FindingView[]; url: string | null; } // url は公開した URL（デプロイの後）
-export interface PublishChoices { publicName: string; publicPath: string; appsBase: string; paths: string[]; deployed: boolean; } // リリースの段階の欄の既定値と、公開するパスの選択肢（FR-81）。publicPath はいまのパス（既定のパスなら空）、appsBase は既定のパスの前の部分（/factory/apps/）、paths はそのプロジェクトに登録されたパス、deployed はデプロイしたことがある（B-061）
-export interface AppPathView extends AppPath { projectName: string; ownerName: string; inUse: boolean; forwarding: boolean; } // forwarding は前のパスとして転送している（B-061）
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
 export interface ProjectView extends Project {
   ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
-  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publish: PublishChoices; refs: ProjectRefs;
+  historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
@@ -614,7 +591,7 @@ export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 // ===== 画面から送る型（〇〇Input） =====
 export interface LoginInput { loginId: string; password: string; }
 export interface PasswordInput { currentPassword: string; newPassword: string; }
-export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 進め方と前もって入れる値（B-058）
+export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 実行モードと事前設定（B-058・B-097）
 export interface StageInput { next: 'review' | 'test' | 'release'; }
 export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
@@ -625,8 +602,6 @@ export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
-export interface ReleaseInput { publicName: string; publicPath: string; } // publicPath が空なら既定の /factory/apps/{publicName}
-export interface AppPathInput extends ReauthInput { path: string; projectId: number; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }
 export interface ImprovementInput { backlogNo: string; }
@@ -654,7 +629,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 
 書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
 
-プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分け（前のパスからの転送を含む。B-061）を消す。(3) では `app_paths` のそのプロジェクトの行も消す。ECR のイメージと、名前を変えたデータのフォルダは消さない。
+プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分けを消す。ECR のイメージと、名前を変えたデータのフォルダは消さない。
 
 データベースのバックアップと戻し方・引き継ぎ:
 
@@ -690,7 +665,8 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | いちばん時間がかかっているステップ（`slowestStep`） | 全プロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
 | 確かめる文（`checkLabel`） | 前にデプロイした版（`imageTag` があり `releasedAt` がある行）がなければ「公開した URL を開いて確かめた」、あれば「開いて、前の版のデータが残っていることを確かめた」 | SC-10 |
 | 公開した URL（`url`） | `PROXY_CONTAINER` があれば（AWS の環境・Compose のテスト）`{publicPath}/`、なければ（`npm run dev`）`http://localhost:{APP_PORT_BASE + プロジェクト ID}{publicPath}/` | SC-10 |
-| 公開する URL の名前の既定（`publish.publicName`） | `publicName` があればそれ、なければ自動モードで前もって入れた名前、それもなければプロジェクト名を英小文字にし、`_` を `-` にしたもの（B-058） | SC-10 |
+| 公開する URL の名前（デプロイの前） | `publicName` があればそれ。なければプロジェクト名を英小文字にし、`_` を `-` にしたもの。それが英小文字で始まる 3〜30 文字の英小文字・数字・`-` でないか、`app-数字` の形か、ほかのプロジェクトの `publicName` と重なるときは `app-{プロジェクト ID}`（BR-34。B-097） | SC-10 |
+| 公開する URL（`publishUrl`） | 上の名前のパス `/factory/apps/{名前}`（デプロイしたことがあれば `publicPath`）で、公開した URL（`url`）と同じ形にしたもの（B-097） | SC-10 |
 | 次の B 番号 | プロジェクトの `docs/backlog.md` と `findings.backlogNo`・`improvements.backlogNo` の最大番号 + 1（BR-17） | SC-11・SC-08・SC-09 |
 | 分類の名前（`categoryName`） | レビューの指摘で、番号が SR で始まれば「セキュリティレビュー」、それ以外は「コードレビュー」。テストの指摘は空（B-030） | SC-08 |
 | 説明を自動で出すか（`showIntro`） | 開いた人が作った人で、`introSeen` にいまのステップがない（BR-31） | SC-02 |

@@ -235,7 +235,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:baseline"><span style="flex-grow:1"><b style="color:#237B31">ガイド：</b>{{subDesc}}</span><button onClick="{{introAgain}}" style="background:none;border:none;padding:0;color:#237B31;text-decoration:underline;cursor:pointer;font-size:13px;white-space:nowrap">説明を見る</button></p>
 </sc-if>
 
-<!-- 1. 初期設定・情報入力（B-072・B-076・B-082。プロジェクト名・アプリ名 → アプリ原案・業務データ → 進め方 →（自動モードのときだけ）前もって入れる値 の段階） -->
+<!-- 1. 初期設定・情報入力（B-072・B-076・B-082。プロジェクト名・アプリ名 → アプリ原案・業務データ → 実行モード →（自動モードのときだけ）事前設定 の段階。B-097） -->
 <sc-if value="{{s1}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{s1Sub0}}" hint-placeholder-val="{{ true }}">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
@@ -284,23 +284,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 </sc-if>
-<!-- 進め方（B-058）。自動モードを選ぶと、段階「前もって入れる値」を足す（B-076） -->
+<!-- 実行モード（B-058）。自動モードを選ぶと、段階「事前設定」を足す（B-076・B-097） -->
 <sc-if value="{{s1Sub2}}" hint-placeholder-val="{{ false }}">
-<h3 style="font-size:15px;margin:0 0 8px">進め方</h3>
+<h3 style="font-size:15px;margin:0 0 8px">実行モード</h3>
 <div style="display:flex;gap:24px;font-size:14px">
 <label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="mode" checked="{{modeManual}}" onChange="{{pickManual}}">手動で進める</label>
 <label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="mode" checked="{{modeAuto}}" onChange="{{pickAuto}}">自動モード</label>
 </div>
 <div style="font-size:12px;color:#464D53;margin:6px 0 10px">自動モードでは、2. の質問と 4. の足りない業務の判断の質問に答えるほかは、デプロイして公開した URL が出るまで自動で進めます。プロトタイプ・要件定義書・実装計画は、後から履歴と画面で見直せます</div>
 </sc-if>
-<!-- 前もって入れる値（自動モードのときだけ。B-076） -->
+<!-- 事前設定（自動モードのときだけ。B-076。B-097 で密度だけにした） -->
 <sc-if value="{{s1Sub3}}" hint-placeholder-val="{{ false }}">
-<h3 style="font-size:15px;margin:0 0 8px">前もって入れる値</h3>
+<h3 style="font-size:15px;margin:0 0 8px">事前設定</h3>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>密度 <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>最小</option><option selected>標準</option><option>しっかり</option></select></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>作るアプリのデザインシステム <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>Apple Human Interface Guidelines</option><option>Google Material Design</option><option>デジタル庁 Design System</option><option selected>CyberAgent Spindle</option></select></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>公開する URL の名前 <span style="color:#D91C0B">必須</span></span><input value="equipment-inventory" style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><span style="font-weight:normal;font-size:12px;color:#464D53">英小文字で始まる 3〜30 文字の英小文字・数字・-</span></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>公開するパス <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>/factory/apps/equipment-inventory/</option></select></label>
 </div>
 </sc-if>
 <!-- B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ行の左端に置く -->
@@ -691,12 +688,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 段階: リリース（5. と 6. で共通） -->
 <sc-if value="{{showRelease}}" hint-placeholder-val="{{ false }}">
 <div style="font-size:13px;color:#464D53;margin-bottom:12px">版の番号 <b style="color:#08121A">{{nextVersion}}</b></div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">公開する URL の名前<input type="text" disabled="{{relLocked}}" defaultValue="{{P.id}}" placeholder="例: bihin" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">公開するパス<select disabled="{{relLocked}}" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;font-family:inherit;background:#FFFFFF"><option>/factory/apps/（公開する URL の名前）/</option><option>/kintai/（管理者が登録したパス）</option></select></label>
-</div>
+<div style="font-size:13px;color:#464D53;margin-bottom:14px">公開する URL <b style="color:#08121A">{{relUrl}}</b></div>
 <div style="font-size:12px;color:#464D53;margin:-6px 0 12px">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</div>
-<div style="font-size:12px;color:#464D53;margin:-6px 0 12px">名前かパスを変えると、作ったアプリのデータを新しい名前に移し、前の URL を開いた人を新しい URL に転送します（次に変えるまで）。</div>
 <sc-if value="{{relNotBuilt}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex;justify-content:flex-end"><sc-if value="{{relIsAws}}" hint-placeholder-val="{{ true }}"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">デプロイする</button></sc-if></div>
 </sc-if>
@@ -953,9 +946,9 @@ const STEPS = [
   {name:'アプリ改善', phase:2}
 ];
 const INTROS = [
-  {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入れます'],['アプリ原案・業務データ','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます'],['進め方','手動で進めるか自動モードかを選びます（自動モードでは、続けて後のステップで要る値を入れます）']], done:'「内容をチェックする ✓」が済み、進め方を選んだら'},
+  {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入れます'],['アプリ原案・業務データ','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます'],['実行モード','手動で進めるか自動モードかを選びます（自動モードでは、続けて事前設定で密度を選びます）']], done:'「内容をチェックする ✓」が済み、実行モードを選んだら'},
   {summary:'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。', flow:[['密度を選ぶ','聞く質問の数を「最小」「標準」「しっかり」から選びます'],['質問を確かめて更新する','これから聞く質問の一覧を確かめます'],['質問に答える','選択肢か文で答えます。決められないことは「未決事項にする」にできます']], done:'すべての質問に答えたら'},
-  {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['作るアプリのデザインシステム','画面の見た目の決まりを 4 つから選びます'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）'},
+  {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['作るアプリのデザインシステム','画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）'},
   {summary:'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。', flow:[['業務ルール','守る決まりを確かめます'],['機能要件','アプリでできることを確かめます'],['受け入れ条件','完成したと言える条件を確かめます'],['未決事項・【推測】','決めていないことと、AI が推測したことを確かめます']], done:'最後の「未決事項・【推測】」まで進んだら'},
   {summary:'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。', flow:[['実装計画','作る機能・作らないもの・未決事項の扱いを確かめます'],['アプリ作成','AI がアプリを作ります'],['動作確認','プレビューを開いて動きを確かめます'],['レビュー','AI がコードとセキュリティを確かめ、指摘を直します'],['テスト','AI がテストを作って流し、通らないところを直します'],['リリース','デプロイして、公開した URL を開いて確かめてからリリースします']], done:'公開した URL を確かめてリリースしたら'},
   {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選びます'],['計画を承認する','AI が出す直し方の計画を確かめます'],['作って確かめる','AI が直したものを、プレビューで確かめます'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選べます'},
@@ -1004,13 +997,13 @@ const ACCEPT = '受け入れテスト（いつも含める）';
 const CHOICES = ['修正','修正しない'];
 const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました'];
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
-const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務データ','進め方','前もって入れる値'],
+const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務データ','実行モード','事前設定'],
   ['密度を選ぶ','質問を確かめて更新する','質問に答える'],
   ['作るアプリのデザインシステム','プロトタイプの修正'],
   DOCS.map(d => d.title),
   ['実装計画','アプリ作成','動作確認','レビュー','テスト','リリース'],
   ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビュー','テスト','リリース']];
-const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。','進め方を選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、後のステップで要る値を入れます。','後のステップで要る値を入れ、「次のステップへ進む →」を押します。'],
+const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。','実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。','2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
@@ -1030,7 +1023,7 @@ function mdBlocks(t){
     return {text: plain(l), size: '13px', weight: 'normal', indent: '0', margin: '4px 0'};
   }).filter(Boolean);
 }
-function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:3, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:3, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:0, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:0, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -1128,7 +1121,7 @@ class Component extends DCLogic {
     const railSteps = STEPS.map((s, i) => { const v = stepView(i); return {mark:v.mark, title:v.num + '. ' + v.name, bg: i === P.cur ? '#298737' : v.numBg, fg: i === P.cur ? '#FFFFFF' : v.numFg}; });
 
     const fv = P.folder || '', nv = P.name || '';
-    const folderErr = !fv ? 'プロジェクト名を入れてください' : (!/^[A-Za-z0-9_-]+$/.test(fv) ? '半角英数字と _・- だけにしてください' : '');
+    const folderErr = !fv ? 'プロジェクト名を入れてください' : (!/^[A-Za-z][A-Za-z0-9_-]{2,29}$/.test(fv) ? '英字で始まる 3〜30 文字の半角英数字と _・- にしてください' : '');
     const nameErr = !nv.trim() ? 'アプリ名を入れてください' : (/[\\/:*?"<>|]/.test(nv) ? 'ファイル名に使えない文字（\\ / : * ? " < > |）が入っています' : '');
 
     const QS = P.questions.length ? P.questions : QBANK.slice(0, 3);
@@ -1185,7 +1178,7 @@ class Component extends DCLogic {
       subActive < 6 ? 'まだ進めません: ' + BUILD_MSG[1][subActive] : ''
     ][vs];
 
-    const SUBSV = vs === 0 && !P.auto ? SUBS[0].slice(0, 3) : SUBS[vs]; // B-076 前もって入れる値は自動モードのときだけ
+    const SUBSV = vs === 0 && !P.auto ? SUBS[0].slice(0, 3) : SUBS[vs]; // B-076 事前設定は自動モードのときだけ
     const stepperView = SUBSV.map((label, i) => {
       const done = i < subActive, on = i === subActive, last = i === SUBSV.length - 1;
       return {label, mark: done ? '✓' : String(i + 1), state: done ? '完了' : (on ? 'いま' : 'まだ'), ariaCurrent: on ? 'step' : 'false',
@@ -1328,7 +1321,7 @@ class Component extends DCLogic {
       setName: (e) => { const v = e.target.value; this.upd(p => { p.name = v; return p; }); },
       folderInvalid: folderErr ? 'true' : 'false', nameInvalid: nameErr ? 'true' : 'false',
       folderBorder: folderErr ? '#D91C0B' : '#B5B8BA', nameBorder: nameErr ? '#D91C0B' : '#B5B8BA',
-      folderHint: folderErr || '半角英数字と _・- のみ（空白・日本語は利用不可）', folderHintFg: folderErr ? '#D91C0B' : '#464D53',
+      folderHint: folderErr || '英字で始まる 3〜30 文字の半角英数字と _・- のみ（空白・日本語は利用不可）', folderHintFg: folderErr ? '#D91C0B' : '#464D53',
       nameHint: nameErr || '\\ / : * ? " < > | は含められません', nameHintFg: nameErr ? '#D91C0B' : '#464D53',
       hasData: P.hasData, hasFiles: P.hasData || P.drafts.length > 0, noFiles: !P.hasData && P.drafts.length === 0,
       dropFile: () => { this.upd(p => { p.hasData = true; return this.addHist(p, 'ファイルを置いた'); }); this.say('（画面イメージ）例のファイルを置きました'); },
@@ -1438,7 +1431,7 @@ class Component extends DCLogic {
         () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
       nextVersion: relVer,
       relNotBuilt: !P.rel.built[P.rel.tab], relBuilt: !!P.rel.built[P.rel.tab], relChecked: !!P.rel.checked[P.rel.tab],
-      relLocked: !!P.rel.built[P.rel.tab], relChkLocked: !(P.rel.opened && P.rel.opened[P.rel.tab]),
+      relChkLocked: !(P.rel.opened && P.rel.opened[P.rel.tab]),
       relIsAws: true,
       relCheckLabel: P.version ? '開いて、前の版のデータが残っていることを確かめた' : '公開した URL を開いて確かめた',
       relUrl: '/factory/apps/' + P.id + '/',

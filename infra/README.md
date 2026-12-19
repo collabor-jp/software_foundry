@@ -116,7 +116,6 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 - 止めるとき: `sudo docker compose down`（データは `FACTORY_DATA` に残る）
 - 確かめるとき: ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、プロジェクトの「プレビューを開く ↗」で作ったアプリの画面が出ること（AC-96）。リリースの段階で「デプロイする」を押し、「開く ↗」で `https://（社内のホスト名）/factory/apps/（公開する URL の名前）/` が出ること（AC-124。自動のテストは開発のパソコンで流す。`docs/implementation.md` の「テストの方針」）
 - 公開中のアプリは Compose の外のコンテナ（`factory-app-p番号`）で動き、`docker compose down` や、ファクトリーを新しい版にして起動し直しても止まらない（B-039）
-- アプリのために IT 部門に申請して取ったパス（例: `/kintai`）は、社内の ALB のルールで EC2 の 80 番に送ってもらい、管理者が画面の「設定」の「アプリのパス」で、使うプロジェクトに登録する（BR-35）
 
 ## 7. 社内の環境に出す（開発者）
 
