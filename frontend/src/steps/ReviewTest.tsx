@@ -14,6 +14,12 @@ function useFindings(p: StepProps['p'], kind: FindingKind) {
   return { list, load };
 }
 
+// 直した後の結果のピル（B-089）。修正済みは緑、修正できずは注意の色、修正しない（B-NNN）は灰色
+function ResultPill({ f }: { f: FindingView }) {
+  const color = f.action === 'skip' ? 'bg-divider text-sub' : f.result === '修正できず' ? 'bg-[#FFF6EB] text-warn-text' : 'bg-selected text-green';
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold ${color}`} data-testid="result-pill">{f.result}</span>;
+}
+
 // 指摘の表（番号・内容・理由・対処）。レビューとテストで共通
 function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }: StepProps & { kind: FindingKind; list: FindingView[]; load: () => Promise<void>; done: boolean; nextLabel: string; onNext: () => void }) {
   const { run } = useApp();
@@ -44,7 +50,7 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }:
                 <td>{f.text}</td>
                 <td className="text-sub">{f.why}</td>
                 <td>
-                  {f.result ? <span>{f.result}</span> : (
+                  {f.result ? <ResultPill f={f} /> : (
                     <div className="flex gap-1" role="radiogroup" aria-label={`${f.code} の対処`}>
                       {(['fix', 'skip'] as const).map((a) => (
                         <button key={a} type="button" role="radio" aria-checked={choose(f) === a} disabled={!f.editable || p.readOnly}
@@ -62,7 +68,7 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }:
           </tbody>
         </table>
       )}
-      <div className="mt-4 flex justify-end">
+      <div className="foot flex justify-end">
         {done ? <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button> : <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
       </div>
     </div>

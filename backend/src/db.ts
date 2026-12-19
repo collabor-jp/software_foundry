@@ -230,6 +230,10 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 // 処理数の列を足す（B-046）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'count')) db.exec('ALTER TABLE jobs ADD COLUMN count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0)');
+// 指摘の結果をピルの短い文にした（B-089）。前のデータベースの結果も書き換える
+db.exec(`UPDATE findings SET result = '修正済み' WHERE result = '直しました';
+  UPDATE findings SET result = '修正できず' WHERE result = '直せませんでした';
+  UPDATE findings SET result = '修正しない（' || backlog_no || '）' WHERE result = '修正しないことにしました（バックログに記録しました）' AND backlog_no IS NOT NULL`);
 
 // 「内容を確認」の ✓ をなくした（B-054）。前のデータベースからも列を消す
 if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).some((x) => x.name === 'checked')) db.exec('ALTER TABLE review_items DROP COLUMN checked');

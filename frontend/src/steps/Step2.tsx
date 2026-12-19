@@ -67,7 +67,7 @@ export function Step2({ p, reload }: StepProps) {
             <tr key={q.id}><td className="text-right">{q.no}</td><td><span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-bold text-sub">{q.category}</span></td><td>{q.text}</td></tr>
           ))}</tbody>
         </table>
-        <div className="mt-4 flex justify-between">
+        <div className="foot flex justify-between">
           <Button variant="gray" disabled={busy} onClick={() => choose(null)}>← 密度を選び直す</Button>
           <Button ai disabled={busy} onClick={start}>質問を開始する</Button>
         </div>

@@ -756,8 +756,8 @@ test.describe('5. アプリ作成', () => {
     await table.locator('tr[data-code="CR-5"]').getByRole('radio', { name: '修正しない' }).click();
     await page.getByRole('button', { name: '修正する' }).click();
     await modalGone(page);
-    await expect(table.locator('tr[data-code="SR-1"]')).toContainText('直しました');
-    await expect(table.locator('tr[data-code="CR-5"]')).toContainText('修正しないことにしました（バックログに記録しました）');
+    await expect(table.locator('tr[data-code="SR-1"]').getByTestId('result-pill')).toHaveText('修正済み');
+    await expect(table.locator('tr[data-code="CR-5"]').getByTestId('result-pill')).toHaveText(/^修正しない（B-\d+）$/);
     await page.getByRole('button', { name: '次へ' }).click();
     const fixed = page.getByTestId('quadrants').getByRole('checkbox', { checked: true });
     await expect(fixed).toHaveCount(2);
@@ -766,6 +766,25 @@ test.describe('5. アプリ作成', () => {
     await modalGone(page);
     await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3);
     await expect(page.getByTestId('findings-test').locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+  });
+
+  test('AC-153 指摘の表が枠より長いとき、見出しは枠の上端に、「修正する」の帯は枠の下端に見えたまま', async ({ page }) => {
+    await openAt(page, 'review');
+    await page.getByRole('button', { name: 'レビューを始める' }).click();
+    await modalGone(page);
+    await expect(page.getByTestId('findings-review').locator('tbody tr')).toHaveCount(3);
+    await page.setViewportSize({ width: 1280, height: 360 }); // 枠を低くして、表を枠より長くする
+    const frame = page.locator('.pj');
+    const th = page.getByTestId('findings-review').locator('thead th').first();
+    const fix = page.getByRole('button', { name: '修正する' });
+    const box = (await frame.boundingBox())!;
+    // 一番上では、帯は枠の下端に止まっている
+    await expect(fix).toBeInViewport();
+    expect((await fix.boundingBox())!.y + 40).toBeLessThanOrEqual(box.y + box.height);
+    // 一番下までスクロールしても、見出しは枠の上端（余白で下がらず、上に行が透けない）
+    await frame.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect.poll(async () => Math.round((await th.boundingBox())!.y - box.y)).toBeLessThanOrEqual(1);
+    await expect(fix).toBeInViewport();
   });
 
   test('AC-12 受け入れ条件が 1 つ通らないと、注意と条件が出て、確かめるまで進めない', async ({ page }) => {

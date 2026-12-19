@@ -137,7 +137,7 @@ for (const sp of seed.projects) {
     insert('step_times', { projectId: id, step: 5, startedAt: stepStart });
     continue;
   }
-  for (const f of find<{ id: number }>('findings', { projectId: id })) update('findings', { id: f.id }, { result: '直しました' });
+  for (const f of find<{ id: number }>('findings', { projectId: id })) update('findings', { id: f.id }, { result: '修正済み' });
   // 初版 v1.0.0 と改善 v1.1.0 をデプロイしてリリースした状態にする（コンテナは起動しない。次に「デプロイする」と起動する。B-039）
   const publicName = sp.folder.toLowerCase().replace(/_/g, '-');
   update('projects', { id }, { publicName, publicPath: `${BASE_PATH}/apps/${publicName}` });

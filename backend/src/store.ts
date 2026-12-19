@@ -175,7 +175,7 @@ function canAdvance(p: Project): boolean {
 function releaseView(p: Project, r: Release): ReleaseView {
   // FR-84 前にデプロイしてリリースした版があれば、前の版のデータが残っていることも確かめる（B-039 より前の配布版は数えない）
   const deployedBefore = data.find<Release>('releases', { projectId: p.id }).some((x) => x.id < r.id && x.releasedAt && x.imageTag);
-  const failing = roundFindings(p, 'test').filter((f) => f.isAcceptance && f.result === '直せませんでした').map((f) => ({ ...f, editable: false, categoryName: categoryOf(f) }));
+  const failing = roundFindings(p, 'test').filter((f) => f.isAcceptance && f.result === '修正できず').map((f) => ({ ...f, editable: false, categoryName: categoryOf(f) }));
   return { ...r, failingAcceptance: failing, url: r.imageTag ? urlOf(p) : null,
     checkLabel: deployedBefore ? '開いて、前の版のデータが残っていることを確かめた' : '公開した URL を開いて確かめた' };
 }
@@ -961,8 +961,8 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
         if (chosen.get(f.id) === 'skip') {
           const no = nextBacklogNo(id);
           ws.addBacklog(id, no, `${f.code} ${f.text}（${kind === 'review' ? 'レビュー' : 'テスト'}で修正しないことにした）`);
-          data.update('findings', { id: f.id }, { action: 'skip', result: '修正しないことにしました（バックログに記録しました）', backlogNo: no });
-        } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(key(f.code)) ? '直せませんでした' : '直しました' });
+          data.update('findings', { id: f.id }, { action: 'skip', result: `修正しない（${no}）`, backlogNo: no });
+        } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(key(f.code)) ? '修正できず' : '修正済み' });
       }
       if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(key(f.code))).length }); // BR-13
       record(id, `${kind === 'review' ? 'レビューの指摘' : 'テストの結果'}を対処しました`);

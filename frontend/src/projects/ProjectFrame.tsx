@@ -123,7 +123,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
           <Manage p={p} reload={reload} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
         ) : (
           <>
-            <div className="flex-1 overflow-auto p-6">
+            <div className="pj flex-1 overflow-auto p-6">
               {p.readOnly && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="readonly">読むだけで開いています（作った人: {p.ownerName}）</div>}
               {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, 3) : p.stage} /></div>}
               <AutoNotice p={p} reload={reload} />

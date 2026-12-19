@@ -165,7 +165,7 @@ test('AC-144 テストの結果の表は、JUnit XML で通らなかったケー
   expect(f.filter((x) => x.kind === 'test' && x.isAcceptance).every((x) => !x.editable)).toBe(true); // BR-11
 });
 
-test('AC-145 修正の後に流し直した XML で、まだ通らない受け入れ条件は「直せませんでした」になり、リリースの段階に出る', async () => {
+test('AC-145 修正の後に流し直した XML で、まだ通らない受け入れ条件は「修正できず」になり、リリースの段階に出る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 'test');
   await json(await api.post('api/test/fake', { data: { failingAfterFix: 1 } }));
@@ -176,7 +176,7 @@ test('AC-145 修正の後に流し直した XML で、まだ通らない受け�
     await json(await api.post('api/test/fake', { data: { failingAfterFix: 0 } }));
   }
   const f = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
-  expect(testRows(f).map(([code, , , result]) => [code, result])).toEqual([['AC-01', '直せませんでした'], ['ST-1', '直しました'], ['AC-03', '直しました']]);
+  expect(testRows(f).map(([code, , , result]) => [code, result])).toEqual([['AC-01', '修正できず'], ['ST-1', '修正済み'], ['AC-03', '修正済み']]);
   expect((await project(api, id)).failingAcceptance).toBe(1); // BR-13
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));
   expect((await deploy(api, id)).failingAcceptance.map((x) => x.code)).toEqual(['AC-01']);
