@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, UsageView, UserCreated } from '../shared/types';
+import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, DeployOption, DeployTargetView, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
 import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
 
@@ -309,6 +309,79 @@ test('AC-124 デプロイすると URL で作ったアプリが応答し、2 回
   expect(v2.checkLabel).toBe('開いて、前の版のデータが残っていることを確かめた');
   expect(await (await fetch(`${url}count`)).text()).toBe('2');
   expect(fs.readFileSync(path.join(TEST_DIR, 'apps', publicNameOf(id), 'count.txt'), 'utf8')).toBe('2');
+});
+
+// B-091 デプロイ先は全部のテストで共有するので、テストごとに重ならないパスにする
+const freshPath = (tag: string) => `/${tag}-${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+
+test('AC-157 管理者はデプロイ先を登録でき、業務担当者は 403。形に合わないパスは 400、同じパスの 2 回目は 422', async () => {
+  const admin = await login('yamamoto');
+  const member = await login('sato');
+  const at = freshPath('kashidashi');
+  const created = await json<DeployTargetView>(await admin.post('api/admin/deploy-targets', { data: { name: '貸し出し管理', path: at, password: PASSWORD } }), 201);
+  expect(created).toMatchObject({ name: '貸し出し管理', path: at, usedBy: null });
+  expect((await json<DeployTargetView[]>(await admin.get('api/admin/deploy-targets'))).map((t) => t.path)).toContain(at);
+  expect((await member.post('api/admin/deploy-targets', { data: { name: 'x', path: freshPath('m'), password: PASSWORD } })).status()).toBe(403);
+  expect((await member.get('api/admin/deploy-targets')).status()).toBe(403);
+  for (const bad of ['/factory/apps/x', '/factory', 'Kashidashi', '/a b', '/Kashidashi']) {
+    expect((await admin.post('api/admin/deploy-targets', { data: { name: 'x', path: bad, password: PASSWORD } })).status(), bad).toBe(400);
+  }
+  const dup = await admin.post('api/admin/deploy-targets', { data: { name: '別', path: at, password: PASSWORD } });
+  expect(dup.status()).toBe(422);
+  // BR-33 パスワードを入れ直す
+  expect((await admin.post('api/admin/deploy-targets', { data: { name: 'x', path: freshPath('pw'), password: 'wrong' } })).status()).toBe(422);
+  expect((await admin.delete(`api/admin/deploy-targets/${created.id}`, { data: { password: PASSWORD } })).status()).toBe(204);
+});
+
+test('AC-158 6. で登録したデプロイ先を選んでデプロイすると、そのパスで応答し、前の版のデータが残り、前のパスでは応答しない', async () => {
+  test.setTimeout(240_000);
+  const admin = await login('yamamoto');
+  const api = await login('sato');
+  const at = freshPath('kashidashi');
+  const t = await json<DeployTargetView>(await admin.post('api/admin/deploy-targets', { data: { name: '貸し出し管理', path: at, password: PASSWORD } }), 201);
+  const id = await driveTo(api, 6);
+  const before = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
+  expect(await (await fetch(`${before}count`)).text()).toBe('1');
+  const imp = await improve(api, id, 'B-001');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, id, 0, 'release');
+  const options = await json<DeployOption[]>(await api.get(`api/projects/${id}/deploy-targets`));
+  expect(options.find((o) => o.current)?.target).toBe('default');
+  expect(options.find((o) => o.target === t.id)).toMatchObject({ available: true, url: `http://localhost:${appPort(id)}${at}/` });
+  await done(api, await api.post(`api/projects/${id}/releases`, { data: { target: t.id } }));
+  const after = `http://localhost:${appPort(id)}${at}/`;
+  expect(await project(api, id)).toMatchObject({ publicPath: at, publishUrl: after });
+  expect((await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0].url).toBe(after);
+  expect(await (await fetch(`${after}count`)).text()).toBe('2'); // 前の版で書いたデータが残る
+  expect((await fetch(`${before}count`)).status).toBe(404);
+  expect((await json<DeployTargetView[]>(await admin.get('api/admin/deploy-targets'))).find((x) => x.id === t.id)?.usedBy).toBe('備品管理アプリ');
+});
+
+test('AC-159 5. ではデプロイ先を指定できない。ほかのプロジェクトが使っているデプロイ先は選べず、消せない', async () => {
+  test.setTimeout(300_000);
+  const admin = await login('yamamoto');
+  const api = await login('sato');
+  const at = freshPath('kintai');
+  const t = await json<DeployTargetView>(await admin.post('api/admin/deploy-targets', { data: { name: '勤怠', path: at, password: PASSWORD } }), 201);
+  const five = await driveTo(api, 'release');
+  expect((await api.post(`api/projects/${five}/releases`, { data: { target: t.id } })).status()).toBe(422);
+  // 1 つ目のプロジェクトがデプロイ先を使う
+  const first = await driveTo(api, 6);
+  const imp = await improve(api, first, 'B-001');
+  await json(await api.post(`api/projects/${first}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, first, 0, 'release');
+  await done(api, await api.post(`api/projects/${first}/releases`, { data: { target: t.id } }));
+  const del = await admin.delete(`api/admin/deploy-targets/${t.id}`, { data: { password: PASSWORD } });
+  expect(del.status()).toBe(422);
+  // 2 つ目のプロジェクトは選べない
+  const second = await driveTo(api, 6);
+  const imp2 = await improve(api, second, 'B-001');
+  await json(await api.post(`api/projects/${second}/improvements/${imp2}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, second, 0, 'release');
+  const opt = (await json<DeployOption[]>(await api.get(`api/projects/${second}/deploy-targets`))).find((o) => o.target === t.id);
+  expect(opt?.available).toBe(false);
+  expect(JSON.stringify(opt)).not.toContain('備品管理アプリ'); // BR-02 ほかのプロジェクトの名前は見せない
+  expect((await api.post(`api/projects/${second}/releases`, { data: { target: t.id } })).status()).toBe(422);
 });
 
 test('AC-138 公開中のアプリのログは作った人と管理者が読め、ほかの業務担当者には 404。中身はコンソールに出さない', async () => {

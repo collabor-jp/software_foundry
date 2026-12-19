@@ -2,7 +2,7 @@ import type {
   AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewKind, Role, Step, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
+  ReviewKind, Role, Step, DeployOption, DeployTarget, DeployTargetInput, DeployTargetView, ReleaseInput, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -188,7 +188,54 @@ function publicNameOf(p: Project): string {
   return PUBLIC_NAME_RE.test(name) && !/^app-\d+$/.test(name) && !taken ? name : `app-${p.id}`;
 }
 // FR-81 公開する URL（デプロイの前も、デプロイする名前とパスで示す）
-const publishUrlOf = (p: Project): string => urlOf({ ...p, publicPath: p.publicPath ?? `${BASE_PATH}/apps/${publicNameOf(p)}` }) as string;
+const defaultPath = (publicName: string): string => `${BASE_PATH}/apps/${publicName}`;
+const publishUrlOf = (p: Project): string => urlOf({ ...p, publicPath: p.publicPath ?? defaultPath(publicNameOf(p)) }) as string;
+
+// ===== デプロイ先（BR-39。B-091） =====
+const DEPLOY_PATH_RE = /^(\/[a-z0-9][a-z0-9-]*){1,5}$/;
+const usedByOf = (path: string): Project | undefined => data.find<Project>('projects').find((o) => o.publicPath === path);
+export function deployTargets(): DeployTargetView[] {
+  return data.find<DeployTarget>('deploy_targets', {}, 'id').map((t) => ({ ...t, usedBy: usedByOf(t.path)?.appName ?? null }));
+}
+export function createDeployTarget(user: User, input: DeployTargetInput): DeployTargetView {
+  const name = String(input.name ?? '').trim();
+  const path = String(input.path ?? '').trim().replace(/\/$/, '');
+  const d: string[] = [];
+  if (!name || name.length > 50) d.push('名前を入れてください（50 文字まで）');
+  if (!DEPLOY_PATH_RE.test(path) || path.length > 100 || path === BASE_PATH || path.startsWith(`${BASE_PATH}/`)) d.push(`/ で始まる英小文字・数字・- のパスにしてください（${BASE_PATH} の下は使えません）`);
+  if (d.length) throw bad(MSG.E10, d);
+  requireReauth(user, input.password); // BR-33
+  if (data.findOne<DeployTarget>('deploy_targets', { path }) || usedByOf(path)) throw rule(MSG.E23, ['このパスはすでに使われています']);
+  const id = data.insert('deploy_targets', { name, path, createdAt: nowIso() });
+  log(`デプロイ先を登録しました path=${path}`);
+  return deployTargets().find((t) => t.id === id) as DeployTargetView;
+}
+export function deleteDeployTarget(user: User, targetId: number, password: unknown): void {
+  const t = data.findOne<DeployTarget>('deploy_targets', { id: targetId });
+  if (!t) throw notFound(MSG.E06);
+  requireReauth(user, password); // BR-33
+  if (usedByOf(t.path)) throw rule(MSG.E23, ['使っているプロジェクトがあるデプロイ先は消せません']);
+  data.remove('deploy_targets', { id: targetId });
+  log(`デプロイ先を消しました path=${t.path}`);
+}
+// FR-118 6. のリリースで選べる先。ほかのプロジェクトの名前は返さない（BR-02）
+export function deployOptions(user: User, id: number): DeployOption[] {
+  const p = getProject(user, id, false);
+  const def = defaultPath(publicNameOf(p));
+  const now = p.publicPath ?? def;
+  return [{ target: 'default' as const, label: `既定（${def}/）`, path: def, free: true },
+    ...data.find<DeployTarget>('deploy_targets', {}, 'id').map((t) => ({ target: t.id, label: `${t.name}（${t.path}/）`, path: t.path, free: (usedByOf(t.path)?.id ?? p.id) === p.id }))]
+    .map((o) => ({ target: o.target, label: o.label, url: urlOf({ ...p, publicPath: o.path }) as string, current: o.path === now, available: o.free }));
+}
+function pathOfTarget(p: Project, target: unknown): string {
+  if (p.step !== 6) throw rule(MSG.E23, ['デプロイ先を変えられるのは 6. アプリ改善のリリースだけです']); // BR-34
+  if (target === 'default') return defaultPath(publicNameOf(p));
+  const t = typeof target === 'number' ? data.findOne<DeployTarget>('deploy_targets', { id: target }) : undefined;
+  if (!t) throw bad(MSG.E10, ['デプロイ先を選んでください']);
+  const by = usedByOf(t.path);
+  if (by && by.id !== p.id) throw rule(MSG.E23, ['ほかのプロジェクトが使っているデプロイ先です']); // BR-39
+  return t.path;
+}
 
 function improvementView(i: Improvement): ImprovementView {
   return { ...i, canChooseNext: i.checked };
@@ -1067,13 +1114,13 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
 
 // ===== リリース（FR-81〜FR-84・BR-15・BR-16・BR-34。B-039） =====
 // 作ったアプリをファクトリーの EC2 の上にデプロイし、公開した URL を開いて確かめてからリリースする
-export function createRelease(user: User, id: number): number {
+export function createRelease(user: User, id: number, input: ReleaseInput = {}): number {
   const p = own(user, id);
   atStage(p, 5);
   if (currentRelease(p)) throw rule(MSG.E25); // BR-15 デプロイした版は、リリースするまでもう一度デプロイしない
-  // BR-34 名前とパスはファクトリーが決め、一度デプロイしたら変えない（B-097）
+  // BR-34 名前はファクトリーが決め、一度デプロイしたら変えない。パスは 6. でだけ、登録したデプロイ先か既定に変えられる（B-097・B-091）
   const publicName = publicNameOf(p);
-  const publicPath = p.publicPath ?? `${BASE_PATH}/apps/${publicName}`;
+  const publicPath = input.target === undefined ? p.publicPath ?? defaultPath(publicName) : pathOfTarget(p, input.target);
   const version = nextVersion(id);
   const rid = data.insert('releases', { projectId: id, version });
   try {
@@ -1082,7 +1129,7 @@ export function createRelease(user: User, id: number): number {
         try {
           const tag = await deploy({ ...p, publicName, publicPath }, version, (line) => progress.enter(line, true));
           data.tx(() => {
-            if (!p.publicName) patch(p, { publicName, publicPath });
+            if (!p.publicName || p.publicPath !== publicPath) patch(p, { publicName, publicPath });
             data.update('releases', { id: rid }, { imageTag: tag, deployedAt: nowIso() });
           });
         } catch (e) {

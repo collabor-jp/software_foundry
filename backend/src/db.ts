@@ -187,6 +187,12 @@ CREATE TABLE IF NOT EXISTS findings (
   backlog_no TEXT,
   CHECK (is_acceptance = 0 OR action = 'fix')
 );
+CREATE TABLE IF NOT EXISTS deploy_targets (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  path TEXT NOT NULL UNIQUE, -- BR-39 ALB の下のパス（末尾の / なし。B-091）
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ai_settings (
   target TEXT PRIMARY KEY CHECK (target = 'factory'), -- B-028 作ったアプリの中で使う AI は持たない（前に作ったデータベースの行は起動したときに消す）
   provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす
@@ -291,7 +297,7 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings' | 'deploy_targets';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;

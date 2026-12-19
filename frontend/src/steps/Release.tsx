@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { DeployOption } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Check, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
@@ -8,10 +9,20 @@ export function ReleaseStage({ p, reload }: StepProps) {
   const { run, fail } = useApp();
   const rel = p.currentRelease;
   const [busy, setBusy] = useState(false);
+  // FR-118 6. では、既定か管理者が登録したデプロイ先を選べる（BR-34・BR-39。B-091）
+  const canPick = p.step === 6 && !rel && !p.readOnly;
+  const [options, setOptions] = useState<DeployOption[]>([]);
+  const [target, setTarget] = useState<string>('');
+  useEffect(() => {
+    if (!canPick) return;
+    api.get<DeployOption[]>(`/projects/${p.id}/deploy-targets`).then((o) => { setOptions(o); setTarget(String(o.find((x) => x.current)?.target ?? '')); }, fail);
+  }, [canPick, p.id, fail]);
+  const chosen = options.find((o) => String(o.target) === target);
+  const current = options.find((o) => o.current);
 
   async function deploy() {
     setBusy(true);
-    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`)); // BR-34 公開する URL はファクトリーが決める（B-097）
+    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`, canPick && chosen && !chosen.current ? { target: chosen.target } : {})); // BR-34 公開する URL はファクトリーが決める（B-097）
     setBusy(false);
     await reload();
   }
@@ -46,8 +57,18 @@ export function ReleaseStage({ p, reload }: StepProps) {
       <div className="mb-3 text-sub">版の番号 <b className="text-ink">{rel?.version ?? p.nextVersion}</b></div>
       <div className="flex gap-6">
         <div className="flex-1">
+          {canPick && options.length > 0 && (
+            <div className="mb-3">
+              <label className="flex items-center gap-2 text-sub">デプロイ先
+                <select name="deployTarget" value={target} onChange={(e) => setTarget(e.target.value)}>
+                  {!current && <option value="">いまのまま（{p.publishUrl}）</option>}
+                  {options.map((o) => <option key={String(o.target)} value={String(o.target)} disabled={!o.available}>{o.label}{o.available ? '' : '（ほかのプロジェクトが使っています）'}</option>)}
+                </select></label>
+              {chosen && !chosen.current && <div className="mt-1 text-[12px] font-bold text-warn-text" data-testid="moved-warning">前の URL（{current?.url ?? p.publishUrl}）は開けなくなります</div>}
+            </div>
+          )}
           {/* FR-81 公開する URL はファクトリーが決め、入力欄は置かない（BR-34。B-097） */}
-          <div className="text-sub">公開する URL <b className="text-ink" data-testid="publish-url">{p.publishUrl}</b></div>
+          <div className="text-sub">公開する URL <b className="text-ink" data-testid="publish-url">{chosen?.url ?? p.publishUrl}</b></div>
           <p className="mb-0 mt-3 text-[13px] text-sub">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</p>
         </div>
         <div className="w-64">
