@@ -64,6 +64,7 @@ erDiagram
     ├── プロトタイプ_画面イメージ/index.html
     ├── 質疑の記録.md
     ├── PRD.md ほか 7 つ・backlog.md
+    ├── テストケース.json             # 5.・6. のテストの段階で AI が作るテストケースの一覧（BR-38。B-090）
     └── …                            # 1→10 からは backend/・frontend/ などのコード
 ```
 
@@ -111,6 +112,8 @@ erDiagram
 | 通らない受け入れ条件の数 | `failingAcceptance` | 整数 | 必須 | 0 以上（BR-13） | 0 |
 | いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
+| テストを作った | `testsCreated` | 真偽 | 必須 | いまのテストの段階で「テストの作成」を終えたら 1。`testRound` を 0 に戻すときに 0 に戻す（B-090） | 0 |
+| テストケースを直した | `testsChanged` | 真偽 | 必須 | テストを作った後に、業務担当者がテストケースの一覧を直したら 1。「テストの実行」で AI がテストのコードを合わせたら 0 に戻す（BR-38。B-090） | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
 | 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに、ファクトリーが決めて入れ、その後は変えない（BR-34。B-097）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
 | 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、その後は変えない。`/factory/apps/{publicName}`（B-097 より前に、管理者が登録したパスでデプロイしたプロジェクトは、そのパスのまま）。末尾の `/` は付けない。空でなければ一意（BR-34）（B-039） | /factory/apps/kintai-shukei |
@@ -167,7 +170,7 @@ erDiagram
 | 段階 | `stage` | 整数 | 必須 | 0 から | 1 |
 | 内容 | `text` | 文字列 | 必須 | — | プロトタイプの版 3（期限切れを借りる人ごとに並べる） |
 | コミット | `commitSha` | 文字列 | 必須 | リポジトリのコミット。戻すときに使う | 9f2c1ab |
-| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・testRound。BR-18） | — |
+| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・testRound・testsCreated・testsChanged。BR-18） | — |
 
 ### ステップの時間（step_times）
 
@@ -207,7 +210,7 @@ erDiagram
 |---|---|---|---|---|---|
 | 処理 ID | `id` | 整数 | 必須 | 主キー | 12 |
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
-| 種類 | `kind` | 文字列 | 必須 | `check`・`questions`・`proposal`・`prototype`・`specs`・`plan`・`build`・`previewFix`・`review`・`test`・`fix`・`release`・`improvePlan`・`improveBuild` | build |
+| 種類 | `kind` | 文字列 | 必須 | `check`・`questions`・`proposal`・`prototype`・`specs`・`plan`・`build`・`previewFix`・`review`・`test`・`testRun`・`fix`・`release`・`improvePlan`・`improveBuild` | build |
 | 題 | `title` | 文字列 | 必須 | 処理中のモーダルのタイトル（体言止め。B-053） | アプリの作成 |
 | 状態 | `status` | 文字列 | 必須 | `running`・`done`・`failed`。1 プロジェクトで `running` は 1 つだけ（BR-19） | running |
 | 進み具合 | `percent` | 整数 | 必須 | 0〜100。処理数 ÷ 同じ種類の成功した直近 10 回の処理数の平均（初めてなら種類ごとの目安の数）。終わるまでは 99 まで（FR-101。B-046） | 50 |
@@ -334,6 +337,8 @@ CREATE TABLE projects (
   public_path TEXT CHECK ((public_name IS NULL) = (public_path IS NULL)),
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
+  tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)),
+  tests_changed INTEGER NOT NULL DEFAULT 0 CHECK (tests_changed IN (0, 1)),
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   intro_seen TEXT NOT NULL DEFAULT '[]',
@@ -528,7 +533,7 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null;
-  reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
+  reviewRound: number; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
 }
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
@@ -601,6 +606,9 @@ export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜3。B-054）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
+export type TestCaseKind = 'acceptance' | 'smoke';
+export interface TestCaseView { code: string; kind: TestCaseKind; text: string; } // 作業場所の docs/テストケース.json の 1 件（BR-38。B-090）
+export interface TestCaseInput { text: string; }
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }

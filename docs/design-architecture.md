@@ -77,7 +77,8 @@ flowchart LR
   - 作業場所の `.gitignore` に `node_modules/` と `app/data/` を書き、作ったアプリの依存関係とプレビューで書いたデータを履歴に入れない
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
   - テスト（AI がアプリを作った・直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す。アプリ作成と、レビューの指摘を直した後は、本物の AI のときだけ流し、結果をログに出すだけにする。テストの段階（下）では、偽の AI のときも流す
-  - テストの段階の結果（BR-37。B-040）: テストの処理（test）と、テストの結果を直す処理（fix の `scope: test`）では、AI が終えた後に `app/test-results/` を空にしてから流し、作ったアプリが出した JUnit XML（`app/test-results/*.xml`）を読む。`<testcase>` の `name` の中の最初の番号（`AC-NN`・`ST-N`。番号のないケースは `T-n`）を指摘の番号にし（`AC-1` と `AC-01` は同じ条件とし、作業場所の PRD の書き方にそろえる。同じ番号のケースが複数あれば、1 つでも通らなければ通らない）、`<failure>`・`<error>` のあるものを通らなかったものとする（内容はケースの名前、理由は失敗のメッセージの 1 行目）。作業場所の `docs/PRD.md` にある `AC-NN` のうち、XML にケースのないものは、「テストがありません」の通らない受け入れ条件にする。XML は正規表現で読み、ライブラリは足さない。`npm test` が流れないか XML が 1 つもないときは、「作ったアプリのテストを流せませんでした（理由）」で処理を失敗にする（MSG-E31）。fix では、流した結果で、指摘の番号が通らなかったもの（テストがないものを含む）を「直せませんでした」、ほかを「直しました」にし、通らない受け入れ条件を数える（BR-13）
+  - テストケースの一覧（BR-38。B-090）: AI はテストを作る処理（test）とテストの結果を直す処理（fix の `scope: test`）で、作ったテストケースを作業場所の `docs/テストケース.json`（`[{ "code": "AC-01", "kind": "acceptance", "text": "確かめること" }]`。`kind` は `acceptance`（`code` は `AC-NN`）か `smoke`（`code` は `ST-N`））に書く。ファクトリーは処理の後に読んで確かめ、読めないか、形が違うか、1 件もないときは処理を失敗にする（MSG-E31。BR-29）。業務担当者が直すと、ファクトリーがファイルを書き換えて履歴に残し、`testsChanged` を 1 にする。テストを流す処理（testRun）は、`testsChanged` が 1 のときだけ、先に AI に一覧に合わせてテストのコードを直させる（AI の処理 `testSync`）
+  - テストの段階の結果（BR-37。B-040）: テストを流す処理（testRun）と、テストの結果を直す処理（fix の `scope: test`）では、AI が終えた後に `app/test-results/` を空にしてから流し、作ったアプリが出した JUnit XML（`app/test-results/*.xml`）を読む。`<testcase>` の `name` の中の最初の番号（`AC-NN`・`ST-N`。番号のないケースは `T-n`）を指摘の番号にし（`AC-1` と `AC-01` は同じ条件とし、作業場所の PRD の書き方にそろえる。同じ番号のケースが複数あれば、1 つでも通らなければ通らない）、`<failure>`・`<error>` のあるものを通らなかったものとする（内容はケースの名前、理由は失敗のメッセージの 1 行目）。作業場所の `docs/PRD.md` にある `AC-NN` のうち、XML にケースのないものは、「テストがありません」の通らない受け入れ条件にする。XML は正規表現で読み、ライブラリは足さない。`npm test` が流れないか XML が 1 つもないときは、「作ったアプリのテストを流せませんでした（理由）」で処理を失敗にする（MSG-E31）。fix では、流した結果で、指摘の番号が通らなかったもの（テストがないものを含む）を「修正できず」、ほかを「修正済み」にし、通らない受け入れ条件を数える（BR-13）
   - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
 - 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL` がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
 - AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: ['project']` で呼び、作業場所（`/work`）の CLAUDE.md・`.claude/skills/`・`.claude/settings.json` だけを読ませる（B-064）。コンテナに入れるのは作業場所だけなので、サーバーの利用者の設定とファクトリー自身の CLAUDE.md・スキルは見えない（B-063）。道具には `Skill` を足す
@@ -278,9 +279,14 @@ sequenceDiagram
 | 33 | `POST /api/projects/:id/build` | この実装計画で作る | — | 202 `JobRef` | 403・409・422 |
 | 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、開く URL（`/factory/preview/p{id}/`）を返す（B-056） | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
 | 60 | `GET /preview/p{id}/…`（すべてのメソッド） | 作ったアプリのプレビューへの中継（ログインと BR-02 を確かめ、ファクトリーのクッキーと危ない見出しを外す。B-056） | 作ったアプリのもの | 作ったアプリの応答 | 404・503（止まっている。「プレビューを開く ↗」で起動し直す） |
+| 61 | `GET /api/projects/:id/test-cases` | テストケースの一覧（作業場所の `docs/テストケース.json`。B-090） | — | 200 `TestCaseView[]` | 404 |
+| 62 | `POST /api/projects/:id/test-cases` | スモークテストを足す（番号は ST-（最大＋1）。BR-38） | `TestCaseInput` | 201 `TestCaseView` | 400・403・422 |
+| 63 | `PUT /api/projects/:id/test-cases/:code` | テストケースの確かめることを直す（BR-38） | `TestCaseInput` | 200 `TestCaseView` | 400・403・404・422 |
+| 64 | `DELETE /api/projects/:id/test-cases/:code` | スモークテストを消す（受け入れテストは 422。BR-38） | — | 204 | 403・404・422 |
+| 65 | `POST /api/projects/:id/tests/run` | テストの実行（一覧を直していれば、先に AI がテストのコードを合わせる。B-090） | — | 202 `JobRef` | 403・409・422 |
 | 35 | `POST /api/projects/:id/preview/fixes` | アプリの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める | — | 202 `JobRef` | 403・409・422 |
-| 37 | `POST /api/projects/:id/tests` | 選んだテストを始める | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
+| 37 | `POST /api/projects/:id/tests` | テストの作成（B-090） | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
 | 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
 | 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
