@@ -35,8 +35,9 @@ export interface AiOutput {
 }
 
 // AI の最後の文から JSON を取り出す（最後のコードブロック。なければ最後の { 〜 }）。読めなければ理由を付けて止める
-// ファイルを作るだけで、結果の JSON を使わない処理
-export const NO_JSON = new Set<AiTask['kind']>(['planningDocs', 'prototype', 'build']);
+// ファイルを作るだけで、結果の JSON を使わない処理。テストとテストの結果の修正は、流したテストの JUnit XML で決める（BR-37）
+const NO_JSON = new Set<AiTask['kind']>(['planningDocs', 'prototype', 'build', 'test']);
+export const usesJson = (task: AiTask) => !NO_JSON.has(task.kind) && !(task.kind === 'fix' && task.scope === 'test');
 
 export function lastJson(text: string): unknown {
   const blocks = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]);

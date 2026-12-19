@@ -1,13 +1,13 @@
 import type { AiSetting } from '../../../shared/types.js';
 import { FAKE_DELAY_MS } from '../config.js';
 import * as ws from '../workspace.js';
-import type { AiOutput, AiProject, AiRunner, AiTask, FindingDraft, Progress, QuestionDraft } from './types.js';
+import type { AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
 export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; }
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
-// omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）
+// omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。test・fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
 export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0 };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string }[] = [];
 
@@ -77,6 +77,22 @@ function writeApp(p: AiProject, note: string, broken: boolean): void {
 <body style="font-family:sans-serif;margin:24px"><h1>${p.appName}</h1><p>作ったアプリのプレビュー</p><p id="note">${note}</p></body></html>\n`);
 }
 
+// BR-37 作ったアプリの npm test が、JUnit XML を app/test-results/ に書く。failing の番号のケースは通らない。cases にない受け入れ条件はテストがない
+function writeTests(p: AiProject, cases: string[], failing: string[]): void {
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const body = cases.map((c) => `<testcase name="${esc(c)}">${failing.some((f) => c.startsWith(f)) ? `<failure message="${esc(`${c.split(' ')[0]} が通りませんでした`)}">expected true</failure>` : ''}</testcase>`).join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites><testsuite name="app" tests="${cases.length}">${body}</testsuite></testsuites>\n`;
+  ws.write(p.id, 'app/test.js', `const fs = require('node:fs');\nfs.mkdirSync('test-results', { recursive: true });\nfs.writeFileSync('test-results/junit.xml', ${JSON.stringify(xml)});\nprocess.exit(${failing.length ? 1 : 0});\n`);
+  setTestScript(p, 'node test.js');
+}
+function setTestScript(p: AiProject, test: string): void {
+  const pkg = JSON.parse(ws.read(p.id, 'app/package.json') || '{"name":"app","private":true,"scripts":{}}') as { scripts: Record<string, string> };
+  pkg.scripts.test = test;
+  ws.write(p.id, 'app/package.json', `${JSON.stringify(pkg, null, 2)}\n`);
+}
+// 偽の AI の作業場所の PRD（specsDocs）の受け入れ条件 AC-01〜AC-03 に合わせたテストケース
+const CASES = { 'AC-01': 'AC-01 貸出中の備品は貸し出せない', 'AC-02': 'AC-02 期限を過ぎた貸し出しが一覧に出る', 'AC-03': 'AC-03 誤りのある Excel は取り込まない', 'ST-1': 'ST-1 画面が開く' };
+
 // 本物の AI のように、書くファイルごとに「編集しています」を出す（B-053 ファイルの行を進める）
 async function specsDocs(p: AiProject, progress: Progress): Promise<void> {
   const write = async (f: string, body: string) => { await progress.activity(`編集しています: ${f}`); await wait(); ws.write(p.id, f, body); };
@@ -107,7 +123,10 @@ export const fake: AiRunner = {
     // 本物の AI のように道具を 3 回使う（FR-101。1 回ごとに処理数を 1 つ数える）
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
-    if (fakeOptions.omit === task.kind) return {};
+    if (fakeOptions.omit === task.kind) {
+      if (task.kind === 'test' || task.kind === 'fix') setTestScript(p, 'node -e ""');
+      return {};
+    }
     switch (task.kind) {
       case 'estimate': return { unknowns: fakeOptions.unknowns };
       case 'questions': return { questions: Array.from({ length: task.count }, (_, i) => QBANK[i % QBANK.length]) };
@@ -165,17 +184,17 @@ export const fake: AiRunner = {
         { code: 'CR-5', text: '一覧を担当者で並べ替えたい', why: 'PRD の範囲の外', isAcceptance: false },
       ] };
       case 'test': {
-        const f: FindingDraft[] = [
-          { code: 'AC-1', text: '返却日が貸出日より前でも登録できてしまう', why: '受け入れ条件が通らない', isAcceptance: true },
-          { code: 'ST-1', text: '在庫が 0 の備品を選ぶと、画面が固まる', why: '使えなくなるおそれ', isAcceptance: false },
-          { code: 'UT-3', text: '期限切れの一覧の文字が小さく読みにくい', why: '動きは正しい', isAcceptance: false },
-        ];
-        return { findings: f };
+        // AC-01 とスモークテストが通らず、AC-03 はテストがない（AC-144）
+        writeTests(p, [CASES['AC-01'], CASES['AC-02'], CASES['ST-1']], ['AC-01', 'ST-1']);
+        return {};
       }
       case 'fix': {
         const acc = task.findings.filter((f) => f.isAcceptance).map((f) => f.code);
         ws.write(p.id, 'app/fixes.md', task.findings.map((f) => `- ${f.code} ${f.text}`).join('\n') + '\n');
-        return { failing: task.scope === 'test' ? acc.slice(0, fakeOptions.failingAfterFix) : [] };
+        if (task.scope === 'review') return { failing: [] };
+        // 受け入れ条件のうち failingAfterFix 件は、直しても通らないまま（BR-13）。ほかはテストを作って通す
+        writeTests(p, Object.values(CASES), acc.slice(0, fakeOptions.failingAfterFix));
+        return {};
       }
       case 'improvePlan': {
         const base = `${task.backlogNo} の計画（全文）\n1. 先に直す文書: docs/PRD.md の機能要件と受け入れ条件\n2. 足す受け入れ条件: 1 件（${task.text}）\n3. 直す画面と API: 該当する画面`;

@@ -892,16 +892,39 @@ export function startTests(user: User, id: number, tests: string[], limited: boo
   if (p.testRound && !roundDone(p, 'test')) throw rule(MSG.E23, ['いまのテストの結果を先に対処してください']);
   const round = data.maxOf('findings', 'round', { projectId: id, kind: 'test' }) + 1;
   return startJob({ projectId: id, kind: 'test', title: 'テスト',
-    lines: aiLines('テストの作成と結果の判定'),
+    lines: [...aiLines('テストの作成'), counted(TEST_RUN)],
     run: async (progress) => {
-      const out = await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, 'テストの作成と結果の判定');
+      await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, 'テストの作成');
+      const found = await testedFindings(p, progress);
       data.tx(() => {
-        for (const f of out.findings ?? []) data.insert('findings', { projectId: id, round, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: f.isAcceptance, action: 'fix' });
+        for (const f of found) data.insert('findings', { projectId: id, round, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: f.isAcceptance, action: 'fix' });
         patch(p, { testRound: round });
       });
-      record(id, `テストをしました（指摘 ${(out.findings ?? []).length} 件）`);
+      record(id, `テストをしました（指摘 ${found.length} 件）`);
       return {};
     } });
+}
+// BR-37 テストの段階の結果は、AI の申告ではなく、ファクトリーが流したテストの JUnit XML で決める（B-040）
+// 作業場所の PRD の受け入れ条件のうち、テストケースのないものは通らない扱いにする。流せなければ処理を失敗にする（ws.runAppTests）
+const TEST_RUN = 'テストの実行';
+const codeKey = (code: string) => code.replace(/-0*(\d+)$/, '-$1'); // AC-1 と AC-01 を同じ条件にする
+type TestFinding = { code: string; text: string; why: string; isAcceptance: boolean };
+async function testedFindings(p: Project, progress: Progress): Promise<TestFinding[]> {
+  await progress.enter(TEST_RUN, true);
+  const cases = ws.runAppTests(p.id);
+  const acs = [...new Set(ws.read(p.id, 'docs/PRD.md').match(/\bAC-\d+\b/g) ?? [])];
+  const tested = new Set<string>();
+  const failed = new Map<string, TestFinding>();
+  cases.forEach((c, i) => {
+    const found = /\b(?:AC|ST)-\d+\b/.exec(c.name)?.[0] ?? `T-${i + 1}`;
+    const code = acs.find((a) => codeKey(a) === codeKey(found)) ?? found; // 作業場所の PRD の書き方にそろえる
+    tested.add(codeKey(code));
+    if (c.failure !== null && !failed.has(codeKey(code))) failed.set(codeKey(code), { code, text: c.name, why: c.failure, isAcceptance: code.startsWith('AC-') });
+  });
+  const untested = acs.filter((a) => !tested.has(codeKey(a)))
+    .map((a) => ({ code: a, text: 'テストがありません', why: '受け入れ条件を確かめるテストケースが、テストの結果にありません', isAcceptance: true }));
+  log(`作ったアプリのテスト ケース ${cases.length} 件・通らない ${failed.size} 件・テストのない受け入れ条件 ${untested.length} 件`, 'ai');
+  return [...failed.values(), ...untested];
 }
 function nextBacklogNo(projectId: number): string {
   const nums = [...ws.allBacklogNumbers(projectId),
@@ -923,19 +946,21 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
     chosen.set(f.id, a.action);
   }
   return startJob({ projectId: id, kind: 'fix', title: kind === 'review' ? 'レビューの指摘の修正' : 'テストの結果の修正',
-    lines: aiLines('指摘のあったコードの修正'),
+    lines: [...aiLines('指摘のあったコードの修正'), ...(kind === 'test' ? [counted(TEST_RUN)] : [])],
     run: async (progress) => {
       const fixes = open.filter((f) => chosen.get(f.id) === 'fix');
       const out = await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress, '指摘のあったコードの修正');
-      const failing = new Set(out.failing!); // normalize で確かめた（BR-29）
+      // レビューの指摘は AI の結果で（normalize で確かめた。BR-29）、テストの結果は流し直したテストで決める（BR-37）
+      const failing = new Set(kind === 'review' ? out.failing! : (await testedFindings(p, progress)).map((f) => codeKey(f.code)));
+      const key = kind === 'review' ? (c: string) => c : codeKey;
       for (const f of open) {
         if (chosen.get(f.id) === 'skip') {
           const no = nextBacklogNo(id);
           ws.addBacklog(id, no, `${f.code} ${f.text}（${kind === 'review' ? 'レビュー' : 'テスト'}で修正しないことにした）`);
           data.update('findings', { id: f.id }, { action: 'skip', result: '修正しないことにしました（バックログに記録しました）', backlogNo: no });
-        } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(f.code) ? '直せませんでした' : '直しました' });
+        } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(key(f.code)) ? '直せませんでした' : '直しました' });
       }
-      if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(f.code)).length }); // BR-13
+      if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(key(f.code))).length }); // BR-13
       record(id, `${kind === 'review' ? 'レビューの指摘' : 'テストの結果'}を対処しました`);
       return {}; // 通らない受け入れ条件の注意は、リリースの段階の画面に出す（BR-13。B-042）
     } });

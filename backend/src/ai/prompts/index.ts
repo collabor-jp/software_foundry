@@ -1,6 +1,12 @@
 import * as ws from '../../workspace.js';
 import { dataAsText, draftAsText } from '../../files.js';
-import type { AiProject, AiTask } from '../types.js';
+import { usesJson, type AiProject, type AiTask } from '../types.js';
+
+// BR-37 テストの結果は、ファクトリーが npm test を流して、この JUnit XML から決める（B-040）
+const TEST_RESULTS = [
+  '- `npm test` は、テストの結果を JUnit XML で app/test-results/ に出す（テストが通らなくても出す。ファクトリーはこの XML で通った・通らないを決める）',
+  '- テストケースの名前は、受け入れテストは docs/PRD.md の受け入れ条件の番号（例: AC-01）、スモークテストは ST-1 のような番号で始める。docs/PRD.md の受け入れ条件には、すべてテストケースを作る（ないものは通らない扱いになる）',
+].join('\n');
 
 // 作ったアプリの決まり（B-026）。プレビューは app/ だけを入れたコンテナで `npm ci && npm start` を動かし、テストは `npm test` で流す
 const APP_RULES = [
@@ -11,6 +17,7 @@ const APP_RULES = [
   '- 画面と API は、環境変数 BASE_PATH のパス（例: /factory/preview/p8。なければ空）の下で出す。サーバーは BASE_PATH から始まるパスで受け、BASE_PATH だけのときは BASE_PATH/ に移す。画面からは、API・画像・CSS・JavaScript を相対パス（`api/items`・`./app.js`）で呼び、`/api` のような / から始まるパスを使わない（社内の共有の入口の下で、パスを付けて動かすため。B-056）',
   '- クッキーを使うときは、Path を BASE_PATH/ にする',
   '- `npm test` で受け入れ条件のテストを流す（Playwright を使うときは、ブラウザはコンテナに入っているものを使う）',
+  TEST_RESULTS,
   '- 動かしているあいだに書くデータは app/data/ に置く。初めに入れる業務データは、app/ の下に写して使う（app/ の外は読めない）',
   '- node_modules と app/data/ は履歴に入れない（.gitignore に書いてある）',
 ].join('\n');
@@ -40,8 +47,8 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件のテストも作る。タスクの note があれば、それに合わせて直す。' + APP_RULES,
   // B-039 公開中のアプリはファクトリーと同じオリジンで社内の誰でも開くので、ファクトリーの API を呼んでいないかを確かめる（docs/security.md 7.1.）
   review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
-  test: 'タスクの tests のテストを作って流し、通らなかったものを返す（受け入れ条件は AC-n で isAcceptance を true）。',
-  fix: 'タスクの findings を直し、受け入れテストを流し直す。まだ通らない受け入れ条件の番号を failing で返す。',
+  test: `タスクの tests のテストを作って流す。アプリは直さない。\n# テストの決まり\n${TEST_RESULTS}`,
+  fix: `タスクの findings を直す。scope が review なら、直せなかった指摘の番号を failing で返す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}`,
   improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
 };
 
@@ -59,7 +66,6 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
   proposal: '{"changes":[{"where":"場所","before":"直す前","after":"直した後"}],"full":"直した後の節の全文"}',
   sectionFix: '{"full":"直した後の節の全文"}',
   review: FINDINGS,
-  test: '{"findings":[{"code":"AC-1","text":"通らなかったこと","why":"理由","isAcceptance":true}]}',
   fix: '{"failing":["AC-1"]}',
   improvePlan: '{"planFull":"計画の全文（Markdown）"}',
 };
@@ -76,7 +82,7 @@ export async function buildPrompt(project: AiProject, task: AiTask): Promise<str
     if (buf) parts.push(`# 業務データ ${f}\n${await dataAsText(f, buf).catch(() => '')}`);
   }
   parts.push(`# タスク\n${JSON.stringify(task)}`);
-  const shape = SHAPE[task.kind];
+  const shape = usesJson(task) ? SHAPE[task.kind] : undefined;
   parts.push(`# 結果の形\n${shape ? `最後に、次の形の JSON を 1 つだけ、コードブロックで返す。キーの名前と型を変えない。\n${shape}` : '最後に {} を返す。'}`);
   return parts.join('\n\n');
 }

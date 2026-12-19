@@ -105,7 +105,7 @@ test('AC-10 通らない受け入れ条件は対処を変えられない。「�
   await done(api, await api.post(`api/projects/${id}/tests`, { data: { tests: ['受け入れテスト（いつも含める）', 'スモークテスト'], limited: false } }));
   const f = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
   const acc = f.find((x) => x.kind === 'test' && x.isAcceptance) as FindingView;
-  const ut = f.find((x) => x.kind === 'test' && x.code === 'UT-3') as FindingView;
+  const ut = f.find((x) => x.kind === 'test' && x.code === 'ST-1') as FindingView;
   expect(acc.editable).toBe(false);
   expect((await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [{ id: acc.id, action: 'skip' }] } })).status()).toBe(422);
   const before = await json<BacklogView>(await api.get(`api/projects/${id}/backlog`));
@@ -114,9 +114,69 @@ test('AC-10 通らない受け入れ条件は対処を変えられない。「�
   expect(after.items.length).toBe(before.items.length + 1);
   const added = after.items[after.items.length - 1];
   expect(added.no).toMatch(/^B-\d{3}$/);
-  expect(added.text).toContain('UT-3');
+  expect(added.text).toContain('ST-1');
   const done2 = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
   expect(done2.find((x) => x.id === ut.id)?.backlogNo).toBe(added.no);
+});
+
+// ===== B-040 テストの結果は、流したテストの JUnit XML で決める（BR-37） =====
+const TESTS = { tests: ['受け入れテスト（いつも含める）', 'スモークテスト'], limited: false };
+const testRows = (f: FindingView[]) => f.filter((x) => x.kind === 'test').map((x) => [x.code, x.text, x.isAcceptance, x.result]);
+
+test('AC-144 テストの結果の表は、JUnit XML で通らなかったケースと、テストのない受け入れ条件', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'test');
+  await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
+  const f = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
+  // 偽の AI のアプリの XML: AC-01・ST-1 が通らず、AC-02 は通り、AC-03 はケースがない。偽の AI は結果の JSON を返さない
+  expect(testRows(f)).toEqual([
+    ['AC-01', 'AC-01 貸出中の備品は貸し出せない', true, null],
+    ['ST-1', 'ST-1 画面が開く', false, null],
+    ['AC-03', 'テストがありません', true, null],
+  ]);
+  expect(f.find((x) => x.code === 'AC-01')?.why).toBe('AC-01 が通りませんでした');
+  expect(f.filter((x) => x.kind === 'test' && x.isAcceptance).every((x) => !x.editable)).toBe(true); // BR-11
+});
+
+test('AC-145 修正の後に流し直した XML で、まだ通らない受け入れ条件は「直せませんでした」になり、リリースの段階に出る', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'test');
+  await json(await api.post('api/test/fake', { data: { failingAfterFix: 1 } }));
+  try {
+    await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
+    await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }));
+  } finally {
+    await json(await api.post('api/test/fake', { data: { failingAfterFix: 0 } }));
+  }
+  const f = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
+  expect(testRows(f).map(([code, , , result]) => [code, result])).toEqual([['AC-01', '直せませんでした'], ['ST-1', '直しました'], ['AC-03', '直しました']]);
+  expect((await project(api, id)).failingAcceptance).toBe(1); // BR-13
+  await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));
+  expect((await deploy(api, id)).failingAcceptance.map((x) => x.code)).toEqual(['AC-01']);
+});
+
+test('AC-146 作ったアプリのテストが JUnit XML を出さないと、テスト・修正の処理が失敗し、何も変わらない', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'test');
+  const failsWithoutXml = async (kind: string, res: Promise<Awaited<ReturnType<typeof api.post>>>) => {
+    await json(await api.post('api/test/fake', { data: { omit: kind } }));
+    try {
+      const j = await waitJob(api, await res);
+      expect(j.status).toBe('failed');
+      expect(j.error).toContain('AI の処理が途中で止まりました。もう一度お試しください。');
+      expect(j.error).toContain('作ったアプリのテストを流せませんでした（app/test-results/ に JUnit XML がありません');
+    } finally {
+      await json(await api.post('api/test/fake', { data: { omit: null } }));
+    }
+  };
+  await failsWithoutXml('test', api.post(`api/projects/${id}/tests`, { data: TESTS }));
+  expect(testRows(await json<FindingView[]>(await api.get(`api/projects/${id}/findings`)))).toEqual([]);
+  await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
+  const before = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
+  await failsWithoutXml('fix', api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }));
+  expect(await json<FindingView[]>(await api.get(`api/projects/${id}/findings`))).toEqual(before);
+  const p = await project(api, id);
+  expect([p.stage, p.failingAcceptance]).toEqual([4, 0]);
 });
 
 test('AC-11 6. の作って確かめるで、リリースの段階を指定すると 422', async () => {
@@ -606,7 +666,7 @@ test('AC-12 の前提（API）: 通らない受け入れ条件があると、確
   const p = await project(api, id);
   expect(p.failingAcceptance).toBe(1);
   const rel = await deploy(api, id);
-  expect(rel.failingAcceptance.map((f) => f.code)).toEqual(['AC-1']);
+  expect(rel.failingAcceptance.map((f) => f.code)).toEqual(['AC-01']);
   await json(await api.post(`api/projects/${id}/releases/${rel.id}/opened`));
   await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } }));
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);

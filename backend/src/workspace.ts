@@ -273,13 +273,52 @@ export function relayAddress(): { listen: string; fromContainer: string } {
   return { listen: gw, fromContainer: gw };
 }
 
-// 作ったアプリのテストを、同じイメージの使い捨てのコンテナで流す（B-026）。通らなくても止めず、結果を返す
+// 作ったアプリのテストを、同じイメージの使い捨てのコンテナで流す（B-026）
+const APP_TEST = 'cd app && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npm test';
+// 通らなくても止めず、結果を返す（アプリ作成とレビューの指摘の修正の後に、ログに出すだけのもの）
 export function testAppInSandbox(projectId: number): { ok: boolean; message: string } {
   if (!exists(projectId, 'app/package.json')) return { ok: false, message: 'app/package.json がありません' };
   try {
-    runInSandbox(projectId, ['sh', '-c', 'cd app && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npm test']);
+    runInSandbox(projectId, ['sh', '-c', APP_TEST]);
     return { ok: true, message: 'テストが通りました' };
   } catch (e) {
     return { ok: false, message: (e as Error).message.split('\n')[0].slice(0, 300) };
   }
+}
+
+// BR-37 テストの段階で流すテスト。作ったアプリが app/test-results/ に出した JUnit XML のテストケースを返す（B-040）
+// 前の結果を使わないように、コンテナの中で消してから流す（作業場所のファイルはコンテナの利用者が書くため）
+export interface TestCaseResult { name: string; failure: string | null; }
+const RESULTS = 'app/test-results';
+export function runAppTests(projectId: number): TestCaseResult[] {
+  let status = 0;
+  try {
+    runInSandbox(projectId, ['sh', '-c', `rm -rf ${RESULTS} && ${APP_TEST}`]);
+  } catch (e) {
+    status = (e as { status?: number }).status ?? -1; // テストが通らなくても 0 以外で終わるので、XML があれば読む
+  }
+  const files = list(projectId, RESULTS).filter((f) => f.endsWith('.xml'));
+  // BR-20 理由には終了コードだけを入れる（テストの出力に業務データが入りうるため）
+  if (!files.length) throw new Error(`作ったアプリのテストを流せませんでした（${RESULTS}/ に JUnit XML がありません。npm test の終了コード ${status}）`);
+  return files.flatMap((f) => parseJunit(read(projectId, `${RESULTS}/${f}`)));
+}
+
+// JUnit XML の <testcase> を読む。<failure>・<error> があれば通らなかったものとし、メッセージの 1 行目を理由にする（ライブラリは足さない）
+const unescapeXml = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const attr = (attrs: string, name: string) => new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`).exec(attrs);
+export function parseJunit(xml: string): TestCaseResult[] {
+  const out: TestCaseResult[] = [];
+  for (const m of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    const a = attr(m[1], 'name');
+    const name = unescapeXml((a?.[2] ?? a?.[3] ?? '').trim());
+    const f = /<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/.exec(m[2] ?? '');
+    let failure: string | null = null;
+    if (f) {
+      const msg = attr(f[2], 'message');
+      const text = unescapeXml(msg?.[2] ?? msg?.[3] ?? (f[3] ?? '').replace(/<!\[CDATA\[|\]\]>/g, ''));
+      failure = text.split('\n').map((l) => l.trim()).find(Boolean)?.slice(0, 200) ?? '通りませんでした';
+    }
+    out.push({ name, failure });
+  }
+  return out;
 }

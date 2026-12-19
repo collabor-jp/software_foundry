@@ -2,7 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { randomBytes } from 'node:crypto';
 import * as ws from '../workspace.js';
 import { log } from '../log.js';
-import { activityOf, commandHead, lastJson, NO_JSON, type AiOutput, type AiRunner } from './types.js';
+import { activityOf, commandHead, lastJson, usesJson, type AiOutput, type AiRunner } from './types.js';
 import { closeRelay, keyHeaders, openRelay, relayUrl, upstreamOf } from './relay.js';
 
 // ファクトリーが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
@@ -71,12 +71,13 @@ export const anthropic: AiRunner = {
       ws.stopAiInSandbox(project.id);
     }
     // 作ったアプリのテストを、隔離のコンテナで流す（B-026）。通らなくても AI の作業は捨てず、結果をコンソールに出す
-    if (task.kind === 'build' || task.kind === 'test' || task.kind === 'fix') {
+    // テストとテストの結果の修正は、ファクトリーが流した結果で決めるので、ここでは流さない（BR-37）
+    if (task.kind === 'build' || (task.kind === 'fix' && task.scope === 'review')) {
       await progress.enter('テストの実行', true);
       const t = ws.testAppInSandbox(project.id);
       log(`作ったアプリのテスト ok=${t.ok} ${t.message}`, t.ok ? 'ai' : 'error');
     }
-    return (NO_JSON.has(task.kind) ? {} : lastJson(text)) as AiOutput;
+    return (usesJson(task) ? lastJson(text) : {}) as AiOutput;
   },
 };
 

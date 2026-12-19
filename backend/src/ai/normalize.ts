@@ -1,5 +1,5 @@
 import { log } from '../log.js';
-import type { AiOutput, AiTask, FindingDraft, QuestionDraft, ReviewItemDraft } from './types.js';
+import { usesJson, type AiOutput, type AiTask, type FindingDraft, type QuestionDraft, type ReviewItemDraft } from './types.js';
 
 // AI の結果を、使う前に確かめる。使えない項目は捨て、処理で要る項目が欠けていたら失敗にする（docs/design-architecture.md）。質問の category だけは表示の分類なので補う
 // 本物の AI は、指示した形と少し違う JSON を返すことがあるため
@@ -53,7 +53,7 @@ export function normalize(task: AiTask, raw: unknown): AiOutput {
   if (typeof r.planFull === 'string') { out.planFull = r.planFull; notes.push(`planFull ${r.planFull.length} 文字`); }
   log(`AI の結果 kind=${task.kind}: ${notes.join('・') || '項目なし'}`, 'ai');
   // BR-29 処理で要る項目が欠けていたら、決まった値で補わずに処理を失敗にする（作った覚えのない中身を出さないため）
-  const missing = (REQUIRED[task.kind] ?? []).filter(([key, nonEmpty]) => {
+  const missing = (usesJson(task) ? REQUIRED[task.kind] ?? [] : []).filter(([key, nonEmpty]) => {
     const v = out[key];
     return v === undefined || (nonEmpty && (Array.isArray(v) || typeof v === 'string') && v.length === 0);
   }).map(([key]) => key);
@@ -71,7 +71,6 @@ const REQUIRED: Partial<Record<AiTask['kind'], [keyof AiOutput, boolean][]>> = {
   proposal: [['changes', true], ['full', true]],
   sectionFix: [['full', true]],
   review: [['findings', false]],
-  test: [['findings', false]],
-  fix: [['failing', false]],
+  fix: [['failing', false]], // レビューの指摘を直すときだけ（テストの結果は JUnit XML で決める。BR-37）
   improvePlan: [['planFull', true]],
 };

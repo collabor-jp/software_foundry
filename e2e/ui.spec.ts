@@ -645,7 +645,7 @@ test.describe('5. アプリ作成', () => {
     await page.getByRole('button', { name: '選んだテストを始める（2 種）' }).click();
     await modalGone(page);
     await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3);
-    await expect(page.getByTestId('findings-test').locator('tr[data-code="AC-1"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+    await expect(page.getByTestId('findings-test').locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
   });
 
   test('AC-12 受け入れ条件が 1 つ通らないと、注意と条件が出て、確かめるまで進めない', async ({ page }) => {
@@ -665,7 +665,7 @@ test.describe('5. アプリ作成', () => {
     await expect(page.getByTestId('failing-acceptance')).toContainText('通らない受け入れ条件が 1 件あります');
     await page.getByRole('button', { name: 'デプロイする' }).click();
     await deployGone(page);
-    await expect(page.getByTestId('failing-acceptance')).toContainText('AC-1');
+    await expect(page.getByTestId('failing-acceptance')).toContainText('AC-01');
     const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: '開く ↗' }).click()]);
     await tab.close();
     await page.getByLabel('開いて確かめた').click();
