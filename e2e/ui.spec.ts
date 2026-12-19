@@ -908,7 +908,7 @@ test.describe('6. アプリ改善', () => {
     await expect(table.locator('tr[data-code="SR-1"]')).toBeVisible();
   });
 
-  test('AC-157・AC-158 設定の「デプロイ先」で登録・削除でき、6. のリリースで選ぶと注意が出て、そのパスで公開する', async ({ page }) => {
+  test('AC-157・AC-158・AC-163 設定の「デプロイ先」で登録・削除でき、6. のリリースで版の番号とデプロイ先を選ぶと、その番号とパスで公開する', async ({ page }) => {
     test.setTimeout(240_000);
     const at = `/kashidashi-${Date.now().toString(36)}`;
     // 管理者が画面で登録し、消す（BR-33 パスワードを入れ直す）
@@ -943,10 +943,19 @@ test.describe('6. アプリ改善', () => {
     await page.getByLabel('デプロイ先').selectOption(String(t.id));
     await expect(page.getByTestId('publish-url')).toHaveText(after);
     await expect(page.getByTestId('moved-warning')).toHaveText(`前の URL（${before}）は開けなくなります`);
+    // B-093 版の番号は前の版より大きい vX.Y.Z だけ
+    const version = page.locator('input[name=version]');
+    await expect(version).toHaveValue('v1.1.0');
+    await version.fill('v1.0.0');
+    await expect(page.getByText('vX.Y.Z の形で、前の版（v1.0.0）より大きい番号にしてください')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'デプロイする' })).toBeDisabled();
+    await version.fill('v2.0.0');
     await page.getByRole('button', { name: 'デプロイする' }).click();
     await deployGone(page);
     await expect(page.getByTestId('public-url')).toHaveText(after);
+    await expect(page.getByText('版の番号 v2.0.0')).toBeVisible();
     await expect(page.getByLabel('デプロイ先')).toHaveCount(0); // デプロイした後は変えられない
+    await expect(version).toHaveCount(0);
   });
 
 

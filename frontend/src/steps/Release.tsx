@@ -4,6 +4,14 @@ import { api } from '../api';
 import { Button, Check, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 
+const nums = (v: string | null) => /^v(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/.exec(v ?? '')?.slice(1).map(Number);
+function versionAbove(v: string, last: string | null): boolean {
+  const a = nums(v);
+  const b = nums(last);
+  if (!a) return false;
+  return !b || (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0;
+}
+
 // SC-10 段階「リリース」。作ったアプリをデプロイし、公開した URL を開いて確かめてからリリースする（B-039）
 export function ReleaseStage({ p, reload }: StepProps) {
   const { run, fail } = useApp();
@@ -18,11 +26,15 @@ export function ReleaseStage({ p, reload }: StepProps) {
     api.get<DeployOption[]>(`/projects/${p.id}/deploy-targets`).then((o) => { setOptions(o); setTarget(String(o.find((x) => x.current)?.target ?? '')); }, fail);
   }, [canPick, p.id, fail]);
   const chosen = options.find((o) => String(o.target) === target);
+  // BR-16 6. は、デプロイする前に版の番号を直せる。前にリリースした版より大きい vX.Y.Z（判定はバックエンド。B-093）
+  const [version, setVersion] = useState(p.nextVersion);
+  const vNorm = version.trim().startsWith('v') ? version.trim() : `v${version.trim()}`;
+  const versionError = canPick && !versionAbove(vNorm, p.releasedVersion) ? `vX.Y.Z の形で、前の版（${p.releasedVersion}）より大きい番号にしてください` : '';
   const current = options.find((o) => o.current);
 
   async function deploy() {
     setBusy(true);
-    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`, canPick && chosen && !chosen.current ? { target: chosen.target } : {})); // BR-34 公開する URL はファクトリーが決める（B-097）
+    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`, canPick ? { version: vNorm, ...(chosen && !chosen.current ? { target: chosen.target } : {}) } : {})); // BR-34 公開する URL はファクトリーが決める（B-097）
     setBusy(false);
     await reload();
   }
@@ -54,7 +66,10 @@ export function ReleaseStage({ p, reload }: StepProps) {
           {rel && <Check label="通らない受け入れ条件を確かめた" checked={rel.acceptanceAck} onChange={(v) => check({ acceptanceAck: v })} disabled={p.readOnly} />}
         </div>
       )}
-      <div className="mb-3 text-sub">版の番号 <b className="text-ink">{rel?.version ?? p.nextVersion}</b></div>
+      {canPick ? (
+        <label className="mb-3 block text-sub">版の番号 <input type="text" name="version" className="ml-1 w-32" value={version} onChange={(e) => setVersion(e.target.value)} aria-invalid={!!versionError} />
+          {versionError && <span className="ml-2 text-[13px] text-error">{versionError}</span>}</label>
+      ) : <div className="mb-3 text-sub">版の番号 <b className="text-ink">{rel?.version ?? p.nextVersion}</b></div>}
       <div className="flex gap-6">
         <div className="flex-1">
           {canPick && options.length > 0 && (
@@ -72,7 +87,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
           <p className="mb-0 mt-3 text-[13px] text-sub">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</p>
         </div>
         <div className="w-64">
-          {!rel && <Button onClick={deploy} disabled={busy || p.readOnly} className="w-full">デプロイする</Button>}
+          {!rel && <Button onClick={deploy} disabled={busy || p.readOnly || !!versionError} className="w-full">デプロイする</Button>}
         </div>
       </div>
       {rel?.url && (

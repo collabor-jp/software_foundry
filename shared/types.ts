@@ -113,7 +113,7 @@ export interface DeployTarget { id: number; name: string; path: string; createdA
 export interface DeployTargetView extends DeployTarget { usedBy: string | null; } // usedBy: いま公開しているプロジェクトのアプリ名
 export interface DeployTargetInput extends ReauthInput { name: string; path: string; }
 export interface DeployOption { target: 'default' | number; label: string; url: string; current: boolean; available: boolean; } // 6. のリリースで選べる先
-export interface ReleaseInput { target?: 'default' | number; }
+export interface ReleaseInput { version?: string; target?: 'default' | number; } // version: 6. だけ（BR-16。B-093）
 
 // ===== 共通（エラーの本文） =====
 export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）

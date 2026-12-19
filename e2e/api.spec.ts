@@ -436,6 +436,25 @@ test('AC-159 5. ではデプロイ先を指定できない。ほかのプロジ�
   expect((await api.post(`api/projects/${second}/releases`, { data: { target: t.id } })).status()).toBe(422);
 });
 
+test('AC-163 6. で版の番号を v2.0.0 にしてリリースすると v2.0.0。前の版以下は 422、形が違えば 400、5. で送ると 422', async () => {
+  test.setTimeout(240_000);
+  const api = await login('sato');
+  const five = await driveTo(api, 'release');
+  expect((await api.post(`api/projects/${five}/releases`, { data: { version: 'v2.0.0' } })).status()).toBe(422);
+  const id = await toReview6(api);
+  await reviewAndTest(api, id, 0, 'release');
+  expect((await project(api, id)).nextVersion).toBe('v1.1.0');
+  for (const v of ['v1.0.0', 'v0.9.0']) expect((await api.post(`api/projects/${id}/releases`, { data: { version: v } })).status(), v).toBe(422);
+  for (const v of ['2.0', 'va.b.c', 'v2.0.0-beta']) expect((await api.post(`api/projects/${id}/releases`, { data: { version: v } })).status(), v).toBe(400);
+  await done(api, await api.post(`api/projects/${id}/releases`, { data: { version: '2.0.0' } })); // v は付けなくてよい
+  const rel = (await json<ReleaseView[]>(await api.get(`api/projects/${id}/releases`)))[0];
+  expect(rel).toMatchObject({ version: 'v2.0.0', imageTag: `${publicNameOf(id)}-v2.0.0` });
+  await json(await api.post(`api/projects/${id}/releases/${rel.id}/opened`));
+  await json(await api.put(`api/projects/${id}/releases/${rel.id}/check`, { data: { checked: true } }));
+  await json(await api.post(`api/projects/${id}/advance`));
+  expect(await project(api, id)).toMatchObject({ releasedVersion: 'v2.0.0', nextVersion: 'v2.1.0' });
+});
+
 test('AC-138 公開中のアプリのログは作った人と管理者が読め、ほかの業務担当者には 404。中身はコンソールに出さない', async () => {
   test.setTimeout(180_000);
   const api = await login('sato');

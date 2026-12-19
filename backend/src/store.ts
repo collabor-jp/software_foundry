@@ -122,8 +122,25 @@ function endTime(projectId: number, where: Partial<StepTime> = {}): void {
 function currentRelease(p: Project): Release | undefined {
   return data.find<Release>('releases', { projectId: p.id, releasedAt: null }, 'id DESC')[0];
 }
+const lastReleased = (projectId: number): Release | undefined => data.find<Release>('releases', { projectId }, 'id DESC').find((r) => r.releasedAt);
+const VERSION_RE = /^v(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/;
+const versionNums = (v: string): number[] => (VERSION_RE.exec(v) ?? []).slice(1).map(Number);
+// BR-16 6. で業務担当者が入れた版の番号。vX.Y.Z の形で、前にリリースした版より大きいこと（B-093）
+function chosenVersion(p: Project, input: unknown): string {
+  if (p.step !== 6) throw rule(MSG.E23, ['版の番号を変えられるのは 6. アプリ改善のリリースだけです']);
+  const raw = String(input ?? '').trim();
+  const v = raw.startsWith('v') ? raw : `v${raw}`;
+  if (!VERSION_RE.test(v)) throw bad(MSG.E10, ['版の番号は vX.Y.Z の形にしてください']);
+  const last = lastReleased(p.id);
+  if (last && VERSION_RE.test(last.version)) {
+    const [a, b] = [versionNums(v), versionNums(last.version)];
+    const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    if (cmp <= 0) throw rule(MSG.E23, [`前の版（${last.version}）より大きい番号にしてください`]);
+  }
+  return v;
+}
 export function nextVersion(projectId: number): string {
-  const last = data.find<Release>('releases', { projectId }, 'id DESC').find((r) => r.releasedAt);
+  const last = lastReleased(projectId);
   if (!last) return 'v1.0.0';
   const [maj, min] = last.version.slice(1).split('.').map(Number);
   return `v${maj}.${min + 1}.0`; // BR-16 改善は 2 けた目を上げる【推測】
@@ -1150,7 +1167,7 @@ export function createRelease(user: User, id: number, input: ReleaseInput = {}):
   // BR-34 名前はファクトリーが決め、一度デプロイしたら変えない。パスは 6. でだけ、登録したデプロイ先か既定に変えられる（B-097・B-091）
   const publicName = publicNameOf(p);
   const publicPath = input.target === undefined ? p.publicPath ?? defaultPath(publicName) : pathOfTarget(p, input.target);
-  const version = nextVersion(id);
+  const version = input.version === undefined ? nextVersion(id) : chosenVersion(p, input.version);
   const rid = data.insert('releases', { projectId: id, version });
   try {
     return startJob({ projectId: id, kind: 'release', noAi: true, title: 'アプリのデプロイ', failMessage: MSG.E50, lines: DEPLOY_LINES.map(counted),
