@@ -284,13 +284,17 @@ sequenceDiagram
 | 63 | `PUT /api/projects/:id/test-cases/:code` | テストケースの確かめることを直す（BR-38） | `TestCaseInput` | 200 `TestCaseView` | 400・403・404・422 |
 | 64 | `DELETE /api/projects/:id/test-cases/:code` | スモークテストを消す（受け入れテストは 422。BR-38） | — | 204 | 403・404・422 |
 | 65 | `POST /api/projects/:id/tests/run` | テストの実行（一覧を直していれば、先に AI がテストのコードを合わせる。B-090） | — | 202 `JobRef` | 403・409・422 |
+| 66 | `GET /api/admin/deploy-targets` | デプロイ先の一覧（管理者。使っているプロジェクトのアプリ名を含む。B-091） | — | 200 `DeployTargetView[]` | 403 |
+| 67 | `POST /api/admin/deploy-targets` | デプロイ先を登録する（BR-39） | `DeployTargetInput`（`password` を含む。BR-33） | 201 `DeployTargetView` | 400・403・422（パスワード・重なり） |
+| 68 | `DELETE /api/admin/deploy-targets/:targetId` | デプロイ先を消す（使われていれば 422。BR-39） | `{ password }`（BR-33） | 204 | 403・404・422 |
+| 69 | `GET /api/projects/:id/deploy-targets` | 6. のリリースで選べるデプロイ先（既定と、登録した先。ほかのプロジェクトが使っているかは真偽だけ返す。BR-02） | — | 200 `DeployOption[]` | 404 |
 | 35 | `POST /api/projects/:id/preview/fixes` | アプリの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める | — | 202 `JobRef` | 403・409・422 |
 | 37 | `POST /api/projects/:id/tests` | テストの作成（B-090） | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
 | 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
 | 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
-| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。失敗したら前の版のまま。処理の結果に MSG-E50） | — | 202 `JobRef` | 400・403・409・422 |
+| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。6. では `target`（`default` か登録したデプロイ先の ID。なければいまのパスのまま）でデプロイ先を変えられる（BR-39。B-091）。失敗したら前の版のまま。処理の結果に MSG-E50） | `{ target?: 'default' \| number }` | 202 `JobRef` | 400・403・409・422 |
 | 42 | `POST /api/projects/:id/releases/:releaseId/opened` | 公開した URL を開いたことを記録する（BR-15。B-039） | — | 200 `ReleaseView` | 403・404 |
 | 43 | `PUT /api/projects/:id/releases/:releaseId/check` | 確かめた・通らない受け入れ条件を確かめた | `ReleaseCheckInput` | 200 `ReleaseView` | 403・422 |
 | 44 | `GET /api/projects/:id/backlog` | バックログとリリース待ちの修正 | — | 200 `BacklogView` | 404 |

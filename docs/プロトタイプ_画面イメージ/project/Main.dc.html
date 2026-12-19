@@ -711,6 +711,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 段階: リリース（5. と 6. で共通） -->
 <sc-if value="{{showRelease}}" hint-placeholder-val="{{ false }}">
 <div style="font-size:13px;color:#464D53;margin-bottom:12px">版の番号 <b style="color:#08121A">{{nextVersion}}</b></div>
+<sc-if value="{{relCanPick}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex;gap:8px;align-items:center;font-size:13px;color:#464D53;margin-bottom:10px">デプロイ先
+<select value="{{P.relDest}}" onChange="{{pickRelDest}}" aria-label="デプロイ先" style="padding:6px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit">
+<sc-for list="{{relDests}}" as="o" hint-placeholder-count="3"><option value="{{o.value}}" disabled="{{o.disabled}}">{{o.label}}</option></sc-for>
+</select></label>
+<sc-if value="{{relDestMoved}}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#8C4A00;font-weight:bold;margin:-4px 0 10px">前の URL（{{relDefaultUrl}}）は開けなくなります</div></sc-if>
+</sc-if>
 <div style="font-size:13px;color:#464D53;margin-bottom:14px">公開する URL <b style="color:#08121A">{{relUrl}}</b></div>
 <div style="font-size:12px;color:#464D53;margin:-6px 0 12px">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</div>
 <sc-if value="{{relNotBuilt}}" hint-placeholder-val="{{ true }}">
@@ -825,6 +832,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </section>
 </sc-for>
 </div>
+</sc-if>
+<!-- B-091 SC-21 設定「デプロイ先」 -->
+<sc-if value="{{settingsDeploy}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0 0 16px;color:#464D53">作ったアプリを公開できる、ALB の下のパスを登録します。業務担当者は、6. アプリ改善のリリースで、ここから選びます。ALB でこのパスをファクトリーに送る設定は、IT 部門が行います（/factory の下は使えません）。</p>
+<div style="border:1px solid #D8D9DA;border-radius:8px;background:#FFFFFF;margin-bottom:16px">
+<table class="t">
+<thead><tr><th scope="col" style="width:26%">名前</th><th scope="col" style="width:30%">パス</th><th scope="col" style="width:30%">使っているプロジェクト</th><th scope="col" style="width:14%"></th></tr></thead>
+<tbody>
+<sc-for list="{{deployTargets}}" as="d" hint-placeholder-count="2">
+<tr><td>{{d.name}}</td><td>{{d.path}}/</td><td>{{d.usedBy}}</td><td style="text-align:right"><button onClick="{{d.remove}}" disabled="{{d.inUse}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">削除</button></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">
+<label style="flex:1 1 200px;display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">名前 <input value="{{st.dtName}}" onChange="{{setDtName}}" style="padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;box-sizing:border-box"></label>
+<label style="flex:1 1 200px;display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">パス <input value="{{st.dtPath}}" onChange="{{setDtPath}}" placeholder="/kashidashi" style="padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;box-sizing:border-box"></label>
+<button onClick="{{addDeployTarget}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">登録する</button>
+</section>
 </sc-if>
 </sc-if>
 
@@ -1005,6 +1031,10 @@ const REVIEW_ITEMS = [
   {id:'SR-1', text:'取り込むファイルの大きさに上限がない', ai:0, why:'データが壊れるおそれ'},
   {id:'CR-2', text:'同じ日付の計算が 2 か所にある', ai:0, why:'動きは正しい'},
   {id:'CR-5', text:'一覧を担当者で並べ替えたい', ai:0, why:'PRD の範囲の外'}
+];
+const DEPLOY_TARGETS = [
+  {name:'貸し出し管理', path:'/kashidashi', usedBy:''},
+  {name:'勤怠の集計', path:'/kintai', usedBy:'勤怠集計アプリ'}
 ];
 const TEST_CASES = [
   {code:'AC-1', kind:'acceptance', text:'返却日に貸出日より前の日付を入れると、登録できない'},
@@ -1475,7 +1505,11 @@ class Component extends DCLogic {
       relChkLocked: !(P.rel.opened && P.rel.opened[P.rel.tab]),
       relIsAws: true,
       relCheckLabel: P.version ? '開いて、前の版のデータが残っていることを確かめた' : '公開した URL を開いて確かめた',
-      relUrl: '/factory/apps/' + P.id + '/',
+      relDefaultUrl: '/factory/apps/' + P.id + '/',
+      relUrl: P.relDest && P.relDest !== 'default' ? P.relDest + '/' : '/factory/apps/' + P.id + '/',
+      relCanPick: vs === 5 && !P.rel.built[P.rel.tab], relDestMoved: !!P.relDest && P.relDest !== 'default',
+      relDests: [{value:'default', label:'既定（/factory/apps/' + P.id + '/）', disabled:false}].concat((st.dts || DEPLOY_TARGETS).map(d => ({value:d.path, label:d.name + '（' + d.path + '/）' + (d.usedBy ? '（ほかのプロジェクトが使っています）' : ''), disabled: !!d.usedBy}))),
+      pickRelDest: (e) => this.upd(p => { p.relDest = e.target.value; return p; }),
       toggleChecked: () => this.upd(p => { const k = p.rel.tab; if (!(p.rel.opened && p.rel.opened[k])) return p; p.rel = Object.assign({}, p.rel, {checked:Object.assign({}, p.rel.checked, {[k]: !p.rel.checked[k]})}); return p; }),
       buildRelease: () => this.run('アプリのデプロイ', ['アプリのイメージを作っています','ECR に置いています','公開中のアプリを入れ替えています','URL で開けるか確かめています'],
         () => this.upd(p => { p.rel = Object.assign({}, p.rel, {built:{aws:true}}); return this.addHist(p, relVer + ' をデプロイした'); })),
@@ -1560,8 +1594,13 @@ class Component extends DCLogic {
       // B-031 経過時間と、AI が読み書きしているファイル（いまの行の下）
       taskElapsed: tk ? (s => '経過 ' + Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒')(Math.floor((Date.now() - tk.started) / 1000)) : '',
       adminTabs: [['usage','利用状況'],['console','コンソール']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
-      settingsTabs: [['ai','接続設定（AIプロバイダー）'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
-      adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
+      settingsTabs: [['ai','接続設定（AIプロバイダー）'],['users','利用者リスト'],['deploy','デプロイ先']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
+      adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai', settingsDeploy: st.settingsTab === 'deploy',
+      deployTargets: (st.dts || DEPLOY_TARGETS).map(d => ({name: d.name, path: d.path, usedBy: d.usedBy || '—', inUse: !!d.usedBy,
+        remove: () => this.askPw(() => this.setState({dts: (st.dts || DEPLOY_TARGETS).filter(x => x.path !== d.path)}))})),
+      setDtName: (e) => this.setState({dtName: e.target.value}), setDtPath: (e) => this.setState({dtPath: e.target.value}),
+      addDeployTarget: () => { const name = (st.dtName || '').trim(), path = (st.dtPath || '').trim(); if (!name || !/^(\/[a-z0-9][a-z0-9-]*){1,5}$/.test(path) || path === '/factory' || path.startsWith('/factory/')) return;
+        this.askPw(() => this.setState({dts: (st.dts || DEPLOY_TARGETS).concat([{name, path, usedBy: ''}]), dtName: '', dtPath: ''})); },
       aiTargets: [['factory','ファクトリーの設定','要件定義書・設計書やアプリを作るときに使います']].map(t => {
         const c = st.aiCfg[t[0]];
         const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[t[0]] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
