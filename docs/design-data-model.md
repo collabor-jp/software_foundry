@@ -119,6 +119,10 @@ erDiagram
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
+| 自動モード | `autoMode` | 真偽 | 必須 | 既定 0。1. でだけ変えられる。変えるとチェック済みを外す（FR-113・BR-05。B-058） | 1 |
+| 前もって入れた値 | `autoInputs` | JSON | 任意 | 自動モードで 1. に入れた `{ density, designSystem, publicName, publicPath }`（`publicPath` は既定のパスなら空文字）。デプロイするまで `publicName`・`publicPath` の列には入れない（その列は、デプロイしたことを表すため）。履歴の `snapshot` には入れない（B-058） | {"density":"std","designSystem":"spindle","publicName":"equipment","publicPath":""} |
+| 自動モードの状態 | `autoStatus` | 文字列 | 任意 | 空（始めていない）・`running`（進めている）・`waiting`（質問の答えを待っている）・`stopping`（止めるように頼まれ、いまの処理の終わりを待っている）・`stopped`（止めた）・`done`（デプロイまで進めた）。履歴の `snapshot` には入れない（FR-114。B-058） | running |
+| 自動モードを止めた理由 | `autoReason` | 文字列 | 任意 | `stopped` のときの理由（`docs/design-features.md` の SC-02） | 止めるように頼まれました |
 | アーカイブした日時 | `archivedAt` | 日時 | 任意 | 空ならアーカイブしていない。空でなければ、一覧には「アーカイブしたプロジェクトを表示」のときだけ出し、開けない（BR-27。B-003・B-051） | 2026-12-18T10:20:00+09:00 |
 
 ### プロジェクトのファイル（project_files）・業務データのシート（data_sheets）
@@ -342,7 +346,11 @@ CREATE TABLE projects (
   test_round INTEGER NOT NULL DEFAULT 0,
   repo_url TEXT,
   updated_at TEXT NOT NULL,
-  intro_seen TEXT NOT NULL DEFAULT '[]'
+  intro_seen TEXT NOT NULL DEFAULT '[]',
+  auto_mode INTEGER NOT NULL DEFAULT 0 CHECK (auto_mode IN (0, 1)),
+  auto_inputs TEXT,
+  auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done')),
+  auto_reason TEXT
 );
 CREATE UNIQUE INDEX projects_folder ON projects(folder) WHERE folder <> '';
 CREATE UNIQUE INDEX projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL;
@@ -539,7 +547,10 @@ export interface Project {
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null; previousPath: string | null;
   reviewRound: number; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
+  autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
 }
+export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
+export interface AutoInputs { density: Density; designSystem: DesignSystem | null; publicName: string; publicPath: string; } // publicPath は既定のパスなら空文字
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
@@ -600,7 +611,7 @@ export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 // ===== 画面から送る型（〇〇Input） =====
 export interface LoginInput { loginId: string; password: string; }
 export interface PasswordInput { currentPassword: string; newPassword: string; }
-export interface ProjectNameInput { folder: string; appName: string; }
+export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 進め方と前もって入れる値（B-058）
 export interface StageInput { next: 'review' | 'test' | 'release'; }
 export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
@@ -676,7 +687,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | いちばん時間がかかっているステップ（`slowestStep`） | 全プロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
 | 確かめる文（`checkLabel`） | 前にデプロイした版（`imageTag` があり `releasedAt` がある行）がなければ「公開した URL を開いて確かめた」、あれば「開いて、前の版のデータが残っていることを確かめた」 | SC-10 |
 | 公開した URL（`url`） | `PROXY_CONTAINER` があれば（AWS の環境・Compose のテスト）`{publicPath}/`、なければ（`npm run dev`）`http://localhost:{4000 + プロジェクト ID}{publicPath}/` | SC-10 |
-| 公開する URL の名前の既定（`publish.publicName`） | `publicName` があればそれ、なければプロジェクト名を英小文字にし、`_` を `-` にしたもの | SC-10 |
+| 公開する URL の名前の既定（`publish.publicName`） | `publicName` があればそれ、なければ自動モードで前もって入れた名前、それもなければプロジェクト名を英小文字にし、`_` を `-` にしたもの（B-058） | SC-10 |
 | 次の B 番号 | プロジェクトの `docs/backlog.md` と `findings.backlogNo`・`improvements.backlogNo` の最大番号 + 1（BR-17） | SC-11・SC-08・SC-09 |
 | 分類の名前（`categoryName`） | レビューの指摘で、番号が SR で始まれば「セキュリティレビュー」、それ以外は「コードレビュー」。テストの指摘は空（B-030） | SC-08 |
 | 説明を自動で出すか（`showIntro`） | 開いた人が作った人で、`introSeen` にいまのステップがない（BR-31） | SC-02 |

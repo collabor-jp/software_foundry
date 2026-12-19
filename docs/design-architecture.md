@@ -202,6 +202,7 @@ sequenceDiagram
 - `better-sqlite3` の API は同期で動くので、更新のリクエストは 1 件ずつ順に処理される
 - データベースを開くときに、外部キーの制約を有効にする（`PRAGMA foreign_keys = ON`）。同時に読むため `journal_mode = WAL` にする
 - AI の処理は時間がかかるので、リクエストの中では待たず、`jobs` に登録して 202 を返す。処理は `jobs.ts` が 1 プロジェクトにつき 1 つずつ動かし（BR-19）、済んだらデータベースを 1 つのトランザクションで更新する
+- 自動モード（FR-114・BR-36。B-058）は `auto.ts` が進める。`jobs.ts` は処理が終わる（成功・失敗）たびに `auto.ts` に知らせ、`auto.ts` はプロジェクトの状態（ステップ・段階・質問・指摘・リリース）から次の操作を決めて、作った人として、手で操作したときと同じ `store.ts` の関数を呼ぶ（業務ルールの判定を同じにするため）。すぐ終わる操作（次のステップへ進む・段階を進める）は続けて行い、AI の処理を始めたら、その終わりの知らせを待つ。次の処理は、前の処理の終わりと同じ流れの中で始めるので、そのあいだにほかの AI の処理が入らない（BR-19）。質問の答えを待つときは `waiting` にして待ち、最後の質問に答えたら `running` に戻す。バックエンドを起動したときは、`running`・`stopping` のプロジェクトを `stopped` にする（動いていた処理を失敗にするのと同じ）
 - プロジェクトのファイルを変える処理は、最後にコミットして GitHub に push し、そのコミットを履歴の行に結び付ける。push に失敗したときは、作業場所のコミットは残し、次の操作のときに push し直す
 
 ## 3.4. API 設計
@@ -241,7 +242,8 @@ sequenceDiagram
 | 61 | `POST /api/projects/:id/archive` | アーカイブする（BR-27。B-003） | `ReauthInput`（BR-33） | 204 | 403（管理者）・404・409・422（パスワード） |
 | 62 | `POST /api/projects/:id/restore` | アーカイブから戻す（BR-27。B-003） | — | 200 `ProjectCard` | 403・404 |
 | 67 | `DELETE /api/projects/:id` | アーカイブしたプロジェクトを削除する。GitHub のリポジトリは名前を変えて残す（BR-32。B-051） | `ReauthInput`（BR-33） | 204 | 403（管理者）・404・409（アーカイブしていない・AI の処理中）・422（パスワード）・502（リポジトリの名前を変えられない） |
-| 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名 | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
+| 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名と、進め方・前もって入れる値（`auto`。1. でだけ。FR-113。B-058） | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
+| 72 | `POST /api/projects/:id/auto/stop` | 自動モードを止める。処理が動いていれば `stopping` にし、その処理が終わったら止める（FR-114。B-058） | — | 200 `ProjectView` | 403・422（自動モードで進めていない） |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
 | 10 | `POST /api/projects/:id/check` | 内容をチェックする | — | 202 `JobRef` | 403・422 |
 | 11 | `POST /api/projects/:id/advance` | 次のステップへ進む（5.・6. ではリリース） | — | 200 `ProjectView` | 403・422 |

@@ -280,6 +280,19 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </table>
 </div>
 </sc-if>
+<!-- 進め方（B-058）。自動モードを選ぶと、後のステップで要る値を前もって入れる欄を出す -->
+<h3 style="font-size:15px;margin:20px 0 8px">進め方</h3>
+<div style="display:flex;gap:24px;font-size:14px">
+<label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="mode">手動で進める</label>
+<label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="mode" checked>自動モード</label>
+</div>
+<div style="font-size:12px;color:#464D53;margin:6px 0 10px">自動モードでは、2. の質問と 4. の足りない業務の判断の質問に答えるほかは、デプロイして公開した URL が出るまで自動で進めます。プロトタイプ・要件定義書・実装計画は、後から履歴と画面で見直せます</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>密度 <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>最小</option><option selected>標準</option><option>しっかり</option></select></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>作るアプリのデザインシステム <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>Apple Human Interface Guidelines</option><option>Google Material Design</option><option>デジタル庁 Design System</option><option selected>CyberAgent Spindle</option></select></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>公開する URL の名前 <span style="color:#D91C0B">必須</span></span><input value="equipment-inventory" style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><span style="font-weight:normal;font-size:12px;color:#464D53">英小文字で始まる 3〜30 文字の英小文字・数字・-</span></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>公開するパス <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>/factory/apps/equipment-inventory/</option></select></label>
+</div>
 </sc-if>
 
 <!-- 2. 企画インタビュー -->
