@@ -80,7 +80,7 @@ export interface UsageView { releasedCount: number; projectCount: number; avgRel
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
-export interface AiTestResult { ok: boolean; message: string; }
+export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: Anthropic で接続できたときの、使えるモデルの ID の一覧（B-087）
 export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 
 // ===== 画面から送る型（〇〇Input） =====

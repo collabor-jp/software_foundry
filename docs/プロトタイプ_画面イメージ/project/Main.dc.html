@@ -796,7 +796,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{g.isAnthropic}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
-<select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select>
+<!-- B-087 接続できたら、AI サービスから取ったモデルの一覧を選択肢にする -->
+<sc-if value="{{g.modelsLoaded}}" hint-placeholder-val="{{ false }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option><option>claude-fable-5-2</option><option>claude-opus-5</option><option>claude-sonnet-5</option></select></sc-if>
+<sc-if value="{{g.modelsDefault}}" hint-placeholder-val="{{ true }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select></sc-if>
 </label>
 </sc-if>
 <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:12px">
@@ -1532,10 +1534,12 @@ class Component extends DCLogic {
         return {key:'ai-' + t[0], title:t[1], desc:t[2], isFoundry: c.prov === 'foundry', isAnthropic: c.prov === 'anthropic',
           foundryUrl:'https://example-corp.services.ai.azure.com/anthropic', secret:'••••••••••••',
           status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
+          modelsLoaded: !!c.ok, modelsDefault: !c.ok,
           provs: [['foundry','Microsoft Foundry（Azure 上の Claude）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], on: c.prov === p[0], border: c.prov === p[0] ? '#298737' : '#D8D9DA', bg: c.prov === p[0] ? '#E7F5E9' : '#FFFFFF',
             pick: () => setCfg({prov:p[0], status:'まだ確かめていません', ok:false})})),
           test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', (c.prov === 'foundry' ? 'Microsoft Foundry' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true}))),
-          save: () => this.askPw(() => this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）'))};
+          // B-087 保存した後、続けて接続を確かめる（パスワードは 1 回）
+          save: () => this.askPw(() => { setCfg({status:'接続できました', ok:true}); this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）'); })};
       }),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,
       adminRows

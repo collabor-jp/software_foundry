@@ -298,7 +298,7 @@ sequenceDiagram
 | 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
 | 53 | `GET /api/admin/ai-settings` | 生成 AI の設定 | — | 200 `AiSettingView[]` | 403 |
 | 54 | `PUT /api/admin/ai-settings/:target` | 生成 AI の設定を保存（`target` は `factory` だけ。ほかは 404。B-028） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView` | 400・403・404・422（パスワード） |
-| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
+| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ）。Anthropic で接続できたときは、`GET /v1/models` で取ったモデルの ID の一覧を `models` に入れる（取れなければ入れない。B-087） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 68 | `GET /api/admin/app-paths` | アプリのパスの一覧（FR-110。B-039） | — | 200 `AppPathView[]` | 403 |

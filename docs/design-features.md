@@ -682,15 +682,15 @@ flowchart LR
 | ベース URL（Microsoft Foundry） | テキスト（https://（リソース名）.services.ai.azure.com/anthropic） | 必須 | `https://` で始まる URL | https:// で始まる URL を入れてください |
 | API キー（Microsoft Foundry・Anthropic） | パスワード（伏せ字） | 必須（保存済みなら空のままでよい） | — | API キーを入れてください |
 | モデル（デプロイ名）（Microsoft Foundry） | テキスト（既定 claude-opus-5-5） | 必須 | 空にしない | モデル（デプロイ名）を入れてください |
-| モデル（Anthropic） | 選ぶ（claude-opus-5-5・claude-sonnet-5-5・claude-haiku-5-5） | 必須 | — | — |
+| モデル（Anthropic） | 選ぶ（「接続を確かめる」で接続できるまでは claude-opus-5-5・claude-sonnet-5-5・claude-haiku-5-5。接続できたら、AI サービスから取ったモデルの一覧（取れなかったときは前のまま）。保存してあるモデルが一覧にないときも選択肢に残す。B-087） | 必須 | — | — |
 
 5. 操作
 
 | 操作 | 動き | API | 結果 |
 |---|---|---|---|
 | 開く | 設定を取る（API キーは伏せ字の有無だけ） | `GET /api/admin/ai-settings` | カード |
-| 接続を確かめる | ダイアログ「パスワードの確認」の後に、入れた情報で短い問い合わせをする。保存してある設定と同じ情報で確かめたときだけ、結果を記録する（BR-33） | `POST /api/admin/ai-settings/factory/test`（`password`） | 状態に「接続できました（YYYY-MM-DD HH:mm）」（緑）か MSG-E41 |
-| 保存する | ダイアログ「パスワードの確認」の後に保存する。状態は「未確認」に戻る（BR-33） | `PUT /api/admin/ai-settings/factory`（`password`） | 状態が「未確認」になる |
+| 接続を確かめる | ダイアログ「パスワードの確認」の後に、入れた情報で短い問い合わせをする。保存してある設定と同じ情報で確かめたときだけ、結果を記録する（BR-33） | `POST /api/admin/ai-settings/factory/test`（`password`） | 状態に「接続できました（YYYY-MM-DD HH:mm）」（緑）か MSG-E41。Anthropic で接続できたときは、応答のモデルの一覧（`models`）を「モデル」の選択肢にする（B-087） |
+| 保存する | ダイアログ「パスワードの確認」の後に保存する。保存すると状態は「未確認」に戻るので、続けて保存した情報で接続を確かめる（パスワードは同じものを使い、もう一度は聞かない。BR-26・BR-33・B-087） | `PUT /api/admin/ai-settings/factory`（`password`）→ `POST /api/admin/ai-settings/factory/test` | 状態に「接続できました（YYYY-MM-DD HH:mm）」（緑）か「接続できませんでした（理由）」 |
 
 カードの状態は「接続できました（日時）」（緑）・「未確認」（灰色）・「接続できませんでした（理由）」（赤）のどれか。画面の上に、接続できるまで「接続を確かめると、プロジェクトで AI を使えるようになります。」を注意の枠で出す（B-082）。
 
