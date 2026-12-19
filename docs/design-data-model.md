@@ -279,6 +279,7 @@ erDiagram
 | プレビューで動きを確かめた | `checked` | 真偽 | 必須 | 開いた後だけ 1（BR-14） | 0 |
 | 次に進む段階 | `next` | 文字列 | 任意 | `review`・`another`（次の修正に取り組む）。`checked` が 0 なら空（BR-12・BR-14） | review |
 | リリース ID | `releaseId` | 整数 | 任意 | 外部キー → releases（まとめて出した版） | — |
+| 始めたときのコミット | `baseSha` | 文字列 | 任意 | 取り組み始めたときの作業場所の HEAD。6. のレビューの差分の起点（「いまの修正だけ」はこの改善の、「前にリリースした版から」はまだリリースしていない最初の改善の値。空なら「すべてのコード」と同じにする。B-092） | 3f9e6d3a… |
 
 ### AI サービスの設定（ai_settings）
 
@@ -416,6 +417,7 @@ CREATE TABLE improvements (
   checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
   next TEXT CHECK (next IN ('review', 'another')),
   release_id INTEGER REFERENCES releases(id),
+  base_sha TEXT,
   CHECK (checked = 1 OR next IS NULL)
 );
 
@@ -569,7 +571,7 @@ export interface JobResult { error?: string; proposal?: ProposalView; [key: stri
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
-export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; }
+export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
 export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; model: string; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
@@ -636,6 +638,9 @@ export interface ImprovementNextInput { next: string; }
 export interface ReauthInput { password: string; }
 export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; model?: string; }
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
+export type ReviewTarget = 'code' | 'security'; // B-092
+export type ReviewRange = 'release' | 'improvement' | 'all';
+export interface ReviewInput { kinds?: ReviewTarget[]; range?: ReviewRange; } // 6. のレビューだけ
 export interface DeployTarget { id: number; name: string; path: string; createdAt: string; } // BR-39（B-091）
 export interface DeployTargetView extends DeployTarget { usedBy: string | null; } // 管理者の一覧。使っているプロジェクトのアプリ名
 export interface DeployTargetInput extends ReauthInput { name: string; path: string; }

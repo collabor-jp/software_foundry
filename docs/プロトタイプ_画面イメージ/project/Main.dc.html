@@ -616,9 +616,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{rvStart}}" hint-placeholder-val="{{ true }}">
 <fieldset style="border:1px solid #D8D9DA;border-radius:10px;padding:12px 14px;margin:0 0 12px">
 <legend style="font-weight:bold;font-size:14px;padding:0 4px">レビューの対象</legend>
-<sc-for list="{{rvTargets}}" as="it" hint-placeholder-count="2"><label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0"><input type="checkbox" checked="{{it.on}}" disabled="{{it.locked}}" style="width:18px;height:18px;accent-color:#298737">{{it.name}}<span style="color:#686E73;font-size:12px">（{{it.how}}）</span></label></sc-for>
-<div style="font-size:12px;color:#464D53;margin-top:6px">いまは、すべての対象をいつもレビューします（選べるようにするのは 10→100 で対応します）。</div>
+<sc-for list="{{rvTargets}}" as="it" hint-placeholder-count="2"><label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0"><input type="checkbox" checked="{{it.on}}" disabled="{{it.locked}}" onChange="{{it.toggle}}" style="width:18px;height:18px;accent-color:#298737">{{it.name}}<span style="color:#686E73;font-size:12px">（{{it.how}}）</span></label></sc-for>
+<sc-if value="{{rvNone}}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#D91C0B;margin-top:4px">レビューの対象を 1 つ以上選んでください</div></sc-if>
 </fieldset>
+<!-- B-092 6. だけ、差分の範囲を選ぶ -->
+<sc-if value="{{rvCanPick}}" hint-placeholder-val="{{ false }}">
+<fieldset style="border:1px solid #D8D9DA;border-radius:10px;padding:12px 14px;margin:0 0 12px">
+<legend style="font-weight:bold;font-size:14px;padding:0 4px">差分の範囲</legend>
+<sc-for list="{{rvRanges}}" as="g" hint-placeholder-count="3"><label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0"><input type="radio" name="rvRange" checked="{{g.on}}" onChange="{{g.pick}}" style="width:18px;height:18px;accent-color:#298737">{{g.label}}</label></sc-for>
+</fieldset>
+</sc-if>
 <div style="display:flex;justify-content:flex-end"><button onClick="{{startReview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">レビューを始める</button></div>
 </sc-if>
 <sc-if value="{{rvTriageOn}}" hint-placeholder-val="{{ false }}">
@@ -1467,7 +1474,11 @@ class Component extends DCLogic {
       openPreview: () => this.upd(p => { p.impPvOpened = true; return p; }),
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
       testTableOn: P.review === 'triage' || P.review === 'fixed', reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
-      rvTargets: [{name:'コードのレビュー', how:'読みやすさ・重複・要件とのずれ', on:true, locked:true},{name:'セキュリティのレビュー', how:'入力の確かめ・データの扱い', on:true, locked:true}],
+      rvCanPick: vs === 5,
+      rvTargets: [['code','コードのレビュー','読みやすさ・重複・要件とのずれ'],['security','セキュリティのレビュー','入力の確かめ・データの扱い']].map(t => ({name:t[1], how:t[2], on: vs !== 5 || !(P.rvOff || []).includes(t[0]), locked: vs !== 5,
+        toggle: () => this.upd(p => { const off = p.rvOff || []; p.rvOff = off.includes(t[0]) ? off.filter(x => x !== t[0]) : off.concat([t[0]]); return p; })})),
+      rvNone: vs === 5 && (P.rvOff || []).length === 2,
+      rvRanges: [['release','前にリリースした版から'],['improvement','いまの修正だけ'],['all','すべてのコード']].map(g => ({label:g[1], on: (P.rvRange || 'release') === g[0], pick: () => this.upd(p => { p.rvRange = g[0]; return p; })})),
       rvStart: P.rv === 'start', rvTriageOn: P.rv === 'triage' || P.rv === 'fixed', rvEditable: P.rv === 'triage', rvFixed: P.rv === 'fixed',
       toTest: () => this.upd(p => { p.stage = 'test'; p.review = 'select'; return p; }),
       startReview: () => this.run('レビュー', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
