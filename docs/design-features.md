@@ -507,6 +507,7 @@ flowchart LR
 | 開く ↗ | 開いたことを記録し、公開した URL を別のタブで開く | `POST /api/projects/:id/releases/:releaseId/opened` | ✓ を付けられる |
 | 確かめた | ✓ を付ける・外す | `PUT /api/projects/:id/releases/:releaseId/check` | — |
 | 次のステップへ進む → | リリースする（確認のダイアログは出さない） | `POST /api/projects/:id/advance` | 5. からは SC-11、6. からは SC-11 の 1 段目 |
+| スキップ（次の修正に取り組む）（6. のデプロイする前だけ。「デプロイする」の左。B-094） | 確認のダイアログ「リリースのスキップ」（「この修正はリリースせず、次のリリースでまとめて出します。次のリリースの前に、レビューとテストをもう一度します。」）の「スキップする」で、いまの修正をリリース待ちにする（BR-40） | `POST /api/projects/:id/releases/skip` | SC-11 の 1 段目（「まだリリースしていない修正」に出る） |
 
 公開した URL は、AWS の環境（リバースプロキシがあるとき）は `/factory/apps/公開する URL の名前/` か登録したデプロイ先のパス（ファクトリーと同じホスト名）、開発（`npm run dev`）は `http://localhost:アプリのポート` にそのパスを付けたもの。
 

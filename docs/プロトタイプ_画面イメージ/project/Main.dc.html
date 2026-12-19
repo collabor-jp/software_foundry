@@ -733,7 +733,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-size:13px;color:#464D53;margin-bottom:14px">公開する URL <b style="color:#08121A">{{relUrl}}</b></div>
 <div style="font-size:12px;color:#464D53;margin:-6px 0 12px">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</div>
 <sc-if value="{{relNotBuilt}}" hint-placeholder-val="{{ true }}">
-<div style="display:flex;justify-content:flex-end"><sc-if value="{{relIsAws}}" hint-placeholder-val="{{ true }}"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">デプロイする</button></sc-if></div>
+<div style="display:flex;justify-content:flex-end;gap:8px"><sc-if value="{{relCanSkip}}" hint-placeholder-val="{{ false }}"><button onClick="{{skipRelease}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">スキップ（次の修正に取り組む）</button></sc-if><sc-if value="{{relIsAws}}" hint-placeholder-val="{{ true }}"><button onClick="{{buildRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">デプロイする</button></sc-if></div>
 </sc-if>
 <sc-if value="{{relBuilt}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{relIsAws}}" hint-placeholder-val="{{ true }}">
@@ -1522,6 +1522,12 @@ class Component extends DCLogic {
       relNotBuilt: !P.rel.built[P.rel.tab], relBuilt: !!P.rel.built[P.rel.tab], relChecked: !!P.rel.checked[P.rel.tab],
       relChkLocked: !(P.rel.opened && P.rel.opened[P.rel.tab]),
       relIsAws: true,
+      // B-094 6. はデプロイする前だけ、リリースをスキップして、いまの修正を次のリリースでまとめて出す
+      relCanSkip: vs === 5 && !P.rel.built[P.rel.tab],
+      skipRelease: () => this.setState({confirmPwText:'', confirm:{title:'リリースのスキップ', body:'この修正はリリースせず、次のリリースでまとめて出します。次のリリースの前に、レビューとテストをもう一度します。', items:[], ok:'スキップする', cancel:'やめる',
+        run: () => this.upd(p => { const id = p.impId; p.backlog = p.backlog.filter(b => b.id !== id); p.pendingFixes = (p.pendingFixes || []).concat(id ? [id] : []); p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1;
+          p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null; p.rel = {tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}};
+          return this.addHist(p, 'リリースをスキップした（' + (id || '') + ' は次のリリースでまとめて出す）'); })}}),
       relCheckLabel: P.version ? '開いて、前の版のデータが残っていることを確かめた' : '公開した URL を開いて確かめた',
       relDefaultUrl: '/factory/apps/' + P.id + '/',
       relUrl: P.relDest && P.relDest !== 'default' ? P.relDest + '/' : '/factory/apps/' + P.id + '/',

@@ -279,15 +279,16 @@ sequenceDiagram
 | 33 | `POST /api/projects/:id/build` | この実装計画で作る | — | 202 `JobRef` | 403・409・422 |
 | 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、開く URL（`/factory/preview/p{id}/`）を返す（B-056） | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
 | 60 | `GET /preview/p{id}/…`（すべてのメソッド） | 作ったアプリのプレビューへの中継（ログインと BR-02 を確かめ、ファクトリーのクッキーと危ない見出しを外す。B-056） | 作ったアプリのもの | 作ったアプリの応答 | 404・503（止まっている。「プレビューを開く ↗」で起動し直す） |
-| 61 | `GET /api/projects/:id/test-cases` | テストケースの一覧（作業場所の `docs/テストケース.json`。B-090） | — | 200 `TestCaseView[]` | 404 |
-| 62 | `POST /api/projects/:id/test-cases` | スモークテストを足す（番号は ST-（最大＋1）。BR-38） | `TestCaseInput` | 201 `TestCaseView` | 400・403・422 |
-| 63 | `PUT /api/projects/:id/test-cases/:code` | テストケースの確かめることを直す（BR-38） | `TestCaseInput` | 200 `TestCaseView` | 400・403・404・422 |
-| 64 | `DELETE /api/projects/:id/test-cases/:code` | スモークテストを消す（受け入れテストは 422。BR-38） | — | 204 | 403・404・422 |
-| 65 | `POST /api/projects/:id/tests/run` | テストの実行（一覧を直していれば、先に AI がテストのコードを合わせる。B-090） | — | 202 `JobRef` | 403・409・422 |
-| 66 | `GET /api/admin/deploy-targets` | デプロイ先の一覧（管理者。使っているプロジェクトのアプリ名を含む。B-091） | — | 200 `DeployTargetView[]` | 403 |
-| 67 | `POST /api/admin/deploy-targets` | デプロイ先を登録する（BR-39） | `DeployTargetInput`（`password` を含む。BR-33） | 201 `DeployTargetView` | 400・403・422（パスワード・重なり） |
-| 68 | `DELETE /api/admin/deploy-targets/:targetId` | デプロイ先を消す（使われていれば 422。BR-39） | `{ password }`（BR-33） | 204 | 403・404・422 |
-| 69 | `GET /api/projects/:id/deploy-targets` | 6. のリリースで選べるデプロイ先（既定と、登録した先。ほかのプロジェクトが使っているかは真偽だけ返す。BR-02） | — | 200 `DeployOption[]` | 404 |
+| 74 | `GET /api/projects/:id/test-cases` | テストケースの一覧（作業場所の `docs/テストケース.json`。B-090） | — | 200 `TestCaseView[]` | 404 |
+| 75 | `POST /api/projects/:id/test-cases` | スモークテストを足す（番号は ST-（最大＋1）。BR-38） | `TestCaseInput` | 201 `TestCaseView` | 400・403・422 |
+| 76 | `PUT /api/projects/:id/test-cases/:code` | テストケースの確かめることを直す（BR-38） | `TestCaseInput` | 200 `TestCaseView` | 400・403・404・422 |
+| 77 | `DELETE /api/projects/:id/test-cases/:code` | スモークテストを消す（受け入れテストは 422。BR-38） | — | 204 | 403・404・422 |
+| 78 | `POST /api/projects/:id/tests/run` | テストの実行（一覧を直していれば、先に AI がテストのコードを合わせる。B-090） | — | 202 `JobRef` | 403・409・422 |
+| 79 | `GET /api/admin/deploy-targets` | デプロイ先の一覧（管理者。使っているプロジェクトのアプリ名を含む。B-091） | — | 200 `DeployTargetView[]` | 403 |
+| 80 | `POST /api/admin/deploy-targets` | デプロイ先を登録する（BR-39） | `DeployTargetInput`（`password` を含む。BR-33） | 201 `DeployTargetView` | 400・403・422（パスワード・重なり） |
+| 81 | `DELETE /api/admin/deploy-targets/:targetId` | デプロイ先を消す（使われていれば 422。BR-39） | `{ password }`（BR-33） | 204 | 403・404・422 |
+| 82 | `GET /api/projects/:id/deploy-targets` | 6. のリリースで選べるデプロイ先（既定と、登録した先。ほかのプロジェクトが使っているかは真偽だけ返す。BR-02） | — | 200 `DeployOption[]` | 404 |
+| 83 | `POST /api/projects/:id/releases/skip` | 6. のリリースをスキップする。デプロイする前だけ。いまの修正をリリース待ち（`pending`）にし、「取り組む 1 件を選ぶ」に戻す（BR-40。B-094） | — | 200 `ProjectView` | 403・404・422 |
 | 35 | `POST /api/projects/:id/preview/fixes` | アプリの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める。6. は、選んだ対象と差分の範囲で、隔離のコンテナの AI に `/security-review`・`/code-review` を流す。範囲は、作業場所の git の HEAD を一時のブランチ（`factory-review`）に移して差分の起点に向け、まだコミットしていない変更として見せる（作業ツリーとコミットは変えず、終わったら戻す。BR-12。B-092） | 6. は `ReviewInput`（`kinds`: `code`・`security` の 1 つ以上、`range`: `release`・`improvement`・`all`）。5. は送らない | 202 `JobRef` | 400・403・409・422 |
 | 37 | `POST /api/projects/:id/tests` | テストの作成（B-090） | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
