@@ -355,7 +355,7 @@ Resources:
       Protocol: HTTP
       Port: 80
       TargetType: instance
-      HealthCheckPath: /factory/api/health
+      HealthCheckPath: /factory/__proxy/health # B-059 リバースプロキシ自身が答える
       Targets: [{ Id: !Ref Instance }]
   # 社内の共有の ALB と同じく、ファクトリーにはパス /factory のルールだけを持たせ、ほかのパスは 404（B-056）
   HttpsListener:

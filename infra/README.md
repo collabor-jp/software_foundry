@@ -17,7 +17,7 @@
 |---|---|
 | EC2 1 台（Ubuntu 24.04・x86_64・メモリ 16GB・EBS 100GiB） | リバースプロキシ（nginx）とファクトリー（バックエンドと画面）のコンテナ、AI の作業とプレビューの隔離のコンテナ、公開中のアプリのコンテナとそのデータ（`data/apps/`。B-039） |
 | ECR のリポジトリ `factory`・`factory-sandbox`・`factory-proxy`・`factory-app-base`・`factory-apps` | ファクトリー・隔離のコンテナ・リバースプロキシ・公開中のアプリのベース（`node:22-bookworm-slim` を写したもの）のイメージと、ファクトリーがデプロイのときに作る公開中のアプリのイメージ（B-055・B-056・B-039） |
-| ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。社内のほかのアプリと共有の ALB・ホスト名・HTTPS のリスナーに、ルール（パス `/factory` と `/factory/*`）を 1 つだけ IT 部門に申請し、EC2 の 80 番（リバースプロキシ）に送る。ヘルスチェックは `/factory/api/health`。ALB のセキュリティグループの送信のルールがアプリごとに絞られている環境では、EC2 の 80 番への送信のルールも申請する（B-056） |
+| ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。社内のほかのアプリと共有の ALB・ホスト名・HTTPS のリスナーに、ルール（パス `/factory` と `/factory/*`）を 1 つだけ IT 部門に申請し、EC2 の 80 番（リバースプロキシ）に送る。ヘルスチェックは `/factory/__proxy/health`（リバースプロキシが自分で 200 を返す。ファクトリーを更新しているあいだも unhealthy にしない。B-059）。ALB のセキュリティグループの送信のルールがアプリごとに絞られている環境では、EC2 の 80 番への送信のルールも申請する（B-056） |
 | S3 のバケット | データベースのバックアップ（`backup/`） |
 | Amazon Data Lifecycle Manager | EC2 のボリュームのスナップショットを毎日取り、7 日分残す（公開中のアプリのデータを守る。B-039） |
 | Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32） |

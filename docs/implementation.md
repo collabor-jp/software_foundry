@@ -162,7 +162,7 @@ software_foundry/
 - それ以外の AI の処理は、偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘・テストの結果）を返し、届いた問い合わせを記録する。テストの中で、通らない受け入れ条件を返す・処理で要る項目を返さない（AC-99）などの応答を選べる
 - プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ファクトリーが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
 - GitHub・S3・ECR は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリに代え、ECR には push しない
-- デプロイ（AC-124）は、テストでも本物の Docker で、ベースのイメージ（`node:22-bookworm-slim`）から作ったアプリのイメージを作り、コンテナを `127.0.0.1:{4000 + プロジェクト ID}` で起動して確かめる。リバースプロキシを通した振り分けと、ファクトリーのクッキーを渡さないこと・ファクトリーを起動し直しても止まらないこと（AC-126）は `e2e/compose.spec.ts` で確かめる（B-039）。公開する URL の名前とパスを変えたデプロイ（AC-133）は、新しい URL とデータを `e2e/api.spec.ts` で、前の URL からの転送をリバースプロキシを通して `e2e/compose.spec.ts` で確かめる（B-061）
+- デプロイ（AC-124）は、テストでも本物の Docker で、ベースのイメージ（`node:22-bookworm-slim`）から作ったアプリのイメージを作り、コンテナを `127.0.0.1:{4000 + プロジェクト ID}` で起動して確かめる。リバースプロキシを通した振り分けと、ファクトリーのクッキーを渡さないこと・ファクトリーを起動し直しても止まらないこと（AC-126）、ファクトリーを止めてもリバースプロキシのヘルスチェックが 200 を返すこと（AC-136。B-059）は `e2e/compose.spec.ts` で確かめる（B-039）。公開する URL の名前とパスを変えたデプロイ（AC-133）は、新しい URL とデータを `e2e/api.spec.ts` で、前の URL からの転送をリバースプロキシを通して `e2e/compose.spec.ts` で確かめる（B-061）
 - ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-118）
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
@@ -173,5 +173,5 @@ software_foundry/
 | `e2e/perf.spec.ts` | AC-68 |
 | `e2e/sandbox-ai.spec.ts` | AC-131・AC-132・AC-135（`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |
 | `tsc --noEmit` / `npm run build` | AC-72 |
-| `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96・AC-117・AC-126・AC-133 の転送 |
+| `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96・AC-117・AC-126・AC-133 の転送・AC-136 |
 | 手で確かめる（`infra/README.md`） | AC-118 |
