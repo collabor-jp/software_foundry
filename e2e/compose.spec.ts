@@ -21,7 +21,7 @@ const fromLinux = (script: string) => execFileSync('docker', ['exec', HOST, 'sh'
 const COMPOSE = `docker compose -p factory-test --project-directory ${ROOT} -f $FACTORY_DATA/compose.yaml -f e2e/compose.test.yaml`;
 let images: Record<string, string> = {};
 
-test.describe('AC-96・AC-117・AC-126 ファクトリーのコンテナ', () => {
+test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテナ', () => {
   test.skip(!process.env.COMPOSE_TEST, 'COMPOSE_TEST=1 のときだけ流す');
   test.use({ baseURL: `http://localhost:${PORT}/factory/` });
   test.setTimeout(5 * 60_000);
@@ -64,7 +64,7 @@ test.describe('AC-96・AC-117・AC-126 ファクトリーのコンテナ', () =>
       $C up -d
       $C exec -T factory npm run seed`, images);
     for (const until = Date.now() + 60_000; ; await new Promise((r) => setTimeout(r, 1000))) {
-      // B-056 リバースプロキシを通して、ALB のヘルスチェックと同じパスで確かめる
+      // B-056 リバースプロキシを通して、ファクトリーが応答するまで待つ
       try { if ((await fetch(`http://localhost:${PORT}/factory/api/health`)).ok) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('ファクトリーのコンテナが応答しません');
     }
@@ -86,7 +86,7 @@ test.describe('AC-96・AC-117・AC-126 ファクトリーのコンテナ', () =>
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
   });
 
-  test('AC-126 リバースプロキシを通した公開中のアプリへの要求に、ファクトリーのクッキーが届かない。ファクトリーを止めても、公開中のアプリは応答する', async ({ page }) => {
+  test('AC-126・AC-136 リバースプロキシを通した公開中のアプリへの要求に、ファクトリーのクッキーが届かない。ファクトリーを止めても、公開中のアプリと ALB のヘルスチェックは応答する', async ({ page }) => {
     await loginPage(page, 'sato');
     const api = page.request;
     const id = await driveTo(api, 6); // リリースの段階でデプロイする（ベースのイメージも、外に出ずにレジストリから取る）
@@ -99,9 +99,12 @@ test.describe('AC-96・AC-117・AC-126 ファクトリーのコンテナ', () =>
     expect(echo.headers.get('service-worker-allowed')).toBeNull();
     expect(echo.headers.get('clear-site-data')).toBeNull();
     // ファクトリーを止めても応答し、起動し直した後も応答する
+    const proxyHealth = `http://localhost:${PORT}/factory/__proxy/health`; // B-059 ALB のヘルスチェック
+    expect((await fetch(proxyHealth)).status).toBe(200);
     inLinux(`${COMPOSE} stop factory`, images);
     try {
       expect((await fetch(url)).status).toBe(200);
+      expect((await fetch(proxyHealth)).status).toBe(200);
       expect((await fetch(`http://localhost:${PORT}/factory/api/health`)).ok).toBe(false);
     } finally {
       inLinux(`${COMPOSE} start factory`, images);

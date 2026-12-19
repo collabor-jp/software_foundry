@@ -20,6 +20,12 @@ server {
   # 業務データとアプリ原案は 1 ファイル 20 MB・1 回 20 ファイルまで（BR-22）。大きさの判定はファクトリーが行う
   client_max_body_size 420m;
 
+  # ALB のヘルスチェック。ファクトリーを更新しているあいだも、公開中のアプリは動いているので、リバースプロキシ自身が答える（B-059）
+  location = ${BASE_PATH}/__proxy/health {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
   location = ${BASE_PATH} {
     return 301 ${BASE_PATH}/$is_args$args;
   }
