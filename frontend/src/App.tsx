@@ -70,7 +70,9 @@ export function App() {
   }, [fail]);
 
   const jobOpen = job !== null;
-  // FR-09 ログインのときに生成 AI の接続で止めない（プロジェクトごとに接続を持つため。B-076）
+  // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときに設定の「接続設定（AIプロバイダー）」を開く。
+  // 止めはしない（ほかの画面にも移れる）。業務担当者は一覧を出し、プロジェクトの中で MSG-E43 を出す（B-076・B-082）
+  const loggedIn = useCallback((m: Me) => { setMe(m); navigate(m.role === 'admin' && !m.mustChangePassword && !m.aiReady ? '/settings/ai' : '/'); }, [navigate]);
   const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, jobOpen } : null), [me, showError, fail, run, navigate, jobOpen]);
 
   if (me === undefined) return null;
@@ -78,7 +80,7 @@ export function App() {
     return (
       <>
         <Header me={null} path={path} navigate={navigate} onLogout={() => setMe(null)} />
-        <Login me={me ?? null} onDone={(m) => { setMe(m); navigate('/'); }} fail={fail} />
+        <Login me={me ?? null} onDone={loggedIn} fail={fail} />
         <Footer error={error} />
       </>
     );
@@ -91,7 +93,7 @@ export function App() {
     <Ctx.Provider value={ctx}>
       <Header me={me} path={path} navigate={navigate} onLogout={() => { setMe(null); setError(null); }} />
       <main className="mx-auto max-w-[1440px] px-6 pb-14 pt-6">
-        {path === '/password' ? <Login me={me} change fail={fail} onDone={(m) => { setMe(m); navigate('/'); }} />
+        {path === '/password' ? <Login me={me} change fail={fail} onDone={loggedIn} />
           : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} manage={!!projectMatch[2]} />
           : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'usage'} />
           : settingsMatch && me.role === 'admin' ? <Settings tab={settingsMatch[1] ?? 'ai'} />

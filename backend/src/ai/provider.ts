@@ -1,4 +1,4 @@
-import type { AiSetting, AiTarget, ProjectAiSetting } from '../../../shared/types.js';
+import type { AiSetting, AiTarget } from '../../../shared/types.js';
 import { AI_PROVIDER } from '../config.js';
 import * as data from '../db.js';
 import { deleteSecret, getSecret } from '../aws.js';
@@ -19,25 +19,17 @@ function runner(): AiRunner {
   return AI_PROVIDER === 'fake' ? fake : anthropic;
 }
 
-// BR-38 プロジェクトが使う接続（ファクトリーの設定か、プロジェクトの接続。B-076）。行がなければ null（未設定）
-export type ProjectConn = { source: 'factory' | 'own'; conn: AiConn; secretRef: string; verifiedAt: string | null };
-export function projectAiRow(projectId: number): (ProjectAiSetting & { secretRef: string | null }) | undefined {
-  return data.findOne<ProjectAiSetting & { secretRef: string | null }>('project_ai_settings', { projectId });
-}
-export function connOf(projectId: number): ProjectConn | null {
-  const r = projectAiRow(projectId);
-  if (!r) return null;
-  if (r.source === 'own') return { source: 'own', conn: { provider: r.provider as AiSetting['provider'], endpoint: r.endpoint, model: r.model as string }, secretRef: r.secretRef as string, verifiedAt: r.verifiedAt };
-  const f = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target: 'factory' });
-  return f ? { source: 'factory', conn: f, secretRef: f.secretRef, verifiedAt: f.verifiedAt } : null;
+// ファクトリーの設定（どのプロジェクトもこれを使う。B-082）
+export function settingOf(): AiSetting & { secretRef: string } {
+  const s = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target: 'factory' });
+  if (!s) throw conflict(MSG.E42);
+  return s;
 }
 
 // FR-101 aiLine: この呼び出しの行（予定になければ足す。処理数に数える）
 export async function runAi(project: AiProject, task: AiTask, progress: Progress, aiLine: string): Promise<AiOutput> {
-  const c = connOf(project.id);
-  if (!c) throw conflict(MSG.E43);
-  const s = c.conn;
-  const key = await getSecret(c.secretRef);
+  const s = settingOf();
+  const key = await getSecret(s.secretRef);
   ws.ensureKit(project.id, project.appName); // FR-111
   const prompt = await buildPrompt(project, task);
   await progress.enter(aiLine, true);
@@ -45,12 +37,12 @@ export async function runAi(project: AiProject, task: AiTask, progress: Progress
   return normalize(task, await runner().run(s, key, project, task, prompt, progress));
 }
 
-// BR-26 そのプロジェクトの生成 AI の接続が、接続できたと記録されているか（ファクトリーの設定を使うなら、ファクトリーの設定。B-076）
-export function aiReady(projectId: number): boolean {
-  return !!connOf(projectId)?.verifiedAt;
+// BR-26 ファクトリーの設定が、接続できたと記録されているか（B-082）
+export function aiReady(): boolean {
+  return !!data.findOne<AiSetting>('ai_settings', { target: 'factory' })?.verifiedAt;
 }
-export function requireAiReady(projectId: number): void {
-  if (!aiReady(projectId)) throw conflict(MSG.E43);
+export function requireAiReady(): void {
+  if (!aiReady()) throw conflict(MSG.E43);
 }
 
 // 確かめた結果を記録する。理由に API キーは入れない（BR-20）
@@ -58,18 +50,7 @@ export function recordVerify(target: AiTarget, r: { ok: boolean; message: string
   data.update('ai_settings', { target }, { verifiedAt: r.ok ? nowIso() : null, verifyError: r.ok ? null : r.message });
 }
 
-// FR-09 AI の処理が失敗したときに、そのプロジェクトが使う接続を確かめ直す（B-076）
-export async function verifyProject(projectId: number): Promise<void> {
-  const c = connOf(projectId);
-  if (!c) return;
-  if (c.source === 'factory') { await verifyAll(); return; }
-  let r: { ok: boolean; message: string };
-  try { r = await testConnection(c.conn, await getSecret(c.secretRef)); } catch (e) { r = { ok: false, message: (e as Error).message }; }
-  data.update('project_ai_settings', { projectId }, { verifiedAt: r.ok ? nowIso() : null, verifyError: r.ok ? null : r.message });
-  log(`ai verify project=${projectId} ok=${r.ok}`);
-}
-
-// FR-09 ファクトリーの設定の接続を確かめ直す（起動したとき・それを使うプロジェクトの AI の処理が失敗したとき）
+// FR-09 ファクトリーの設定の接続を確かめ直す（起動したとき・AI の処理が失敗したとき）
 export async function verifyAll(): Promise<void> {
   const s = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target: 'factory' });
   if (!s) return;
@@ -80,11 +61,16 @@ export async function verifyAll(): Promise<void> {
 }
 
 // B-028 作ったアプリの中で使う AI の設定はファクトリーで持たない。前に保存した行と API キーを、起動したときに消す
-// B-062 データベースを作り直すときに消した AOAI の設定の API キーも、ここで消す
+// B-062 データベースを作り直すときに消した AOAI の設定の API キーも、ここで消す（B-082 のプロジェクトの接続も）
 export async function dropAppSetting(): Promise<void> {
   for (const ref of data.droppedAiSecrets.splice(0)) {
     await deleteSecret(ref);
     log('AOAI の生成 AI の設定を消しました。Microsoft Foundry か Anthropic を入れ直してください（B-062）');
+  }
+  // B-082 なくしたプロジェクトごとの生成 AI の接続（B-076）の API キーを消す
+  for (const ref of data.droppedProjectAiSecrets.splice(0)) {
+    await deleteSecret(ref);
+    log('プロジェクトの生成 AI の接続の API キーを消しました。ファクトリーの設定を使います（B-082）');
   }
   const s = data.findOne<{ secretRef: string }>('ai_settings', { target: 'app' });
   if (!s) return;

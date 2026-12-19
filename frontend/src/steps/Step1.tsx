@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { AutoInputs, Density, DesignSystem, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Req, useApp } from '../components/ui';
-import { AiConnection } from '../projects/AiConnection';
 import type { StepProps } from '../projects/ProjectFrame';
 import { SYSTEMS } from './Step3';
 
@@ -13,7 +12,7 @@ const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
 const NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34（判定はバックエンド。ここは入力の形だけ）
 const NAME_ERR = '英小文字で始まる 3〜30 文字の英小文字・数字・- にしてください';
 
-// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → 生成 AI の接続 → アプリ原案・業務データ → 進め方 →（自動モードのときだけ）前もって入れる値（B-072・B-076）
+// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 進め方 →（自動モードのときだけ）前もって入れる値（B-072・B-076・B-082）
 export function Step1({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const [busy, setBusy] = useState(false);
@@ -78,8 +77,7 @@ export function Step1({ p, reload }: StepProps) {
           </label>
         </div>
       )}
-      {p.stage === 1 && <AiConnection p={p} onSaved={reload} />}
-      {p.stage === 2 && (
+      {p.stage === 1 && (
         <>
         <div className="mb-5 grid grid-cols-2 gap-5">
           <Drop p={p} kind="draft" title="アプリ原案" hint=".docx・.pdf・.md（複数ファイルのアップロードが可能。1 ファイル 20 MB まで）" accept=".docx,.pdf,.md" reload={reload} />
@@ -100,11 +98,11 @@ export function Step1({ p, reload }: StepProps) {
         )}
         </>
       )}
-      {p.stage >= 3 && <AutoMode p={p} reload={reload} part={p.stage === 3 ? 'mode' : 'inputs'} />}
+      {p.stage >= 2 && <AutoMode p={p} reload={reload} part={p.stage === 2 ? 'mode' : 'inputs'} />}
       <div className="mt-6 flex justify-end gap-2">
         {p.stage > 0 && <Button variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
-        {/* BR-05 接続を確かめるまで・チェックが済むまで先へ進めない（判定はバックエンド。B-076） */}
-        {p.stage < p.stageNames.length - 1 && <Button disabled={busy || p.readOnly || (p.stage === 1 && !p.aiReady) || (p.stage === 2 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
+        {/* BR-05 チェックが済むまで先へ進めない（判定はバックエンド。B-076・B-082） */}
+        {p.stage < p.stageNames.length - 1 && <Button disabled={busy || p.readOnly || (p.stage === 1 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
       </div>
     </div>
   );

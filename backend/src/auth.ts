@@ -1,3 +1,4 @@
+import { aiReady } from './ai/provider.js';
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { Me, User } from '../../shared/types.js';
@@ -72,7 +73,7 @@ export function changePassword(user: User, current: string, next: string): void 
 }
 
 export function toMe(u: User): Me {
-  return { id: u.id, name: u.name, role: u.role, mustChangePassword: u.mustChangePassword };
+  return { id: u.id, name: u.name, role: u.role, mustChangePassword: u.mustChangePassword, aiReady: aiReady() }; // B-082 管理者のログインで接続設定を開くため
 }
 
 function cookieToken(req: Request): string | undefined {

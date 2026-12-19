@@ -85,10 +85,10 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
 
   // 一番下のボタンの帯：「内容をチェックする ✓」（1. の段階「アプリ原案・業務データ」だけ。B-072・B-076）と「次のステップへ進む →」（最後の段階だけ）
   const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
-  const showCheck = p.step === 1 && p.stage === 2;
+  const showCheck = p.step === 1 && p.stage === 1;
   const showBar = p.step !== 4 && (lastStage || showCheck);
-  // FR-09 接続を入れる前の段階（1. の名前・生成 AI の接続）では、接続の注意を出さない（B-076）
-  const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage <= 1);
+  // FR-09 1. の段階「プロジェクト名・アプリ名」では、接続の注意を出さない（B-076・B-082）
+  const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage === 0);
   const onAdvance = () => (p.step === 3 ? setConfirm3(true) : advance());
   // FR-114 自動モードで進めているあいだは、作った人には自動モードの処理中のモーダルを出す（B-058）
   const autoActive = (p.autoStatus === 'running' || p.autoStatus === 'stopping') && !p.readOnly;

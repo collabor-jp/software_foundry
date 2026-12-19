@@ -1,7 +1,7 @@
 import type {
   AiSettingInput, AiSettingView, AnswerInput, AutoInputs, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
-  AppLogView, ProjectAiSettingInput, ProjectAiSettingView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
+  AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
@@ -16,8 +16,8 @@ import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
 import { DEPLOY_LINES, appLogs, deploy, retireApp, startApp, stopApp, urlOf, writeRoute } from './apps.js';
-import { aiReady, projectAiRow, recordVerify, runAi, testConnection } from './ai/provider.js';
-import { deleteSecret, putSecret, getSecret } from './aws.js';
+import { aiReady, recordVerify, runAi, testConnection } from './ai/provider.js';
+import { putSecret, getSecret } from './aws.js';
 import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
 
@@ -25,13 +25,13 @@ import type { AiProject } from './ai/types.js';
 export const STEP_NAMES = ['初期設定・情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
 const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', '未決事項・【推測】'];
 // 1. の「前もって入れる値」は自動モードのときだけ（B-076）
-const STAGES: string[][] = [['プロジェクト名・アプリ名', '生成 AI の接続', 'アプリ原案・業務データ', '進め方', '前もって入れる値'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える'], ['作るアプリのデザインシステム', 'プロトタイプの修正'], SPEC_TITLES,
+const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '進め方', '前もって入れる値'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える'], ['作るアプリのデザインシステム', 'プロトタイプの修正'], SPEC_TITLES,
   ['実装計画', 'アプリ作成', '動作確認', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
 const TEST_GUIDE = '全部のテストを流すと時間がかかるので、どのテストをするかを選び、「選んだテストを始める」を押します（受け入れテストはいつも含めます）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
 const RELEASE_GUIDE = '公開する URL の名前とパスを確かめて「デプロイする」を押します。できたら「開く ↗」で公開した URL を開いて確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
-const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'このプロジェクトで使う生成 AI を選び、「接続を確かめて保存する」を押します。接続できると「次へ」を押せます。', 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。', '進め方を選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、後のステップで要る値を入れます。', '後のステップで要る値を入れ、「次のステップへ進む →」を押します。'],
+const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。', '進め方を選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、後のステップで要る値を入れます。', '後のステップで要る値を入れ、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   SPEC_TITLES.map((t, i) => `${t}を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。${i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`),
@@ -40,8 +40,8 @@ const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れま�
 // ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
 const SAME_AS_5 = '5. と同じです';
 const INTROS: Omit<StepIntro, 'title'>[] = [
-  { summary: 'プロジェクト名とアプリ名を決め、使う生成 AI につなぎ、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。',
-    flow: [{ name: 'プロジェクト名・アプリ名', text: 'プロジェクト名とアプリ名を入れます' }, { name: '生成 AI の接続', text: 'このプロジェクトで使う生成 AI を選び、接続を確かめます' },
+  { summary: 'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。',
+    flow: [{ name: 'プロジェクト名・アプリ名', text: 'プロジェクト名とアプリ名を入れます' },
       { name: 'アプリ原案・業務データ', text: 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます' }, { name: '進め方', text: '手動で進めるか自動モードかを選びます（自動モードでは、続けて後のステップで要る値を入れます）' }],
     done: '「内容をチェックする ✓」が済み、進め方を選んだら' },
   { summary: 'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。',
@@ -172,13 +172,13 @@ function autoErrors(p: Project): string[] {
   return [...e, ...publishErrors(p, a.publicName, a.publicPath)];
 }
 
-const lastStep1Stage = (p: Project) => (p.autoMode ? 4 : 3);
+const lastStep1Stage = (p: Project) => (p.autoMode ? 3 : 2);
 
 // BR-05・BR-06 各ステップの終わりの条件
 function canAdvance(p: Project): boolean {
   switch (p.step) {
-    // BR-05 最後の段階（手動: 進め方、自動: 前もって入れる値）で、チェックが済み、接続が確認できているとき。前もって入れた値は advance で確かめる（FR-113。B-076）
-    case 1: return p.stage === lastStep1Stage(p) && p.checked && checkErrors(p).length === 0 && aiReady(p.id);
+    // BR-05 最後の段階（手動: 進め方、自動: 前もって入れる値）で、チェックが済んでいるとき。前もって入れた値は advance で確かめる（FR-113。B-076・B-082）
+    case 1: return p.stage === lastStep1Stage(p) && p.checked && checkErrors(p).length === 0;
     case 2: { const q = data.find<Question>('questions', { projectId: p.id, scene: 'interview' }); return q.length > 0 && q.every((x) => x.answer !== null); }
     case 3: return p.protoVersion >= 1 && p.stage === 1;
     case 4: return p.stage === 3 && data.count('review_items', { projectId: p.id, kind: 'specs' }) === 4; // BR-06 最後の内容まで進んだ
@@ -227,7 +227,7 @@ export function projectView(user: User, p: Project): ProjectView {
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publish: publishChoices(p), refs: refsOf(p),
     reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
-    pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? [...checkErrors(p), ...autoErrors(p)] : [], aiReady: aiReady(p.id),
+    pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? [...checkErrors(p), ...autoErrors(p)] : [], aiReady: aiReady(),
     intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
     showIntro: p.ownerId === user.id && !p.introSeen.includes(p.step), // BR-31 読むだけで開いたときは自動で出さない
   };
@@ -299,10 +299,8 @@ export async function deleteProject(user: User, id: number, password: unknown): 
       throw upstream(MSG.E47, [e instanceof Error ? e.message : String(e)]);
     }
   }
-  const secretRef = projectAiRow(id)?.secretRef;
   data.deleteProjectRows(id);
   ws.removeDir(id);
-  if (secretRef) await deleteSecret(secretRef).catch((e) => logError(`プロジェクトの生成 AI の API キーを消せませんでした project=${id}`, e)); // BR-38
   log(`プロジェクトを削除しました project=${id}`);
 }
 
@@ -343,7 +341,7 @@ export function updateNames(user: User, id: number, folder: string, appName: str
   // BR-05 名前を変えたらもう一度チェックする。進め方と前もって入れる値はチェックで確かめないので外さない（B-076）
   const renamed = f !== p.folder || a !== p.appName;
   // 自動モードをやめたら、段階「前もって入れる値」から「進め方」に戻す
-  const stage = 'autoMode' in autoPatch && !autoPatch.autoMode && p.stage > 3 ? { stage: 3 } : {};
+  const stage = 'autoMode' in autoPatch && !autoPatch.autoMode && p.stage > 2 ? { stage: 2 } : {};
   patch(p, { folder: f, appName: a, ...autoPatch, ...stage, ...(renamed ? { checked: false } : {}) });
   return getProjectView(user, id);
 }
@@ -384,7 +382,7 @@ export async function addFiles(user: User, id: number, kind: FileKind, files: Up
 const CHECK_LINE = 'アプリ原案・業務データの読み取りと、分からないことの洗い出し';
 export function check(user: User, id: number): number {
   const p = own(user, id);
-  at(p, 1, [2]); // BR-05 段階「アプリ原案・業務データ」でだけチェックする（B-072・B-076）
+  at(p, 1, [1]); // BR-05 段階「アプリ原案・業務データ」でだけチェックする（B-072・B-076・B-082）
   // FR-24 プロジェクト名・アプリ名の誤りは、段階「プロジェクト名・アプリ名」に戻して示す（B-072）
   const errors = checkErrors(p);
   if (errors.length) { patch(p, { stage: 0 }); throw rule(MSG.E21, errors); }
@@ -744,10 +742,8 @@ export function setStep1Position(user: User, id: number, index: unknown): Projec
   at(p, 1);
   const last = lastStep1Stage(p);
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > last) throw bad(MSG.E10, [`index は 0〜${last} の整数です`]);
-  // BR-05 段階「生成 AI の接続」から先は接続を確かめてから、段階「アプリ原案・業務データ」から先はチェックが済んでから（B-076）
-  const ahead = index > p.stage; // 戻るのはいつでもできる
-  const blocked = [ahead && index >= 2 && !aiReady(p.id) ? '生成 AI の接続を確かめてください' : '', ahead && index >= 3 && !p.checked ? '「内容をチェックする ✓」を済ませてください' : ''].filter(Boolean);
-  if (blocked.length) throw rule(MSG.E52, blocked);
+  // BR-05 段階「アプリ原案・業務データ」から先はチェックが済んでから。戻るのはいつでもできる（B-076・B-082）
+  if (index > p.stage && index >= 2 && !p.checked) throw rule(MSG.E52, ['「内容をチェックする ✓」を済ませてください']);
   patch(p, { stage: index });
   return getProjectView(user, id);
 }
@@ -1235,47 +1231,6 @@ export async function testAiSetting(user: User, target: string, input: AiSetting
     && existing.endpoint === s.endpoint && existing.model === s.model;
   if (same) recordVerify(target as AiTarget, r);
   return out;
-}
-
-// ===== プロジェクトの生成 AI の接続（BR-38・FR-115。B-076） =====
-function factoryView(): ProjectAiSettingView['factory'] {
-  const f = data.findOne<AiSetting>('ai_settings', { target: 'factory' });
-  return f ? { provider: f.provider, model: f.model, verifiedAt: f.verifiedAt, verifyError: f.verifyError } : null;
-}
-// API キーの値は返さない（BR-20）。管理者は読むだけ（BR-02）
-export function projectAiSetting(user: User, id: number): ProjectAiSettingView {
-  const p = getProject(user, id, false);
-  const r = projectAiRow(p.id);
-  const factory = factoryView();
-  if (!r) return { source: null, provider: null, endpoint: null, model: null, hasKey: false, verifiedAt: null, verifyError: null, factory };
-  if (r.source === 'factory') return { source: 'factory', provider: null, endpoint: null, model: null, hasKey: false, verifiedAt: factory?.verifiedAt ?? null, verifyError: factory?.verifyError ?? null, factory };
-  return { source: 'own', provider: r.provider, endpoint: r.endpoint, model: r.model, hasKey: !!r.secretRef, verifiedAt: r.verifiedAt, verifyError: r.verifyError, factory };
-}
-// 確かめて通ったときだけ保存する。通らなければ何も変えない
-export async function saveProjectAiSetting(user: User, id: number, input: ProjectAiSettingInput): Promise<ProjectAiSettingView> {
-  const p = own(user, id);
-  if (input.source !== 'factory' && input.source !== 'own') throw bad(MSG.E10, ['使う接続を選んでください']);
-  const row = projectAiRow(p.id);
-  const savedRef = row?.source === 'own' ? row.secretRef : null;
-  if (input.source === 'own') checkConnInput(input, !savedRef);
-  requireReauth(user, input.password); // BR-33 接続先を書き換えて、業務データをほかの AI サービスに送らせない
-  if (data.count('jobs', { projectId: id, status: 'running' })) throw conflict(MSG.E07); // BR-19
-  const base = { projectId: id, updatedBy: user.id, updatedAt: nowIso(), verifyError: null };
-  if (input.source === 'factory') {
-    if (!factoryView()?.verifiedAt) throw rule(MSG.E43);
-    data.upsertProjectAiSetting({ ...base, source: 'factory', provider: null, endpoint: null, model: null, secretRef: null, verifiedAt: null });
-    if (savedRef) await deleteSecret(savedRef);
-  } else {
-    const conn = { provider: input.provider as AiSetting['provider'], endpoint: input.provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() ?? '' };
-    const key = input.apiKey || (savedRef ? await getSecret(savedRef) : '');
-    const r = await testConnection(conn, key);
-    if (!r.ok) throw rule(`${MSG.E41}（${r.message}）`);
-    const secretRef = `factory/ai/p${id}`;
-    if (input.apiKey) await putSecret(secretRef, input.apiKey);
-    data.upsertProjectAiSetting({ ...base, source: 'own', ...conn, secretRef, verifiedAt: nowIso() });
-  }
-  log(`プロジェクトの生成 AI の接続を保存しました project=${id} source=${input.source}`);
-  return projectAiSetting(user, id);
 }
 
 export function users(): UserView[] {

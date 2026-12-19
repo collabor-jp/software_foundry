@@ -206,31 +206,16 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
 );
 `;
-// BR-38 プロジェクトの生成 AI の接続（B-076）
-const PROJECT_AI_SETTINGS = `CREATE TABLE IF NOT EXISTS project_ai_settings (
-  project_id INTEGER PRIMARY KEY REFERENCES projects(id),
-  source TEXT NOT NULL CHECK (source IN ('factory', 'own')),
-  provider TEXT CHECK (provider IN ('foundry', 'anthropic')),
-  endpoint TEXT,
-  model TEXT,
-  secret_ref TEXT,
-  updated_by INTEGER NOT NULL REFERENCES users(id),
-  updated_at TEXT NOT NULL,
-  verified_at TEXT,
-  verify_error TEXT,
-  CHECK (source = 'factory' OR (provider IS NOT NULL AND model IS NOT NULL AND secret_ref IS NOT NULL)),
-  CHECK (provider IS NULL OR provider <> 'foundry' OR endpoint LIKE 'https://%')
-);`;
 const AI_SETTINGS = SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings'));
-const hadProjectAi = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'project_ai_settings'").get();
 db.exec(SCHEMA);
-db.exec(PROJECT_AI_SETTINGS);
-// B-076 前からあるプロジェクトは「ファクトリーの設定を使う」にし、1. にいるプロジェクトの段階を、足した段階「生成 AI の接続」の分だけ後ろにずらす
-if (!hadProjectAi) {
+// B-082 プロジェクトごとの生成 AI の接続（B-076）をなくす。プロジェクトの接続の API キーは、起動したときに消す（dropProjectAiSecrets）。
+// 1. にいるプロジェクトの段階は、なくした段階「生成 AI の接続」の分だけ前にずらす（1〜4 → 1・1・2・3）
+export const droppedProjectAiSecrets: string[] = [];
+if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'project_ai_settings'").get()) {
   db.transaction(() => {
-    db.prepare(`INSERT INTO project_ai_settings (project_id, source, updated_by, updated_at)
-      SELECT id, 'factory', owner_id, strftime('%Y-%m-%dT%H:%M:%S+09:00', 'now', '+9 hours') FROM projects`).run();
-    db.prepare('UPDATE projects SET stage = stage + 1 WHERE step = 1 AND stage >= 1').run();
+    for (const r of db.prepare("SELECT secret_ref FROM project_ai_settings WHERE source = 'own' AND secret_ref IS NOT NULL").all() as { secret_ref: string }[]) droppedProjectAiSecrets.push(r.secret_ref);
+    db.prepare('UPDATE projects SET stage = stage - 1 WHERE step = 1 AND stage >= 2').run();
+    db.exec('DROP TABLE project_ai_settings');
   })();
 }
 // 列を足す前に作ったデータベースにも、生成 AI の接続を確かめた結果の列を足す（BR-26）
@@ -303,7 +288,7 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings' | 'project_ai_settings' | 'app_paths';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings' | 'app_paths';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;
@@ -375,7 +360,7 @@ export function jobSummaries(projectId: number): JobSummary[] {
 // 新しい ID は既存の最大値 + 1（BR-21）
 export function insert(table: Table, obj: Row): number {
   const row = toDb(obj);
-  if (table !== 'sessions' && table !== 'ai_settings' && table !== 'project_ai_settings' && row.id === undefined) row.id = maxOf(table, 'id') + 1;
+  if (table !== 'sessions' && table !== 'ai_settings' && row.id === undefined) row.id = maxOf(table, 'id') + 1;
   const keys = Object.keys(row);
   db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => row[k]));
   return Number(row.id ?? 0);
@@ -407,7 +392,6 @@ export function deleteProjectRows(projectId: number): void {
       'DELETE FROM improvements WHERE project_id = ?',
       'DELETE FROM releases WHERE project_id = ?',
       'DELETE FROM app_paths WHERE project_id = ?',
-      'DELETE FROM project_ai_settings WHERE project_id = ?',
       'DELETE FROM history WHERE project_id = ?',
       'DELETE FROM questions WHERE project_id = ?',
       'DELETE FROM project_files WHERE project_id = ?', // data_sheets は ON DELETE CASCADE で消える
@@ -421,13 +405,6 @@ export function upsertAiSetting(row: Row): void {
   const keys = Object.keys(r);
   db.prepare(`INSERT INTO ai_settings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})
     ON CONFLICT(target) DO UPDATE SET ${keys.filter((k) => k !== 'target').map((k) => `${k} = excluded.${k}`).join(', ')}`).run(...keys.map((k) => r[k]));
-}
-
-export function upsertProjectAiSetting(row: Row): void {
-  const r = toDb(row);
-  const keys = Object.keys(r);
-  db.prepare(`INSERT INTO project_ai_settings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})
-    ON CONFLICT(project_id) DO UPDATE SET ${keys.filter((k) => k !== 'project_id').map((k) => `${k} = excluded.${k}`).join(', ')}`).run(...keys.map((k) => r[k]));
 }
 
 export function deleteExpiredSessions(now: string): void {

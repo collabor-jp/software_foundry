@@ -142,19 +142,6 @@ test.describe('Messages API のモック', () => {
     expect(sent).toContain('planning-interview');
   });
 
-  test('AC-151 プロジェクトの接続を入れると、中継はファクトリーの設定ではなくそのプロジェクトの API キーを付ける', async () => {
-    const api = await loginAt('sato');
-    const id = await driveTo(api, 1);
-    const projectKey = 'project-key-151';
-    await json(await api.put(`api/projects/${id}/ai-setting`, { data: { source: 'own', provider: 'anthropic', model: 'claude-sonnet-5-5', apiKey: projectKey, password: PASSWORD } }));
-    const before = mock.seen.length;
-    const j = await waitJob(api, await api.post(`api/projects/${id}/check`));
-    expect(j.status, j.error ?? '').toBe('done');
-    const viaRelay = mock.seen.slice(before).filter((s) => (s.body.tools ?? []).some((t) => t.name === 'Bash'));
-    expect(viaRelay.length).toBeGreaterThan(0);
-    for (const s of viaRelay) expect(s.apiKey).toBe(projectKey);
-  });
-
   test('AC-132 処理が動いていないときと違うトークンは 401、ほかのパスは 404 で、AI サービスに送らない', async () => {
     const relay = `http://${relayHost()}:${RELAY_PORT}`;
     const before = mock.seen.length;

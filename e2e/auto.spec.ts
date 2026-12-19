@@ -17,7 +17,7 @@ async function autoProject(api: APIRequestContext, inputs?: Record<string, strin
 // 1. をチェックし、段階「前もって入れる値」まで移って終え、自動モードを始める（B-076）
 async function startAuto(api: APIRequestContext, id: number): Promise<void> {
   await done(api, await api.post(`api/projects/${id}/check`));
-  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 4 } }));
+  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
   await json(await api.post(`api/projects/${id}/advance`));
 }
 async function untilAuto(api: APIRequestContext, id: number, ...statuses: Status[]): Promise<ProjectView> {
@@ -49,7 +49,7 @@ test.describe('自動モード', () => {
     const p = await project(api, id);
     // 前もって入れた値はチェックでは確かめない（B-076）
     await done(api, await api.post(`api/projects/${id}/check`));
-    const last = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 4 } }));
+    const last = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
     expect(last.stageNames.at(-1)).toBe('前もって入れる値');
     expect(last.canAdvance).toBe(true);
     const ng = await api.post(`api/projects/${id}/advance`);
@@ -63,11 +63,11 @@ test.describe('自動モード', () => {
     expect((await ng2.json()).details).toContain('デザインシステムを選んでください');
     // 手動に戻すと、段階「前もって入れる値」はなくなり、「進め方」で進める
     const manual = await json<ProjectView>(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: false, inputs: null } } }));
-    expect(manual.stageNames).toEqual(['プロジェクト名・アプリ名', '生成 AI の接続', 'アプリ原案・業務データ', '進め方']);
-    expect([manual.stage, manual.checked, manual.canAdvance]).toEqual([3, true, true]);
+    expect(manual.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '進め方']);
+    expect([manual.stage, manual.checked, manual.canAdvance]).toEqual([2, true, true]);
     // 自動モードで直した値なら通る
     await json(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: true, inputs: inputsOf(id) } } }));
-    await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 4 } }));
+    await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
     expect((await json<ProjectView>(await api.post(`api/projects/${id}/advance`))).step).toBe(2);
     await api.post(`api/projects/${id}/auto/stop`);
   });
