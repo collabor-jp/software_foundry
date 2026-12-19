@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
+import type { AiSettingView, AppLogView, AppPathView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectView, ReleaseView, ReviewItemView, UsageView, UserCreated } from '../shared/types';
 import { BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
@@ -211,6 +211,27 @@ test('AC-133 リリースした後に名前とパスを変えてデプロイす�
   // 管理者の一覧では、いまのパスは使っている
   const listed = await json<AppPathView[]>(await admin.get('api/admin/app-paths'));
   expect(listed.find((a) => a.path === appPath)).toMatchObject({ inUse: true, forwarding: false });
+});
+
+test('AC-138 公開中のアプリのログは作った人と管理者が読め、ほかの業務担当者には 404。中身はコンソールに出さない', async () => {
+  test.setTimeout(180_000);
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const other = await login('tanaka');
+  const id = await driveTo(api, 6);
+  expect(await (await fetch(`http://localhost:${4000 + id}/factory/apps/${publicNameOf(id)}/count`)).text()).toBe('1');
+  const mine = await json<AppLogView>(await api.get(`api/projects/${id}/app-logs`));
+  expect(mine.deployed).toBe(true);
+  // 標準出力（起動）と標準エラー（count）が、時刻の順に並ぶ
+  expect(mine.lines.map((l) => l.text)).toEqual(expect.arrayContaining(['listening on 3000', 'count 1']));
+  expect(mine.lines.findIndex((l) => l.text === 'listening on 3000')).toBeLessThan(mine.lines.findIndex((l) => l.text === 'count 1'));
+  expect(mine.lines[0].at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/);
+  expect(await json<AppLogView>(await admin.get(`api/projects/${id}/app-logs`))).toEqual(mine);
+  expect((await other.get(`api/projects/${id}/app-logs`)).status()).toBe(404);
+  const notYet = await driveTo(api, 'release');
+  expect(await json<AppLogView>(await api.get(`api/projects/${notYet}/app-logs`))).toEqual({ deployed: false, lines: [] });
+  const consoleText = JSON.stringify(await json(await admin.get('api/admin/console')));
+  expect(consoleText).not.toContain('listening on 3000');
 });
 
 test('AC-125 アーカイブすると公開中のアプリが止まり、戻すと応答する。削除するとデータのフォルダが名前を変えて残る', async () => {

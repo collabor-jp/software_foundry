@@ -1,7 +1,7 @@
 import type {
   AiSettingInput, AiSettingView, AnswerInput, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile,
-  ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
+  AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
@@ -15,7 +15,7 @@ import { log, logError } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
-import { DEPLOY_LINES, deploy, retireApp, startApp, stopApp, urlOf, writeRoute } from './apps.js';
+import { DEPLOY_LINES, appLogs, deploy, retireApp, startApp, stopApp, urlOf, writeRoute } from './apps.js';
 import { aiReady, recordVerify, runAi, settingOf, testConnection } from './ai/provider.js';
 import { putSecret, getSecret } from './aws.js';
 import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
@@ -410,6 +410,12 @@ export function jobEvents(user: User, id: number, jobId: number): JobEvent[] {
   getProject(user, id, false);
   if (!data.count('jobs', { id: jobId, projectId: id })) throw notFound(MSG.E06);
   return data.find<JobEvent>('job_events', { jobId }, 'id');
+}
+
+// ===== 公開中のアプリのログ（FR-112。B-060）。作った人と管理者だけ（BR-02） =====
+export function appLogView(user: User, id: number): AppLogView {
+  getProject(user, id, false);
+  return appLogs(id);
 }
 
 // ===== 履歴（FR-17・BR-18） =====

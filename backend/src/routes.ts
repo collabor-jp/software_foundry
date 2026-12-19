@@ -95,6 +95,7 @@ api.post('/projects/:id/restore', h((u, req) => store.restoreProject(u, id(req))
 api.delete('/projects/:id', h((u, req) => store.deleteProject(u, id(req), req.body?.password)));
 api.get('/projects/:id/jobs', h((u, req) => store.jobList(u, id(req))));
 api.get('/projects/:id/jobs/:jobId/events', h((u, req) => store.jobEvents(u, id(req), id(req, 'jobId'))));
+api.get('/projects/:id/app-logs', h((u, req) => store.appLogView(u, id(req))));
 api.get('/projects/:id/history', h((u, req) => store.historyList(u, id(req))));
 api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'), req.body?.password)));
 

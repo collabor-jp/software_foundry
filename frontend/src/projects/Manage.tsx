@@ -2,16 +2,17 @@ import { useState } from 'react';
 import type { ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Dialog, Tabs, useApp, usePassword } from '../components/ui';
+import { AppLogs } from './AppLogs';
 import { History } from './History';
 import { Jobs } from './Jobs';
 
 const WORD = 'アーカイブ';
 
-// SC-17 プロジェクトの管理（「一般」「履歴」「処理の履歴」のタブ。B-003・B-047）
+// SC-17 プロジェクトの管理（「一般」「履歴」「処理の履歴」「公開中のアプリのログ」のタブ。B-003・B-047・B-060）
 export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void> }) {
   const { navigate } = useApp();
   const pw = usePassword(); // BR-33
-  const [tab, setTab] = useState<'general' | 'history' | 'jobs'>('general');
+  const [tab, setTab] = useState<'general' | 'history' | 'jobs' | 'logs'>('general');
   const [confirm, setConfirm] = useState(false);
   const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,7 +35,7 @@ export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: ()
         <h2 className="m-0 text-[18px]">プロジェクトの管理</h2>
         <Button variant="gray" onClick={onClose}>× 閉じて作業に戻る</Button>
       </div>
-      <Tabs label="プロジェクトの管理" value={tab} onChange={setTab} tabs={[{ key: 'general', label: '一般' }, { key: 'history', label: `履歴（${p.historyCount}）` }, { key: 'jobs', label: '処理の履歴' }]} />
+      <Tabs label="プロジェクトの管理" value={tab} onChange={setTab} tabs={[{ key: 'general', label: '一般' }, { key: 'history', label: `履歴（${p.historyCount}）` }, { key: 'jobs', label: '処理の履歴' }, { key: 'logs', label: '公開中のアプリのログ' }]} />
       <div className="mt-4 min-h-0 flex-1">
         {tab === 'general' ? (
           <>
@@ -53,8 +54,10 @@ export function Manage({ p, onClose, onRestored }: { p: ProjectView; onClose: ()
           </>
         ) : tab === 'history' ? (
           <History p={p} onRestored={onRestored} />
-        ) : (
+        ) : tab === 'jobs' ? (
           <Jobs p={p} />
+        ) : (
+          <AppLogs p={p} />
         )}
       </div>
       {confirm && (

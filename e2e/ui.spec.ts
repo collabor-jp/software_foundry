@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { ProjectView, UserCreated } from '../shared/types';
-import { BASE, PASSWORD, SAMPLE_AI, saveAi, login, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, type Target } from './helpers';
+import { BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, type Target } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
 async function confirmPassword(page: Page): Promise<void> {
@@ -857,7 +857,7 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   const folder = (await (await page.request.get(`api/projects/${id}`)).json()).folder as string;
   await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/manage$`));
-  await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/, '処理の履歴']);
+  await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/, '処理の履歴', '公開中のアプリのログ']);
   await expect(page.getByRole('tab', { name: '一般' })).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('manage').getByRole('button', { name: 'アーカイブ' }).click();
   const dialog = page.getByRole('dialog', { name: 'プロジェクトのアーカイブ' });
@@ -925,6 +925,20 @@ test('AC-111 プロトタイプを作った後、処理の履歴に題が出て�
   await expect(box.locator('div.pl-6').filter({ hasText: '読んでいます: docs/PRD.md' }).first()).toBeVisible();
   await row.click();
   await expect(box).toHaveCount(0);
+});
+
+test('AC-137 デプロイする前は「まだデプロイしていません」、デプロイした後は作ったアプリが起動したときの行が時刻とともに出る', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { api, id } = await openAt(page, 'release');
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
+  await page.getByRole('tab', { name: '公開中のアプリのログ' }).click();
+  const logs = page.getByTestId('app-logs');
+  await expect(logs).toContainText('まだデプロイしていません');
+  await deploy(api, id);
+  await logs.getByRole('button', { name: '読み直す' }).click();
+  // npm start の見出しの行の後に、作ったアプリの行が出る
+  await expect(logs.locator('.font-mono > div').filter({ hasText: 'listening on 3000' })).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} listening on 3000$/);
+  await expect(logs).not.toContainText('まだデプロイしていません');
 });
 
 test.describe('履歴', () => {

@@ -3,10 +3,9 @@ import path from 'node:path';
 import { ECRClient, GetAuthorizationTokenCommand } from '@aws-sdk/client-ecr';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { GetSecretValueCommand, PutSecretValueCommand, CreateSecretCommand, DeleteSecretCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { INFRA_MODE, WORK_DIR } from './config.js';
+import { AWS_REGION, INFRA_MODE, WORK_DIR } from './config.js';
 
 // INFRA_MODE=local では、S3・Secrets Manager の代わりにローカルのフォルダを使う（ECR には push しない）
-const region = process.env.AWS_REGION ?? 'ap-northeast-1';
 const localSecrets = path.join(WORK_DIR, 'secrets.local.json');
 
 function readLocalSecrets(): Record<string, string> {
@@ -15,7 +14,7 @@ function readLocalSecrets(): Record<string, string> {
 
 export async function getSecret(name: string): Promise<string> {
   if (INFRA_MODE !== 'aws') return readLocalSecrets()[name] ?? '';
-  const out = await new SecretsManagerClient({ region }).send(new GetSecretValueCommand({ SecretId: name }));
+  const out = await new SecretsManagerClient({ region: AWS_REGION }).send(new GetSecretValueCommand({ SecretId: name }));
   return out.SecretString ?? '';
 }
 
@@ -27,7 +26,7 @@ export async function putSecret(name: string, value: string): Promise<void> {
     fs.writeFileSync(localSecrets, JSON.stringify(all), { mode: 0o600 });
     return;
   }
-  const client = new SecretsManagerClient({ region });
+  const client = new SecretsManagerClient({ region: AWS_REGION });
   try {
     await client.send(new PutSecretValueCommand({ SecretId: name, SecretString: value }));
   } catch {
@@ -43,12 +42,12 @@ export async function deleteSecret(name: string): Promise<void> {
     fs.writeFileSync(localSecrets, JSON.stringify(all), { mode: 0o600 });
     return;
   }
-  await new SecretsManagerClient({ region }).send(new DeleteSecretCommand({ SecretId: name, ForceDeleteWithoutRecovery: true }));
+  await new SecretsManagerClient({ region: AWS_REGION }).send(new DeleteSecretCommand({ SecretId: name, ForceDeleteWithoutRecovery: true }));
 }
 
 // B-039 作ったアプリのイメージを ECR に push するための、docker login の利用者名・パスワード（12 時間有効）
 export async function ecrLogin(): Promise<{ username: string; password: string }> {
-  const out = await new ECRClient({ region }).send(new GetAuthorizationTokenCommand({}));
+  const out = await new ECRClient({ region: AWS_REGION }).send(new GetAuthorizationTokenCommand({}));
   const token = out.authorizationData?.[0]?.authorizationToken;
   if (!token) throw new Error('ECR のログインのトークンを取れませんでした');
   const [username, password] = Buffer.from(token, 'base64').toString('utf8').split(':');
@@ -57,5 +56,5 @@ export async function ecrLogin(): Promise<{ username: string; password: string }
 
 export async function uploadBackup(file: string, bucket: string): Promise<void> {
   if (INFRA_MODE !== 'aws') return;
-  await new S3Client({ region }).send(new PutObjectCommand({ Bucket: bucket, Key: `backup/${path.basename(file)}`, Body: fs.readFileSync(file) }));
+  await new S3Client({ region: AWS_REGION }).send(new PutObjectCommand({ Bucket: bucket, Key: `backup/${path.basename(file)}`, Body: fs.readFileSync(file) }));
 }

@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Project } from '../../shared/types.js';
-import { APP_BASE_IMAGE, APP_PORT_BASE, APP_REPOSITORY, APPS_DIR, BUILDS_DIR, INFRA_MODE, PROXY_CONTAINER, PROXY_DIR } from './config.js';
+import type { AppLogView, Project } from '../../shared/types.js';
+import { APP_BASE_IMAGE, APP_PORT_BASE, APP_REPOSITORY, APPS_DIR, AWS_REGION, BUILDS_DIR, INFRA_MODE, PROXY_CONTAINER, PROXY_DIR } from './config.js';
 import { ecrLogin } from './aws.js';
+import { nowIso } from './dates.js';
 import { log, logError, run } from './log.js';
 import { answers } from './preview.js';
 import * as ws from './workspace.js';
@@ -10,6 +12,7 @@ import * as ws from './workspace.js';
 // ===== 公開中のアプリ（FR-82・FR-109。B-039・docs/design-architecture.md 3.1.「作ったアプリの公開」） =====
 // 作ったアプリを Node の小さなイメージにまとめ、ファクトリーの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する
 const START_TIMEOUT_MS = 180_000;
+const LOG_LINES = 500;
 // 処理中のモーダルの行（docs/design-features.md の処理の一覧「デプロイする」）
 export const DEPLOY_LINES = ['アプリのイメージの作成', 'ECR への保存', '公開中のアプリの入れ替え'];
 const nameOf = (projectId: number) => `factory-app-p${projectId}`;
@@ -74,8 +77,12 @@ async function pushImage(image: string): Promise<void> {
 }
 
 function runArgs(p: Published, image: string): string[] {
+  // AWS の環境では、ログを CloudWatch Logs に送る。画面では docker logs（dual logging）で読む（FR-112。B-060）
+  const logging = INFRA_MODE === 'aws'
+    ? ['--log-driver', 'awslogs', '--log-opt', `awslogs-region=${AWS_REGION}`, '--log-opt', 'awslogs-group=factory-apps', '--log-opt', 'awslogs-create-group=true', '--log-opt', `awslogs-stream=${nameOf(p.id)}`]
+    : [];
   // 作ったアプリのデータは版をまたいで残す（作ったアプリの決まり「書くデータは app/data/ に置く」）。ホストの 127.0.0.1 にだけ公開する
-  return ['run', '-d', '--name', nameOf(p.id), '--restart', 'unless-stopped', '--memory', '512m', '--cpus', '1', '--network', 'factory-sandbox',
+  return ['run', '-d', '--name', nameOf(p.id), '--restart', 'unless-stopped', '--memory', '512m', '--cpus', '1', '--network', 'factory-sandbox', ...logging,
     '-p', `127.0.0.1:${portOf(p.id)}:3000`, '-e', 'PORT=3000', '-e', `BASE_PATH=${p.publicPath}`, '-v', `${dataDir(p.publicName)}:/app/data`, image];
 }
 
@@ -118,6 +125,27 @@ async function waitStarted(projectId: number): Promise<string | null> {
   } catch {
     return '';
   }
+}
+
+// ===== 公開中のアプリのログ（FR-112。B-060） =====
+// いまの版のコンテナのログの最後の 500 行。中身はファクトリーのログ（コンソール）に出さない（BR-24・docs/security.md 7.3.）
+export function appLogs(projectId: number): AppLogView {
+  const name = nameOf(projectId);
+  const args = ['logs', '--tail', String(LOG_LINES), '--timestamps', name];
+  const r = spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  log(`$ docker ${args.join(' ')} → ${r.status ?? 'error'}`, 'cmd');
+  if (r.status !== 0) {
+    if (/no such container/i.test(r.stderr ?? '')) return { deployed: false, lines: [] };
+    throw new Error(`公開中のアプリのログを読めませんでした（${String(r.stderr || r.error?.message || '').trim().split('\n')[0].slice(0, 300)}）`);
+  }
+  // 標準出力と標準エラーは別々に返るので、時刻でまとめて並べる（同じ時刻は元の順のまま）
+  const lines = `${r.stdout}${r.stdout.endsWith('\n') || !r.stdout ? '' : '\n'}${r.stderr}`.split('\n').filter(Boolean).map((l) => {
+    const sp = l.indexOf(' ');
+    const t = Date.parse(l.slice(0, sp));
+    return { t: Number.isNaN(t) ? 0 : t, at: Number.isNaN(t) ? '' : nowIso(new Date(t)), text: l.slice(sp + 1) };
+  });
+  lines.sort((a, b) => a.t - b.t);
+  return { deployed: true, lines: lines.slice(-LOG_LINES).map(({ at, text }) => ({ at, text })) };
 }
 
 // ===== リバースプロキシの振り分け（infra/nginx.conf.template が data/proxy/*.conf を読む） =====

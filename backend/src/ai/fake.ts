@@ -57,6 +57,7 @@ http.createServer((req, res) => {
     const f = path.join(dir, 'count.txt');
     const n = (fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0) + 1;
     fs.writeFileSync(f, String(n));
+    console.error('count ' + n); // AC-137・AC-138 のテストのために、標準エラーにも出す
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end(String(n));
     return;
@@ -65,7 +66,7 @@ http.createServer((req, res) => {
   if (!file.startsWith(path.join(__dirname, 'public')) || !fs.existsSync(file)) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
-}).listen(Number(process.env.PORT || 3000), '0.0.0.0');
+}).listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('listening on ' + (process.env.PORT || 3000)));
 `;
 function writeApp(p: AiProject, note: string, broken: boolean): void {
   // 起動しないアプリは、本物でよくある、ビルドの誤りで npm start が止まるもの
