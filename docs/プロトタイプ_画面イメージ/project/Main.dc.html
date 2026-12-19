@@ -346,11 +346,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <span style="font-size:12px;color:#464D53;white-space:nowrap">残り {{qLeft}} 問</span>
 </div>
 <div style="font-size:12px;color:#237B31;font-weight:bold">質問 {{qNo}} / {{qTotal}}・{{qCat}}</div>
-<div style="font-size:15px;font-weight:bold;margin:2px 0 10px">{{qText}}</div>
+<div style="font-size:15px;font-weight:bold;margin:2px 0 16px">{{qText}}</div>
+<!-- B-086 見出しは 14px、質問の文とのあいだ 16px・見出しの下 12px -->
 <!-- B-072 ①②③ を等しい幅の列にして横に並べる -->
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0">
 <div style="padding-right:14px">
-<div style="font-size:12px;color:#464D53;font-weight:bold;margin-bottom:6px">① 選択肢から選ぶ（複数選べます）</div>
+<div style="font-size:14px;color:#464D53;font-weight:bold;margin-bottom:12px">① 選択肢から選ぶ（複数選べます）</div>
 <div style="display:flex;flex-direction:column;gap:6px">
 <sc-for list="{{qOpts}}" as="o" hint-placeholder-count="4">
 <button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="text-align:left;background:{{o.bg}};border:1px solid {{o.border}};border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px;color:{{o.fg}}">{{o.label}}</button>
@@ -358,11 +359,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </div>
 <div style="padding:0 14px;border-left:1px dashed #C6E5C9">
-<div style="font-size:12px;color:#464D53;font-weight:bold;margin-bottom:6px">② 文で答える・指定する</div>
+<div style="font-size:14px;color:#464D53;font-weight:bold;margin-bottom:12px">② 文で答える・指定する</div>
 <input aria-label="自由記述" value="{{qFree}}" onChange="{{setQFree}}" placeholder="選択肢にないときは、ここに書きます（選択肢と一緒でもよい）" style="width:100%;padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;min-height:40px;box-sizing:border-box">
 </div>
 <div style="padding-left:14px;border-left:1px dashed #C6E5C9">
-<div style="font-size:12px;color:#464D53;font-weight:bold;margin-bottom:6px">③ 未決事項にする</div>
+<div style="font-size:14px;color:#464D53;font-weight:bold;margin-bottom:12px">③ 未決事項にする</div>
 <button onClick="{{qUndecided.pick}}" aria-pressed="{{qUndecided.on}}" style="text-align:left;background:{{qUndecided.bg}};border:1px solid {{qUndecided.border}};border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px;color:{{qUndecided.fg}}">未決事項にする</button>
 </div>
 </div>
