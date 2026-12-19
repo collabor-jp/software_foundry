@@ -213,4 +213,32 @@ test.describe('本物の AI @real-ai', () => {
     expect(env).not.toContain(key);
     expect(typeof JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe('number');
   });
+
+  // B-092 料金を抑えるため、AI でステップを進めず、サンプルの 6. のプロジェクト（勤怠集計アプリ）を一時のデータベースでレビューの段階に置き、小さな差分だけをレビューさせる
+  test('6. のレビューで /security-review・/code-review が隔離のコンテナで動き、指摘にまとまり、git が元に戻る', async () => {
+    test.setTimeout(900_000);
+    const admin = await loginAt('yamamoto');
+    await saveAi(admin, 'factory', { provider: 'anthropic', model: process.env.REAL_AI_MODEL ?? 'claude-haiku-5-5', apiKey: process.env.REAL_AI_API_KEY ?? '' });
+    const api = await loginAt('sato');
+    const sql = (q: string) => execFileSync('sqlite3', [path.join(DIR, 'app.db'), q], { encoding: 'utf8' }).trim();
+    const id = Number(sql("SELECT id FROM projects WHERE app_name = '勤怠集計アプリ'"));
+    const wsDir = path.join(DIR, 'workspaces', `p${id}`);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: wsDir, encoding: 'utf8' }).trim();
+    const base = git('rev-parse', 'HEAD');
+    // 入力を確かめずにファイル名をつなぐ、わかりやすい問題を 1 つ入れる
+    fs.writeFileSync(path.join(wsDir, 'app/download.js'), "const fs = require('fs');\nmodule.exports = (req, res) => res.end(fs.readFileSync('data/' + req.query.name));\n");
+    git('add', '-A');
+    git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '-m', 'ダウンロードを足す');
+    sql(`INSERT INTO improvements (project_id, backlog_no, text, status, plan_full, checked, next, base_sha) VALUES (${id}, 'B-900', 'ダウンロードを足す', 'built', '計画', 1, 'review', '${base}')`);
+    sql(`UPDATE projects SET stage = 3, review_round = 0 WHERE id = ${id}`);
+    const head = git('rev-parse', 'HEAD');
+    const j = await waitJob(api, await api.post(`api/projects/${id}/review`, { data: { kinds: ['code', 'security'], range: 'improvement' } }));
+    expect(j.status, j.error ?? '').toBe('done');
+    const findings = await json<{ code: string }[]>(await api.get(`api/projects/${id}/findings`));
+    for (const f of findings) expect(f.code).toMatch(/^(CR|SR)-\d+$/);
+    expect(findings.some((f) => f.code.startsWith('SR-'))).toBe(true); // パスをつなぐ問題を見つける
+    expect(git('symbolic-ref', 'HEAD')).not.toContain('factory-review');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(git('rev-parse', 'HEAD~1')).toBe(head);
+  });
 });

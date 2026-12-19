@@ -8,7 +8,7 @@ export interface FakeOptions { unknowns: number; specsQuestions: number; failing
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
 // omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。test・fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
 export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0 };
-export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string }[] = [];
+export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 const QBANK = [
@@ -127,7 +127,7 @@ export const fake: AiRunner = {
   },
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {
-    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, prompt });
+    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, prompt, ...(task.kind === 'review' && task.kinds ? { staged: ws.stagedFiles(p.id) } : {}) });
     // 本物の AI のように道具を 3 回使う（FR-101。1 回ごとに処理数を 1 つ数える）
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
@@ -190,7 +190,7 @@ export const fake: AiRunner = {
         { code: 'SR-1', text: '取り込むファイルの大きさに上限がない', why: 'データが壊れるおそれ', isAcceptance: false },
         { code: 'CR-2', text: '同じ日付の計算が 2 か所にある', why: '動きは正しい', isAcceptance: false },
         { code: 'CR-5', text: '一覧を担当者で並べ替えたい', why: 'PRD の範囲の外', isAcceptance: false },
-      ] };
+      ].filter((f) => !task.kinds || task.kinds.includes(f.code.startsWith('SR') ? 'security' : 'code')) }; // B-092 選んだ対象の指摘だけ
       case 'test': {
         // AC-01 とスモークテストが通らず、AC-03 はテストがない（AC-144）
         writeTests(p, [CASES['AC-01'], CASES['AC-02'], CASES['ST-1']], ['AC-01', 'ST-1']);

@@ -251,6 +251,58 @@ test('AC-156 受け入れテストのテストケースは消せず足せない�
   expect((await api.post(`api/projects/${id}/test-cases`, { data: { text: '画面が開く' } })).status()).toBe(422);
 });
 
+// B-092 6. のレビューのところまで進める（改善を 1 件作って確かめる）
+async function toReview6(api: Awaited<ReturnType<typeof login>>) {
+  const id = await driveTo(api, 6);
+  const imp = await improve(api, id, 'B-001');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  return id;
+}
+const reviewCall = async (api: Awaited<ReturnType<typeof login>>, id: number) => ((await (await api.get('api/test/fake/calls')).json()) as { kind: string; prompt: string; staged?: string[] }[])
+  .filter((c) => c.kind === 'review' && c.prompt.includes(`プロジェクト名: app_p${id}\n`)).pop();
+
+test('AC-160 6. で「セキュリティのレビュー」だけを選ぶと SR の指摘だけになる。対象を 1 つも選ばないと 422', async () => {
+  test.setTimeout(180_000);
+  const api = await login('sato');
+  const id = await toReview6(api);
+  expect((await api.post(`api/projects/${id}/review`, { data: { kinds: [], range: 'release' } })).status()).toBe(422);
+  expect((await api.post(`api/projects/${id}/review`, { data: { kinds: ['code'], range: 'yesterday' } })).status()).toBe(400);
+  await done(api, await api.post(`api/projects/${id}/review`, { data: { kinds: ['security'], range: 'release' } }));
+  const list = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
+  expect(list.map((f) => f.code)).toEqual(['SR-1']);
+  expect((await reviewCall(api, id))?.prompt).toContain('"kinds":["security"]');
+});
+
+test('AC-161 5. でレビューの対象を片方だけ、または範囲を送ると 422', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'review');
+  expect((await api.post(`api/projects/${id}/review`, { data: { kinds: ['code'] } })).status()).toBe(422);
+  expect((await api.post(`api/projects/${id}/review`, { data: { range: 'all' } })).status()).toBe(422);
+  await done(api, await api.post(`api/projects/${id}/review`));
+  expect((await json<FindingView[]>(await api.get(`api/projects/${id}/findings`))).map((f) => f.code)).toEqual(['SR-1', 'CR-2', 'CR-5']);
+});
+
+test('AC-162 6. で「いまの修正だけ」を選ぶと、AI にはいまの修正の差分だけが変更として見え、ファイルとコミットは変わらない', async () => {
+  test.setTimeout(180_000);
+  const api = await login('sato');
+  const id = await toReview6(api);
+  const wsDir = path.join(TEST_DIR, 'workspaces', `p${id}`);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: wsDir, encoding: 'utf8' }).trim();
+  const before = { head: git('rev-parse', 'HEAD'), ref: git('symbolic-ref', 'HEAD') };
+  await done(api, await api.post(`api/projects/${id}/review`, { data: { kinds: ['code', 'security'], range: 'improvement' } }));
+  const mine = (await reviewCall(api, id))?.staged ?? [];
+  expect(mine.length).toBeGreaterThan(0);
+  expect(mine).not.toContain('docs/PRD.md'); // 6. の前からあって、この修正で変えていない
+  expect(git('symbolic-ref', 'HEAD')).toBe(before.ref);
+  expect(git('status', '--porcelain')).toBe('');
+  expect(git('branch', '--list', 'factory-review')).toBe('');
+  expect(git('rev-parse', 'HEAD~1')).toBe(before.head); // レビューの記録のコミットが 1 つ足されるだけ
+  // 「すべてのコード」は、6. の前からあるファイルも変更として見える
+  await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } }));
+  await done(api, await api.post(`api/projects/${id}/review`, { data: { kinds: ['code'], range: 'all' } }));
+  expect((await reviewCall(api, id))?.staged).toContain('docs/PRD.md');
+});
+
 test('AC-11 6. の作って確かめるで、リリースの段階を指定すると 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 6);

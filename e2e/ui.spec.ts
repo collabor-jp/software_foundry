@@ -745,6 +745,11 @@ test.describe('5. アプリ作成', () => {
 
   test('AC-57・AC-58・AC-59・AC-60・AC-86・AC-154 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストは 2 種、作ってタブで確かめてから流す', async ({ page }) => {
     await openAt(page, 'review');
+    // 5. はいつもすべての対象で、範囲は選ばない（BR-10。B-092）
+    await expect(page.getByLabel('コードのレビュー')).toBeDisabled();
+    await expect(page.getByLabel('セキュリティのレビュー')).toBeChecked();
+    await expect(page.getByText('差分の範囲')).toHaveCount(0);
+    await expect(page.getByText('いまは、すべての対象をいつもレビューします')).toHaveCount(0);
     await page.getByRole('button', { name: 'レビューを始める' }).click();
     await modalGone(page);
     const table = page.getByTestId('findings-review');
@@ -882,6 +887,27 @@ test.describe('5. アプリ作成', () => {
 });
 
 test.describe('6. アプリ改善', () => {
+  test('AC-160 6. のレビューで対象を選べ、0 にすると始められない。セキュリティだけ・いまの修正だけで始めると SR の指摘だけ', async ({ page }) => {
+    test.setTimeout(180_000);
+    const { api, id } = await openAt(page, 6);
+    const imp = await improve(api, id, 'B-001');
+    await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+    await page.reload();
+    const start = page.getByRole('button', { name: 'レビューを始める' });
+    await expect(page.getByRole('radio', { name: '前にリリースした版から' })).toBeChecked();
+    await page.getByLabel('コードのレビュー').uncheck();
+    await page.getByLabel('セキュリティのレビュー').uncheck();
+    await expect(page.getByText('レビューの対象を 1 つ以上選んでください')).toBeVisible();
+    await expect(start).toBeDisabled();
+    await page.getByLabel('セキュリティのレビュー').check();
+    await page.getByRole('radio', { name: 'いまの修正だけ' }).check();
+    await start.click();
+    await modalGone(page);
+    const table = page.getByTestId('findings-review');
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+    await expect(table.locator('tr[data-code="SR-1"]')).toBeVisible();
+  });
+
   test('AC-157・AC-158 設定の「デプロイ先」で登録・削除でき、6. のリリースで選ぶと注意が出て、そのパスで公開する', async ({ page }) => {
     test.setTimeout(240_000);
     const at = `/kashidashi-${Date.now().toString(36)}`;

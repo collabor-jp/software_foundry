@@ -1,4 +1,5 @@
-import { query } from '@anthropic-ai/claude-agent-sdk';
+import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { reviewCommands } from './prompts/index.js';
 import { randomBytes } from 'node:crypto';
 import * as ws from '../workspace.js';
 import { log } from '../log.js';
@@ -29,15 +30,28 @@ export const anthropic: AiRunner = {
     let text = '';
     // BR-24 WebFetch・WebSearch は使わせない（業務データを設定の AI サービスのほかに送らない）。作業場所の外はコンテナに入れないので見えない
     // B-064 Skill: 作業場所のスターターキットのスキルを読ませる
-    const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'Skill'];
+    // B-092 6. のレビューは /code-review・/security-review を流す。/code-review はサブエージェント（Task）と指摘の報告（ReportFindings）を使う
+    const commands = task.kind === 'review' && task.kinds ? reviewCommands(task.kinds) : [];
+    const TOOLS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'Skill', ...(commands.length ? ['Task', 'ReportFindings'] : [])];
     const root = '/work';
     const token = randomBytes(24).toString('hex');
     openRelay(token, setting, apiKey);
     // コンテナに渡すのは中継の URL と使い捨てのトークンだけ。接続先（Anthropic・Microsoft Foundry）は中継が決める
     const env = { ANTHROPIC_BASE_URL: relayUrl(), ANTHROPIC_API_KEY: token, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
     try {
+      // コマンドは 1 回に 1 つずつ渡し（コマンドの後ろに文を足すと、コマンドの引数になる）、前の回が終わってから次を渡す
+      const turns = [...commands, `${prompt}\n\n作業が終わったら、最後に結果を 1 つの JSON（コードブロック）で出力してください。`];
+      let finished = 0; // 終わった回の数
+      let wake: (() => void) | null = null;
+      async function* input(): AsyncGenerator<SDKUserMessage> {
+        for (const [i, content] of turns.entries()) {
+          while (finished < i) await new Promise<void>((r) => { wake = r; });
+          if (i < commands.length) log(`AI にコマンドを流します ${content}`, 'ai');
+          yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' } as SDKUserMessage;
+        }
+      }
       const stream = query({
-        prompt: `${prompt}\n\n作業が終わったら、最後に結果を 1 つの JSON（コードブロック）で出力してください。`,
+        prompt: commands.length ? input() : turns[0],
         options: {
           cwd: root,
           model: setting.model, // Microsoft Foundry ではデプロイ名
@@ -68,6 +82,10 @@ export const anthropic: AiRunner = {
           log(`AI の作業が終わりました subtype=${msg.subtype} turns=${msg.num_turns} ${Math.round(msg.duration_ms / 1000)}s`, 'ai');
           if (msg.subtype !== 'success') throw new Error(`AI の作業が途中で止まりました（${msg.subtype}）`);
           text = msg.result;
+          finished += 1;
+          const go = wake as (() => void) | null;
+          wake = null;
+          go?.();
         }
       }
     } finally {

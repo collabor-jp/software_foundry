@@ -56,6 +56,10 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
 };
 
 
+// B-092 6. のレビュー。選んだ対象のコマンドを先に流し（まだコミットしていない変更が、選んだ範囲の差分）、その結果を指摘にまとめさせる
+export const reviewCommands = (kinds: ('code' | 'security')[]): string[] => [...(kinds.includes('security') ? ['/security-review'] : []), ...(kinds.includes('code') ? ['/code-review'] : [])];
+const REVIEW_SUMMARY = 'ここまでに流したレビューのコマンド（/security-review・/code-review）の結果を、指摘にまとめる。番号は、コードのレビューの指摘が CR-n、セキュリティのレビューの指摘が SR-n。タスクの kinds にない対象の指摘は入れない。セキュリティのレビューを流したときは、作ったアプリが自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも確かめる。指摘がなければ findings は空にする。ファイルは直さない。';
+
 // 結果の JSON の形。AI にはこの形のとおりに返すよう指示する（ai/normalize.ts で確かめる）
 const Q = '{"questions":[{"category":"業務の流れ|業務ルール|初版の範囲|使う人と場面","text":"質問の文","options":["選択肢1","選択肢2","選択肢3"]}]}';
 const ITEMS = '{"items":[{"title":"見出し","path":"docs/PRD.md","heading":"## 1.5. 業務ルール（ガードレール）","summary":"平易な言葉で短くまとめた文","points":["確かめる点"]}]}';
@@ -75,7 +79,7 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
 
 // 業務データとアプリ原案の中身も、そのまま渡す（BR-24。管理画面で設定した AI サービスにだけ送る）
 export async function buildPrompt(project: AiProject, task: AiTask): Promise<string> {
-  const parts = [FACTORY_RULES, `# 指示\n${INSTRUCTIONS[task.kind]}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
+  const parts = [FACTORY_RULES, `# 指示\n${task.kind === 'review' && task.kinds ? REVIEW_SUMMARY : INSTRUCTIONS[task.kind]}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
   for (const f of ws.list(project.id, 'docs/アプリ原案')) {
     const buf = ws.readBuffer(project.id, `docs/アプリ原案/${f}`);
     if (buf) parts.push(`# アプリ原案 ${f}\n${await draftAsText(f, buf).catch(() => '')}`);

@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS improvements (
   checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
   next TEXT CHECK (next IN ('review', 'another')),
   release_id INTEGER REFERENCES releases(id),
+  base_sha TEXT, -- B-092 取り組み始めたときの作業場所の HEAD（6. のレビューの差分の起点）
   CHECK (checked = 1 OR next IS NULL)
 );
 CREATE TABLE IF NOT EXISTS step_times (
@@ -235,6 +236,7 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
   for (const r of db.prepare('SELECT id, step FROM projects').all() as { id: number; step: number }[]) up.run(JSON.stringify(Array.from({ length: r.step }, (_, i) => i + 1)), r.id);
 }
 // いまの作業の列を足す（B-031）
+if (!(db.prepare('PRAGMA table_info(improvements)').all() as { name: string }[]).some((x) => x.name === 'base_sha')) db.exec('ALTER TABLE improvements ADD COLUMN base_sha TEXT'); // B-092
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 // 処理数の列を足す（B-046）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'count')) db.exec('ALTER TABLE jobs ADD COLUMN count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0)');

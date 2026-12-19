@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { FindingAction, FindingKind, FindingView, TestCaseKind, TestCaseView } from '../../../shared/types';
+import type { FindingAction, FindingKind, FindingView, ReviewRange, ReviewTarget, TestCaseKind, TestCaseView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, Check, Dialog, Empty, Req, Tabs, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
@@ -81,10 +81,15 @@ export function ReviewStage({ p, reload }: StepProps) {
   const { list, load } = useFindings(p, 'review');
   const [busy, setBusy] = useState(false);
   const started = p.reviewRound > 0;
+  // BR-12 6. は対象を 1 つ以上と、差分の範囲を選ぶ。5. はいつもすべて（B-092）
+  const canPick = p.step === 6;
+  const [kinds, setKinds] = useState<ReviewTarget[]>(['code', 'security']);
+  const [range, setRange] = useState<ReviewRange>('release');
+  const toggle = (k: ReviewTarget, on: boolean) => setKinds((ks) => (on ? [...ks, k] : ks.filter((x) => x !== k)));
 
   async function start() {
     setBusy(true);
-    await run('レビュー', () => api.post(`/projects/${p.id}/review`));
+    await run('レビュー', () => api.post(`/projects/${p.id}/review`, canPick ? { kinds, range } : {}));
     setBusy(false);
     await load();
     await reload();
@@ -101,12 +106,22 @@ export function ReviewStage({ p, reload }: StepProps) {
           <div>
             <div className="mb-2 font-bold">レビューの対象</div>
             <div className="flex flex-col gap-1">
-              <Check label="コードのレビュー" checked onChange={() => undefined} disabled />
-              <Check label="セキュリティのレビュー" checked onChange={() => undefined} disabled />
+              <Check label="コードのレビュー" checked={!canPick || kinds.includes('code')} onChange={(v) => toggle('code', v)} disabled={!canPick || p.readOnly} />
+              <Check label="セキュリティのレビュー" checked={!canPick || kinds.includes('security')} onChange={(v) => toggle('security', v)} disabled={!canPick || p.readOnly} />
             </div>
-            <p className="mb-0 mt-2 text-[13px] text-sub">いまは、すべての対象をいつもレビューします（選べるようにするのは 10→100 で対応します）。</p>
+            {canPick && kinds.length === 0 && <p className="mb-0 mt-1 text-[13px] text-error">レビューの対象を 1 つ以上選んでください</p>}
+            {canPick && (
+              <fieldset className="mt-4 border-0 p-0">
+                <legend className="mb-2 font-bold">差分の範囲</legend>
+                <div className="flex flex-col gap-1">
+                  {([['release', '前にリリースした版から'], ['improvement', 'いまの修正だけ'], ['all', 'すべてのコード']] as [ReviewRange, string][]).map(([k, l]) => (
+                    <label key={k} className="inline-flex cursor-pointer items-center gap-2"><input type="radio" name="reviewRange" className="accent-primary" checked={range === k} onChange={() => setRange(k)} disabled={p.readOnly} />{l}</label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
           </div>
-          <Button ai onClick={start} disabled={busy || p.readOnly}>レビューを始める</Button>
+          <Button ai onClick={start} disabled={busy || p.readOnly || (canPick && kinds.length === 0)}>レビューを始める</Button>
         </div>
       )}
       {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} />}

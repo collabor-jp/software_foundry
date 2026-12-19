@@ -2,7 +2,7 @@ import type {
   AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewKind, Role, Step, DeployOption, DeployTarget, DeployTargetInput, DeployTargetView, ReleaseInput, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
+  ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, DeployOption, DeployTarget, DeployTargetInput, DeployTargetView, ReleaseInput, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -917,15 +917,44 @@ function categoryOf(f: Finding): string | null {
 function atStage(p: Project, s: number): void {
   if ((p.step !== 5 && p.step !== 6) || p.stage !== s) throw rule(MSG.E23);
 }
-export function startReview(user: User, id: number): number {
+const REVIEW_TARGETS: ReviewTarget[] = ['code', 'security'];
+const REVIEW_RANGES: ReviewRange[] = ['release', 'improvement', 'all'];
+// BR-12 6. は対象を 1 つ以上選び、差分の範囲を選ぶ。5. はいつもすべての対象で、選ばせない（BR-10。B-092）
+function reviewChoice(p: Project, input: ReviewInput): { kinds: ReviewTarget[]; range: ReviewRange } | null {
+  if (p.step === 5) {
+    if (input.kinds !== undefined || input.range !== undefined) throw rule(MSG.E23, ['5. のレビューは、いつもすべての対象をレビューします']);
+    return null;
+  }
+  // 送らなければ、画面のはじめと同じ（両方・前にリリースした版から）
+  const kinds = input.kinds === undefined ? REVIEW_TARGETS : Array.isArray(input.kinds) ? REVIEW_TARGETS.filter((k) => (input.kinds as unknown[]).includes(k)) : [];
+  if (!kinds.length) throw rule(MSG.E23, ['レビューの対象を 1 つ以上選んでください']);
+  if (Array.isArray(input.kinds) && input.kinds.length !== kinds.length) throw bad(MSG.E10, ['レビューの対象は code・security です']);
+  const range = input.range ?? 'release';
+  if (!REVIEW_RANGES.includes(range)) throw bad(MSG.E10, ['差分の範囲は release・improvement・all です']);
+  return { kinds, range };
+}
+// 差分の起点。「いまの修正だけ」はいまの改善を始めたとき、「前にリリースした版から」はまだリリースしていない最初の改善を始めたとき。分からなければすべてのコード
+function reviewBase(p: Project, range: ReviewRange): string | null {
+  if (range === 'all') return null;
+  const open = data.find<Improvement>('improvements', { projectId: p.id }, 'id').filter((i) => i.status !== 'released');
+  const from = range === 'improvement' ? currentImprovement(p) : open[0];
+  return from?.baseSha ?? null;
+}
+const REVIEW_LINE: Record<string, string> = { 'code,security': 'コードとセキュリティの確認と、指摘の洗い出し', code: 'コードの確認と、指摘の洗い出し', security: 'セキュリティの確認と、指摘の洗い出し' };
+export function startReview(user: User, id: number, input: ReviewInput = {}): number {
   const p = own(user, id);
   atStage(p, 3);
   if (p.reviewRound && !roundDone(p, 'review')) throw rule(MSG.E23, ['いまのレビューの指摘を先に対処してください']);
+  const choice = reviewChoice(p, input);
   const round = data.maxOf('findings', 'round', { projectId: id, kind: 'review' }) + 1;
+  const line = REVIEW_LINE[(choice?.kinds ?? REVIEW_TARGETS).join(',')];
   return startJob({ projectId: id, kind: 'review', title: 'レビュー',
-    lines: aiLines('コードとセキュリティの確認と、指摘の洗い出し'),
+    lines: aiLines(line),
     run: async (progress) => {
-      const out = await runAi(aiProject(p), { kind: 'review' }, progress, 'コードとセキュリティの確認と、指摘の洗い出し');
+      // B-092 6. は、選んだ範囲の差分だけを、まだコミットしていない変更として AI に見せる（終わったら戻す）
+      const back = choice ? ws.showDiffFrom(id, reviewBase(p, choice.range)) : () => undefined;
+      let out;
+      try { out = await runAi(aiProject(p), choice ? { kind: 'review', ...choice } : { kind: 'review' }, progress, line); } finally { back(); }
       data.tx(() => {
         for (const f of out.findings ?? []) data.insert('findings', { projectId: id, round, kind: 'review', code: f.code, text: f.text, why: f.why, isAcceptance: false, action: 'fix' });
         patch(p, { reviewRound: round });
@@ -1201,7 +1230,7 @@ export function startImprovement(user: User, id: number, backlogNo: string): num
   if (!item) throw notFound(MSG.E06);
   if (data.find<Improvement>('improvements', { projectId: id, backlogNo }).some((i) => i.status !== 'released')) throw rule(MSG.E23, ['この項目にはもう取り組んでいます']);
   const impId = data.tx(() => {
-    const iid = data.insert('improvements', { projectId: id, backlogNo, text: item.text, status: 'plan' });
+    const iid = data.insert('improvements', { projectId: id, backlogNo, text: item.text, status: 'plan', baseSha: ws.head(id) }); // B-092 レビューの差分の起点
     endTime(id, { step: 6 });
     startTime(id, 6, iid);
     return iid;

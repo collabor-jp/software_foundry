@@ -102,6 +102,27 @@ export function commit(projectId: number, message: string): string {
   return git(projectId, ['rev-parse', '--short', 'HEAD']);
 }
 
+export function head(projectId: number): string {
+  return git(projectId, ['rev-parse', 'HEAD']);
+}
+
+// B-092 6. のレビューで、AI に差分の範囲だけを「まだコミットしていない変更」として見せる。HEAD を一時のブランチに移し、
+// その先を起点（base。null ならまだ何もない＝すべてのコード）に向ける。作業ツリーと index とコミットは変えない。戻す関数を返す
+const REVIEW_BRANCH = 'refs/heads/factory-review';
+export function showDiffFrom(projectId: number, base: string | null): () => void {
+  const orig = git(projectId, ['symbolic-ref', 'HEAD']);
+  try { git(projectId, ['update-ref', '-d', REVIEW_BRANCH]); } catch { /* なければよい */ }
+  if (base) git(projectId, ['update-ref', REVIEW_BRANCH, base]);
+  git(projectId, ['symbolic-ref', 'HEAD', REVIEW_BRANCH]);
+  return () => {
+    git(projectId, ['symbolic-ref', 'HEAD', orig]);
+    try { git(projectId, ['update-ref', '-d', REVIEW_BRANCH]); } catch { /* なければよい */ }
+  };
+}
+export function stagedFiles(projectId: number): string[] {
+  return git(projectId, ['diff', '--cached', '--name-only']).split('\n').filter(Boolean);
+}
+
 // 失敗した AI の処理の途中の変更を捨てて、直前の履歴（HEAD）に戻す
 export function discard(projectId: number): void {
   git(projectId, ['reset', '-q', '--hard', 'HEAD']);

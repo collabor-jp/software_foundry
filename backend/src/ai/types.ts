@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AiSetting, AiTestResult, DesignSystem, JobLine, ProposalChange } from '../../../shared/types.js';
+import type { AiSetting, AiTestResult, DesignSystem, JobLine, ProposalChange, ReviewRange, ReviewTarget } from '../../../shared/types.js';
 
 // 接続先だけ（ファクトリーの設定とプロジェクトの接続で共通。BR-38。B-076）
 export type AiConn = Pick<AiSetting, 'provider' | 'endpoint' | 'model'>;
@@ -17,7 +17,7 @@ export type AiTask =
   | { kind: 'sectionFix'; title: string; section: string; ask: string }
   | { kind: 'plan' }
   | { kind: 'build'; note: string }
-  | { kind: 'review' }
+  | { kind: 'review'; kinds?: ReviewTarget[]; range?: ReviewRange } // kinds は 6. だけ（/code-review・/security-review を流す。B-092）
   | { kind: 'test'; tests: string[] }
   | { kind: 'testSync' } // テストのコードを docs/テストケース.json に合わせる（BR-38。B-090）
   | { kind: 'fix'; findings: { code: string; text: string; isAcceptance: boolean }[]; scope: 'review' | 'test' }
