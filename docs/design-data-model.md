@@ -689,7 +689,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | リリースまでの時間（平均）（`avgReleaseHours`） | 初版をリリースしたプロジェクトの、ステップ 1.〜5. の時間の合計の平均 | SC-13 |
 | いちばん時間がかかっているステップ（`slowestStep`） | 全プロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
 | 確かめる文（`checkLabel`） | 前にデプロイした版（`imageTag` があり `releasedAt` がある行）がなければ「公開した URL を開いて確かめた」、あれば「開いて、前の版のデータが残っていることを確かめた」 | SC-10 |
-| 公開した URL（`url`） | `PROXY_CONTAINER` があれば（AWS の環境・Compose のテスト）`{publicPath}/`、なければ（`npm run dev`）`http://localhost:{4000 + プロジェクト ID}{publicPath}/` | SC-10 |
+| 公開した URL（`url`） | `PROXY_CONTAINER` があれば（AWS の環境・Compose のテスト）`{publicPath}/`、なければ（`npm run dev`）`http://localhost:{APP_PORT_BASE + プロジェクト ID}{publicPath}/` | SC-10 |
 | 公開する URL の名前の既定（`publish.publicName`） | `publicName` があればそれ、なければ自動モードで前もって入れた名前、それもなければプロジェクト名を英小文字にし、`_` を `-` にしたもの（B-058） | SC-10 |
 | 次の B 番号 | プロジェクトの `docs/backlog.md` と `findings.backlogNo`・`improvements.backlogNo` の最大番号 + 1（BR-17） | SC-11・SC-08・SC-09 |
 | 分類の名前（`categoryName`） | レビューの指摘で、番号が SR で始まれば「セキュリティレビュー」、それ以外は「コードレビュー」。テストの指摘は空（B-030） | SC-08 |

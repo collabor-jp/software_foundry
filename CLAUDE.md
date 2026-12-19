@@ -203,6 +203,7 @@ software_foundry/
 - テストは一時のデータベース（環境変数 `DB_PATH`）で行い、サンプルデータ（`data/sample/seed.json`）を入れてから始める。`data/app.db` とサンプルを変えない
 - AI サービスは偽の AI（`AI_PROVIDER=fake`）か Messages API のモック（`AI_UPSTREAM_URL`）、GitHub・S3・ECR はローカルの代わり（`INFRA_MODE=local`）で確かめる。既定ではテストから本物の AI サービスと AWS を呼ばない。本物の AI は、`REAL_AI_API_KEY` を渡して `npx playwright test --grep @real-ai` と明示したときだけ呼ぶ（料金がかかり応答が毎回変わるため、完了条件の「すべてのテスト」には含めない。docs/implementation.md「テストの方針」）
 - プレビューは、テストでも本物と同じ Docker のコンテナで起動する（`factory-sandbox` のイメージとネットワークが要る。infra/README.md）。Docker の代わりの仕組みでは、コンテナでだけ起きる起動の失敗を見落としたため
+- テストのファクトリーは、開発のポートに 10000 を足した番号（13001・15173 など）とコンテナ名の頭 `factory-test` で動くので、開発中のアプリを止めずに流せる（B-077。docs/implementation.md「テストの方針」）
 - 業務ルール（BR）を変更した場合は、そのルールのテストを追加・更新する
 - テストが失敗したときは、テストを書き換えて通さない。原因を報告してから直す
 
