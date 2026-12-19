@@ -5,7 +5,7 @@ import { Button, Req, useApp, type AppCtx } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocReview } from './DocReview';
 
-// SC-07 5. アプリ作成（実装計画・アプリ作成・動作確認）
+// SC-07 5. アプリ作成（実装計画・アプリ作成・動作確認・修正）
 export function Step5({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const [items, setItems] = useState<ReviewItemView[] | null>(null);
@@ -32,7 +32,7 @@ export function Step5({ p, reload }: StepProps) {
   }
   async function fixPreview() {
     setBusy(true);
-    const r = await run('プレビューの修正', () => api.post(`/projects/${p.id}/preview/fixes`, { text: text.trim() }));
+    const r = await run('アプリの修正', () => api.post(`/projects/${p.id}/preview/fixes`, { text: text.trim() }));
     setBusy(false);
     if (r) setText('');
     await reload();
@@ -78,17 +78,17 @@ function PreviewCheck({ p, reload, text, setText, onFix, onOk, busy }: StepProps
     <div>
       <div className="flex gap-4">
         <label className="flex-1">
-          <span className="mb-1 block font-bold">プレビューで直したいこと<Req /></span>
+          <span className="mb-1 block font-bold">アプリで直したいこと<Req /></span>
           <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="例: 一覧を返却予定日の順に並べる" />
         </label>
         <div className="flex w-56 flex-col gap-2 pt-7">
-          <Button ai disabled={!text.trim() || busy} onClick={onFix}>プレビューの修正</Button>
           <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, run, reload)}>プレビューを開く ↗</Button>
+          <Button ai disabled={!text.trim() || busy} onClick={onFix}>アプリの修正</Button>
         </div>
       </div>
       <div className="mt-4 flex items-center justify-end gap-3">
-        {!p.previewOpened && <span className="text-[13px] text-sub">プレビューを開くと押せます</span>}
-        <Button disabled={!p.previewOpened || busy} onClick={onOk}>プレビューの動作確認（OK）</Button>
+        {!p.previewOpened && <span className="text-[13px] text-sub">プレビューを開いて動作確認をしてください</span>}
+        <Button disabled={!p.previewOpened || busy} onClick={onOk}>アプリの動作確認（OK）</Button>
       </div>
     </div>
   );

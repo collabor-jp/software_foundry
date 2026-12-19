@@ -709,7 +709,7 @@ test.describe('4. 要件定義・設計', () => {
 });
 
 test.describe('5. アプリ作成', () => {
-  test('AC-53・AC-54・AC-55・AC-56 実装計画の小さな Stepper、最後の内容まで作るボタンが出ない、作ると動作確認、プレビューは別のタブ', async ({ page, context }) => {
+  test('AC-53・AC-54・AC-55・AC-56・AC-152 実装計画の小さな Stepper、最後の内容まで作るボタンが出ない、作ると動作確認・修正、ボタンの並び、プレビューは別のタブ', async ({ page, context }) => {
     const { id } = await openAt(page, 5);
     await page.getByRole('button', { name: '実装計画を立てる' }).click();
     await expect(page.getByTestId('job-modal')).toBeVisible();
@@ -726,15 +726,21 @@ test.describe('5. アプリ作成', () => {
     await expect(build).toBeEnabled();
     await build.click();
     await modalGone(page);
-    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認');
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認・修正');
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
-    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認');
-    const ok = page.getByRole('button', { name: 'プレビューの動作確認（OK）' });
+    const ok = page.getByRole('button', { name: 'アプリの動作確認（OK）' });
     await expect(ok).toBeDisabled();
+    // AC-152 「プレビューを開く ↗」が「アプリの修正」の上にあり、開くまでは動作確認を促す
+    const openBox = await page.getByRole('button', { name: 'プレビューを開く ↗' }).boundingBox();
+    const fixBox = await page.getByRole('button', { name: 'アプリの修正' }).boundingBox();
+    expect(openBox!.y).toBeLessThan(fixBox!.y);
+    const hint = page.getByText('プレビューを開いて動作確認をしてください');
+    await expect(hint).toBeVisible();
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
     await tab.waitForURL(`${BASE}preview/p${id}/`);
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
     await expect(ok).toBeEnabled();
+    await expect(hint).toHaveCount(0);
   });
 
   test('AC-57・AC-58・AC-59・AC-60・AC-86 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストは 2 種', async ({ page }) => {
@@ -1173,7 +1179,7 @@ test('AC-94 管理者にだけ「管理画面」（利用状況・コンソー�
   await other.close();
 });
 
-// 5. の「動作確認」まで進めて開く（B-026 のテスト用）
+// 5. の「動作確認・修正」まで進めて開く（B-026 のテスト用）
 async function openBuilt(page: Page) {
   const { api, id } = await openAt(page, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));
@@ -1211,7 +1217,7 @@ test('AC-82 AI が作ったアプリが起動しないときは、ログを渡�
   await api.delete('api/test/fake/calls');
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '次へ' }).click(); // BR-08 最後の内容で出る
   await page.getByRole('button', { name: 'この実装計画で作る' }).click();
-  await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認', { timeout: 90_000 });
+  await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認・修正', { timeout: 90_000 });
   await expect(page.getByTestId('job-modal')).toHaveCount(0);
   await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
   // 1 回目は起動しないアプリ。コンテナのログを渡して直させた
@@ -1227,13 +1233,13 @@ test('AC-82 AI が作ったアプリが起動しないときは、ログを渡�
 
   // 3 回直しても起動しないときは、フッターにエラーを出す（MSG-E45。B-042）
   await json(await api.post('api/test/fake', { data: { brokenBuilds: 4 } }));
-  await page.getByLabel('プレビューで直したいこと').fill('色を変える');
-  await page.getByRole('button', { name: 'プレビューの修正' }).click();
+  await page.getByLabel('アプリで直したいこと').fill('色を変える');
+  await page.getByRole('button', { name: 'アプリの修正' }).click();
   await expect(notice(page)).toContainText('アプリを作りましたが、プレビューが起動しません', { timeout: 90_000 });
   await expect(page.getByTestId('job-modal')).toHaveCount(0);
   // 起動しないまま開くと、業務担当者にできる直し方を案内する（コンソールは管理者しか開けない）
   await page.getByRole('button', { name: 'プレビューを開く ↗' }).click();
-  await expect(notice(page)).toContainText('「プレビューの修正」を押すと、AI がログを読んで直します', { timeout: 30_000 });
+  await expect(notice(page)).toContainText('「アプリの修正」を押すと、AI がログを読んで直します', { timeout: 30_000 });
   await json(await api.post('api/test/fake', { data: { brokenBuilds: 0 } }));
 });
 

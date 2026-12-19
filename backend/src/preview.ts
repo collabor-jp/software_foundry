@@ -66,7 +66,7 @@ const runner = {
         try { tail = run('sh', ['-c', `docker logs --tail 60 ${name} 2>&1`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { /* ログが取れなくてもよい */ }
         log(`プレビューのコンテナが止まりました project=${projectId}\n${tail}`, 'error');
         try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
-        throw failed('作ったアプリが起動しませんでした。直したいことに「プレビューが起動しない」と書いて「プレビューの修正」を押すと、AI がログを読んで直します', tail);
+        throw failed('作ったアプリが起動しませんでした。直したいことに「プレビューが起動しない」と書いて「アプリの修正」を押すと、AI がログを読んで直します', tail);
       }
       await new Promise((r) => setTimeout(r, 1000));
     }
