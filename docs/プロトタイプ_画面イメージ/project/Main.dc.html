@@ -717,7 +717,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <!-- 段階: リリース（5. と 6. で共通） -->
 <sc-if value="{{showRelease}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{relVerEditable}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex;gap:8px;align-items:center;font-size:13px;color:#464D53;margin-bottom:12px">版の番号 <input value="{{nextVersion}}" onChange="{{setRelVer}}" aria-label="版の番号" style="width:110px;padding:6px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit"><span style="font-size:12px">前の版 {{P.version}} より大きい番号</span></label>
+</sc-if>
+<sc-if value="{{relVerFixed}}" hint-placeholder-val="{{ true }}">
 <div style="font-size:13px;color:#464D53;margin-bottom:12px">版の番号 <b style="color:#08121A">{{nextVersion}}</b></div>
+</sc-if>
 <sc-if value="{{relCanPick}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:#464D53;margin-bottom:10px">デプロイ先
 <select value="{{P.relDest}}" onChange="{{pickRelDest}}" aria-label="デプロイ先" style="padding:6px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit">
@@ -1222,7 +1227,7 @@ class Component extends DCLogic {
 
     const di = P.docIdx;
     const triageRows = (P.triage || TRIAGE.map(t => t.ai));
-    const relVer = P.released ? 'v1.' + (parseInt((P.version || 'v1.0.0').split('.')[1], 10) + 1) + '.0' : 'v1.0.0';
+    const relVer = P.released ? (P.relVer || 'v1.' + (parseInt((P.version || 'v1.0.0').split('.')[1], 10) + 1) + '.0') : 'v1.0.0';
 
     const RELK = ['aws'];
     const relDone = P.stage === 'release' && RELK.some(k => P.rel.built[k] && P.rel.checked[k]);
@@ -1282,7 +1287,7 @@ class Component extends DCLogic {
         if (cur === 4 || cur === 5) {
           if (p.hours[cur] == null) p.hours[cur] = 0.6;
           if (cur === 4) { p.hours[5] = null; p.cur = 5; } else { p.backlog = p.backlog.filter(b => b.id !== p.impId); }
-          p.released = true; p.version = relVer; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null;
+          p.released = true; p.version = relVer; p.relVer = null; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null;
           p.rel = {tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}}; p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.pendingFixes = []; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1;
           return p;
         }
@@ -1512,6 +1517,8 @@ class Component extends DCLogic {
       confirmTriage: () => this.run('テストの結果の修正', ['「修正」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「修正しない」をバックログに記録しています'],
         () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
       nextVersion: relVer,
+      relVerEditable: vs === 5 && !P.rel.built[P.rel.tab], relVerFixed: !(vs === 5 && !P.rel.built[P.rel.tab]),
+      setRelVer: (e) => this.upd(p => { p.relVer = e.target.value; return p; }),
       relNotBuilt: !P.rel.built[P.rel.tab], relBuilt: !!P.rel.built[P.rel.tab], relChecked: !!P.rel.checked[P.rel.tab],
       relChkLocked: !(P.rel.opened && P.rel.opened[P.rel.tab]),
       relIsAws: true,
