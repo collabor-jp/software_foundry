@@ -35,7 +35,8 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
   };
   const pct = iv.total ? Math.round((iv.answered / iv.total) * 100) : 0;
   const next = () => { setBackTo(null); onAnswer(q, { choices: cur.choices, free: cur.free.trim() }); };
-  const section = (title: string) => <div className="mb-2 text-[13px] font-bold text-sub">{title}</div>;
+  // B-086 見出しは本文と同じ 14px の太字。下を 12px 空ける
+  const section = (title: string) => <div className="mb-3 text-[14px] font-bold text-sub">{title}</div>;
   return (
     <div data-testid="question">
       <div className="mb-1 flex items-center gap-3">
@@ -43,7 +44,7 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
         <span className="text-[13px] text-sub">残り {iv.left} 問</span>
       </div>
       <div className="text-[13px] text-sub">質問 {q.no} / {iv.total}・{q.category}</div>
-      <p className="my-2 text-[16px] font-bold">{q.text}</p>
+      <p className="mb-4 mt-2 text-[16px] font-bold">{q.text}</p>
       {/* ①②③ は等しい幅の列にして、左からこの順に横に並べる（B-072） */}
       <div className="grid grid-cols-3">
         <div className="min-w-0 pr-4">

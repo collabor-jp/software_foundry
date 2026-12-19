@@ -111,10 +111,14 @@ function edit(section: string, ask: string): string {
   return lines.join('\n');
 }
 
+export const FAKE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5'];
+
 export const fake: AiRunner = {
   async test(setting: AiConn, apiKey: string) {
     if (!apiKey || apiKey.startsWith('bad')) return { ok: false, message: 'API キーが正しくありません' };
-    return { ok: true, message: `${setting.provider === 'foundry' ? 'Microsoft Foundry' : 'Anthropic'} に接続できました` };
+    if (setting.provider === 'foundry') return { ok: true, message: 'Microsoft Foundry に接続できました' };
+    // B-087 Anthropic は使えるモデルの一覧も返す（本物は Models API から取る）
+    return { ok: true, message: 'Anthropic に接続できました', models: FAKE_MODELS };
   },
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {

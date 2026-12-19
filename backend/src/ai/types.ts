@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AiSetting, DesignSystem, JobLine, ProposalChange } from '../../../shared/types.js';
+import type { AiSetting, AiTestResult, DesignSystem, JobLine, ProposalChange } from '../../../shared/types.js';
 
 // 接続先だけ（ファクトリーの設定とプロジェクトの接続で共通。BR-38。B-076）
 export type AiConn = Pick<AiSetting, 'provider' | 'endpoint' | 'model'>;
@@ -73,5 +73,5 @@ export const commandHead = (cmd: string) => cmd.trim().split(/\s+/).slice(0, 2).
 // FR-101 区切りの中の進み具合のため、AI に最初に作業の手順を立てさせる
 export interface AiRunner {
   run(setting: AiConn, apiKey: string, project: AiProject, task: AiTask, prompt: string, progress: Progress): Promise<AiOutput>;
-  test(setting: AiConn, apiKey: string): Promise<{ ok: boolean; message: string }>;
+  test(setting: AiConn, apiKey: string): Promise<AiTestResult>;
 }

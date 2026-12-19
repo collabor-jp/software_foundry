@@ -2,7 +2,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { randomBytes } from 'node:crypto';
 import * as ws from '../workspace.js';
 import { log } from '../log.js';
-import { activityOf, commandHead, lastJson, usesJson, type AiOutput, type AiRunner } from './types.js';
+import { activityOf, commandHead, lastJson, usesJson, type AiConn, type AiOutput, type AiRunner } from './types.js';
 import { closeRelay, keyHeaders, openRelay, relayUrl, upstreamOf } from './relay.js';
 
 // ファクトリーが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
@@ -15,7 +15,11 @@ export const anthropic: AiRunner = {
         headers: { ...keyHeaders(setting, apiKey), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({ model: setting.model, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
       });
-      return res.ok ? { ok: true, message: `${setting.provider === 'foundry' ? 'Microsoft Foundry' : 'Anthropic'} に接続できました` } : { ok: false, message: `HTTP ${res.status}` };
+      if (!res.ok) return { ok: false, message: `HTTP ${res.status}` };
+      const message = `${setting.provider === 'foundry' ? 'Microsoft Foundry' : 'Anthropic'} に接続できました`;
+      // B-087 Anthropic は、使えるモデルの一覧も返す（Microsoft Foundry には一覧を取る API がない）
+      const models = setting.provider === 'anthropic' ? await listModels(setting, apiKey) : undefined;
+      return models ? { ok: true, message, models } : { ok: true, message };
     } catch (e) {
       return { ok: false, message: (e as Error).message };
     }
@@ -86,4 +90,16 @@ function sdkEnv(given: Record<string, string | undefined>, ours: Record<string, 
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(given)) if (v !== undefined && /^(CLAUDE_|DISABLE_|MAX_|MCP_)/.test(k)) out[k] = v;
   return { ...out, ...ours };
+}
+
+// B-087 Models API でモデルの ID の一覧を取る。取れなければ undefined（画面は前の選択肢のまま）
+async function listModels(setting: AiConn, apiKey: string): Promise<string[] | undefined> {
+  try {
+    const res = await fetch(`${upstreamOf(setting)}/v1/models?limit=1000`, { headers: { ...keyHeaders(setting, apiKey), 'anthropic-version': '2023-06-01' } });
+    if (!res.ok) return undefined;
+    const ids = ((await res.json()) as { data?: { id?: unknown }[] }).data?.map((m) => m.id).filter((id): id is string => typeof id === 'string');
+    return ids?.length ? ids : undefined;
+  } catch {
+    return undefined;
+  }
 }

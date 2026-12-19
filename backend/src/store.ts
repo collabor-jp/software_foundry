@@ -1,5 +1,5 @@
 import type {
-  AiSettingInput, AiSettingView, AnswerInput, AutoInputs, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, AppPath, AppPathInput, AppPathView, PublishChoices, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseInput, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, Role, Step, StepIntro, StepTime, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
@@ -1217,7 +1217,7 @@ export async function saveAiSetting(user: User, target: string, input: AiSetting
     model: input.model?.trim(), secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）
   return aiSettings().find((s) => s.target === target) as AiSettingView;
 }
-export async function testAiSetting(user: User, target: string, input: AiSettingInput): Promise<{ ok: boolean; message: string }> {
+export async function testAiSetting(user: User, target: string, input: AiSettingInput): Promise<AiTestResult> {
   const existing = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target });
   checkAiInput(target, input, !existing);
   requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない

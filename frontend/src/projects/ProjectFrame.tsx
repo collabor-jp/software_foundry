@@ -83,10 +83,9 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   else if ((p.step === 5 || p.step === 6) && p.stage === 5) body = <ReleaseStage {...props} />;
   else body = [<Step1 {...props} />, <Step2 {...props} />, <Step3 {...props} />, <Step4 {...props} />, <Step5 {...props} />, <Step6 {...props} />][p.step - 1];
 
-  // 一番下のボタンの帯：「内容をチェックする ✓」（1. の段階「アプリ原案・業務データ」だけ。B-072・B-076）と「次のステップへ進む →」（最後の段階だけ）
+  // 一番下のボタンの帯：「次のステップへ進む →」（最後の段階だけ）。「内容をチェックする ✓」は 1. の「前へ」「次へ」の行に置く（B-085）
   const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
-  const showCheck = p.step === 1 && p.stage === 1;
-  const showBar = p.step !== 4 && (lastStage || showCheck);
+  const showBar = p.step !== 4 && lastStage;
   // FR-09 1. の段階「プロジェクト名・アプリ名」では、接続の注意を出さない（B-076・B-082）
   const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage === 0);
   const onAdvance = () => (p.step === 3 ? setConfirm3(true) : advance());
@@ -137,8 +136,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
               </AiBlocked.Provider>
             </div>
             {showBar && (
-              <div className="flex items-center justify-between border-t border-line px-6 py-3">
-                <div><AiBlocked.Provider value={!p.aiReady}>{showCheck && <CheckButton p={p} reload={reload} />}</AiBlocked.Provider></div>
+              <div className="flex items-center justify-end border-t border-line px-6 py-3">
                 {lastStage && <Button onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>}
               </div>
             )}
@@ -318,6 +316,6 @@ export function PrototypeLink({ p, reload }: StepProps) {
   );
 }
 
-function CheckButton({ p }: StepProps) {
+export function CheckButton({ p }: StepProps) {
   return <Button ai variant="secondary" disabled={p.readOnly} onClick={() => window.dispatchEvent(new CustomEvent('factory:check'))}>内容をチェックする ✓</Button>;
 }

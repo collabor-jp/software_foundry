@@ -74,6 +74,8 @@ function Usage() {
 function AiSettings() {
   const { fail } = useApp();
   const [list, setList] = useState<AiSettingView[] | null>(null);
+  // B-087 接続できたときに取ったモデルの一覧（保存し直してカードを作り直しても残すため、ここで持つ）
+  const [models, setModels] = useState<string[] | null>(null);
   const load = useCallback(() => { api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail); }, [fail]);
   useEffect(load, [load]);
   if (!list) return null;
@@ -83,18 +85,18 @@ function AiSettings() {
       {!ready && <div className="mb-3 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">接続を確かめると、プロジェクトで AI を使えるようになります。</div>}
       <p className="mt-0 text-sub">ファクトリーの設定の生成 AI を選び、接続の情報を入れます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
       <div className="grid grid-cols-2 gap-4">
-        {list.map((s) => <AiCard key={`${s.target}-${s.updatedAt}-${s.verifiedAt}-${s.verifyError}`} s={s} onSaved={load} />)}
+        {list.map((s) => <AiCard key={`${s.target}-${s.updatedAt}-${s.verifiedAt}-${s.verifyError}`} s={s} onSaved={load} models={models} onModels={setModels} />)}
       </div>
     </div>
   );
 }
 
-// Anthropic で選べるモデル。Microsoft Foundry のモデルはデプロイ名なので、Anthropic に切り替えたときにここにないものは先頭に戻す（B-062）
+// Anthropic で選べるモデル（接続を確かめて一覧を取るまで）。Microsoft Foundry のモデルはデプロイ名なので、Anthropic に切り替えたときにここにないものは先頭に戻す（B-062）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 const TITLE: Record<AiTarget, [string, string]> = {
   factory: ['ファクトリーの設定', '要件定義書・設計書やアプリを作るときに使います'],
 };
-function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
+function AiCard({ s, onSaved, models, onModels }: { s: AiSettingView; onSaved: () => void; models: string[] | null; onModels: (m: string[]) => void }) {
   const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ provider: s.provider, endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
   const [status, setStatus] = useState<AiTestResult | null>(null);
   const [tried, setTried] = useState(false);
@@ -113,11 +115,14 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
   async function send(kind: 'test' | 'save', password: string) {
     const body: AiSettingInput = { ...f, apiKey: f.apiKey || undefined, password };
     if (kind === 'test') {
-      setStatus(await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, body));
+      const r = await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, body);
+      if (r.models) onModels(r.models); // B-087 接続できたら、取ってきた一覧を選択肢にする
+      setStatus(r);
     } else {
-      // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（BR-26）
+      // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（パスワードは 1 回。BR-26・B-087）
       await api.put(`/admin/ai-settings/${s.target}`, body);
-      await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
+      const r = await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
+      if (r?.models) onModels(r.models);
       setStatus(null);
     }
     setAsking(null);
@@ -138,7 +143,7 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
         <span className="mb-1 block font-bold">生成 AI<Req /></span>
         <div className="flex gap-4">
           {([['foundry', 'Microsoft Foundry（Azure 上の Claude）'], ['anthropic', 'Anthropic（Claude）']] as [AiProvider, string][]).map(([k, l]) => (
-            <label key={k} className="flex cursor-pointer items-center gap-1.5"><input type="radio" name={`${s.target}-provider`} className="accent-primary" checked={f.provider === k} onChange={() => setF({ ...f, provider: k, model: k === 'anthropic' && !MODELS.includes(f.model ?? '') ? MODELS[0] : f.model })} />{l}</label>
+            <label key={k} className="flex cursor-pointer items-center gap-1.5"><input type="radio" name={`${s.target}-provider`} className="accent-primary" checked={f.provider === k} onChange={() => setF({ ...f, provider: k, model: k === 'anthropic' && !(models ?? MODELS).includes(f.model ?? '') ? MODELS[0] : f.model })} />{l}</label>
           ))}
         </div>
       </div>
@@ -154,7 +159,8 @@ function AiCard({ s, onSaved }: { s: AiSettingView; onSaved: () => void }) {
           <label className="mb-3 block">
             <span className="mb-1 block font-bold">モデル<Req /></span>
             <select aria-label="モデル" className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.target}-model`}>
-              {MODELS.map((m) => <option key={m}>{m}</option>)}
+              {/* B-087 一覧を取るまでは決まった 3 つ。いま選んでいるモデルが一覧になくても残す */}
+              {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
             </select>
           </label>
         </>

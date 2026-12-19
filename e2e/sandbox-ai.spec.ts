@@ -17,6 +17,8 @@ const PORT = 3011;
 const RELAY_PORT = 3012;
 const DIR = path.resolve('data/test-ai');
 
+const MOCK_MODELS = ['claude-mock-a', 'claude-mock-b'];
+
 interface Seen { path: string; apiKey: string; body: { stream?: boolean; tools?: { name: string }[]; messages?: { role: string; content: unknown }[] } }
 
 // 決まった応答を返す Messages API のモック。道具に Bash があり、まだ道具の結果がなければ Bash を使わせ、あれば結果の JSON を返す
@@ -28,6 +30,11 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
     req.on('end', () => {
       const body = raw ? JSON.parse(raw) as Seen['body'] : {};
       seen.push({ path: req.url ?? '', apiKey: String(req.headers['x-api-key'] ?? ''), body });
+      // B-087 Models API（接続できたときにモデルの一覧を取る）
+      if (req.method === 'GET' && (req.url ?? '').startsWith('/v1/models')) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: MOCK_MODELS.map((id) => ({ type: 'model', id, display_name: id, created_at: '2026-01-01T00:00:00Z' })), has_more: false, first_id: MOCK_MODELS[0], last_id: MOCK_MODELS.at(-1) }));
+        return;
+      }
       const hasResult = (body.messages ?? []).some((m) => Array.isArray(m.content) && (m.content as { type: string }[]).some((c) => c.type === 'tool_result'));
       const useBash = !hasResult && (body.tools ?? []).some((t) => t.name === 'Bash');
       const block = useBash ? { type: 'tool_use', id: 'toolu_01', name: 'Bash', input: { command } } : { type: 'text', text: '```json\n{"unknowns":3}\n```' };
@@ -152,6 +159,14 @@ test.describe('Messages API のモック', () => {
     expect((await post('/v1/models', 'wrong-token')).status).toBe(404);
     expect((await fetch(`${relay}/v1/messages`)).status).toBe(404);
     expect(mock.seen.length).toBe(before);
+  });
+
+  test('AC-151 Anthropic で接続できると、Models API で取ったモデルの一覧が返る', async () => {
+    const admin = await loginAt('yamamoto');
+    const r = await json<{ ok: boolean; models?: string[] }>(await admin.post('api/admin/ai-settings/factory/test', { data: { provider: 'anthropic', model: 'claude-opus-5-5', password: PASSWORD } }));
+    expect(r.ok).toBe(true);
+    expect(r.models).toEqual(MOCK_MODELS);
+    expect(mock.seen.some((x) => x.path.startsWith('/v1/models') && x.apiKey === KEY)).toBe(true);
   });
 });
 

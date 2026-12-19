@@ -1,4 +1,4 @@
-import type { AiSetting, AiTarget } from '../../../shared/types.js';
+import type { AiSetting, AiTarget, AiTestResult } from '../../../shared/types.js';
 import { AI_PROVIDER } from '../config.js';
 import * as data from '../db.js';
 import { deleteSecret, getSecret } from '../aws.js';
@@ -79,6 +79,6 @@ export async function dropAppSetting(): Promise<void> {
   log('ai_settings の app の設定を消しました（B-028）');
 }
 
-export async function testConnection(s: AiConn, apiKey: string): Promise<{ ok: boolean; message: string }> {
+export async function testConnection(s: AiConn, apiKey: string): Promise<AiTestResult> {
   return runner().test(s, apiKey);
 }

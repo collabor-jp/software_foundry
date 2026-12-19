@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { ProjectView, UserCreated } from '../shared/types';
+import type { AiSettingView, ProjectView, UserCreated } from '../shared/types';
 import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, upload, uniq, toCheckStage, toLastStage1, type Target } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
@@ -157,6 +157,12 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toBeVisible();
     // BR-05 チェックが済むまで「次へ」を押せない（B-076・B-082）
     await expect(subNextBtn(page)).toBeDisabled();
+    // B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ行の左端にあり、一番下のボタンの帯は出さない
+    const [chk, prevB, nextB] = await Promise.all([page.getByRole('button', { name: '内容をチェックする ✓' }), page.getByRole('button', { name: '前へ', exact: true }), subNextBtn(page)].map(async (l) => (await l.boundingBox())!));
+    expect(Math.abs(chk.y - nextB.y)).toBeLessThan(2);
+    expect(Math.abs(prevB.y - nextB.y)).toBeLessThan(2);
+    expect(chk.x + chk.width).toBeLessThan(prevB.x);
+    expect(chk.x).toBeLessThan((await page.getByTestId('drop-draft').boundingBox())!.x + 2);
     await subPrev(page);
     await expect(page.locator('input[name=folder]')).toHaveValue(folder);
     await expect(page.locator('input[name=appName]')).toHaveValue('備品管理アプリ');
@@ -344,6 +350,32 @@ test.describe('ログインと管理画面', () => {
       await saveAi(admin, 'factory', SAMPLE_AI.factory);
     }
   });
+
+  test('AC-151 Anthropic で「接続を確かめる」が成功すると、「モデル」の選択肢が AI サービスから取った一覧になる。選び直して保存すると続けて確かめる', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    try {
+      await page.goto('settings/ai');
+      const card = page.getByTestId('ai-card-factory');
+      const model = card.getByLabel('モデル', { exact: true });
+      // 接続を確かめるまでは決まった 3 つ
+      await expect(model.locator('option')).toHaveText(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+      await card.getByRole('button', { name: '接続を確かめる' }).click();
+      await confirmPassword(page);
+      // 偽の AI が返す一覧（本物は Models API。e2e/sandbox-ai.spec.ts）
+      await expect(model.locator('option')).toHaveText(['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']);
+      await model.selectOption('claude-fable-5-2');
+      await card.getByRole('button', { name: '保存する' }).click();
+      await confirmPassword(page); // パスワードは 1 回だけ（FR-08。B-087）
+      await expect(page.getByRole('dialog', { name: 'パスワードの確認' })).toHaveCount(0);
+      await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
+      await expect(card.getByLabel('モデル', { exact: true })).toHaveValue('claude-fable-5-2');
+      const saved = (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((x) => x.target === 'factory')!;
+      expect(saved.model).toBe('claude-fable-5-2');
+      expect(saved.verifiedAt).not.toBeNull();
+    } finally {
+      await saveAi(admin, 'factory', SAMPLE_AI.factory);
+    }
+  });
 });
 
 test.describe('一覧と枠', () => {
@@ -484,6 +516,12 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
     expect(Math.abs(cols[2].y - cols[0].y)).toBeLessThan(2);
     expect(Math.abs(cols[1].width - cols[0].width)).toBeLessThan(2);
     expect(Math.abs(cols[2].width - cols[0].width)).toBeLessThan(2);
+    // B-086 見出しは本文と同じ 14px、見出しの下は 12px
+    for (const t of ['① 選択肢から選ぶ（複数選べます）', '② 文で答える・指定する', '③ 未決事項にする']) {
+      const h = q.getByText(t, { exact: true });
+      await expect(h).toHaveCSS('font-size', '14px');
+      await expect(h).toHaveCSS('margin-bottom', '12px');
+    }
     await opts.nth(0).click();
     await next.click();
     await expect(q).toContainText('質問 2 / 3');
