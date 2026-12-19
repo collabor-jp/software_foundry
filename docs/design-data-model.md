@@ -24,6 +24,7 @@ erDiagram
   IMPROVEMENTS ||--o{ STEP_TIMES : "改善 1 件の時間"
   RELEASES ||--o{ IMPROVEMENTS : "まとめて出す"
   USERS ||--o{ AI_SETTINGS : "保存した人"
+  PROJECTS ||--o| PROJECT_AI_SETTINGS : "生成 AI の接続"
 ```
 
 | データ | テーブル名 | 型名 | 区分 | アプリからの操作 | サンプルの件数 |
@@ -44,7 +45,8 @@ erDiagram
 | リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | アプリのパス | `app_paths` | `AppPath` | マスタ | 読む・追加・削除（管理者。BR-35） | 0 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
-| AI サービスの設定 | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | 1 |
+| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | 1 |
+| プロジェクトの生成 AI の接続 | `project_ai_settings` | `ProjectAiSetting` | マスタ | 読む・追加・更新（作った人。BR-38） | 4 |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
 - 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容のサマリと ✓ の状態だけを持ち、全文はリポジトリのファイルから読む
@@ -103,7 +105,7 @@ erDiagram
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
 | 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
-| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072） | 1 |
+| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 生成 AI の接続・2 アプリ原案・業務データ・3 進め方・4 前もって入れる値（B-076。前の 1・2 にいたプロジェクトは、起動したときに 2・3 に移す） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
@@ -295,7 +297,7 @@ erDiagram
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| 対象 | `target` | 文字列 | 必須 | 主キー。`factory`（ファクトリーが使う AI）だけ。作ったアプリの中で使う AI はファクトリーで持たない（B-028。前に持っていた `app` の行と、その API キーのシークレットは、バックエンドを起動したときに消す） | factory |
+| 対象 | `target` | 文字列 | 必須 | 主キー。`factory`（ファクトリーの設定。「ファクトリーの設定を使う」プロジェクトが使う。B-076）だけ。作ったアプリの中で使う AI はファクトリーで持たない（B-028。前に持っていた `app` の行と、その API キーのシークレットは、バックエンドを起動したときに消す） | factory |
 | 生成 AI | `provider` | 文字列 | 必須 | `foundry`（Microsoft Foundry）・`anthropic`。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
 | ベース URL | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる | https://contoso.services.ai.azure.com/anthropic |
 | モデル | `model` | 文字列 | 必須 | Anthropic: claude-opus-5-5・claude-sonnet-5-5・claude-haiku-5-5。Microsoft Foundry: デプロイ名 | claude-opus-5-5 |
@@ -303,6 +305,22 @@ erDiagram
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users | 2・2026-12-01T09:00:00+09:00 |
 | 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存し直す・確かめて失敗すると空に戻す（空は「未確認」か「接続できませんでした」。BR-26） | 2026-12-01T09:05:00+09:00 |
 | 確かめて失敗した理由 | `verifyError` | 文字列 | 任意 | 自動の確かめ（起動・AI の処理の失敗の後）か「接続を確かめる」で失敗したときの理由。API キーを入れない | HTTP 401 |
+
+### プロジェクトの生成 AI の接続（project_ai_settings）
+
+プロジェクトの AI の処理が使う接続（BR-38。B-076）。行がないプロジェクトは「未設定」（AI を使う操作を受け付けない。BR-26）。B-076 の前からあるプロジェクトには、起動したときに `source = factory` の行を足す。履歴の `snapshot` には入れない。
+
+| 列名 | キー | 型 | 必須 | 制約 | 例 |
+|---|---|---|---|---|---|
+| プロジェクト | `projectId` | 整数 | 必須 | 主キー。外部キー → projects | 1 |
+| 使う接続 | `source` | 文字列 | 必須 | `factory`（ファクトリーの設定を使う）・`own`（このプロジェクトの接続） | own |
+| 生成 AI | `provider` | 文字列 | `own` のとき必須 | `foundry`・`anthropic`（`ai_settings` と同じ） | anthropic |
+| ベース URL | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる | https://contoso.services.ai.azure.com/anthropic |
+| モデル | `model` | 文字列 | `own` のとき必須 | `ai_settings` と同じ | claude-sonnet-5-5 |
+| API キーの置き場 | `secretRef` | 文字列 | `own` のとき必須 | Secrets Manager の名前 `factory/ai/p{projectId}`。API キーの値はデータベースに持たない。`factory` に変えたときと、プロジェクトを削除したときに消す | factory/ai/p1 |
+| 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users | 3・2026-12-19T10:00:00+09:00 |
+| 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | `own` で、接続できたときに入れる。AI の処理が失敗した後の自動の確かめで失敗すると空に戻す（`factory` のときは使わず、`ai_settings` の値を見る） | 2026-12-19T10:00:00+09:00 |
+| 確かめて失敗した理由 | `verifyError` | 文字列 | 任意 | 自動の確かめで失敗したときの理由。API キーを入れない | HTTP 401 |
 
 ### テーブルの作成
 
@@ -516,6 +534,21 @@ CREATE TABLE ai_settings (
   verify_error TEXT,
   CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
 );
+
+CREATE TABLE project_ai_settings (
+  project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+  source TEXT NOT NULL CHECK (source IN ('factory', 'own')),
+  provider TEXT CHECK (provider IN ('foundry', 'anthropic')),
+  endpoint TEXT,
+  model TEXT,
+  secret_ref TEXT,
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL,
+  verified_at TEXT,
+  verify_error TEXT,
+  CHECK (source = 'factory' OR (provider IS NOT NULL AND model IS NOT NULL AND secret_ref IS NOT NULL)),
+  CHECK (provider IS NULL OR provider <> 'foundry' OR endpoint LIKE 'https://%')
+);
 ```
 
 `improvements` は `releases` を参照するので、実際の作成の順は `releases` を先にする（上は読みやすさの順）。
@@ -570,7 +603,7 @@ export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: s
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーが使う生成 AI の接続を確かめてある（BR-26）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; } // aiReady は ProjectView で返す（B-076）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; refs: ProjectRefs; }
 export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前。repoName: GitHub のリポジトリ名（作った後）、appUrl: 公開中のアプリの URL（デプロイの後）、appDataName: 作ったアプリのデータのフォルダの名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
@@ -604,6 +637,11 @@ export interface UsageCell { hours: number | null; inProgress: boolean; slow: bo
 export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
 export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
+// プロジェクトの生成 AI の接続（BR-38。B-076）
+export type AiSource = 'factory' | 'own';
+export interface ProjectAiSetting { projectId: number; source: AiSource; provider: AiProvider | null; endpoint: string | null; model: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+// 行がなければ source は null（未設定）。factory: ファクトリーの設定の生成 AI・モデル・状態。API キーの値は返さない
+export interface ProjectAiSettingView { source: AiSource | null; provider: AiProvider | null; endpoint: string | null; model: string | null; hasKey: boolean; verifiedAt: string | null; verifyError: string | null; factory: { provider: AiProvider; model: string; verifiedAt: string | null; verifyError: string | null } | null; }
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; }
@@ -632,6 +670,7 @@ export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
 export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; model?: string; }
+export interface ProjectAiSettingInput extends ReauthInput { source: AiSource; provider?: AiProvider; endpoint?: string; apiKey?: string; model?: string; } // source が own のとき provider・model（Microsoft Foundry は endpoint）が要る。apiKey は保存済みなら空でよい
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 
 // ===== 共通（エラーの本文） =====
@@ -652,7 +691,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 
 書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
 
-プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分け（前のパスからの転送を含む。B-061）を消す。(3) では `app_paths` のそのプロジェクトの行も消す。ECR のイメージと、名前を変えたデータのフォルダは消さない
+プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_ai_settings`・`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分け（前のパスからの転送を含む。B-061）を消す。(3) では `app_paths` のそのプロジェクトの行も消す。ECR のイメージと、名前を変えたデータのフォルダは消さない。(4) の後に、プロジェクトの接続の API キー（`factory/ai/p{id}`）を消す（BR-38。B-076）
 
 データベースのバックアップと戻し方・引き継ぎ:
 
