@@ -35,8 +35,14 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
     docker('run', '-d', '--privileged', '--name', HOST, '-v', 'factory-linux-docker:/var/lib/docker', '-v', `${ROOT}:${ROOT}`, '-w', ROOT, '-p', `${PORT}:${PORT}`, 'docker:29-dind');
     inLinux('until docker info >/dev/null 2>&1; do sleep 1; done');
     // 前の回のコンテナを消し、イメージを作ってレジストリに置く（infra/README.md の「2. イメージを作る」の代わり）
+    // B-068 前の回のボリューム（レジストリの匿名ボリューム）・アプリのイメージ・レジストリから取ったイメージ（ダイジェストで取るのでタグが残らない）・名前のないイメージを消し、ビルドキャッシュを 10 GB までにする。
+    // 消さないと名前付きのボリュームに溜まり、Docker のディスクが満杯になって push が失敗する
     // 公開中のアプリのベースは、複数の OS 向けの node のイメージを写すとダイジェストが変わるので、この Linux 向けの 1 つにして置く
-    inLinux(`docker rm -f $(docker ps -aq) 2>/dev/null || true
+    inLinux(`docker rm -fv $(docker ps -aq) 2>/dev/null || true
+      docker volume prune -af >/dev/null
+      docker image rm -f $(docker images -q factory-apps) $(docker images -q --filter 'reference=localhost:5000/*') 2>/dev/null || true
+      docker image prune -f >/dev/null
+      docker builder prune -f --max-used-space 10gb >/dev/null
       docker run -d --name factory-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
       docker build -q -f infra/factory.Dockerfile -t ${REGISTRY}/factory:test .
       docker build -q -f infra/sandbox.Dockerfile -t ${REGISTRY}/factory-sandbox:test .
