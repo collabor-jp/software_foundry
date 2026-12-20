@@ -49,7 +49,11 @@ const closeSummary = async (page: Page) => {
   await dlg.getByRole('button', { name: '閉じる' }).click();
   await expect(dlg).toHaveCount(0);
 };
-const deployGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 90_000 });
+// B-111 デプロイの受け付け（202）は、イメージを作る間返らず、モーダルが出る前に「消えた」と見なしてしまうので、デプロイした版を読み直して「デプロイする」が消えるまで待つ
+const deployGone = async (page: Page) => {
+  await expect(page.getByRole('button', { name: 'デプロイする' })).toHaveCount(0, { timeout: 90_000 });
+  await expect(page.getByTestId('job-modal')).toHaveCount(0);
+};
 
 test.describe('1. 初期設定・情報入力', () => {
   test('AC-03 プロジェクト名の誤りは赤字。同じ名前は断られて理由が出る', async ({ page }) => {
@@ -81,13 +85,11 @@ test.describe('1. 初期設定・情報入力', () => {
   });
 
   test('AC-04 アプリ名に / を入れると赤字の誤りが出て、進めない', async ({ page }) => {
-    await openAt(page, 1);
-    await subPrev(page);
+    await openAt(page, 1); // 段階「アプリ原案・業務データ」で開く
     await subPrev(page);
     await page.locator('input[name=appName]').fill('備品/管理');
     await page.locator('input[name=appName]').blur();
     await expect(page.getByText('アプリ名に \\ / : * ? " < > | は使えません')).toBeVisible();
-    await subNext(page);
     await subNext(page);
     await expect(subNextBtn(page)).toBeDisabled(); // チェックが済むまで先へ進めない（BR-05。B-076）
     await expect(advanceBtn(page)).toHaveCount(0);
@@ -107,10 +109,8 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(advanceBtn(page)).toBeEnabled();
     await subPrev(page);
     await subPrev(page);
-    await subPrev(page);
     await page.locator('input[name=appName]').fill('備品管理アプリ 2');
     await page.locator('input[name=appName]').blur();
-    await subNext(page);
     await subNext(page);
     await expect(subNextBtn(page)).toBeDisabled();
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
@@ -188,7 +188,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toContainText('0→1 プロトタイピング');
   await expect(intro).toContainText('1. 初期設定・情報入力を始めます');
   await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済み、実行モードを選んだら');
-  await expect(intro.locator('ol li')).toHaveCount(4);
+  await expect(intro.locator('ol li')).toHaveCount(3); // 段階ごとに 1 行（手動で進めるときは 3 つ。FR-21・B-097）
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
   await page.reload();
