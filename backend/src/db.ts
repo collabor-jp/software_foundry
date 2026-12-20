@@ -190,10 +190,11 @@ CREATE TABLE IF NOT EXISTS findings (
   CHECK (is_acceptance = 0 OR action = 'fix')
 );
 CREATE TABLE IF NOT EXISTS ai_settings (
-  target TEXT PRIMARY KEY CHECK (target = 'factory'), -- B-028 作ったアプリの中で使う AI は持たない（前に作ったデータベースの行は起動したときに消す）
-  provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす
+  provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす。B-109 プロバイダーごとに 1 行
+  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使うプロバイダー（1 行だけ。BR-26）
   endpoint TEXT, -- Microsoft Foundry のベース URL
   model TEXT NOT NULL, -- Microsoft Foundry ではデプロイ名
+  models TEXT, -- B-109 接続を確かめたときに Models API で取ったモデルの ID（JSON の配列）
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
@@ -202,7 +203,6 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
 );
 `;
-const AI_SETTINGS = SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings'));
 db.exec(SCHEMA);
 // B-082 プロジェクトごとの生成 AI の接続（B-076）をなくす。プロジェクトの接続の API キーは、起動したときに消す（dropProjectAiSecrets）。
 // 1. にいるプロジェクトの段階は、なくした段階「生成 AI の接続」の分だけ前にずらす（1〜4 → 1・1・2・3）
@@ -272,13 +272,28 @@ export const droppedAiSecrets: string[] = [];
 if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'deployment')) {
   db.transaction(() => {
     for (const r of db.prepare("SELECT secret_ref FROM ai_settings WHERE provider <> 'anthropic' OR model IS NULL").all() as { secret_ref: string }[]) droppedAiSecrets.push(r.secret_ref);
-    db.exec(`${AI_SETTINGS.replace('CREATE TABLE IF NOT EXISTS ai_settings', 'CREATE TABLE ai_settings_new')};
+    // B-109 より前の形（target が主キー）に作り直す。この後の B-109 の作り直しで、プロバイダーごとの形にする
+    db.exec(`CREATE TABLE ai_settings_new (target TEXT PRIMARY KEY, provider TEXT NOT NULL, endpoint TEXT, model TEXT NOT NULL, secret_ref TEXT NOT NULL,
+        updated_by INTEGER NOT NULL REFERENCES users(id), updated_at TEXT NOT NULL, verified_at TEXT, verify_error TEXT);
       INSERT INTO ai_settings_new (target, provider, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error)
         SELECT target, provider, NULL, model, secret_ref, updated_by, updated_at, verified_at, verify_error FROM ai_settings WHERE provider = 'anthropic' AND model IS NOT NULL;
       DROP TABLE ai_settings;
       ALTER TABLE ai_settings_new RENAME TO ai_settings;`);
   })();
 }
+// B-109 接続の情報をプロバイダーごとに持つ。前の形（target が主キー）の factory の行は、そのプロバイダーの使う行にする。
+// app の行（B-028）の API キーは、起動したときに消す（ai/provider.ts の dropAppSetting）
+if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'target')) {
+  db.transaction(() => {
+    for (const r of db.prepare("SELECT secret_ref FROM ai_settings WHERE target <> 'factory'").all() as { secret_ref: string }[]) droppedAiSecrets.push(r.secret_ref);
+    db.exec(`${SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings')).replace('CREATE TABLE IF NOT EXISTS ai_settings', 'CREATE TABLE ai_settings_new')};
+      INSERT INTO ai_settings_new (provider, active, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error)
+        SELECT provider, 1, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error FROM ai_settings WHERE target = 'factory';
+      DROP TABLE ai_settings;
+      ALTER TABLE ai_settings_new RENAME TO ai_settings;`);
+  })();
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ai_settings_active ON ai_settings(active) WHERE active = 1');
 // 自動モードの列を足す（B-058）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'auto_mode')) {
   db.exec(`ALTER TABLE projects ADD COLUMN auto_mode INTEGER NOT NULL DEFAULT 0 CHECK (auto_mode IN (0, 1));
@@ -289,8 +304,8 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
-const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'testsCreated', 'testsChanged', 'reviewSkipped', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode']);
+const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'testsCreated', 'testsChanged', 'reviewSkipped', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
@@ -411,7 +426,7 @@ export function upsertAiSetting(row: Row): void {
   const r = toDb(row);
   const keys = Object.keys(r);
   db.prepare(`INSERT INTO ai_settings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})
-    ON CONFLICT(target) DO UPDATE SET ${keys.filter((k) => k !== 'target').map((k) => `${k} = excluded.${k}`).join(', ')}`).run(...keys.map((k) => r[k]));
+    ON CONFLICT(provider) DO UPDATE SET ${keys.filter((k) => k !== 'provider').map((k) => `${k} = excluded.${k}`).join(', ')}`).run(...keys.map((k) => r[k]));
 }
 
 export function deleteExpiredSessions(now: string): void {

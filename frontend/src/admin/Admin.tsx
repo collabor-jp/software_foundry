@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api, BASE } from '../api';
 import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
@@ -71,110 +71,108 @@ function Usage() {
   );
 }
 
+// SC-14 接続設定：プロバイダーごとのタブで接続の情報を入れて確かめ、使うプロバイダーを選ぶ（FR-06〜FR-08・FR-121。B-109）
+const PROVIDERS: [AiProvider, string][] = [['foundry', 'Microsoft Foundry（Azure 上の Claude）'], ['anthropic', 'Anthropic（Claude）']];
 function AiSettings() {
   const { fail } = useApp();
   const [list, setList] = useState<AiSettingView[] | null>(null);
-  // B-087 接続できたときに取ったモデルの一覧（保存し直してカードを作り直しても残すため、ここで持つ）
-  const [models, setModels] = useState<string[] | null>(null);
-  const load = useCallback(() => { api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail); }, [fail]);
-  useEffect(load, [load]);
+  const [tab, setTab] = useState<AiProvider | null>(null);
+  const load = useCallback(() => api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail), [fail]);
+  useEffect(() => { void load(); }, [load]);
   if (!list) return null;
-  const ready = list.every((s) => s.verifiedAt);
+  const active = list.find((s) => s.active);
+  const open = tab ?? active?.provider ?? 'anthropic'; // はじめは使うプロバイダーのタブ
+  const s = list.find((x) => x.provider === open) as AiSettingView;
   return (
     <div>
-      {!ready && <div className="mb-3 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">接続を確かめると、プロジェクトで AI を使えるようになります。</div>}
-      <p className="mt-0 text-sub">ファクトリーの設定の生成 AI を選び、接続の情報を入れます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
-      <div className="grid grid-cols-2 gap-4">
-        {list.map((s) => <AiCard key={`${s.target}-${s.updatedAt}-${s.verifiedAt}-${s.verifyError}`} s={s} onSaved={load} models={models} onModels={setModels} />)}
-      </div>
+      {!active?.verifiedAt && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">接続を確かめると、プロジェクトで AI を使えるようになります。</div>}
+      <p className="mb-4 mt-0 text-sub">ファクトリーの設定の生成 AI の接続の情報を、プロバイダーごとに入れて、使うプロバイダーを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+      <Card testId="ai-card-factory" className="flex max-w-[720px] flex-col gap-4">
+        <div>
+          <h3 className="m-0 text-[16px]">ファクトリーの設定</h3>
+          <p className="mb-0 mt-1 text-[13px] text-sub">要件定義書・設計書やアプリを作るときに使います</p>
+        </div>
+        <Tabs label="プロバイダー" value={open} onChange={setTab} tabs={PROVIDERS.map(([k, l]) => ({ key: k, label: (
+          <span className="flex items-center gap-1.5">{l}{list.find((x) => x.provider === k)?.active && <span className="rounded-full bg-[#E7F5E9] px-2 py-px text-[11px] font-bold text-green" data-testid="ai-active">使用中</span>}</span>
+        ) }))} />
+        <AiForm key={s.provider} s={s} onSaved={load} /> {/* 作り直すのはタブを切り替えたときだけ（読み直しで、入れかけの値を捨てない） */}
+      </Card>
     </div>
   );
 }
 
-// Anthropic で選べるモデル（接続を確かめて一覧を取るまで）。Microsoft Foundry のモデルはデプロイ名なので、Anthropic に切り替えたときにここにないものは先頭に戻す（B-062）
+// Anthropic で選べるモデル（接続を確かめて一覧を取るまで）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
-const TITLE: Record<AiTarget, [string, string]> = {
-  factory: ['ファクトリーの設定', '要件定義書・設計書やアプリを作るときに使います'],
-};
-function AiCard({ s, onSaved, models, onModels }: { s: AiSettingView; onSaved: () => void; models: string[] | null; onModels: (m: string[]) => void }) {
-  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ provider: s.provider, endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
+function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void> }) {
+  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
   const [status, setStatus] = useState<AiTestResult | null>(null);
+  const [loaded, setLoaded] = useState<string[] | null>(null); // 保存していない情報で確かめて取った一覧（保存したものは s.models）
   const [tried, setTried] = useState(false);
-  const [asking, setAsking] = useState<'test' | 'save' | null>(null); // BR-33 パスワードを入れ直してから送る
+  const [asking, setAsking] = useState<'test' | 'save' | 'use' | null>(null); // BR-33 パスワードを入れ直してから送る
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
-  const errs: Record<string, string> = f.provider === 'foundry'
+  const foundry = s.provider === 'foundry';
+  const models = loaded ?? s.models;
+  const errs: Record<string, string> = foundry
     ? { endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください', model: f.model?.trim() ? '' : 'モデル（デプロイ名）を入れてください' }
     : {};
   errs.apiKey = s.hasKey || f.apiKey ? '' : 'API キーを入れてください';
   const ok = Object.values(errs).every((e) => !e);
+  const base = `/admin/ai-settings/${s.provider}`;
 
-  function ask(kind: 'test' | 'save') {
-    setTried(true);
-    if (ok) setAsking(kind);
+  function ask(kind: 'test' | 'save' | 'use') {
+    setTried(kind !== 'use');
+    if (kind === 'use' || ok) setAsking(kind);
   }
-  async function send(kind: 'test' | 'save', password: string) {
+  async function send(kind: 'test' | 'save' | 'use', password: string) {
     const body: AiSettingInput = { ...f, apiKey: f.apiKey || undefined, password };
-    if (kind === 'test') {
-      const r = await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, body);
-      if (r.models) onModels(r.models); // B-087 接続できたら、取ってきた一覧を選択肢にする
-      setStatus(r);
+    let r: AiTestResult | null = null;
+    if (kind === 'use') {
+      await api.post(`${base}/activate`, { password }); // FR-121 次に始める AI の処理から使う
+    } else if (kind === 'test') {
+      r = await api.post<AiTestResult>(`${base}/test`, body);
     } else {
       // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（パスワードは 1 回。BR-26・B-087）
-      await api.put(`/admin/ai-settings/${s.target}`, body);
-      const r = await api.post<AiTestResult>(`/admin/ai-settings/${s.target}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
-      if (r?.models) onModels(r.models);
-      setStatus(null);
+      await api.put(base, body);
+      await api.post<AiTestResult>(`${base}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
     }
+    await onSaved();
+    if (r?.models) setLoaded(r.models); // B-087 接続できたら、取ってきた一覧を選択肢にする
+    setStatus(r); // 保存したとき・切り替えたときは、読み直した記録の状態を出す
+    if (kind === 'save') { setF((x) => ({ ...x, apiKey: '' })); setTried(false); } // 保存した API キーは伏せ字に戻す
     setAsking(null);
-    onSaved();
   }
-  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => (
-    <label className="mb-3 block">
+  const field = (label: string, k: keyof typeof f, control: ReactNode) => (
+    <label className="block">
       <span className="mb-1 block font-bold">{label}<Req /></span>
-      <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.target}-${k}`} />
+      {control}
       {tried && errs[k] && <span className="text-[13px] text-error">{errs[k]}</span>}
     </label>
   );
+  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => field(label, k,
+    <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.provider}-${k}`} />);
+  // B-087・B-109 一覧を取れていれば選ぶ（いま選んでいるモデルが一覧になくても残す）。Microsoft Foundry で取れていなければデプロイ名を入れる
+  const select = (label: string) => field(label, 'model',
+    <select aria-label={label} className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.provider}-model`}>
+      {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
+    </select>);
+  const verified = status ? status.ok : !!s.verifiedAt;
   return (
-    <Card testId={`ai-card-${s.target}`}>
-      <h3 className="m-0 text-[16px]">{TITLE[s.target][0]}</h3>
-      <p className="mt-0 text-[13px] text-sub">{TITLE[s.target][1]}</p>
-      <div className="mb-3">
-        <span className="mb-1 block font-bold">生成 AI<Req /></span>
-        <div className="flex gap-4">
-          {([['foundry', 'Microsoft Foundry（Azure 上の Claude）'], ['anthropic', 'Anthropic（Claude）']] as [AiProvider, string][]).map(([k, l]) => (
-            <label key={k} className="flex cursor-pointer items-center gap-1.5"><input type="radio" name={`${s.target}-provider`} className="accent-primary" checked={f.provider === k} onChange={() => setF({ ...f, provider: k, model: k === 'anthropic' && !(models ?? MODELS).includes(f.model ?? '') ? MODELS[0] : f.model })} />{l}</label>
-          ))}
-        </div>
-      </div>
-      {f.provider === 'foundry' ? (
-        <>
-          {input('ベース URL', 'endpoint', 'text', 'https://（リソース名）.services.ai.azure.com/anthropic')}
-          {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
-          {input('モデル（デプロイ名）', 'model')}
-        </>
-      ) : (
-        <>
-          {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
-          <label className="mb-3 block">
-            <span className="mb-1 block font-bold">モデル<Req /></span>
-            <select aria-label="モデル" className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.target}-model`}>
-              {/* B-087 一覧を取るまでは決まった 3 つ。いま選んでいるモデルが一覧になくても残す */}
-              {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
-            </select>
-          </label>
-        </>
-      )}
-      <div className="flex items-center justify-between">
-        <span className={`text-[13px] font-bold ${(status ? status.ok : s.verifiedAt) ? 'text-green' : (status || s.verifyError) ? 'text-error' : 'text-sub'}`} data-testid={`ai-status-${s.target}`}>{status ? (status.ok ? (s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : '接続できました（保存すると使えるようになります）') : status.message)
+    <>
+      {foundry && input('ベース URL', 'endpoint', 'text', 'https://（リソース名）.services.ai.azure.com/anthropic')}
+      {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
+      {foundry ? (models ? select('モデル（デプロイ名）') : input('モデル（デプロイ名）', 'model')) : select('モデル')}
+      <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
+        <span className={`whitespace-nowrap text-[13px] font-bold ${verified ? 'text-green' : (status || s.verifyError) ? 'text-error' : 'text-sub'}`} data-testid="ai-status-factory">{status ? (status.ok ? (s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : '接続できました（保存すると使えるようになります）') : status.message)
           : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => ask('test')} disabled={!!asking}>接続を確かめる</Button>
           <Button onClick={() => ask('save')} disabled={!!asking}>保存する</Button>
+          {/* FR-121 接続できたと記録されていて、まだ使っていないときだけ押せる（BR-26） */}
+          <Button variant="secondary" onClick={() => ask('use')} disabled={!!asking || s.active || !s.verifiedAt}>このプロバイダーを使う</Button>
         </div>
       </div>
       {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
-    </Card>
+    </>
   );
 }
 

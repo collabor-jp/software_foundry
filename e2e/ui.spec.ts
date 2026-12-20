@@ -314,21 +314,23 @@ test.describe('ログインと管理画面', () => {
     await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
-  test('AC-27・AC-29・AC-121 Microsoft Foundry は 3 項目・Anthropic は 2 項目。保存はパスワードを入れ直してから。保存後に開き直すと伏せ字', async ({ page }) => {
+  test('AC-27・AC-29・AC-121 「Microsoft Foundry」のタブは 3 項目・「Anthropic」のタブは 2 項目で、使うプロバイダーに「使用中」。保存はパスワードを入れ直してから。保存後に開き直すと伏せ字', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
       const card = page.getByTestId('ai-card-factory');
-      await card.getByLabel('Microsoft Foundry（Azure 上の Claude）').click();
-      for (const l of ['ベース URL', 'API キー', 'モデル（デプロイ名）']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
-      await card.getByLabel('Anthropic（Claude）').click();
+      const tab = (name: string) => card.getByRole('tab', { name: new RegExp(name) });
+      await expect(tab('Anthropic')).toHaveAttribute('aria-selected', 'true'); // はじめは使うプロバイダーのタブ（B-109）
+      await expect(tab('Anthropic')).toContainText('使用中');
+      await expect(tab('Microsoft Foundry')).not.toContainText('使用中');
       await expect(card.getByLabel('ベース URL', { exact: true })).toHaveCount(0);
       await expect(card.getByLabel('API キー', { exact: true })).toBeVisible();
       await expect(card.getByLabel('モデル', { exact: true })).toBeVisible();
-      await card.getByLabel('Microsoft Foundry（Azure 上の Claude）').click();
-      await card.locator('input[name=factory-endpoint]').fill('https://ui-test.services.ai.azure.com/anthropic');
-      await card.locator('input[name=factory-model]').fill('claude-ui');
-      await card.locator('input[name=factory-apiKey]').fill('ui-secret-key');
+      await tab('Microsoft Foundry').click();
+      for (const l of ['ベース URL', 'API キー', 'モデル（デプロイ名）']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
+      await card.locator('input[name=foundry-endpoint]').fill('https://ui-test.services.ai.azure.com/anthropic');
+      await card.locator('input[name=foundry-model]').fill('claude-ui');
+      await card.locator('input[name=foundry-apiKey]').fill('ui-secret-key');
       await card.getByRole('button', { name: '保存する' }).click();
       // AC-121 パスワードを入れるまで「続ける」を押せず、誤ったパスワードではダイアログの中に出る（BR-33・FR-108）
       const pwDialog = page.getByRole('dialog', { name: 'パスワードの確認' });
@@ -342,41 +344,71 @@ test.describe('ログインと管理画面', () => {
       await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（'); // 保存した後に続けて確かめる（BR-26）
       await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
       await page.reload();
-      const again = page.getByTestId('ai-card-factory');
-      await expect(again.getByLabel('Microsoft Foundry（Azure 上の Claude）')).toBeChecked();
-      await expect(again.locator('input[name=factory-endpoint]')).toHaveValue('https://ui-test.services.ai.azure.com/anthropic');
-      await expect(again.locator('input[name=factory-model]')).toHaveValue('claude-ui');
-      await expect(again.locator('input[name=factory-apiKey]')).toHaveValue('');
-      await expect(again.locator('input[name=factory-apiKey]')).toHaveAttribute('placeholder', /●/);
+      await expect(tab('Anthropic')).toContainText('使用中'); // 保存しても使うプロバイダーは変わらない（B-109）
+      await tab('Microsoft Foundry').click();
+      await expect(card.locator('input[name=foundry-endpoint]')).toHaveValue('https://ui-test.services.ai.azure.com/anthropic');
+      await expect(card.locator('input[name=foundry-model]')).toHaveValue('claude-ui');
+      await expect(card.locator('input[name=foundry-apiKey]')).toHaveValue('');
+      await expect(card.locator('input[name=foundry-apiKey]')).toHaveAttribute('placeholder', /●/);
       await expect(page.locator('body')).not.toContainText('ui-secret-key');
     } finally {
-      await saveAi(admin, 'factory', SAMPLE_AI.factory);
+      await saveAi(admin, 'anthropic', SAMPLE_AI);
     }
   });
 
-  test('AC-151 Anthropic で「接続を確かめる」が成功すると、「モデル」の選択肢が AI サービスから取った一覧になる。選び直して保存すると続けて確かめる', async ({ page }) => {
+  test('AC-168 接続を確かめていないタブでは「このプロバイダーを使う」を押せず、確かめたあとに押してパスワードを入れると「使用中」が移る', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    const foundry = { endpoint: 'https://ui-168.services.ai.azure.com/anthropic', model: 'claude-168', apiKey: 'k-168' };
+    try {
+      await json(await admin.put('api/admin/ai-settings/foundry', { data: { ...foundry, password: PASSWORD } })); // 保存しただけ（未確認）
+      await page.goto('settings/ai');
+      const card = page.getByTestId('ai-card-factory');
+      const tab = (name: string) => card.getByRole('tab', { name: new RegExp(name) });
+      const use = card.getByRole('button', { name: 'このプロバイダーを使う' });
+      await expect(use).toBeDisabled(); // 使っているタブ（Anthropic）では押せない
+      await tab('Microsoft Foundry').click();
+      await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認');
+      await expect(use).toBeDisabled();
+      await card.getByRole('button', { name: '接続を確かめる' }).click();
+      await confirmPassword(page);
+      await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
+      await expect(use).toBeEnabled();
+      await use.click();
+      await confirmPassword(page); // BR-33
+      await expect(tab('Microsoft Foundry')).toContainText('使用中');
+      await expect(tab('Anthropic')).not.toContainText('使用中');
+      await expect(use).toBeDisabled();
+    } finally {
+      await saveAi(admin, 'anthropic', SAMPLE_AI);
+    }
+  });
+
+  test('AC-151 Anthropic で「接続を確かめる」が成功すると、「モデル」の選択肢が AI サービスから取った一覧になり、開き直しても残る。選び直して保存すると続けて確かめる', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
       const card = page.getByTestId('ai-card-factory');
       const model = card.getByLabel('モデル', { exact: true });
-      // 接続を確かめるまでは決まった 3 つ
-      await expect(model.locator('option')).toHaveText(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
       await card.getByRole('button', { name: '接続を確かめる' }).click();
       await confirmPassword(page);
       // 偽の AI が返す一覧（本物は Models API。e2e/sandbox-ai.spec.ts）
-      await expect(model.locator('option')).toHaveText(['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']);
+      const listed = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5'];
+      await expect(model.locator('option')).toHaveText(listed);
       await model.selectOption('claude-fable-5-2');
       await card.getByRole('button', { name: '保存する' }).click();
       await confirmPassword(page); // パスワードは 1 回だけ（FR-08。B-087）
       await expect(page.getByRole('dialog', { name: 'パスワードの確認' })).toHaveCount(0);
       await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
       await expect(card.getByLabel('モデル', { exact: true })).toHaveValue('claude-fable-5-2');
-      const saved = (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((x) => x.target === 'factory')!;
+      const saved = (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((x) => x.provider === 'anthropic')!;
       expect(saved.model).toBe('claude-fable-5-2');
       expect(saved.verifiedAt).not.toBeNull();
+      expect(saved.models).toEqual(listed);
+      // B-109 開き直しても、取った一覧が選択肢に出る
+      await page.reload();
+      await expect(card.getByLabel('モデル', { exact: true }).locator('option')).toHaveText(listed);
     } finally {
-      await saveAi(admin, 'factory', SAMPLE_AI.factory);
+      await saveAi(admin, 'anthropic', SAMPLE_AI);
     }
   });
 });
@@ -1260,7 +1292,7 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
   const admin = await login('yamamoto');
   const sato = await login('sato');
   const id = await driveTo(sato, 2);
-  await json(await admin.put('api/admin/ai-settings/factory', { data: { ...SAMPLE_AI.factory, password: PASSWORD } }));
+  await json(await admin.put('api/admin/ai-settings/anthropic', { data: { ...SAMPLE_AI, password: PASSWORD } }));
   try {
     // 管理者はログインすると設定の「接続設定（AIプロバイダー）」が開く。ほかの画面にも移れる（B-082）
     await loginPage(page, 'yamamoto');
@@ -1283,7 +1315,7 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
     await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
     await expect(page.getByTestId('ai-setup')).toHaveCount(0);
   } finally {
-    await saveAi(admin, 'factory', SAMPLE_AI.factory);
+    await saveAi(admin, 'anthropic', SAMPLE_AI);
   }
 });
 
@@ -1299,7 +1331,7 @@ test('AC-94 管理者にだけ「管理画面」（利用状況・コンソー�
   await menu.getByRole('button', { name: '設定' }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト']); // デプロイ先のタブはない（B-108）
+  await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト']); // デプロイ先のタブはない（B-108）
   await expect(page.getByRole('tab', { name: '接続設定（AIプロバイダー）' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId(/^ai-card-/)).toHaveCount(1);
   await expect(page.getByTestId('ai-card-factory')).toBeVisible();

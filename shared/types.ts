@@ -8,7 +8,6 @@ export type ReviewKind = 'specs' | 'plan';
 export type FindingKind = 'review' | 'test';
 export type FindingAction = 'fix' | 'skip';
 export type JobStatus = 'running' | 'done' | 'failed';
-export type AiTarget = 'factory'; // B-028 作ったアプリの中で使う AI は持たない
 export type AiProvider = 'foundry' | 'anthropic';
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
@@ -38,7 +37,8 @@ export interface Job { id: number; projectId: number; kind: string; title: strin
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; } // imageTag が空なら B-039 より前の配布版
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
-export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; model: string; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+// B-109 プロバイダーごとに 1 つ。active はファクトリーが使うプロバイダー（1 つだけ）。作ったアプリの中で使う AI は持たない（B-028）
+export interface AiSetting { provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
@@ -76,7 +76,7 @@ export interface UsageView { releasedCount: number; projectCount: number; avgRel
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
-export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: Anthropic で接続できたときの、使えるモデルの ID の一覧（B-087）
+export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: 接続できたときに Models API で取ったモデルの ID の一覧（B-087・B-109）
 export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 
 // ===== 画面から送る型（〇〇Input） =====
@@ -102,7 +102,7 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; model?: string; }
+export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; } // プロバイダーは URL の :provider（B-109）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 // B-092 6. のレビューの対象と差分の範囲（BR-12）
 export type ReviewTarget = 'code' | 'security';

@@ -54,15 +54,15 @@ export async function done(api: APIRequestContext, res: Awaited<ReturnType<APIRe
   return j;
 }
 
-// 生成 AI の設定を保存し、続けて接続を確かめる（保存すると「未確認」に戻るため。BR-26）
-export async function saveAi(admin: APIRequestContext, target: 'factory', data: Record<string, string>): Promise<void> {
-  await json(await admin.put(`api/admin/ai-settings/${target}`, { data: { ...data, password: PASSWORD } })); // BR-33
-  const r = await json<{ ok: boolean }>(await admin.post(`api/admin/ai-settings/${target}/test`, { data: { ...data, apiKey: undefined, password: PASSWORD } }));
+// 生成 AI の設定を保存し、続けて接続を確かめる（保存すると「未確認」に戻るため。BR-26）。use で使うプロバイダーにする（B-109）
+export async function saveAi(admin: APIRequestContext, provider: 'foundry' | 'anthropic', data: Record<string, string>, use = true): Promise<void> {
+  await json(await admin.put(`api/admin/ai-settings/${provider}`, { data: { ...data, password: PASSWORD } })); // BR-33
+  const r = await json<{ ok: boolean }>(await admin.post(`api/admin/ai-settings/${provider}/test`, { data: { ...data, apiKey: undefined, password: PASSWORD } }));
   if (!r.ok) throw new Error('接続を確かめられませんでした');
+  if (use) await json(await admin.post(`api/admin/ai-settings/${provider}/activate`, { data: { password: PASSWORD } }));
 }
-export const SAMPLE_AI = {
-  factory: { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'sample-key' },
-};
+// テストのはじめの設定（e2e/seed-ai.json と同じ。Anthropic を使う）
+export const SAMPLE_AI = { model: 'claude-opus-5-5', apiKey: 'sample-key' };
 
 export const project = (api: APIRequestContext, id: number) => api.get(`api/projects/${id}`).then((r) => json<ProjectView>(r));
 

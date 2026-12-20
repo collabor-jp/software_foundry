@@ -1,4 +1,4 @@
-import type { AiSetting, AiTarget, AiTestResult } from '../../../shared/types.js';
+import type { AiProvider, AiSetting, AiTestResult } from '../../../shared/types.js';
 import { AI_PROVIDER } from '../config.js';
 import * as data from '../db.js';
 import { deleteSecret, getSecret } from '../aws.js';
@@ -19,16 +19,20 @@ function runner(): AiRunner {
   return AI_PROVIDER === 'fake' ? fake : anthropic;
 }
 
-// ファクトリーの設定（どのプロジェクトもこれを使う。B-082）
-export function settingOf(): AiSetting & { secretRef: string } {
-  const s = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target: 'factory' });
+type Saved = AiSetting & { secretRef: string };
+// ファクトリーの設定のうち、使うプロバイダーのもの（どのプロジェクトもこれを使う。B-082・B-109）
+export function settingOf(): Saved {
+  const s = data.findOne<Saved>('ai_settings', { active: true });
   if (!s) throw conflict(MSG.E42);
   return s;
 }
+// B-109 1 つの処理は、始めたときのプロバイダーで最後まで動かす（途中で切り替えても、次に始める処理から使う。BR-26）
+const pinned = new WeakMap<Progress, Saved>();
 
 // FR-101 aiLine: この呼び出しの行（予定になければ足す。処理数に数える）
 export async function runAi(project: AiProject, task: AiTask, progress: Progress, aiLine: string): Promise<AiOutput> {
-  const s = settingOf();
+  const s = pinned.get(progress) ?? settingOf();
+  pinned.set(progress, s);
   const key = await getSecret(s.secretRef);
   ws.ensureKit(project.id, project.appName); // FR-111
   const prompt = await buildPrompt(project, task);
@@ -37,27 +41,27 @@ export async function runAi(project: AiProject, task: AiTask, progress: Progress
   return normalize(task, await runner().run(s, key, project, task, prompt, progress));
 }
 
-// BR-26 ファクトリーの設定が、接続できたと記録されているか（B-082）
+// BR-26 使うプロバイダーの設定が、接続できたと記録されているか（B-082・B-109）
 export function aiReady(): boolean {
-  return !!data.findOne<AiSetting>('ai_settings', { target: 'factory' })?.verifiedAt;
+  return !!data.findOne<AiSetting>('ai_settings', { active: true })?.verifiedAt;
 }
 export function requireAiReady(): void {
   if (!aiReady()) throw conflict(MSG.E43);
 }
 
-// 確かめた結果を記録する。理由に API キーは入れない（BR-20）
-export function recordVerify(target: AiTarget, r: { ok: boolean; message: string }): void {
-  data.update('ai_settings', { target }, { verifiedAt: r.ok ? nowIso() : null, verifyError: r.ok ? null : r.message });
+// 確かめた結果を記録する。理由に API キーは入れない（BR-20）。取れたモデルの一覧も記録する（取れなければ前のまま。B-109）
+export function recordVerify(provider: AiProvider, r: AiTestResult): void {
+  data.update('ai_settings', { provider }, { verifiedAt: r.ok ? nowIso() : null, verifyError: r.ok ? null : r.message, ...(r.ok && r.models ? { models: r.models } : {}) });
 }
 
-// FR-09 ファクトリーの設定の接続を確かめ直す（起動したとき・AI の処理が失敗したとき）
+// FR-09 保存してあるプロバイダーの設定の接続を確かめ直す（起動したとき・AI の処理が失敗したとき。B-109）
 export async function verifyAll(): Promise<void> {
-  const s = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target: 'factory' });
-  if (!s) return;
-  let r: { ok: boolean; message: string };
-  try { r = await testConnection(s, await getSecret(s.secretRef)); } catch (e) { r = { ok: false, message: (e as Error).message }; }
-  recordVerify('factory', r);
-  log(`ai verify target=factory ok=${r.ok}`);
+  for (const s of data.find<Saved>('ai_settings')) {
+    let r: AiTestResult;
+    try { r = await testConnection(s, await getSecret(s.secretRef)); } catch (e) { r = { ok: false, message: (e as Error).message }; }
+    recordVerify(s.provider, r);
+    log(`ai verify provider=${s.provider} ok=${r.ok}`);
+  }
 }
 
 // B-028 作ったアプリの中で使う AI の設定はファクトリーで持たない。前に保存した行と API キーを、起動したときに消す
@@ -72,11 +76,6 @@ export async function dropAppSetting(): Promise<void> {
     await deleteSecret(ref);
     log('プロジェクトの生成 AI の接続の API キーを消しました。ファクトリーの設定を使います（B-082）');
   }
-  const s = data.findOne<{ secretRef: string }>('ai_settings', { target: 'app' });
-  if (!s) return;
-  await deleteSecret(s.secretRef);
-  data.remove('ai_settings', { target: 'app' });
-  log('ai_settings の app の設定を消しました（B-028）');
 }
 
 export async function testConnection(s: AiConn, apiKey: string): Promise<AiTestResult> {

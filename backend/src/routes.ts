@@ -167,8 +167,9 @@ api.post('/projects/:id/improvements/:impId/next', h((u, req) => store.nextImpro
 api.get('/admin/usage', h(() => store.usage(), { admin: true }));
 api.get('/admin/console', h((_u, req) => consoleAfter(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
 api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
-api.put('/admin/ai-settings/:target', h((u, req) => store.saveAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
-api.post('/admin/ai-settings/:target/test', h((u, req) => store.testAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
+api.put('/admin/ai-settings/:provider', h((u, req) => store.saveAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));
+api.post('/admin/ai-settings/:provider/test', h((u, req) => store.testAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));
+api.post('/admin/ai-settings/:provider/activate', h((u, req) => store.activateAiSetting(u, String(req.params.provider), req.body?.password), { admin: true })); // FR-121（B-109）
 api.get('/admin/users', h(() => store.users(), { admin: true }));
 api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
 // FR-110 アプリのパス（B-039）

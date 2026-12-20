@@ -1,5 +1,5 @@
 import type {
-  AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, AiTarget, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiProvider, AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
   ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
@@ -1326,53 +1326,70 @@ export function usage(): UsageView {
   };
 }
 
-// B-028 ファクトリーが使う AI だけを返す（作ったアプリの中で使う AI は、作ったアプリの側で持つ）
+// B-109 プロバイダーごとの設定（ファクトリーが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
+const PROVIDERS: AiProvider[] = ['foundry', 'anthropic'];
+type SavedAi = AiSetting & { secretRef: string };
+const savedAi = (provider: AiProvider) => data.findOne<SavedAi>('ai_settings', { provider });
 export function aiSettings(): AiSettingView[] {
-  return (['factory'] as AiTarget[]).map((target) => {
-    const s = data.findOne<AiSetting & { secretRef?: string }>('ai_settings', { target });
-    const { secretRef: _ref, ...rest } = s ?? { target, provider: 'anthropic' as const, endpoint: null, model: 'claude-opus-5-5', updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
+  return PROVIDERS.map((provider) => {
+    const s = savedAi(provider);
+    const { secretRef: _ref, ...rest } = s ?? { provider, active: false, endpoint: null, model: 'claude-opus-5-5', models: null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
     return { ...rest, hasKey: !!s };
   });
 }
-function checkAiInput(target: string, input: AiSettingInput, needKey: boolean): void {
-  if (target !== 'factory') throw notFound(MSG.E06); // B-028
-  checkConnInput(input, needKey);
+function providerOf(name: string): AiProvider {
+  if (!(PROVIDERS as string[]).includes(name)) throw notFound(MSG.E06); // B-028 作ったアプリの中で使う AI（app）などは持たない
+  return name as AiProvider;
 }
-function checkConnInput(input: { provider?: unknown; endpoint?: string; apiKey?: string; model?: string }, needKey: boolean): void {
+function checkConnInput(provider: AiProvider, input: { endpoint?: string; apiKey?: string; model?: string }, needKey: boolean): void {
   const d: string[] = [];
-  if (input.provider === 'foundry') {
+  if (provider === 'foundry') {
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
     if (!input.model?.trim()) d.push('モデル（デプロイ名）を入れてください');
-  } else if (input.provider === 'anthropic') {
-    if (!input.model?.trim()) d.push('モデルを選んでください');
-  } else d.push('生成 AI を選んでください');
+  } else if (!input.model?.trim()) d.push('モデルを選んでください');
   if (needKey && !input.apiKey) d.push('API キーを入れてください');
   if (d.length) throw bad(MSG.E10, d);
 }
-export async function saveAiSetting(user: User, target: string, input: AiSettingInput): Promise<AiSettingView> {
-  const existing = data.findOne<AiSetting>('ai_settings', { target });
-  checkAiInput(target, input, !existing);
+export async function saveAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiSettingView> {
+  const provider = providerOf(name);
+  const existing = savedAi(provider);
+  checkConnInput(provider, input, !existing);
   requireReauth(user, input.password); // BR-33
-  const secretRef = `factory/ai/${target}`;
+  const secretRef = existing?.secretRef ?? `factory/ai/${provider}`;
   if (input.apiKey) await putSecret(secretRef, input.apiKey);
-  data.upsertAiSetting({ target, provider: input.provider, endpoint: input.provider === 'foundry' ? input.endpoint : null,
-    model: input.model?.trim(), secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）
-  return aiSettings().find((s) => s.target === target) as AiSettingView;
+  // BR-26 まだどのプロバイダーも使っていなければ、初めて保存したプロバイダーを使う（B-109）
+  const active = existing?.active ?? !data.findOne<AiSetting>('ai_settings', { active: true });
+  data.upsertAiSetting({ provider, active, endpoint: provider === 'foundry' ? input.endpoint : null, model: input.model?.trim(),
+    secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）。モデルの一覧は残す
+  return aiSettings().find((s) => s.provider === provider) as AiSettingView;
 }
-export async function testAiSetting(user: User, target: string, input: AiSettingInput): Promise<AiTestResult> {
-  const existing = data.findOne<AiSetting & { secretRef: string }>('ai_settings', { target });
-  checkAiInput(target, input, !existing);
+export async function testAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiTestResult> {
+  const provider = providerOf(name);
+  const existing = savedAi(provider);
+  checkConnInput(provider, input, !existing);
   requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない
   const savedKey = existing ? await getSecret(existing.secretRef) : '';
   const key = input.apiKey || savedKey;
-  const s: AiSetting = { target: target as AiTarget, provider: input.provider, endpoint: input.provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() ?? '', updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
-  const r = await testConnection(s, key);
+  const conn = { provider, endpoint: provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() ?? '' };
+  const r = await testConnection(conn, key);
   const out = r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
-  // 保存してある設定と同じ情報で確かめたときだけ、結果を記録する（BR-26）
-  const same = existing && key === savedKey && existing.provider === s.provider
-    && existing.endpoint === s.endpoint && existing.model === s.model;
-  if (same) recordVerify(target as AiTarget, r);
+  // 保存してある設定と同じ情報で確かめたときだけ、結果とモデルの一覧を記録する（BR-26・B-109）
+  const same = existing && key === savedKey && existing.endpoint === conn.endpoint && existing.model === conn.model;
+  if (same) recordVerify(provider, r);
   return out;
+}
+// FR-121 使うプロバイダーを切り替える。接続できたと記録されているものだけ。動いている処理は前のまま、次に始める処理から使う（BR-26・BR-33。B-109）
+export function activateAiSetting(user: User, name: string, password: unknown): AiSettingView[] {
+  const provider = providerOf(name);
+  requireReauth(user, password); // BR-33
+  const s = savedAi(provider);
+  if (!s?.verifiedAt) throw rule(MSG.E23, ['接続を確かめて、接続できたプロバイダーだけを使えます']);
+  data.tx(() => {
+    data.update('ai_settings', { active: true }, { active: false });
+    data.update('ai_settings', { provider }, { active: true });
+  });
+  log(`使うプロバイダーを切り替えました provider=${provider}`);
+  return aiSettings();
 }
 
 export function users(): UserView[] {

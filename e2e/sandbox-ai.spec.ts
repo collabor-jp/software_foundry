@@ -163,7 +163,7 @@ test.describe('Messages API のモック', () => {
 
   test('AC-151 Anthropic で接続できると、Models API で取ったモデルの一覧が返る', async () => {
     const admin = await loginAt('yamamoto');
-    const r = await json<{ ok: boolean; models?: string[] }>(await admin.post('api/admin/ai-settings/factory/test', { data: { provider: 'anthropic', model: 'claude-opus-5-5', password: PASSWORD } }));
+    const r = await json<{ ok: boolean; models?: string[] }>(await admin.post('api/admin/ai-settings/anthropic/test', { data: { model: 'claude-opus-5-5', password: PASSWORD } }));
     expect(r.ok).toBe(true);
     expect(r.models).toEqual(MOCK_MODELS);
     expect(mock.seen.some((x) => x.path.startsWith('/v1/models') && x.apiKey === KEY)).toBe(true);
@@ -202,7 +202,7 @@ test.describe('本物の AI @real-ai', () => {
   test('本物の AI で内容のチェックが終わり、コンテナに API キーがない', async () => {
     const key = process.env.REAL_AI_API_KEY ?? '';
     const admin = await loginAt('yamamoto');
-    await saveAi(admin, 'factory', { provider: 'anthropic', model: process.env.REAL_AI_MODEL ?? 'claude-haiku-5-5', apiKey: key });
+    await saveAi(admin, 'anthropic', { model: process.env.REAL_AI_MODEL ?? 'claude-haiku-5-5', apiKey: key });
     const api = await loginAt('sato');
     const id = await driveTo(api, 1);
     const job = waitJob(api, await api.post(`api/projects/${id}/check`));
@@ -218,7 +218,7 @@ test.describe('本物の AI @real-ai', () => {
   test('6. のレビューで /security-review・/code-review が隔離のコンテナで動き、指摘にまとまり、git が元に戻る', async () => {
     test.setTimeout(900_000);
     const admin = await loginAt('yamamoto');
-    await saveAi(admin, 'factory', { provider: 'anthropic', model: process.env.REAL_AI_MODEL ?? 'claude-haiku-5-5', apiKey: process.env.REAL_AI_API_KEY ?? '' });
+    await saveAi(admin, 'anthropic', { model: process.env.REAL_AI_MODEL ?? 'claude-haiku-5-5', apiKey: process.env.REAL_AI_API_KEY ?? '' });
     const api = await loginAt('sato');
     const sql = (q: string) => execFileSync('sqlite3', [path.join(DIR, 'app.db'), q], { encoding: 'utf8' }).trim();
     const id = Number(sql("SELECT id FROM projects WHERE app_name = '勤怠集計アプリ'"));

@@ -18,8 +18,8 @@ export const anthropic: AiRunner = {
       });
       if (!res.ok) return { ok: false, message: `HTTP ${res.status}` };
       const message = `${setting.provider === 'foundry' ? 'Microsoft Foundry' : 'Anthropic'} に接続できました`;
-      // B-087 Anthropic は、使えるモデルの一覧も返す（Microsoft Foundry には一覧を取る API がない）
-      const models = setting.provider === 'anthropic' ? await listModels(setting, apiKey) : undefined;
+      // B-087・B-109 使えるモデルの一覧も返す。Microsoft Foundry も同じ口を試し、取れなければ返さない（画面はデプロイ名を入れる欄のまま）
+      const models = await listModels(setting, apiKey);
       return models ? { ok: true, message, models } : { ok: true, message };
     } catch (e) {
       return { ok: false, message: (e as Error).message };
