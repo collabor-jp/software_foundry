@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "trace": "node e2e/trace.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

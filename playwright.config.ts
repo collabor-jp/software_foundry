@@ -18,6 +18,8 @@ export default defineConfig({
   testDir: './e2e',
   workers: 1,
   timeout: 60_000,
+  // B-106 画面への出力のほかに、npm run trace が読む JUnit XML を書く
+  reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]],
   globalSetup: './e2e/global-setup.ts',
   globalTeardown: './e2e/global-teardown.ts', // B-104 テストのコンテナとイメージを片付ける
   use: { baseURL: `http://localhost:${FRONTEND_PORT}/factory/`, // B-056 テストの goto と API は、ここからの相対で書く

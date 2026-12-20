@@ -59,6 +59,7 @@ cd frontend && npm run dev       # http://localhost:5173/factory/
 
 ```sh
 npx playwright test                              # すべての受け入れ条件のテスト（一時のデータベース data/test/ を使う）
+npm run trace                                    # 受け入れ条件・テスト・結果の対応表（test-results/traceability.md）
 cd backend && npx tsc --noEmit && npm run build  # 型の検査とビルド
 cd frontend && npx tsc --noEmit && npm run build
 ```
