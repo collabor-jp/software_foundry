@@ -77,7 +77,7 @@ flowchart LR
   - 作業場所の `.gitignore` に `node_modules/` と `app/data/` を書き、作ったアプリの依存関係とプレビューで書いたデータを履歴に入れない
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
   - テスト（AI がアプリを作った・直した後の受け入れテスト）も、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す。アプリ作成と、レビューの指摘を直した後は、本物の AI のときだけ流し、結果をログに出すだけにする。テストの段階（下）では、偽の AI のときも流す
-  - テストケースの一覧（BR-38。B-090）: AI はテストを作る処理（test）とテストの結果を直す処理（fix の `scope: test`）で、作ったテストケースを作業場所の `docs/テストケース.json`（`[{ "code": "AC-01", "kind": "acceptance", "text": "確かめること" }]`。`kind` は `acceptance`（`code` は `AC-NN`）か `smoke`（`code` は `ST-N`））に書く。ファクトリーは処理の後に読んで確かめ、読めないか、形が違うか、1 件もないときは処理を失敗にする（MSG-E31。BR-29）。業務担当者が直すと、ファクトリーがファイルを書き換えて履歴に残し、`testsChanged` を 1 にする。テストを流す処理（testRun）は、`testsChanged` が 1 のときだけ、先に AI に一覧に合わせてテストのコードを直させる（AI の処理 `testSync`）
+  - テストケースの一覧（BR-38。B-090）: AI はテストを作る処理（test）とテストの結果を直す処理（fix の `scope: test`）で、作ったテストケースを作業場所の `docs/テストケース.json`（`[{ "code": "AC-01", "kind": "acceptance", "text": "確かめること" }]`。`kind` は `acceptance`（`code` は `AC-NN`）か `smoke`（`code` は `ST-N`））に書く。ファクトリーは処理の後に読んで確かめ、読めないか、形が違うか、1 件もないときは処理を失敗にする（MSG-E31。BR-29）。テストを作る処理では、受け入れ条件（作業場所の `docs/PRD.md` の AC-NN）とテスト項目（作業場所の `docs/implementation.md`「テストの方針」の「スモークテスト」の表の ST-N）のとおりに作らせる（テスト項目がなければ、スモークテストは AI が考える）。一覧は画面で直せない（直すのは 4. のテスト項目と受け入れ条件。B-102）。テスト項目の表は、4. の文書を作る処理（specs）の指示で、作るアプリの `docs/implementation.md`「テストの方針」に「### スモークテスト」の表として書かせる（スターターキットのテンプレートは変えない。B-102）
   - テストの段階の結果（BR-37。B-040）: テストを流す処理（testRun）と、テストの結果を直す処理（fix の `scope: test`）では、AI が終えた後に `app/test-results/` を空にしてから流し、作ったアプリが出した JUnit XML（`app/test-results/*.xml`）を読む。`<testcase>` の `name` の中の最初の番号（`AC-NN`・`ST-N`。番号のないケースは `T-n`）を指摘の番号にし（`AC-1` と `AC-01` は同じ条件とし、作業場所の PRD の書き方にそろえる。同じ番号のケースが複数あれば、1 つでも通らなければ通らない）、`<failure>`・`<error>` のあるものを通らなかったものとする（内容はケースの名前、理由は失敗のメッセージの 1 行目）。作業場所の `docs/PRD.md` にある `AC-NN` のうち、XML にケースのないものは、「テストがありません」の通らない受け入れ条件にする。XML は正規表現で読み、ライブラリは足さない。`npm test` が流れないか XML が 1 つもないときは、「作ったアプリのテストを流せませんでした（理由）」で処理を失敗にする（MSG-E31）。fix では、流した結果で、指摘の番号が通らなかったもの（テストがないものを含む）を「修正できず」、ほかを「修正済み」にし、通らない受け入れ条件を数える（BR-13）
   - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
 - 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL` がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
@@ -280,10 +280,7 @@ sequenceDiagram
 | 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、開く URL（`/factory/preview/p{id}/`）を返す（B-056） | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
 | 60 | `GET /preview/p{id}/…`（すべてのメソッド） | 作ったアプリのプレビューへの中継（ログインと BR-02 を確かめ、ファクトリーのクッキーと危ない見出しを外す。B-056） | 作ったアプリのもの | 作ったアプリの応答 | 404・503（止まっている。「プレビューを開く ↗」で起動し直す） |
 | 74 | `GET /api/projects/:id/test-cases` | テストケースの一覧（作業場所の `docs/テストケース.json`。B-090） | — | 200 `TestCaseView[]` | 404 |
-| 75 | `POST /api/projects/:id/test-cases` | スモークテストを足す（番号は ST-（最大＋1）。BR-38） | `TestCaseInput` | 201 `TestCaseView` | 400・403・422 |
-| 76 | `PUT /api/projects/:id/test-cases/:code` | テストケースの確かめることを直す（BR-38） | `TestCaseInput` | 200 `TestCaseView` | 400・403・404・422 |
-| 77 | `DELETE /api/projects/:id/test-cases/:code` | スモークテストを消す（受け入れテストは 422。BR-38） | — | 204 | 403・404・422 |
-| 78 | `POST /api/projects/:id/tests/run` | テストの実行（一覧を直していれば、先に AI がテストのコードを合わせる。B-090） | — | 202 `JobRef` | 403・409・422 |
+| 78 | `POST /api/projects/:id/tests/run` | テストの実行（B-090） | — | 202 `JobRef` | 403・409・422 |
 | 83 | `POST /api/projects/:id/releases/skip` | 6. のリリースをスキップする。デプロイする前だけ。いまの修正をリリース待ち（`pending`）にし、「取り組む 1 件を選ぶ」に戻す（BR-40。B-094） | — | 200 `ProjectView` | 403・404・422 |
 | 35 | `POST /api/projects/:id/preview/fixes` | アプリの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める。6. は、選んだ対象と差分の範囲で、隔離のコンテナの AI に `/security-review`・`/code-review` を流す。範囲は、作業場所の git の HEAD を一時のブランチ（`factory-review`）に移して差分の起点に向け、まだコミットしていない変更として見せる（作業ツリーとコミットは変えず、終わったら戻す。BR-12。B-092） | 6. は `ReviewInput`（`kinds`: `code`・`security` の 1 つ以上、`range`: `release`・`improvement`・`all`）。5. は送らない | 202 `JobRef` | 400・403・409・422 |
@@ -371,7 +368,7 @@ AI の処理の進み具合（成功）:
 | estimate（内容をチェックする） | `unknowns` |
 | questions（企画インタビューの質問） | `questions`（1 問以上） |
 | specsQuestions（足りない業務の判断） | `questions`（0 問でもよい） |
-| specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上） |
+| specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上。specs は「業務ルール」「機能要件」「受け入れ条件」「テスト項目」「未決事項・【推測】」の 5 つ。B-102） |
 | proposal（修正内容の提案） | `changes`・`full` |
 | sectionFix（実装計画を直す） | `full` |
 | review | `findings`（0 件でもよい。もう一度のレビューでは、前の回の指摘を `previous` で渡し、残っている問題は同じ番号で返させる。BR-41。B-101） |

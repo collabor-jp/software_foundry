@@ -675,27 +675,24 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの作成</button></div>
 </sc-if>
-<!-- B-090 テストケースを種類ごとのタブで確かめて直し、「テストの実行」で流す -->
+<!-- B-090 テストケースを種類ごとのタブで確かめ、「テストの実行」で流す。B-102 テストケースは読むだけ（直すのは 4. のテスト項目と受け入れ条件） -->
 <sc-if value="{{testCasesOn}}" hint-placeholder-val="{{ false }}">
 <div role="tablist" aria-label="テストの種類" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:12px">
 <sc-for list="{{tcTabs}}" as="tb" hint-placeholder-count="2">
 <button role="tab" aria-selected="{{tb.selected}}" onClick="{{tb.pick}}" style="background:none;border:none;border-bottom:3px solid {{tb.line}};color:{{tb.fg}};padding:8px 16px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{tb.label}}</button>
 </sc-for>
 </div>
-<sc-if value="{{tcSmokeTab}}" hint-placeholder-val="{{ false }}"><div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button onClick="{{addSmoke}}" style="background:#E7F5E9;color:#237B31;border:none;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">＋ スモークテストの追加</button></div></sc-if>
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
-<thead><tr><th scope="col" style="width:12%">番号</th><th scope="col" style="width:66%">確かめること</th><th scope="col" style="width:22%"></th></tr></thead>
+<thead><tr><th scope="col" style="width:12%">番号</th><th scope="col" style="width:88%">確かめること</th></tr></thead>
 <tbody>
 <sc-for list="{{tcRows}}" as="c" hint-placeholder-count="3">
-<tr><td><b>{{c.code}}</b></td>
-<td><sc-if value="{{c.editing}}" hint-placeholder-val="{{ false }}"><textarea rows="2" value="{{P.tcDraft}}" onChange="{{setTcDraft}}" aria-label="確かめること" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit"></textarea></sc-if><sc-if value="{{c.reading}}" hint-placeholder-val="{{ true }}">{{c.text}}</sc-if></td>
-<td style="text-align:right;white-space:nowrap"><sc-if value="{{c.editing}}" hint-placeholder-val="{{ false }}"><button onClick="{{saveTc}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">保存する</button> <button onClick="{{cancelTc}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">キャンセル</button></sc-if><sc-if value="{{c.reading}}" hint-placeholder-val="{{ true }}"><button onClick="{{c.edit}}" style="background:#E7F5E9;color:#237B31;border:none;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">直す</button> <sc-if value="{{c.deletable}}" hint-placeholder-val="{{ false }}"><button onClick="{{c.remove}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">消す</button></sc-if></sc-if></td></tr>
+<tr><td><b>{{c.code}}</b></td><td>{{c.text}}</td></tr>
 </sc-for>
 </tbody>
 </table>
 </div>
-<div class="foot"><button onClick="{{runTests}}" disabled="{{tcEditingAny}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの実行</button></div>
+<div class="foot"><button onClick="{{runTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの実行</button></div>
 </sc-if>
 <sc-if value="{{testTableOn}}" hint-placeholder-val="{{ false }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
@@ -989,7 +986,7 @@ const INTROS = [
   {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入れます'],['アプリ原案・業務データ','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます'],['実行モード','手動で進めるか自動モードかを選びます（自動モードでは、続けて事前設定で密度を選びます）']], done:'「内容をチェックする ✓」が済み、実行モードを選んだら'},
   {summary:'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。', flow:[['密度を選ぶ','聞く質問の数を「最小」「標準」「しっかり」から選びます'],['質問を確かめて更新する','これから聞く質問の一覧を確かめます'],['質問に答える','選択肢か文で答えます。決められないことは「未決事項にする」にできます']], done:'すべての質問に答えたら'},
   {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['作るアプリのデザインシステム','画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）'},
-  {summary:'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。', flow:[['業務ルール','守る決まりを確かめます'],['機能要件','アプリでできることを確かめます'],['受け入れ条件','完成したと言える条件を確かめます'],['未決事項・【推測】','決めていないことと、AI が推測したことを確かめます']], done:'最後の「未決事項・【推測】」まで進んだら'},
+  {summary:'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。5 つの内容を順に読み、業務に合わないところを直します。', flow:[['業務ルール','守る決まりを確かめます'],['機能要件','アプリでできることを確かめます'],['受け入れ条件','完成したと言える条件を確かめます'],['テスト項目','スモークテストで確かめることを確かめます'],['未決事項・【推測】','決めていないことと、AI が推測したことを確かめます']], done:'最後の「未決事項・【推測】」まで進んだら'},
   {summary:'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。', flow:[['実装計画','作る機能・作らないもの・未決事項の扱いを確かめます'],['アプリ作成','AI がアプリを作ります'],['動作確認・修正','プレビューを開いて動きを確かめ、直したいことを AI に直させます'],['レビュー','AI がコードとセキュリティを確かめ、指摘を直します'],['テスト','AI がテストを作って流し、通らないところを直します'],['リリース','デプロイして、公開した URL を開いて確かめてからリリースします']], done:'公開した URL を確かめてリリースしたら'},
   {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選びます'],['計画を承認する','AI が出す直し方の計画を確かめます'],['作って確かめる','AI が直したものを、プレビューで確かめます'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選べます'},
 ];
@@ -1010,6 +1007,7 @@ const DOCS = [
   {title:'業務ルール', summary:'備品の貸し出しと在庫について、守る決まりは 3 つです。貸出中のものは重ねて貸さず、日付と在庫の数がおかしくならないようにします。', items:['貸出中の備品は、ほかの人に貸し出せない','返却日は、貸出日より前にできない','在庫の数は 0 より少なくならない'], full:'業務ルール（全文）\nBR-1 貸出中の備品は、ほかの人に貸し出せない\nBR-2 返却日は、貸出日より前にできない\nBR-3 在庫の数は 0 より少なくならない\n…'},
   {title:'機能要件', summary:'初版で作る機能は 4 つです。貸し出しと返却の記録、期限を過ぎた貸し出しの一覧、いまの Excel の取り込みです。', items:['備品を貸し出す','返却を受ける','期限を過ぎた貸し出しを一覧する','Excel を取り込む'], full:'機能要件（全文）\nFR-1 備品を貸し出す\nFR-2 返却を受ける\nFR-3 期限を過ぎた貸し出しを一覧する\nFR-4 Excel を取り込む\n…'},
   {title:'受け入れ条件', summary:'初版ができたと言える条件は 3 つです。貸出中の備品を重ねて貸さないこと、期限切れが一覧に出ること、Excel の誤りを取り込まないことを確かめます。', items:['貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない','返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る','Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない'], full:'受け入れ条件（全文）\nAC-1 …\nAC-2 …\nAC-3 …'},
+  {title:'テスト項目', summary:'スモークテストで確かめることは 2 つです。テストの段階では、受け入れ条件とこの項目のとおりにテストを作ります。', items:['ST-1 一覧の画面が開き、備品を選べる','ST-2 貸し出しの画面が開き、保存できる'], full:'## 5.5. テストの方針\n\n### スモークテスト\n\n| 番号 | 確かめること |\n|---|---|\n| ST-1 | 一覧の画面が開き、備品を選べる |\n| ST-2 | 貸し出しの画面が開き、保存できる |'}, // B-102
   {title:'未決事項・【推測】', summary:'まだ決めていないことが 2 つあります。返却予定日の初期値は【推測】のまま作り、備品の廃棄は 10→100 で足します。', items:['返却予定日の初期値は、貸出日の 14 日後【推測】','備品の廃棄は 10→100 のバックログ'], full:'未決事項（全文）\n…'}
 ];
 const QUADS = [
@@ -1027,7 +1025,8 @@ const TEST_CASES = [
   {code:'AC-1', kind:'acceptance', text:'返却日に貸出日より前の日付を入れると、登録できない'},
   {code:'AC-2', kind:'acceptance', text:'返却予定日を過ぎた貸し出しが、期限切れの一覧に出る'},
   {code:'AC-3', kind:'acceptance', text:'Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない'},
-  {code:'ST-1', kind:'smoke', text:'一覧の画面が開き、備品を選べる'}
+  {code:'ST-1', kind:'smoke', text:'一覧の画面が開き、備品を選べる'},
+  {code:'ST-2', kind:'smoke', text:'貸し出しの画面が開き、保存できる'}
 ];
 const TRIAGE = [
   {id:'AC-1', text:'返却日が貸出日より前でも登録できてしまう', ai:0, why:'受け入れ条件が通らない', locked:true},
@@ -1052,9 +1051,9 @@ const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務�
 const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。','実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。','2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
-  DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作確認（OK）」を押します（プレビューを開くと押せます）。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめ、直したいものがあれば直してから「テストの実行」を押します。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
-  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめ、直したいものがあれば直してから「テストの実行」を押します。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
+  DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < DOCS.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作確認（OK）」を押します（プレビューを開くと押せます）。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
 // B-072 Markdown の表示（画面イメージでは、見出し・箇条書き・表・太字だけを簡単に整える）
@@ -1069,7 +1068,7 @@ function mdBlocks(t){
     return {text: plain(l), size: '13px', weight: 'normal', indent: '0', margin: '4px 0'};
   }).filter(Boolean);
 }
-function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:0, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:0, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:0, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:0, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
   rel:{tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -1322,7 +1321,7 @@ class Component extends DCLogic {
       hasStepper: SUBSV.length > 0, stepper: stepperView,
       subDesc: (vs === 2 && subActive === 0 && P.protoVer > 0) ? 'デザインシステムを選び直します。直した内容はそのまま残り、デザインシステムだけが変わります（作り直しにはなりません）。'
         : ((vs === 4 || vs === 5) && P.stage === 'review' && (P.rvRound || 0) > 0) ? 'レビューの指摘を直し、もう一度レビューしました。表の上の 1 行で結果を確かめます。指摘が残っていれば、もう一度「修正する」か、残したまま「次へ」を押します。'
-        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'cases') ? 'AI が作ったテストケースを、種類ごとのタブで確かめます。直したいものは「直す」で直し、スモークテストは足したり消したりできます。よければ「テストの実行」を押します。'
+        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'cases') ? 'AI が受け入れ条件とテスト項目から作ったテストケースを、種類ごとのタブで確かめます。直したいときは、4. のテスト項目と受け入れ条件で直します。よければ「テストの実行」を押します。'
         : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'triage') ? 'テストの結果の対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。'
         : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'fixed') ? '「修正」をすべて直し、受け入れ条件がすべて通りました。「修正しない」はバックログに記録しました。表で結果を確かめ、「次へ」を押します。'
         : (SUBDESC[vs].length ? (SUBDESC[vs][Math.min(subActive, SUBDESC[vs].length - 1)]) : ''),
@@ -1483,17 +1482,11 @@ class Component extends DCLogic {
         items: q.items.map(n => ({name:n, locked: true, on: n === ACCEPT || !!P.tests[n], toggle: () => {}}))})),
       testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
       startTests: () => this.run('テストの作成', ['テストのコードとテストケースの一覧の作成'],
-        () => this.upd(p => { p.review = 'cases'; p.tcases = TEST_CASES.map(c => Object.assign({}, c)); p.tcTab = 'acceptance'; p.tcEdit = null; p.tcChanged = false; return this.addHist(p, 'テストを作った'); })),
-      testCasesOn: P.review === 'cases', tcSmokeTab: P.review === 'cases' && P.tcTab === 'smoke', tcEditingAny: !!P.tcEdit,
-      tcTabs: [['acceptance','受け入れテスト'],['smoke','スモークテスト']].map(([k, l]) => { const on = (P.tcTab || 'acceptance') === k; return {label: l + '（' + (P.tcases || []).filter(c => c.kind === k).length + '）', selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.upd(p => { p.tcTab = k; p.tcEdit = null; return p; })}; }),
-      tcRows: (P.tcases || []).filter(c => c.kind === (P.tcTab || 'acceptance')).map(c => ({code: c.code, text: c.text, editing: P.tcEdit === c.code, reading: P.tcEdit !== c.code, deletable: c.kind === 'smoke',
-        edit: () => this.upd(p => { p.tcEdit = c.code; p.tcDraft = c.text; return p; }),
-        remove: () => this.upd(p => { p.tcases = p.tcases.filter(x => x.code !== c.code); p.tcChanged = true; return this.addHist(p, 'テストケース ' + c.code + ' を消した'); })})),
-      setTcDraft: (e) => this.upd(p => { p.tcDraft = e.target.value; return p; }, null, true),
-      saveTc: () => { const t = (P.tcDraft || '').trim(); if (!t) return; this.upd(p => { p.tcases = p.tcases.map(x => x.code === p.tcEdit ? Object.assign({}, x, {text: t}) : x); const code = p.tcEdit; p.tcEdit = null; p.tcChanged = true; return this.addHist(p, 'テストケース ' + code + ' を直した'); }); },
-      cancelTc: () => this.upd(p => { p.tcases = p.tcases.filter(x => x.text || x.code !== p.tcEdit); p.tcEdit = null; return p; }),
-      addSmoke: () => this.upd(p => { const n = 1 + Math.max(0, ...p.tcases.filter(x => x.kind === 'smoke').map(x => Number(x.code.slice(3)))); const code = 'ST-' + n; p.tcases = p.tcases.concat([{code, kind:'smoke', text:''}]); p.tcEdit = code; p.tcDraft = ''; return p; }),
-      runTests: () => this.run('テストの実行', (P.tcChanged ? ['テストケースに合わせたテストのコードの修正'] : []).concat(['テストの結果の集計']),
+        () => this.upd(p => { p.review = 'cases'; p.tcases = TEST_CASES.map(c => Object.assign({}, c)); p.tcTab = 'acceptance'; return this.addHist(p, 'テストを作った'); })),
+      testCasesOn: P.review === 'cases',
+      tcTabs: [['acceptance','受け入れテスト'],['smoke','スモークテスト']].map(([k, l]) => { const on = (P.tcTab || 'acceptance') === k; return {label: l + '（' + (P.tcases || []).filter(c => c.kind === k).length + '）', selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.upd(p => { p.tcTab = k; return p; })}; }),
+      tcRows: (P.tcases || []).filter(c => c.kind === (P.tcTab || 'acceptance')).map(c => ({code: c.code, text: c.text})),
+      runTests: () => this.run('テストの実行', ['テストの結果の集計'],
         () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストを流した'); })),
       triage: TRIAGE.map((t, ri) => ({id:t.id, text:t.text, why:t.why, editable: P.review === 'triage', done: P.review === 'fixed', result: triageRows[ri] > 0 ? '修正しない（B-0' + (10 + ri) + '）' : '修正済み', resBg: triageRows[ri] > 0 ? '#EBECED' : '#E7F5E9', resFg: triageRows[ri] > 0 ? '#464D53' : '#237B31',
         choices: CHOICES.map((c, ci) => { const on = triageRows[ri] === ci; return {label:c, on: on ? 'true' : 'false', disabled: !!t.locked && ci !== 0,
