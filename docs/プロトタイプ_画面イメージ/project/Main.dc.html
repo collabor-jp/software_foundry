@@ -675,13 +675,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの作成</button></div>
 </sc-if>
-<!-- B-090 テストケースを種類ごとのタブで確かめ、「テストの実行」で流す。B-102 テストケースは読むだけ（直すのは 4. のテスト項目と受け入れ条件） -->
+<!-- B-090 テストケースを種類ごとのタブで確かめ、「テストの実行」で流す。B-102 テストケースは読むだけ（直すのは 4. のテスト項目と受け入れ条件）。B-103 流した後も同じ表に、行ごとの結果・理由・対処を出す。タブ「トレーサビリティ」 -->
 <sc-if value="{{testCasesOn}}" hint-placeholder-val="{{ false }}">
 <div role="tablist" aria-label="テストの種類" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:12px">
-<sc-for list="{{tcTabs}}" as="tb" hint-placeholder-count="2">
+<sc-for list="{{tcTabs}}" as="tb" hint-placeholder-count="3">
 <button role="tab" aria-selected="{{tb.selected}}" onClick="{{tb.pick}}" style="background:none;border:none;border-bottom:3px solid {{tb.line}};color:{{tb.fg}};padding:8px 16px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{tb.label}}</button>
 </sc-for>
 </div>
+<sc-if value="{{tcPlainOn}}" hint-placeholder-val="{{ true }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
 <thead><tr><th scope="col" style="width:12%">番号</th><th scope="col" style="width:88%">確かめること</th></tr></thead>
@@ -692,18 +693,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
-<div class="foot"><button onClick="{{runTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの実行</button></div>
 </sc-if>
-<sc-if value="{{testTableOn}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{tcResultOn}}" hint-placeholder-val="{{ false }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
-<thead><tr><th scope="col" style="width:10%">番号</th><th scope="col" style="width:36%">内容</th><th scope="col" style="width:18%">理由</th><th scope="col" style="width:36%">対処</th></tr></thead>
+<thead><tr><th scope="col" style="width:9%">番号</th><th scope="col" style="width:35%">確かめること</th><th scope="col" style="width:12%">結果</th><th scope="col" style="width:18%">理由</th><th scope="col" style="width:26%">対処</th></tr></thead>
 <tbody>
-<sc-for list="{{triage}}" as="r" hint-placeholder-count="4">
-<tr><td><b>{{r.id}}</b></td><td>{{r.text}}</td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
-<td><sc-if value="{{r.done}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;font-weight:bold;background:{{r.resBg}};color:{{r.resFg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{r.result}}</span></sc-if>
+<sc-for list="{{tcResRows}}" as="r" hint-placeholder-count="3">
+<tr><td><b>{{r.code}}</b></td><td>{{r.text}}</td><td><span style="font-size:12px;font-weight:bold;background:{{r.st.bg}};color:{{r.st.fg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{r.st.label}}</span></td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
+<td><sc-if value="{{r.noAction}}" hint-placeholder-val="{{ false }}"><span style="color:#686E73">—</span></sc-if>
+<sc-if value="{{r.done}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;font-weight:bold;background:{{r.res.bg}};color:{{r.res.fg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{r.res.label}}</span></sc-if>
 <sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-wrap:wrap;gap:4px">
-<sc-for list="{{r.choices}}" as="c" hint-placeholder-count="3">
+<sc-for list="{{r.choices}}" as="c" hint-placeholder-count="2">
 <button onClick="{{c.pick}}" disabled="{{c.disabled}}" aria-pressed="{{c.on}}" style="border:1px solid {{c.border}};background:{{c.bg}};color:{{c.fg}};border-radius:999px;padding:4px 10px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px">{{c.label}}</button>
 </sc-for>
 </div></sc-if></td></tr>
@@ -711,7 +712,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
-<sc-if value="{{reviewTriage}}" hint-placeholder-val="{{ true }}"><div class="foot"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">修正する</button></div></sc-if>
+</sc-if>
+<sc-if value="{{traceOn}}" hint-placeholder-val="{{ false }}">
+<div style="border:1px solid #D8D9DA;border-radius:8px">
+<table class="t">
+<thead><tr><th scope="col" style="width:16%">要件 ID</th><th scope="col" style="width:40%">受け入れ条件</th><th scope="col" style="width:12%">テストケース</th><th scope="col" style="width:18%">種類</th><th scope="col" style="width:14%">状態</th></tr></thead>
+<tbody>
+<sc-for list="{{traceRows}}" as="t" hint-placeholder-count="4">
+<tr><td>{{t.req}}</td><td><b>{{t.code}}</b> {{t.text}}</td><td>{{t.tc}}</td><td>{{t.kind}}</td><td><span style="font-size:12px;font-weight:bold;background:{{t.st.bg}};color:{{t.st.fg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{t.st.label}}</span></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{reviewCases}}" hint-placeholder-val="{{ true }}"><div class="foot"><button onClick="{{runTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの実行</button></div></sc-if>
+<sc-if value="{{reviewTriage}}" hint-placeholder-val="{{ false }}"><div class="foot"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">修正する</button></div></sc-if>
 <sc-if value="{{reviewFixed}}" hint-placeholder-val="{{ false }}"><div class="foot"><button onClick="{{toRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></div></sc-if>
 </sc-if>
 </sc-if>
@@ -720,6 +735,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{showRelease}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{P.rvSkipped}}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;color:#8C4A00;font-weight:bold;margin-bottom:10px">この版はレビューを省いています（6. のレビューをスキップしました）</div></sc-if>
 <sc-if value="{{rvLeftOn}}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;color:#8C4A00;margin-bottom:10px"><b>{{rvLeftText}}</b><sc-for list="{{rvLeftItems}}" as="x" hint-placeholder-count="1"><div><b>{{x.id}}</b> {{x.text}}</div></sc-for></div></sc-if>
+<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button onClick="{{openTrace}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">トレーサビリティを見る</button></div>
 <sc-if value="{{relVerEditable}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:#464D53;margin-bottom:12px">版の番号 <input value="{{nextVersion}}" onChange="{{setRelVer}}" aria-label="版の番号" style="width:110px;padding:6px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit"><span style="font-size:12px">前の版 {{P.version}} より大きい番号</span></label>
 </sc-if>
@@ -922,6 +938,46 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 
+<!-- B-103 テストの結果のまとめ（流し終わるたび） -->
+<sc-if value="{{sumOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
+<div role="dialog" aria-modal="true" aria-labelledby="sum-title" style="background:#FFFFFF;border-radius:16px;padding:24px;width:520px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:12px">
+<div id="sum-title" style="font-size:17px;font-weight:bold">テストの結果</div>
+<div style="border:1px solid #D8D9DA;border-radius:8px">
+<table class="t">
+<thead><tr><th scope="col">種類</th><th scope="col">通過</th><th scope="col">通らない</th><th scope="col">テストなし</th></tr></thead>
+<tbody>
+<sc-for list="{{sumRows}}" as="m" hint-placeholder-count="2">
+<tr><td><b>{{m.kind}}</b></td><td style="color:#237B31;font-weight:bold">{{m.passed}}</td><td style="color:#B3261E;font-weight:bold">{{m.failed}}</td><td style="color:#B3261E;font-weight:bold">{{m.missing}}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="display:flex;justify-content:flex-end"><button onClick="{{closeSum}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">閉じる</button></div>
+</div>
+</div>
+</sc-if>
+
+<!-- B-103 トレーサビリティ（リリースの段階） -->
+<sc-if value="{{traceDlgOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
+<div role="dialog" aria-modal="true" aria-labelledby="trace-title" style="background:#FFFFFF;border-radius:16px;padding:24px;width:820px;max-width:100%;max-height:90vh;overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:12px">
+<div id="trace-title" style="font-size:17px;font-weight:bold">トレーサビリティ</div>
+<div style="border:1px solid #D8D9DA;border-radius:8px">
+<table class="t">
+<thead><tr><th scope="col" style="width:16%">要件 ID</th><th scope="col" style="width:40%">受け入れ条件</th><th scope="col" style="width:12%">テストケース</th><th scope="col" style="width:18%">種類</th><th scope="col" style="width:14%">状態</th></tr></thead>
+<tbody>
+<sc-for list="{{traceRows}}" as="t" hint-placeholder-count="4">
+<tr><td>{{t.req}}</td><td><b>{{t.code}}</b> {{t.text}}</td><td>{{t.tc}}</td><td>{{t.kind}}</td><td><span style="font-size:12px;font-weight:bold;background:{{t.st.bg}};color:{{t.st.fg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{t.st.label}}</span></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="display:flex;justify-content:flex-end"><button onClick="{{closeTrace}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">閉じる</button></div>
+</div>
+</div>
+</sc-if>
+
 <!-- 修正内容の提案（Before / After） -->
 <sc-if value="{{diffOpen}}" hint-placeholder-val="{{ false }}">
 <div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
@@ -1028,11 +1084,21 @@ const TEST_CASES = [
   {code:'ST-1', kind:'smoke', text:'一覧の画面が開き、備品を選べる'},
   {code:'ST-2', kind:'smoke', text:'貸し出しの画面が開き、保存できる'}
 ];
+// B-103 流した結果（通らない行・テストなしの行が対処の対象）
 const TRIAGE = [
-  {id:'AC-1', text:'返却日が貸出日より前でも登録できてしまう', ai:0, why:'受け入れ条件が通らない', locked:true},
-  {id:'ST-1', text:'在庫が 0 の備品を選ぶと、画面が固まる', ai:0, why:'使えなくなるおそれ'},
-  {id:'UT-3', text:'期限切れの一覧の文字が小さく読みにくい', ai:0, why:'動きは正しい'}
+  {id:'AC-1', text:'返却日に貸出日より前の日付を入れると、登録できない', ai:0, why:'登録できてしまった', locked:true},
+  {id:'ST-1', text:'一覧の画面が開き、備品を選べる', ai:0, why:'在庫が 0 の備品を選ぶと画面が固まる'},
+  {id:'AC-4', text:'貸出中の備品は、ほかの人に貸し出せない', ai:0, why:'テストの結果にありません', locked:true, missing:true}
 ];
+const RUN_RESULT = {'AC-1':'failed', 'AC-2':'passed', 'AC-3':'passed', 'ST-1':'failed', 'ST-2':'passed'};
+// 一覧にない受け入れ条件（作業場所の PRD だけにある）と、一覧にないテスト（XML だけにある）
+const UNLISTED = [
+  {code:'AC-4', kind:'acceptance', text:'貸出中の備品は、ほかの人に貸し出せない', status:'missing'},
+  {code:'T-1', kind:'smoke', text:'一覧にないテスト: 画面の読み込みが 1 秒以内', status:'passed'}
+];
+// 作業場所の PRD の、受け入れ条件を置いた要件の行と「関連」の行
+const TRACE_REQ = {'AC-1':['BR-02','FR-01'], 'AC-2':['FR-03'], 'AC-3':['FR-04','BR-03'], 'AC-4':['BR-01']};
+const ST_STYLE = {passed:{label:'通過', bg:'#E7F5E9', fg:'#237B31'}, failed:{label:'通らない', bg:'#FDECEA', fg:'#B3261E'}, missing:{label:'テストなし', bg:'#FDECEA', fg:'#B3261E'}, notRun:{label:'未実施', bg:'#EBECED', fg:'#464D53'}};
 const PLAN_ITEMS = [
   {title:'作る機能', summary:'初版では、要件定義書の機能要件をすべて作ります。作る順番と、機能ごとの画面・テストを決めました。', items:['貸し出す・返却を受ける','期限を過ぎた貸し出しを一覧する','在庫を確かめる・備品を登録する','Excel を取り込む'], full:'作る機能（全文）\n1. 作るファイルと順番: データの取り込み → 一覧の画面 → 貸し出し・返却 → 期限を過ぎた貸し出し\n2. 機能要件ごとの画面・API・テスト: …'},
   {title:'作らないもの', summary:'バックログの項目は、初版では作りません。リリースした後、6. アプリ改善 で 1 件ずつ足します。', items:['備品の写真を登録する（B-001）','備品の廃棄（B-002）'], full:'作らないもの（全文）\nB-001 備品の写真を登録する\nB-002 備品の廃棄\n…'},
@@ -1202,6 +1268,19 @@ class Component extends DCLogic {
 
     const di = P.docIdx;
     const triageRows = (P.triage || TRIAGE.map(t => t.ai));
+    // B-103 テストケースごとの結果（流す前は未実施。直した後は「修正」の行が通る）
+    const tcTab = P.tcTab || 'acceptance';
+    const tcAll = (P.tcases || []).concat(P.review === 'cases' ? [] : UNLISTED);
+    const statusOf = (code) => {
+      const u = UNLISTED.find(x => x.code === code);
+      if (P.review === 'cases' || !['triage','fixed'].includes(P.review)) return u && u.status === 'missing' ? 'missing' : 'notRun';
+      const ri = TRIAGE.findIndex(t => t.id === code);
+      if (P.review === 'fixed' && ri >= 0) return triageRows[ri] > 0 ? (TRIAGE[ri].missing ? 'missing' : 'failed') : 'passed';
+      return u ? u.status : (RUN_RESULT[code] || 'notRun');
+    };
+    const traceRows = TEST_CASES.filter(c => c.kind === 'acceptance').concat(UNLISTED.filter(u => u.kind === 'acceptance'))
+      .map(c => ({code: c.code, text: c.text, req: (TRACE_REQ[c.code] || []).join('・') || '—', tc: TEST_CASES.some(x => x.code === c.code) ? c.code : '—', kind: '受け入れテスト', st: ST_STYLE[statusOf(c.code)]}))
+      .concat(TEST_CASES.filter(c => c.kind === 'smoke').map(c => ({code: c.code, text: c.text, req: '—', tc: c.code, kind: 'スモークテスト', st: ST_STYLE[statusOf(c.code)]})));
     const relVer = P.released ? (P.relVer || 'v1.' + (parseInt((P.version || 'v1.0.0').split('.')[1], 10) + 1) + '.0') : 'v1.0.0';
 
     const RELK = ['aws'];
@@ -1322,7 +1401,7 @@ class Component extends DCLogic {
       subDesc: (vs === 2 && subActive === 0 && P.protoVer > 0) ? 'デザインシステムを選び直します。直した内容はそのまま残り、デザインシステムだけが変わります（作り直しにはなりません）。'
         : ((vs === 4 || vs === 5) && P.stage === 'review' && (P.rvRound || 0) > 0) ? 'レビューの指摘を直し、もう一度レビューしました。表の上の 1 行で結果を確かめます。指摘が残っていれば、もう一度「修正する」か、残したまま「次へ」を押します。'
         : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'cases') ? 'AI が受け入れ条件とテスト項目から作ったテストケースを、種類ごとのタブで確かめます。直したいときは、4. のテスト項目と受け入れ条件で直します。よければ「テストの実行」を押します。'
-        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'triage') ? 'テストの結果の対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。'
+        : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'triage') ? 'テストケースの表で、行ごとの結果と対処を確かめ（タブ「トレーサビリティ」で要件とのつながりも見られます）、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。'
         : ((vs === 4 || vs === 5) && P.stage === 'test' && P.review === 'fixed') ? '「修正」をすべて直し、受け入れ条件がすべて通りました。「修正しない」はバックログに記録しました。表で結果を確かめ、「次へ」を押します。'
         : (SUBDESC[vs].length ? (SUBDESC[vs][Math.min(subActive, SUBDESC[vs].length - 1)]) : ''),
       densityLabel: P.density >= 0 ? DENS[P.density].label : '',
@@ -1453,7 +1532,7 @@ class Component extends DCLogic {
       approvePlan: () => { if (st.planEditing) return; this.upd(p => { p.build = 'building'; return this.addHist(p, '実装計画を承認した'); }, {fullOpen:false}); this.run('アプリの作成', BUILD_LOG, () => this.upd(p => { p.build = 'done'; return this.addHist(p, '初版を作った'); })); },
       openPreview: () => this.upd(p => { p.impPvOpened = true; return p; }),
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
-      testTableOn: P.review === 'triage' || P.review === 'fixed', reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
+      reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
       rvCanPick: vs === 5,
       // B-095 6. のレビューは、始める前に注意を確かめてスキップできる（テストは省けない）
       skipReview: () => this.setState({confirmPwText:'', confirm:{title:'レビューのスキップ', body:'コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。', items:[], ok:'スキップする', cancel:'やめる',
@@ -1483,17 +1562,25 @@ class Component extends DCLogic {
       testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
       startTests: () => this.run('テストの作成', ['テストのコードとテストケースの一覧の作成'],
         () => this.upd(p => { p.review = 'cases'; p.tcases = TEST_CASES.map(c => Object.assign({}, c)); p.tcTab = 'acceptance'; return this.addHist(p, 'テストを作った'); })),
-      testCasesOn: P.review === 'cases',
-      tcTabs: [['acceptance','受け入れテスト'],['smoke','スモークテスト']].map(([k, l]) => { const on = (P.tcTab || 'acceptance') === k; return {label: l + '（' + (P.tcases || []).filter(c => c.kind === k).length + '）', selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.upd(p => { p.tcTab = k; return p; })}; }),
-      tcRows: (P.tcases || []).filter(c => c.kind === (P.tcTab || 'acceptance')).map(c => ({code: c.code, text: c.text})),
+      testCasesOn: ['cases','triage','fixed'].includes(P.review) && P.stage === 'test',
+      tcTabs: [['acceptance','受け入れテスト'],['smoke','スモークテスト'],['trace','トレーサビリティ']].map(([k, l]) => { const on = tcTab === k; return {label: k === 'trace' ? l : l + '（' + tcAll.filter(c => c.kind === k).length + '）', selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.upd(p => { p.tcTab = k; return p; })}; }),
+      tcPlainOn: P.review === 'cases' && tcTab !== 'trace', tcResultOn: P.review !== 'cases' && tcTab !== 'trace', traceOn: tcTab === 'trace',
+      reviewCases: P.review === 'cases',
+      tcRows: (P.tcases || []).filter(c => c.kind === tcTab).map(c => ({code: c.code, text: c.text})),
+      tcResRows: tcAll.filter(c => c.kind === tcTab).map(c => { const st = statusOf(c.code); const ri = TRIAGE.findIndex(t => t.id === c.code); const t = TRIAGE[ri];
+        return {code: c.code, text: c.text, st: ST_STYLE[st], why: t ? t.why : '', noAction: ri < 0, editable: ri >= 0 && P.review === 'triage', done: ri >= 0 && P.review === 'fixed',
+          res: ri >= 0 && triageRows[ri] > 0 ? {label:'修正しない（B-0' + (10 + ri) + '）', bg:'#EBECED', fg:'#464D53'} : {label:'修正済み', bg:'#E7F5E9', fg:'#237B31'},
+          choices: CHOICES.map((cl, ci) => { const on = ri >= 0 && triageRows[ri] === ci; return {label:cl, on: on ? 'true' : 'false', disabled: !!(t && t.locked) && ci !== 0,
+            bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
+            pick: () => this.upd(p => { p.triage = (p.triage || TRIAGE.map(x => x.ai)).slice(); p.triage[ri] = ci; return p; })}; })}; }),
+      traceRows: traceRows,
       runTests: () => this.run('テストの実行', ['テストの結果の集計'],
-        () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストを流した'); })),
-      triage: TRIAGE.map((t, ri) => ({id:t.id, text:t.text, why:t.why, editable: P.review === 'triage', done: P.review === 'fixed', result: triageRows[ri] > 0 ? '修正しない（B-0' + (10 + ri) + '）' : '修正済み', resBg: triageRows[ri] > 0 ? '#EBECED' : '#E7F5E9', resFg: triageRows[ri] > 0 ? '#464D53' : '#237B31',
-        choices: CHOICES.map((c, ci) => { const on = triageRows[ri] === ci; return {label:c, on: on ? 'true' : 'false', disabled: !!t.locked && ci !== 0,
-          bg: on ? '#298737' : '#FFFFFF', fg: on ? '#FFFFFF' : '#08121A', border: on ? '#298737' : '#B5B8BA',
-          pick: () => this.upd(p => { p.triage = (p.triage || TRIAGE.map(x => x.ai)).slice(); p.triage[ri] = ci; return p; })}; })})),
+        () => this.upd(p => { p.review = 'triage'; p.triage = TRIAGE.map(t => t.ai); return this.addHist(p, 'テストを流した'); }, {sumOpen: true})),
       confirmTriage: () => this.run('テストの結果の修正', ['「修正」を直しています','すべてのテストを流し直しています','受け入れ条件を 1 件ずつ確かめています','「修正しない」をバックログに記録しています'],
-        () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); })),
+        () => this.upd(p => { p.review = 'fixed'; const later = (p.triage || []).map((v, i) => v > 0 ? {id:'B-0' + (10 + i), text:TRIAGE[i].text} : null).filter(Boolean); p.backlog = p.backlog.concat(later); return this.addHist(p, 'テストの結果を直した'); }, {sumOpen: true})),
+      sumOpen: !!st.sumOpen, closeSum: () => this.setState({sumOpen: false}),
+      sumRows: [['acceptance','受け入れテスト'],['smoke','スモークテスト']].map(([k, l]) => { const xs = tcAll.filter(c => c.kind === k).map(c => statusOf(c.code)); return {kind: l, passed: xs.filter(x => x === 'passed').length, failed: xs.filter(x => x === 'failed').length, missing: xs.filter(x => x === 'missing').length}; }),
+      traceDlgOpen: !!st.traceOpen, openTrace: () => this.setState({traceOpen: true}), closeTrace: () => this.setState({traceOpen: false}),
       nextVersion: relVer,
       relVerEditable: vs === 5 && !P.rel.built[P.rel.tab], relVerFixed: !(vs === 5 && !P.rel.built[P.rel.tab]),
       setRelVer: (e) => this.upd(p => { p.relVer = e.target.value; return p; }),

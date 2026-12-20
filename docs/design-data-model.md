@@ -41,6 +41,7 @@ erDiagram
 | AI の処理 | `jobs` | `Job` | トランザクション | 読む・追加・更新 | 0 |
 | 処理の細かい内容 | `job_events` | `JobEvent` | トランザクション | 読む・追加 | 0 |
 | 指摘 | `findings` | `Finding` | トランザクション | 読む・追加・更新 | 6 |
+| テストケースの結果 | `test_results` | `TestResult` | トランザクション | 読む・追加・削除 | 0 |
 | リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
 | AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | プロバイダーごとに 1（最大 2。B-109） |
@@ -250,6 +251,22 @@ erDiagram
 | 対処 | `action` | 文字列 | 必須 | `fix`（修正）・`skip`（修正しない）。はじめは `fix` | fix |
 | 結果 | `result` | 文字列 | 任意 | 修正済み・修正しない（B-NNN）・修正できず（B-089 の前の「直しました」「修正しないことにしました（バックログに記録しました）」「直せませんでした」は、起動のときに書き換える） | 修正済み |
 | 記録した B 番号 | `backlogNo` | 文字列 | 任意 | `skip` のとき | B-004 |
+
+### テストケースの結果（test_results）
+
+テストを流すたびに、テストケースごとの結果を、通ったものも含めて 1 行ずつ持つ（BR-37。B-103）。いまのテストの回（`projects.testRound`）の行を表に出す。「修正する」の後の流し直しでは、同じ回の行を消して入れ直す。
+
+| 列名 | キー | 型 | 必須 | 制約 | 例 |
+|---|---|---|---|---|---|
+| 結果 ID | `id` | 整数 | 必須 | 主キー | 1 |
+| プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
+| 回 | `round` | 整数 | 必須 | `findings.round`（`kind: test`）と同じ回 | 1 |
+| 番号 | `code` | 文字列 | 必須 | AC-NN・ST-N・T-N（番号のない XML のテスト） | AC-01 |
+| 種類 | `kind` | 文字列 | 必須 | `acceptance`・`smoke`（AC で始まれば acceptance、ほかは smoke） | acceptance |
+| 確かめること | `text` | 文字列 | 必須 | 一覧の確かめること。一覧にないテストは XML のテストケースの名前、一覧にない受け入れ条件は PRD の文 | 貸出中の備品は貸し出せない |
+| 状態 | `status` | 文字列 | 必須 | `passed`（通過）・`failed`（通らない）・`missing`（テストなし） | failed |
+| 理由 | `why` | 文字列 | 任意 | `failed`・`missing` のとき | AC-01 が通りませんでした |
+| 一覧にある | `listed` | 真偽 | 必須 | `docs/テストケース.json` にあれば 1 | 1 |
 
 ### リリース（releases）
 
@@ -488,6 +505,19 @@ CREATE TABLE findings (
   CHECK (is_acceptance = 0 OR action = 'fix')
 );
 
+CREATE TABLE test_results (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  round INTEGER NOT NULL CHECK (round >= 1),
+  code TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('acceptance', 'smoke')),
+  text TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('passed', 'failed', 'missing')),
+  why TEXT,
+  listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1))
+);
+CREATE INDEX test_results_round ON test_results(project_id, round);
+
 CREATE TABLE releases (
   id INTEGER PRIMARY KEY,
   project_id INTEGER NOT NULL REFERENCES projects(id),
@@ -618,10 +648,14 @@ export interface DesignSystemInput { designSystem: DesignSystem; }
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
-export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜3。B-054）
+export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜4。B-054・B-102）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export type TestCaseKind = 'acceptance' | 'smoke';
 export interface TestCaseView { code: string; kind: TestCaseKind; text: string; } // 作業場所の docs/テストケース.json の 1 件（BR-38。B-090）
+export type TestStatus = 'passed' | 'failed' | 'missing';
+export interface TestResult { id: number; projectId: number; round: number; code: string; kind: TestCaseKind; text: string; status: TestStatus; why: string | null; listed: boolean; } // BR-37（B-103）
+export interface TestResultView extends TestResult { finding: FindingView | null; } // 通らない・テストなしの行の対処（同じ番号の指摘）
+export interface TraceRow { code: string; text: string; requirements: string[]; testCase: string | null; kind: TestCaseKind; status: TestStatus | 'notRun'; } // トレーサビリティマトリクスの 1 行（FR-123。B-103）
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }
@@ -653,7 +687,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 
 書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
 
-プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分けを消す。ECR のイメージと、名前を変えたデータのフォルダは消さない。
+プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`test_results`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分けを消す。ECR のイメージと、名前を変えたデータのフォルダは消さない。
 
 データベースのバックアップと戻し方・引き継ぎ:
 
