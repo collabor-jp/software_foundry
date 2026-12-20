@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, DeployTargetView, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTarget, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api, BASE } from '../api';
 import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
@@ -19,15 +19,15 @@ export function Admin({ tab }: { tab: string }) {
   );
 }
 
-// SC-14・SC-15・SC-21 設定（タブは 接続設定・利用者リスト・デプロイ先 の順。B-028・B-091）
+// SC-14・SC-15 設定（タブは 接続設定・利用者リスト の順。B-028。デプロイ先は B-108 でなくした）
 export function Settings({ tab }: { tab: string }) {
   const { navigate } = useApp();
-  const t = tab === 'users' || tab === 'deploy' ? tab : 'ai';
+  const t = tab === 'users' ? tab : 'ai';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
-      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }, { key: 'deploy', label: 'デプロイ先' }]} />
-      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'users' ? <Users /> : <DeployTargets />}</div>
+      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }]} />
+      <div className="mt-4">{t === 'ai' ? <AiSettings /> : <Users />}</div>
     </section>
   );
 }
@@ -235,63 +235,6 @@ function Users() {
           <p className="mb-0 text-[13px] text-sub">初めてログインしたときに、パスワードを変えてもらいます。</p>
         </Dialog>
       )}
-    </div>
-  );
-}
-
-// SC-21 デプロイ先：管理者が ALB の下のパスを登録する。業務担当者は 6. のリリースで選ぶ（FR-117・BR-39。B-091）
-const DEPLOY_PATH_RE = /^(\/[a-z0-9][a-z0-9-]*){1,5}\/?$/;
-function DeployTargets() {
-  const { fail } = useApp();
-  const [list, setList] = useState<DeployTargetView[]>([]);
-  const [name, setName] = useState('');
-  const [path, setPath] = useState('');
-  const [tried, setTried] = useState(false);
-  const [asking, setAsking] = useState<null | { kind: 'add' } | { kind: 'remove'; id: number }>(null);
-  const load = useCallback(() => { api.get<DeployTargetView[]>('/admin/deploy-targets').then(setList, fail); }, [fail]);
-  useEffect(load, [load]);
-  const p = path.trim();
-  const errs = { name: name.trim() && name.trim().length <= 50 ? '' : '名前を入れてください',
-    path: DEPLOY_PATH_RE.test(p) && p.length <= 100 && p !== '/factory' && !p.startsWith('/factory/') ? '' : '/ で始まる英小文字・数字・- のパスにしてください（/factory の下は使えません）' };
-
-  function ask() {
-    setTried(true);
-    if (!errs.name && !errs.path) setAsking({ kind: 'add' });
-  }
-  async function send(password: string) {
-    if (asking?.kind === 'remove') await api.delete(`/admin/deploy-targets/${asking.id}`, { password });
-    else {
-      await api.post('/admin/deploy-targets', { name: name.trim(), path: p, password });
-      setName(''); setPath(''); setTried(false);
-    }
-    setAsking(null);
-    load();
-  }
-
-  return (
-    <div>
-      <p className="mb-4 mt-0 text-sub">作ったアプリを公開できる、ALB の下のパスを登録します。業務担当者は、6. アプリ改善のリリースで、ここから選びます。ALB でこのパスをファクトリーに送る設定は、IT 部門が行います（/factory の下は使えません）。</p>
-      <div className="mb-4 overflow-auto rounded-xl border border-line bg-white">
-        <table data-testid="deploy-targets">
-          <thead><tr><th>名前</th><th>パス</th><th>使っているプロジェクト</th><th /></tr></thead>
-          <tbody>{list.map((t) => (
-            <tr key={t.id}><td>{t.name}</td><td>{t.path}/</td><td>{t.usedBy ?? '—'}</td>
-              <td className="text-right"><Button variant="secondary" onClick={() => setAsking({ kind: 'remove', id: t.id })} disabled={!!t.usedBy || !!asking}>削除</Button></td></tr>
-          ))}</tbody>
-        </table>
-      </div>
-      <Card>
-        <div className="flex items-start gap-4">
-          <label className="block flex-1"><span className="mb-1 block font-bold">名前<Req /></span>
-            <input type="text" name="targetName" className="w-full" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={tried && !!errs.name} />
-            {tried && errs.name && <span className="text-[13px] text-error">{errs.name}</span>}</label>
-          <label className="block flex-1"><span className="mb-1 block font-bold">パス<Req /></span>
-            <input type="text" name="targetPath" className="w-full" placeholder="/kashidashi" value={path} onChange={(e) => setPath(e.target.value)} aria-invalid={tried && !!errs.path} />
-            {tried && errs.path && <span className="text-[13px] text-error">{errs.path}</span>}</label>
-          <div className="pt-7"><Button onClick={ask} disabled={!!asking}>登録する</Button></div>
-        </div>
-      </Card>
-      {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={send} />}
     </div>
   );
 }

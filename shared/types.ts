@@ -108,12 +108,7 @@ export interface UserInput extends ReauthInput { loginId: string; name: string; 
 export type ReviewTarget = 'code' | 'security';
 export type ReviewRange = 'release' | 'improvement' | 'all';
 export interface ReviewInput { kinds?: ReviewTarget[]; range?: ReviewRange; }
-// BR-39 管理者が登録するデプロイ先（ALB の下のパス。B-091）
-export interface DeployTarget { id: number; name: string; path: string; createdAt: string; }
-export interface DeployTargetView extends DeployTarget { usedBy: string | null; } // usedBy: いま公開しているプロジェクトのアプリ名
-export interface DeployTargetInput extends ReauthInput { name: string; path: string; }
-export interface DeployOption { target: 'default' | number; label: string; url: string; current: boolean; available: boolean; } // 6. のリリースで選べる先
-export interface ReleaseInput { version?: string; target?: 'default' | number; } // version: 6. だけ（BR-16。B-093）
+export interface ReleaseInput { version?: string; } // version: 6. だけ（BR-16。B-093）
 
 // ===== 共通（エラーの本文） =====
 export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）

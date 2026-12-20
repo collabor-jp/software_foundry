@@ -150,7 +150,6 @@ api.post('/projects/:id/findings/apply', h((u, req) => store.applyFindings(u, id
 api.get('/projects/:id/releases', h((u, req) => store.releasesOf(u, id(req))));
 api.post('/projects/:id/releases', h((u, req) => store.createRelease(u, id(req), req.body ?? {})));
 api.post('/projects/:id/releases/skip', h((u, req) => store.skipRelease(u, id(req))));
-api.get('/projects/:id/deploy-targets', h((u, req) => store.deployOptions(u, id(req))));
 api.post('/projects/:id/releases/:releaseId/opened', h((u, req) => store.markOpened(u, id(req), id(req, 'releaseId')))); // BR-15
 api.put('/projects/:id/releases/:releaseId/check', h((u, req) => store.checkRelease(u, id(req), id(req, 'releaseId'), req.body ?? {})));
 
@@ -172,9 +171,6 @@ api.put('/admin/ai-settings/:target', h((u, req) => store.saveAiSetting(u, Strin
 api.post('/admin/ai-settings/:target/test', h((u, req) => store.testAiSetting(u, String(req.params.target), req.body ?? {}), { admin: true }));
 api.get('/admin/users', h(() => store.users(), { admin: true }));
 api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
-api.get('/admin/deploy-targets', h(() => store.deployTargets(), { admin: true }));
-api.post('/admin/deploy-targets', h((u, req) => store.createDeployTarget(u, req.body ?? {}), { admin: true, status: 201 }));
-api.delete('/admin/deploy-targets/:targetId', h((u, req) => store.deleteDeployTarget(u, Number(req.params.targetId), req.body?.password), { admin: true }));
 // FR-110 アプリのパス（B-039）
 
 api.use((_req, res) => res.status(404).json({ error: MSG.E06 }));

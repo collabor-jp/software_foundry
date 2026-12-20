@@ -189,12 +189,6 @@ CREATE TABLE IF NOT EXISTS findings (
   backlog_no TEXT,
   CHECK (is_acceptance = 0 OR action = 'fix')
 );
-CREATE TABLE IF NOT EXISTS deploy_targets (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  path TEXT NOT NULL UNIQUE, -- BR-39 ALB の下のパス（末尾の / なし。B-091）
-  created_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS ai_settings (
   target TEXT PRIMARY KEY CHECK (target = 'factory'), -- B-028 作ったアプリの中で使う AI は持たない（前に作ったデータベースの行は起動したときに消す）
   provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす
@@ -258,6 +252,7 @@ if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'public_name')) db.exec('ALTER TABLE projects ADD COLUMN public_name TEXT; ALTER TABLE projects ADD COLUMN public_path TEXT');
 // 公開する URL はファクトリーが決め、変えない（BR-34。B-097）。管理者が登録したアプリのパスと、転送している前のパス（B-061）をなくす
 db.exec('DROP TABLE IF EXISTS app_paths');
+db.exec('DROP TABLE IF EXISTS deploy_targets'); // B-108 デプロイ先をなくした
 if ((db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'previous_path')) db.exec('ALTER TABLE projects DROP COLUMN previous_path');
 if ((db.prepare('PRAGMA table_info(releases)').all() as { name: string }[]).some((x) => x.name === 'target')) {
   // improvements が releases を参照するので、作り直すあいだは外部キーの確かめを止める（トランザクションの外でしか変えられない）
@@ -301,7 +296,7 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings' | 'deploy_targets';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;

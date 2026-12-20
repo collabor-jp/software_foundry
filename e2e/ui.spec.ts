@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { AiSettingView, DeployTargetView, ProjectView, UserCreated } from '../shared/types';
+import type { AiSettingView, ProjectView, UserCreated } from '../shared/types';
 import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
@@ -943,41 +943,16 @@ test.describe('6. アプリ改善', () => {
     await expect(table.locator('tr[data-code="SR-1"]')).toBeVisible();
   });
 
-  test('AC-157・AC-158・AC-163 設定の「デプロイ先」で登録・削除でき、6. のリリースで版の番号とデプロイ先を選ぶと、その番号とパスで公開する', async ({ page }) => {
+  test('AC-163 6. のリリースで版の番号を変えると、その番号で公開する。デプロイ先は選べない（B-108）', async ({ page }) => {
     test.setTimeout(240_000);
-    const at = `/kashidashi-${Date.now().toString(36)}`;
-    // 管理者が画面で登録し、消す（BR-33 パスワードを入れ直す）
-    await loginPage(page, 'yamamoto');
-    await page.getByRole('button', { name: '設定', exact: true }).click();
-    await page.getByRole('tab', { name: 'デプロイ先' }).click();
-    await page.locator('input[name=targetName]').fill('消すデプロイ先');
-    await page.locator('input[name=targetPath]').fill('/factory/apps/x');
-    await page.getByRole('button', { name: '登録する' }).click();
-    await expect(page.getByText('/ で始まる英小文字・数字・- のパスにしてください（/factory の下は使えません）')).toBeVisible();
-    await page.locator('input[name=targetPath]').fill(`${at}-del`);
-    await page.getByRole('button', { name: '登録する' }).click();
-    await confirmPassword(page);
-    const row = page.getByTestId('deploy-targets').getByRole('row', { name: new RegExp(`${at}-del/`) });
-    await expect(row).toContainText('—');
-    await row.getByRole('button', { name: '削除' }).click();
-    await confirmPassword(page);
-    await expect(row).toHaveCount(0);
-    const admin = await login('yamamoto');
-    const t = await json<DeployTargetView>(await admin.post('api/admin/deploy-targets', { data: { name: '貸し出し管理', path: at, password: PASSWORD } }), 201);
-    // 業務担当者が 6. のリリースで選ぶ
-    await page.context().clearCookies();
     const { api, id } = await openAt(page, 6);
     const imp = await improve(api, id, 'B-001');
     await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
     await reviewAndTest(api, id, 0, 'release');
     await page.reload();
-    const before = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
-    const after = `http://localhost:${appPort(id)}${at}/`;
-    await expect(page.getByTestId('publish-url')).toHaveText(before);
-    await expect(page.getByTestId('moved-warning')).toHaveCount(0);
-    await page.getByLabel('デプロイ先').selectOption(String(t.id));
-    await expect(page.getByTestId('publish-url')).toHaveText(after);
-    await expect(page.getByTestId('moved-warning')).toHaveText(`前の URL（${before}）は開けなくなります`);
+    const url = `http://localhost:${appPort(id)}/factory/apps/${publicNameOf(id)}/`;
+    await expect(page.getByTestId('publish-url')).toHaveText(url);
+    await expect(page.getByLabel('デプロイ先')).toHaveCount(0);
     // B-093 版の番号は前の版より大きい vX.Y.Z だけ
     const version = page.locator('input[name=version]');
     await expect(version).toHaveValue('v1.1.0');
@@ -987,9 +962,8 @@ test.describe('6. アプリ改善', () => {
     await version.fill('v2.0.0');
     await page.getByRole('button', { name: 'デプロイする' }).click();
     await deployGone(page);
-    await expect(page.getByTestId('public-url')).toHaveText(after);
+    await expect(page.getByTestId('public-url')).toHaveText(url);
     await expect(page.getByText('版の番号 v2.0.0')).toBeVisible();
-    await expect(page.getByLabel('デプロイ先')).toHaveCount(0); // デプロイした後は変えられない
     await expect(version).toHaveCount(0);
   });
 
@@ -1325,7 +1299,7 @@ test('AC-94 管理者にだけ「管理画面」（利用状況・コンソー�
   await menu.getByRole('button', { name: '設定' }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト', 'デプロイ先']);
+  await expect(page.getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト']); // デプロイ先のタブはない（B-108）
   await expect(page.getByRole('tab', { name: '接続設定（AIプロバイダー）' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId(/^ai-card-/)).toHaveCount(1);
   await expect(page.getByTestId('ai-card-factory')).toBeVisible();
