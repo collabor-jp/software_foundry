@@ -2,7 +2,7 @@ import type {
   AiProvider, AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
+  ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -10,7 +10,7 @@ import { display, hoursBetween, nowIso, today } from './dates.js';
 import { bad, conflict, forbidden, notFound, rule, upstream } from './errors.js';
 import { checkDraft, readSheets, safeName, validate, type Upload } from './files.js';
 import { aiLines, counted, fileLine, startJob } from './jobs.js';
-import type { Progress } from './ai/types.js';
+import type { FindingDraft, Progress } from './ai/types.js';
 import { log, logError } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
@@ -100,7 +100,7 @@ function record(projectId: number, text: string): void {
   const p = data.findOne<Project>('projects', { id: projectId }) as Project;
   const sha = ws.commit(projectId, text);
   const snapshot = { step: p.step, stage: p.stage, checked: p.checked, density: p.density, designSystem: p.designSystem, protoVersion: p.protoVersion,
-    previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, testRound: p.testRound, testsCreated: p.testsCreated, testsChanged: p.testsChanged };
+    previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, reviewFixes: p.reviewFixes, reviewChoice: p.reviewChoice, testRound: p.testRound, testsCreated: p.testsCreated, testsChanged: p.testsChanged };
   const now = nowIso();
   data.insert('history', { projectId, at: now, step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
   data.update('projects', { id: projectId }, { updatedAt: now }); // 一覧の最終更新（FR-11。B-042）
@@ -153,6 +153,20 @@ function roundDone(p: Project, kind: 'review' | 'test'): boolean {
   const f = roundFindings(p, kind);
   return (kind === 'review' ? p.reviewRound : p.testRound) > 0 && f.every((x) => x.result !== null);
 }
+// BR-41 「次へ」を押せる: 指摘をすべて対処したか、一度でも修正ともう一度のレビューを終えた（指摘を残したまま進める。B-101）
+function reviewDone(p: Project): boolean {
+  return roundDone(p, 'review') || (p.reviewRound > 0 && p.reviewFixes > 0);
+}
+// もう一度のレビューの前の回の結果（直ったかどうかは、もう一度のレビューで決めた。BR-41）
+function reviewPrevious(p: Project): ProjectView['reviewPrevious'] {
+  if (!p.reviewRound || !p.reviewFixes) return null;
+  const prev = data.find<Finding>('findings', { projectId: p.id, kind: 'review' }).filter((f) => f.round < p.reviewRound);
+  const round = Math.max(0, ...prev.map((f) => f.round));
+  const list = prev.filter((f) => f.round === round);
+  const count = (r: (f: Finding) => boolean) => list.filter(r).length;
+  return { total: list.length, fixed: count((f) => f.result === '修正済み'), left: count((f) => f.result === '修正できず'), skipped: count((f) => f.action === 'skip') };
+}
+const RESET_REVIEW = { reviewRound: 0, reviewFixes: 0, reviewChoice: null } as const;
 function currentImprovement(p: Project): Improvement | undefined {
   return data.find<Improvement>('improvements', { projectId: p.id }, 'id DESC').find((i) => i.status === 'plan' || i.status === 'built');
 }
@@ -225,7 +239,8 @@ export function projectView(user: User, p: Project): ProjectView {
     previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `${BASE_PATH}/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publishUrl: publishUrlOf(p), refs: refsOf(p),
-    reviewDone: roundDone(p, 'review'), testDone: roundDone(p, 'test'),
+    reviewDone: reviewDone(p), testDone: roundDone(p, 'test'), reviewPrevious: reviewPrevious(p),
+    reviewLeft: roundFindings(p, 'review').filter((f) => f.result === '修正できず'), // BR-41 残したまま「次へ」を押した指摘（その回で「修正できず」になるのは、このときだけ）
     pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? [...checkErrors(p), ...autoErrors(p)] : [], aiReady: aiReady(),
     intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
     showIntro: p.ownerId === user.id && !p.introSeen.includes(p.step), // BR-31 読むだけで開いたときは自動で出さない
@@ -418,7 +433,7 @@ export function advance(user: User, id: number): ProjectView {
         endTime(id);
       } else endTime(id);
       startTime(id, 6);
-      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, reviewRound: 0, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false, previewOpened: false });
+      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, ...RESET_REVIEW, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false, previewOpened: false });
     } else {
       endTime(id);
       startTime(id, p.step + 1);
@@ -437,10 +452,14 @@ export function stage(user: User, id: number, next: string, auto = false): Proje
   if (next === 'review') {
     at(p, 5, [2]);
     if (!p.previewOpened && !auto) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-09
-    patch(p, { stage: 3, reviewRound: 0, testRound: 0, testsCreated: false, testsChanged: false });
+    patch(p, { stage: 3, ...RESET_REVIEW, testRound: 0, testsCreated: false, testsChanged: false });
   } else if (next === 'test') {
-    if (p.stage !== 3 || !roundDone(p, 'review')) throw rule(MSG.E23); // BR-10
-    patch(p, { stage: 4 });
+    if (p.stage !== 3 || !reviewDone(p)) throw rule(MSG.E23); // BR-10
+    // BR-41 残したまま進んだ指摘は「修正できず」にし、リリースの段階に出す
+    data.tx(() => {
+      for (const f of roundFindings(p, 'review').filter((x) => x.result === null)) data.update('findings', { id: f.id }, { result: '修正できず' });
+      patch(p, { stage: 4 });
+    });
   } else if (next === 'release') {
     if (p.stage !== 4 || !roundDone(p, 'test')) throw rule(MSG.E23);
     patch(p, { stage: 5 });
@@ -917,23 +936,33 @@ export function startReview(user: User, id: number, input: ReviewInput = {}): nu
   atStage(p, 3);
   if (p.reviewRound && !roundDone(p, 'review')) throw rule(MSG.E23, ['いまのレビューの指摘を先に対処してください']);
   const choice = reviewChoice(p, input);
-  const round = data.maxOf('findings', 'round', { projectId: id, kind: 'review' }) + 1;
   const line = REVIEW_LINE[(choice?.kinds ?? REVIEW_TARGETS).join(',')];
   return startJob({ projectId: id, kind: 'review', title: 'レビュー',
     lines: aiLines(line),
     run: async (progress) => {
-      // B-092 6. は、選んだ範囲の差分だけを、まだコミットしていない変更として AI に見せる（終わったら戻す）
-      const back = choice ? ws.showDiffFrom(id, reviewBase(p, choice.range)) : () => undefined;
-      let out;
-      try { out = await runAi(aiProject(p), choice ? { kind: 'review', ...choice } : { kind: 'review' }, progress, line); } finally { back(); }
+      const found = await reviewOnce(p, choice, progress, line);
       data.tx(() => {
-        for (const f of out.findings ?? []) data.insert('findings', { projectId: id, round, kind: 'review', code: f.code, text: f.text, why: f.why, isAcceptance: false, action: 'fix' });
-        patch(p, { reviewRound: round });
+        insertReview(id, found);
+        patch(p, { reviewFixes: 0, reviewChoice: choice }); // BR-41 もう一度のレビューも、同じ対象・範囲で行う
       });
-      record(id, `レビューをしました（指摘 ${(out.findings ?? []).length} 件）`);
+      record(id, `レビューをしました（指摘 ${found.length} 件）`);
       return {};
     } });
 }
+// 1 回のレビュー。6. は、選んだ範囲の差分だけを、まだコミットしていない変更として AI に見せる（終わったら戻す。B-092）
+async function reviewOnce(p: Project, choice: ReviewChoice | null, progress: Progress, line: string, previous?: { code: string; text: string }[]): Promise<FindingDraft[]> {
+  const back = choice ? ws.showDiffFrom(p.id, reviewBase(p, choice.range)) : () => undefined;
+  try {
+    return (await runAi(aiProject(p), { kind: 'review', ...(choice ?? {}), ...(previous ? { previous } : {}) }, progress, line)).findings ?? [];
+  } finally { back(); }
+}
+// レビューの指摘を新しい回として入れ、いまの回にする
+function insertReview(projectId: number, found: FindingDraft[]): void {
+  const round = data.maxOf('findings', 'round', { projectId, kind: 'review' }) + 1;
+  for (const f of found) data.insert('findings', { projectId, round, kind: 'review', code: f.code, text: f.text, why: f.why, isAcceptance: false, action: 'fix' });
+  data.update('projects', { id: projectId }, { reviewRound: round });
+}
+const RE_REVIEW_LINE = 'もう一度のレビュー';
 // BR-12 6. のレビューは、始める前ならスキップしてテストに進める。テストと 5. のレビューは省けない（B-095）
 export function skipReview(user: User, id: number): ProjectView {
   const p = own(user, id);
@@ -1102,22 +1131,30 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
     chosen.set(f.id, a.action);
   }
   return startJob({ projectId: id, kind: 'fix', title: kind === 'review' ? 'レビューの指摘の修正' : 'テストの結果の修正',
-    lines: [...aiLines('指摘のあったコードの修正'), ...(kind === 'test' ? [counted(TEST_RUN)] : [])],
+    lines: [...aiLines('指摘のあったコードの修正'), ...(kind === 'test' ? [counted(TEST_RUN)] : aiLines(RE_REVIEW_LINE))],
     run: async (progress) => {
       const fixes = open.filter((f) => chosen.get(f.id) === 'fix');
-      const out = await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress, '指摘のあったコードの修正');
-      // レビューの指摘は AI の結果で（normalize で確かめた。BR-29）、テストの結果は流し直したテストで決める（BR-37）
-      const failing = new Set(kind === 'review' ? out.failing! : (await testedFindings(p, progress)).map((f) => codeKey(f.code)));
-      const key = kind === 'review' ? (c: string) => c : codeKey;
+      await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress, '指摘のあったコードの修正');
+      // レビューの指摘はもう一度のレビューで（BR-41。B-101）、テストの結果は流し直したテストで決める（BR-37）。番号の 0 の付け方の違いは同じとみなす
+      const again = kind === 'review' ? await reviewOnce(p, p.reviewChoice, progress, RE_REVIEW_LINE, open.map((f) => ({ code: f.code, text: f.text }))) : [];
+      const failing = new Set((kind === 'review' ? again : await testedFindings(p, progress)).map((f) => codeKey(f.code)));
+      const skipped = new Set(open.filter((f) => chosen.get(f.id) === 'skip').map((f) => codeKey(f.code)));
       for (const f of open) {
         if (chosen.get(f.id) === 'skip') {
           const no = nextBacklogNo(id);
           ws.addBacklog(id, no, `${f.code} ${f.text}（${kind === 'review' ? 'レビュー' : 'テスト'}で修正しないことにした）`);
           data.update('findings', { id: f.id }, { action: 'skip', result: `修正しない（${no}）`, backlogNo: no });
-        } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(key(f.code)) ? '修正できず' : '修正済み' });
+        } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(codeKey(f.code)) ? '修正できず' : '修正済み' });
       }
-      if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(key(f.code))).length }); // BR-13
-      record(id, `${kind === 'review' ? 'レビューの指摘' : 'テストの結果'}を対処しました`);
+      if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(codeKey(f.code))).length }); // BR-13
+      if (kind === 'review') {
+        // BR-41 もう一度のレビューの指摘を新しい回にする。「修正しない」にした指摘はバックログに記録したので、表に出し直さない
+        const left = again.filter((f) => !skipped.has(codeKey(f.code)));
+        data.tx(() => { insertReview(id, left); patch(p, { reviewFixes: p.reviewFixes + 1 }); });
+        record(id, `レビューの指摘を対処し、もう一度レビューしました（指摘 ${left.length} 件）`);
+        return {};
+      }
+      record(id, 'テストの結果を対処しました');
       return {}; // 通らない受け入れ条件の注意は、リリースの段階の画面に出す（BR-13。B-042）
     } });
 }
@@ -1288,7 +1325,7 @@ export function nextImprovement(user: User, id: number, impId: number, next: str
   if (!i.checked) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
   data.tx(() => {
     data.update('improvements', { id: i.id }, { next });
-    if (next === 'review') patch(p, { stage: 3, reviewRound: 0, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false });
+    if (next === 'review') patch(p, { stage: 3, ...RESET_REVIEW, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false });
     else {
       data.update('improvements', { id: i.id }, { status: 'pending' });
       endTime(id, { step: 6 });

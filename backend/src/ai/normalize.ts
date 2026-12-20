@@ -48,7 +48,6 @@ export function normalize(task: AiTask, raw: unknown): AiOutput {
     }).filter((x): x is FindingDraft => !!x);
     notes.push(`findings ${out.findings.length} 件（捨てた ${src.length - out.findings.length}）`);
   }
-  if (r.failing !== undefined) { out.failing = strs(r.failing); notes.push(`failing ${out.failing.length} 件`); }
   if (typeof r.full === 'string') { out.full = r.full; notes.push(`full ${r.full.length} 文字`); }
   if (typeof r.planFull === 'string') { out.planFull = r.planFull; notes.push(`planFull ${r.planFull.length} 文字`); }
   log(`AI の結果 kind=${task.kind}: ${notes.join('・') || '項目なし'}`, 'ai');
@@ -71,6 +70,5 @@ const REQUIRED: Partial<Record<AiTask['kind'], [keyof AiOutput, boolean][]>> = {
   proposal: [['changes', true], ['full', true]],
   sectionFix: [['full', true]],
   review: [['findings', false]],
-  fix: [['failing', false]], // レビューの指摘を直すときだけ（テストの結果は JUnit XML で決める。BR-37）
   improvePlan: [['planFull', true]],
 };

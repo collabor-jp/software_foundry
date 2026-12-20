@@ -18,9 +18,10 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときにファクトリーが決め、変えない。BR-34。B-039・B-097）
-  reviewRound: number; reviewSkipped: boolean; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
+  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（FR-113・FR-114。B-058）
 }
+export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
 export interface AutoInputs { density: Density; } // 事前設定（B-097）
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
@@ -53,7 +54,8 @@ export interface ProjectView extends Project {
   ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs; // publishUrl: 公開する URL（BR-34。B-097）
-  reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
+  reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean; // reviewDone: 「次へ」を押せる（指摘をすべて対処したか、一度でも修正ともう一度のレビューを終えた。BR-41）
+  reviewPrevious: { total: number; fixed: number; left: number; skipped: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }

@@ -40,7 +40,7 @@ const fake = async (api: APIRequestContext, data: Record<string, unknown>) => js
 test.describe('自動モード', () => {
   test.afterEach(async () => {
     const api = await login('sato');
-    await fake(api, { specsQuestions: 0, failingAfterFix: 0, fail: null, delayMs: 0 });
+    await fake(api, { specsQuestions: 0, failingAfterFix: 0, fail: null, delayMs: 0, reviewLeft: [] });
   });
 
   test('AC-139 自動モードでは段階「事前設定」に密度だけが出る。誤りは「次のステップへ進む →」で断られ、直すと通る。手動では段階「事前設定」は出ない', async () => {
@@ -138,6 +138,23 @@ test.describe('自動モード', () => {
     await json(await api.post(`api/projects/${id}/releases/${rel?.id}/opened`));
     await json(await api.put(`api/projects/${id}/releases/${rel?.id}/check`, { data: { checked: true } }));
     expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
+  });
+
+  test('AC-172 修正ともう一度のレビューを 3 回繰り返しても指摘が残ると、レビューの段階で止まり、手で選べる', async () => {
+    test.setTimeout(300_000);
+    const api = await login('sato');
+    await fake(api, { reviewLeft: ['SR-1'] });
+    const id = await autoProject(api);
+    await startAuto(api, id);
+    await untilAuto(api, id, 'waiting');
+    await answerAll(api, id, 'interview');
+    const p = await untilAuto(api, id, 'stopped', 'done');
+    expect(p.autoStatus).toBe('stopped');
+    expect(p.autoReason).toBe('レビューの指摘を 3 回直しても残っています。表を確かめて「修正する」か「次へ」を押してください');
+    expect([p.step, p.stage, p.reviewFixes, p.reviewDone]).toEqual([5, 3, 3, true]);
+    // 手で「次へ」を選べる（BR-41）
+    await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'test' } }));
+    expect((await project(api, id)).reviewLeft.map((f) => f.code)).toEqual(['SR-1']);
   });
 
   test('AC-142 止めると、いまの処理が終わった後に止まり、手で続けられる', async () => {

@@ -793,8 +793,10 @@ test.describe('5. アプリ作成', () => {
     await table.locator('tr[data-code="CR-5"]').getByRole('radio', { name: '修正しない' }).click();
     await page.getByRole('button', { name: '修正する' }).click();
     await modalGone(page);
-    await expect(table.locator('tr[data-code="SR-1"]').getByTestId('result-pill')).toHaveText('修正済み');
-    await expect(table.locator('tr[data-code="CR-5"]').getByTestId('result-pill')).toHaveText(/^修正しない（B-\d+）$/);
+    // BR-41 もう一度のレビューに指摘がなければ、前の回の結果の 1 行と「次へ」だけ（B-101）
+    await expect(page.getByTestId('review-previous')).toHaveText('もう一度レビューしました。前の回の指摘 3 件のうち、直ったもの 2 件・残ったもの 0 件・修正しないもの 1 件です。');
+    await expect(page.getByText('指摘はありませんでした。')).toBeVisible();
+    await expect(page.getByRole('button', { name: '修正する' })).toHaveCount(0);
     await page.getByRole('button', { name: '次へ' }).click();
     const fixed = page.getByTestId('quadrants').getByRole('checkbox', { checked: true });
     await expect(fixed).toHaveCount(2);
@@ -811,6 +813,30 @@ test.describe('5. アプリ作成', () => {
     await modalGone(page);
     await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3);
     await expect(page.getByTestId('findings-test').locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+  });
+
+  test('AC-171 指摘を残したまま「次へ」を押すと「修正できず」になり、リリースの段階に残した指摘が出る', async ({ page }) => {
+    const { api, id } = await openAt(page, 'review');
+    await page.getByRole('button', { name: 'レビューを始める' }).click();
+    await modalGone(page);
+    await json(await api.post('api/test/fake', { data: { reviewLeft: ['CR-2'] } }));
+    try {
+      await page.getByRole('button', { name: '修正する' }).click();
+      await expect(page.getByTestId('review-previous')).toContainText('直ったもの 2 件・残ったもの 1 件', { timeout: 20_000 }); // もう一度のレビューが終わるまで、偽の AI の設定を戻さない
+      await modalGone(page);
+    } finally {
+      await json(await api.post('api/test/fake', { data: { reviewLeft: [] } }));
+    }
+    await expect(page.getByTestId('findings-review').locator('tbody tr')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: '修正する' })).toBeVisible();
+    await page.getByRole('button', { name: '次へ' }).click();
+    await expect(page.getByRole('button', { name: 'テストの作成' })).toBeVisible();
+    const left = (await project(api, id)).reviewLeft;
+    expect(left.map((f) => [f.code, f.result])).toEqual([['CR-2', '修正できず']]);
+    await reviewAndTest(api, id, 0, 'release');
+    await page.reload();
+    await expect(page.getByTestId('review-left')).toContainText('残したままのレビューの指摘が 1 件あります');
+    await expect(page.getByTestId('review-left')).toContainText('CR-2 同じ日付の計算が 2 か所にある');
   });
 
   test('AC-153 指摘の表が枠より長いとき、見出しは枠の上端に、「修正する」の帯は枠の下端に見えたまま', async ({ page }) => {

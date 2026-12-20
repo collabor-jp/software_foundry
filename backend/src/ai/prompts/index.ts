@@ -51,7 +51,7 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
   test: `タスクの tests のテストを作って流す。アプリは直さない。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}`,
   testSync: `docs/テストケース.json は、業務担当者が直したテストケースの一覧。テストのコードを、この一覧に合わせて足す・直す・消す。一覧とアプリは直さない。\n# テストの決まり\n${TEST_RESULTS}`,
-  fix: `タスクの findings を直す。scope が review なら、直せなかった指摘の番号を failing で返す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）`,
+  fix: `タスクの findings を直す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）`,
   improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
 };
 
@@ -59,6 +59,9 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
 // B-092 6. のレビュー。選んだ対象のコマンドを先に流し（まだコミットしていない変更が、選んだ範囲の差分）、その結果を指摘にまとめさせる
 export const reviewCommands = (kinds: ('code' | 'security')[]): string[] => [...(kinds.includes('security') ? ['/security-review'] : []), ...(kinds.includes('code') ? ['/code-review'] : [])];
 const REVIEW_SUMMARY = 'ここまでに流したレビューのコマンド（/security-review・/code-review）の結果を、指摘にまとめる。番号は、コードのレビューの指摘が CR-n、セキュリティのレビューの指摘が SR-n。タスクの kinds にない対象の指摘は入れない。セキュリティのレビューを流したときは、作ったアプリが自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも確かめる。指摘がなければ findings は空にする。ファイルは直さない。';
+
+// BR-41 もう一度のレビュー。前の回の指摘と同じ番号で返させ、直ったかどうかを番号で突き合わせる（B-101）
+const RE_REVIEW = '\nこれは指摘を直した後の、もう一度のレビュー。タスクの previous は前の回の指摘。まだ直っていない問題は previous と同じ番号で返し、新しい問題は previous にない番号で返す。直った問題は返さない。';
 
 // 結果の JSON の形。AI にはこの形のとおりに返すよう指示する（ai/normalize.ts で確かめる）
 const Q = '{"questions":[{"category":"業務の流れ|業務ルール|初版の範囲|使う人と場面","text":"質問の文","options":["選択肢1","選択肢2","選択肢3"]}]}';
@@ -73,13 +76,12 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
   proposal: '{"changes":[{"where":"場所","before":"直す前","after":"直した後"}],"full":"直した後の節の全文"}',
   sectionFix: '{"full":"直した後の節の全文"}',
   review: FINDINGS,
-  fix: '{"failing":["AC-1"]}',
   improvePlan: '{"planFull":"計画の全文（Markdown）"}',
 };
 
 // 業務データとアプリ原案の中身も、そのまま渡す（BR-24。管理画面で設定した AI サービスにだけ送る）
 export async function buildPrompt(project: AiProject, task: AiTask): Promise<string> {
-  const parts = [FACTORY_RULES, `# 指示\n${task.kind === 'review' && task.kinds ? REVIEW_SUMMARY : INSTRUCTIONS[task.kind]}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
+  const parts = [FACTORY_RULES, `# 指示\n${task.kind === 'review' && task.kinds ? REVIEW_SUMMARY : INSTRUCTIONS[task.kind]}${task.kind === 'review' && task.previous ? RE_REVIEW : ''}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
   for (const f of ws.list(project.id, 'docs/アプリ原案')) {
     const buf = ws.readBuffer(project.id, `docs/アプリ原案/${f}`);
     if (buf) parts.push(`# アプリ原案 ${f}\n${await draftAsText(f, buf).catch(() => '')}`);

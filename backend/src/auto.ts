@@ -1,4 +1,4 @@
-import type { Job, Project, ProjectView, Question, User } from '../../shared/types.js';
+import type { Finding, Job, Project, ProjectView, Question, User } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, DEFAULT_DESIGN_SYSTEM, SMOKE_TEST } from './config.js';
 import * as data from './db.js';
 import { forbidden, rule } from './errors.js';
@@ -15,7 +15,9 @@ const REASON = {
   asked: '止めるように頼まれました',
   failing: '通らない受け入れ条件が残っています。下の一覧を確かめてから「デプロイする」を押してください', // BR-13 デプロイの前で止める
   restarted: 'バックエンドが再起動しました',
+  reviewLeft: 'レビューの指摘を 3 回直しても残っています。表を確かめて「修正する」か「次へ」を押してください', // BR-41
 };
+const MAX_REVIEW_FIXES = 3; // BR-41 修正ともう一度のレビューを繰り返す回数の上限（B-101）
 const MAX_MOVES = 12; // すぐ終わる操作を続けて行う回数の上限（決められないまま回り続けないため）
 
 type Move = 'job' | 'wait' | 'done' | 'again';
@@ -64,7 +66,11 @@ function move(owner: User, id: number): Move {
         case 2: store.stage(owner, id, 'review', true); return 'again';
         case 3:
           if (!p.reviewRound) { store.startReview(owner, id); return 'job'; }
-          if (!v.reviewDone) { store.applyFindings(owner, id, 'review', []); return 'job'; } // BR-11 対処はすべて「修正」
+          if (data.find<Finding>('findings', { projectId: id, kind: 'review', round: p.reviewRound }).some((f) => f.result === null)) {
+            if (p.reviewFixes >= MAX_REVIEW_FIXES) throw new Error(REASON.reviewLeft); // BR-41 3 回直しても残れば、業務担当者に渡す
+            store.applyFindings(owner, id, 'review', []); // BR-11 対処はすべて「修正」
+            return 'job';
+          }
           store.stage(owner, id, 'test'); return 'again';
         case 4:
           if (!p.testsCreated) { store.startTests(owner, id, [ACCEPTANCE_TEST, SMOKE_TEST], false); return 'job'; }

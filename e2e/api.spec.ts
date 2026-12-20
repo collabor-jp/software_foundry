@@ -148,6 +148,56 @@ test('AC-10 通らない受け入れ条件は対処を変えられない。「�
   expect(done2.find((x) => x.id === ut.id)?.backlogNo).toBe(added.no);
 });
 
+// ===== B-101 修正の後のもう一度のレビュー（BR-41） =====
+const reviewRows = async (api: Awaited<ReturnType<typeof login>>, id: number) => (await json<FindingView[]>(await api.get(`api/projects/${id}/findings`))).filter((x) => x.kind === 'review');
+async function fixWithLeft(api: Awaited<ReturnType<typeof login>>, id: number, left: string[], actions: { id: number; action: string }[] = []) {
+  await json(await api.post('api/test/fake', { data: { reviewLeft: left } }));
+  try {
+    await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'review', actions } }));
+  } finally {
+    await json(await api.post('api/test/fake', { data: { reviewLeft: [] } }));
+  }
+}
+
+test('AC-169 修正の後にもう一度レビューし、前の回の結果はもう一度のレビューで決まる。残れば「修正する」「次へ」の両方', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'review');
+  await done(api, await api.post(`api/projects/${id}/review`));
+  const first = await reviewRows(api, id);
+  expect(first.map((f) => f.code)).toEqual(['SR-1', 'CR-2', 'CR-5']);
+  expect((await project(api, id)).reviewDone).toBe(false);
+  // SR-1 が残り、CR-5 は「修正しない」
+  await api.delete('api/test/fake/calls');
+  await fixWithLeft(api, id, ['SR-1'], [{ id: first.find((f) => f.code === 'CR-5')!.id, action: 'skip' }]);
+  const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; prompt: string }[];
+  expect(calls.map((c) => c.kind)).toEqual(['fix', 'review']); // 1 つの処理の中で、直してからもう一度レビューする
+  expect(calls[1].prompt).toContain('"previous":[{"code":"SR-1"');
+  const second = await reviewRows(api, id);
+  expect(second.map((f) => [f.code, f.text, f.result, f.editable])).toEqual([['SR-1', '取り込むファイルの大きさに上限がない', null, true]]);
+  expect(second[0].round).toBeGreaterThan(first[0].round);
+  const p = await project(api, id);
+  expect(p.reviewPrevious).toEqual({ total: 3, fixed: 1, left: 1, skipped: 1 }); // 修正した AI の申告ではなく、もう一度のレビューで決める
+  expect(p.reviewDone).toBe(true); // 残したまま「次へ」も押せる
+  // もう一度直すと指摘がなくなり、「次へ」だけになる
+  await fixWithLeft(api, id, []);
+  expect(await reviewRows(api, id)).toEqual([]);
+  const p2 = await project(api, id);
+  expect(p2.reviewPrevious).toEqual({ total: 1, fixed: 1, left: 0, skipped: 0 });
+  expect(p2.reviewDone).toBe(true);
+  expect((await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } })).status()).toBe(422);
+  await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'test' } }));
+  expect((await project(api, id)).reviewLeft).toEqual([]);
+});
+
+test('AC-170 前の回の CR-2 が、もう一度のレビューで CR-02 として出ると「修正できず」', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'review');
+  await done(api, await api.post(`api/projects/${id}/review`));
+  await fixWithLeft(api, id, ['CR-02']);
+  expect((await reviewRows(api, id)).map((f) => [f.code, f.text])).toEqual([['CR-02', '同じ日付の計算が 2 か所にある']]);
+  expect((await project(api, id)).reviewPrevious).toEqual({ total: 3, fixed: 2, left: 1, skipped: 0 });
+});
+
 // ===== B-040 テストの結果は、流したテストの JUnit XML で決める（BR-37） =====
 const TESTS = { tests: ['受け入れテスト（いつも含める）', 'スモークテスト'], limited: false };
 const testRows = (f: FindingView[]) => f.filter((x) => x.kind === 'test').map((x) => [x.code, x.text, x.isAcceptance, x.result]);
@@ -1036,13 +1086,13 @@ test('AC-99 AI の結果に要る項目がないと、決まった値で補わ�
   const items = await json<ReviewItemView[]>(await api.get(`api/projects/${p4}/reviews/specs`));
   await failsWithMissing(api, 'proposal', api.post(`api/projects/${p4}/reviews/specs/1/proposals`, { data: { text: '返却の延長も入れる' } }), 'changes・full');
   expect(await json<ReviewItemView[]>(await api.get(`api/projects/${p4}/reviews/specs`))).toEqual(items);
-  // レビュー（指摘 0 件の「問題なし」にしない）と、指摘を直す（すべて「直しました」にしない）
+  // レビュー（指摘 0 件の「問題なし」にしない）と、指摘を直す（もう一度のレビューが項目を欠いても、すべて「修正済み」にしない。BR-41）
   const pr = await driveTo(api, 'review');
   await failsWithMissing(api, 'review', api.post(`api/projects/${pr}/review`), 'findings');
   expect(await json<FindingView[]>(await api.get(`api/projects/${pr}/findings`))).toEqual([]);
   await done(api, await api.post(`api/projects/${pr}/review`));
   const before = await json<FindingView[]>(await api.get(`api/projects/${pr}/findings`));
-  await failsWithMissing(api, 'fix', api.post(`api/projects/${pr}/findings/apply`, { data: { kind: 'review', actions: [] } }), 'failing');
+  await failsWithMissing(api, 'review', api.post(`api/projects/${pr}/findings/apply`, { data: { kind: 'review', actions: [] } }), 'findings');
   expect(await json<FindingView[]>(await api.get(`api/projects/${pr}/findings`))).toEqual(before);
   expect((await project(api, pr)).stage).toBe(3);
   // 改善の計画（空の計画にしない）

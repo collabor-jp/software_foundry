@@ -21,11 +21,12 @@ function ResultPill({ f }: { f: FindingView }) {
 }
 
 // 指摘の表（番号・内容・理由・対処）。レビューとテストで共通
-function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }: StepProps & { kind: FindingKind; list: FindingView[]; load: () => Promise<void>; done: boolean; nextLabel: string; onNext: () => void }) {
+function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext, note }: StepProps & { kind: FindingKind; list: FindingView[]; load: () => Promise<void>; done: boolean; nextLabel: string; onNext: () => void; note?: string }) {
   const { run } = useApp();
   const [actions, setActions] = useState<Record<number, FindingAction>>({});
   const [busy, setBusy] = useState(false);
   const choose = (f: FindingView) => actions[f.id] ?? f.action;
+  const open = list.some((f) => f.result === null);
 
   async function apply() {
     setBusy(true);
@@ -39,6 +40,7 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }:
 
   return (
     <div>
+      {note && <p className="mb-3 mt-0 text-[13px] text-sub" data-testid="review-previous">{note}</p>}
       {list.length === 0 ? <Empty>指摘はありませんでした。</Empty> : (
         <table data-testid={`findings-${kind}`}>
           <thead><tr>{kind === 'review' && <th className="w-44">分類</th>}<th className="w-20">番号</th><th>内容</th><th>理由</th><th className="w-64">対処</th></tr></thead>
@@ -68,8 +70,10 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext }:
           </tbody>
         </table>
       )}
-      <div className="foot flex justify-end">
-        {done ? <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button> : <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
+      <div className="foot flex justify-end gap-2">
+        {/* BR-41 もう一度のレビューで指摘が残れば、もう一度「修正する」か、残したまま「次へ」を選べる（B-101） */}
+        {open && <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
+        {done && <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button>}
       </div>
     </div>
   );
@@ -81,6 +85,7 @@ export function ReviewStage({ p, reload }: StepProps) {
   const { list, load } = useFindings(p, 'review');
   const [busy, setBusy] = useState(false);
   const started = p.reviewRound > 0;
+  const prev = p.reviewPrevious;
   // BR-12 6. は対象を 1 つ以上と、差分の範囲を選ぶ。5. はいつもすべて（B-092）
   const canPick = p.step === 6;
   const [kinds, setKinds] = useState<ReviewTarget[]>(['code', 'security']);
@@ -139,7 +144,7 @@ export function ReviewStage({ p, reload }: StepProps) {
           <p className="my-0">コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。</p>
         </Dialog>
       )}
-      {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} />}
+      {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} note={prev ? `もう一度レビューしました。前の回の指摘 ${prev.total} 件のうち、直ったもの ${prev.fixed} 件・残ったもの ${prev.left} 件・修正しないもの ${prev.skipped} 件です。` : undefined} />}
     </div>
   );
 }

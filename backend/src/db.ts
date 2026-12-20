@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS projects (
   tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)),
   tests_changed INTEGER NOT NULL DEFAULT 0 CHECK (tests_changed IN (0, 1)),
   review_skipped INTEGER NOT NULL DEFAULT 0 CHECK (review_skipped IN (0, 1)), -- B-095 6. でレビューをスキップした
+  review_fixes INTEGER NOT NULL DEFAULT 0 CHECK (review_fixes >= 0), -- B-101 いまのレビューの段階で、修正ともう一度のレビューを終えた回数
+  review_choice TEXT, -- B-101 6. で選んだレビューの対象と範囲（もう一度のレビューで使う）
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   archived_at TEXT,
@@ -232,6 +234,7 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 }
 // いまの作業の列を足す（B-031）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'review_skipped')) db.exec('ALTER TABLE projects ADD COLUMN review_skipped INTEGER NOT NULL DEFAULT 0 CHECK (review_skipped IN (0, 1))'); // B-095
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'review_fixes')) db.exec('ALTER TABLE projects ADD COLUMN review_fixes INTEGER NOT NULL DEFAULT 0 CHECK (review_fixes >= 0); ALTER TABLE projects ADD COLUMN review_choice TEXT'); // B-101
 if (!(db.prepare('PRAGMA table_info(improvements)').all() as { name: string }[]).some((x) => x.name === 'base_sha')) db.exec('ALTER TABLE improvements ADD COLUMN base_sha TEXT'); // B-092
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 // 処理数の列を足す（B-046）
@@ -304,7 +307,7 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
-const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models']);
+const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice']);
 const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'testsCreated', 'testsChanged', 'reviewSkipped', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
