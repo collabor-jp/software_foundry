@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { JobView, Me, Phase } from '../../../shared/types';
 import { ApiError } from '../api';
 import { PHASE_CLASS } from '../format';
@@ -16,6 +17,20 @@ export interface AppCtx {
 export const Ctx = createContext<AppCtx | null>(null);
 // 生成 AI の接続が確認できていないあいだは、AI を使う操作のボタン（ai）を押せなくする（FR-09）
 export const AiBlocked = createContext(false);
+
+// B-125 ボタンの帯（中身の枠の下端）。ステップの画面は <Foot> で帯に部品を出す。読むだけで開いたときは押せなくする
+export const FootSlot = createContext<{ el: HTMLElement | null; readOnly: boolean }>({ el: null, readOnly: false });
+export function Foot({ left, children }: { left?: ReactNode; children?: ReactNode }) {
+  const { el, readOnly } = useContext(FootSlot);
+  if (!el) return null;
+  return createPortal(
+    <fieldset disabled={readOnly} className="m-0 contents border-0 p-0">
+      <div className="flex flex-1 items-center gap-3">{left}</div>
+      {children}
+    </fieldset>,
+    el,
+  );
+}
 export const useApp = () => useContext(Ctx) as AppCtx;
 
 type Variant = 'primary' | 'secondary' | 'gray' | 'danger';
@@ -137,11 +152,10 @@ export function JobModal({ job, title, onClose }: { job: JobView | null; title: 
   return (
     <Dialog title={job?.title ?? title} width={560}>
       <JobProgress job={job}>
-        {!!job && job.status !== 'running' && (
-          <div className="flex w-full justify-end">
-            <Button onClick={onClose}>OK</Button>
-          </div>
-        )}
+        {/* B-125 「OK」の場所を処理中から空けておき、終わってもモーダルの大きさを変えない（AC-181） */}
+        <div className={`flex w-full justify-end ${!!job && job.status !== 'running' ? '' : 'invisible'}`} data-testid="job-ok">
+          <Button onClick={onClose} disabled={!job || job.status === 'running'}>OK</Button>
+        </div>
       </JobProgress>
     </Dialog>
   );
@@ -178,6 +192,8 @@ export function JobProgress({ job, children }: { job: JobView | null; children?:
               {l.state === 'now' && job?.activity && <div className="ml-[18px] truncate text-[12px] font-normal text-sub" data-testid="job-activity">{job.activity}</div>}
             </li>
           ))}
+          {/* B-125 対象の行が出ていないときも、その高さを空けておく */}
+          {!((job?.lines ?? []).some((l) => l.state === 'now') && job?.activity) ? <li aria-hidden="true" className="invisible -mt-1 ml-[18px] text-[12px]">&nbsp;</li> : null}
         </ul>
         {job?.status === 'failed' && <div className="w-full text-[13px] text-error" data-testid="job-error">{job.error ?? 'AI の処理が途中で止まりました。もう一度お試しください。'}</div>}
         {children}

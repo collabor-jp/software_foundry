@@ -96,13 +96,13 @@ test.describe('自動モード', () => {
     await expect(page.getByTestId('auto-notice')).toContainText('質問に答えると、自動で続きます');
     for (let i = 0; i < 3; i++) {
       await q.getByRole('button').first().click();
-      await q.getByRole('button', { name: '次へ' }).click();
+      await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
     }
     // 4. の足りない業務の判断の質問まで自動で進む
     await expect(page.getByTestId('auto-modal')).toBeVisible();
     await expect(page.getByText('要件定義書・設計書を作るのに足りない業務の判断があります')).toBeVisible({ timeout: 120_000 });
     await q.getByRole('button').first().click();
-    await q.getByRole('button', { name: '次へ' }).click();
+    await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
     // 5. のリリースの段階で、デプロイして公開した URL が出るまで自動で進む
     await expect(page.getByTestId('public-url')).toBeVisible({ timeout: 240_000 });
     await expect(page.getByTestId('auto-modal')).toHaveCount(0);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FindingAction, FindingKind, FindingView, ReviewRange, ReviewTarget, TestCaseKind, TestCaseView, TestResultView, TestStatus, TraceRow } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Check, Dialog, Empty, Tabs, useApp } from '../components/ui';
+import { Foot, Button, Check, Dialog, Empty, Tabs, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 
 function useFindings(p: StepProps['p'], kind: FindingKind) {
@@ -76,11 +76,11 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext, n
           </tbody>
         </table>
       )}
-      <div className="foot flex justify-end gap-2">
+      <Foot>
         {/* BR-41 もう一度のレビューで指摘が残れば、もう一度「修正する」か、残したまま「次へ」を選べる（B-101） */}
         {open && <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
         {done && <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button>}
-      </div>
+      </Foot>
     </div>
   );
 }
@@ -313,11 +313,11 @@ function TestCases({ p, reload, onNext }: StepProps & { onNext: () => void }) {
           </table>
         )}
       </div>
-      <div className="foot flex justify-end gap-2">
+      <Foot>
         {!ran && <Button ai onClick={execute} disabled={busy || p.readOnly}>テストの実行</Button>}
         {ran && open && <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
         {ran && p.testDone && <Button onClick={onNext} disabled={p.readOnly}>次へ</Button>}
-      </div>
+      </Foot>
       {summary && !jobOpen && ran && results.length > 0 && (
         <Dialog title="テストの結果" actions={<Button onClick={() => setSummary(false)}>閉じる</Button>}>
           <table data-testid="test-summary">

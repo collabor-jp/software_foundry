@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react';
 import type { AnswerInput, InterviewView, QuestionView } from '../../../shared/types';
-import { AiBlocked, Button } from '../components/ui';
+import { Foot, AiBlocked, Button } from '../components/ui';
 
 export type Answer = Omit<AnswerInput, 'questionId'>;
 
@@ -60,10 +60,9 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
           {card(undecided)}
         </div>
       </div>
-      <div className="mt-5 flex items-center gap-2">
-        {prev && <Button variant="secondary" disabled={off} onClick={() => setBackTo(prev.id)}>← 前の質問</Button>}
-        <Button ai className="ml-auto" disabled={off || empty} onClick={next}>次へ</Button>
-      </div>
+      <Foot left={prev && <Button variant="secondary" disabled={off} onClick={() => setBackTo(prev.id)}>← 前の質問</Button>}>
+        <Button ai disabled={off || empty} onClick={next}>次へ</Button>
+      </Foot>
     </div>
   );
 }

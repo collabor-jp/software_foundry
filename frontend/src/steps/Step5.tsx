@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PreviewView, ReviewItemView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Req, useApp, type AppCtx } from '../components/ui';
+import { Foot, Button, Check, Req, useApp, type AppCtx } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocReview } from './DocReview';
 
@@ -73,7 +73,10 @@ export async function openPreview(p: { id: number }, run: AppCtx['run'], after: 
 }
 
 function PreviewCheck({ p, reload, text, setText, onFix, onOk, busy }: StepProps & { text: string; setText: (s: string) => void; onFix: () => void; onOk: () => void; busy: boolean }) {
-  const { fail, run } = useApp();
+  const { run } = useApp();
+  // B-125 押し間違いを防ぐ画面だけの確認で、記録しない。直してプレビューを開き直すまでは外す（BR-09 の判定はバックエンド）
+  const [checked, setChecked] = useState(false);
+  useEffect(() => { if (!p.previewOpened) setChecked(false); }, [p.previewOpened]);
   return (
     <div>
       <div className="flex gap-4">
@@ -86,10 +89,13 @@ function PreviewCheck({ p, reload, text, setText, onFix, onOk, busy }: StepProps
           <Button ai disabled={!text.trim() || busy} onClick={onFix}>アプリの修正</Button>
         </div>
       </div>
-      <div className="mt-4 flex items-center justify-end gap-3">
-        {!p.previewOpened && <span className="text-[13px] text-sub">プレビューを開いて動作確認をしてください</span>}
-        <Button disabled={!p.previewOpened || busy} onClick={onOk}>アプリの動作確認（OK）</Button>
+      <div className="mt-4">
+        <Check label={<>アプリの動作を確かめた<Req /></>} checked={checked && p.previewOpened} onChange={setChecked} disabled={!p.previewOpened || p.readOnly} />
+        {!p.previewOpened && <div className="mt-1 text-[13px] text-sub">プレビューを開いて動作確認をしてください</div>}
       </div>
+      <Foot>
+        <Button disabled={!p.previewOpened || !checked || busy} onClick={onOk}>次へ</Button>
+      </Foot>
     </div>
   );
 }

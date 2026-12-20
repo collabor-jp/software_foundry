@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { BacklogView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Check, Dialog, Req, useApp } from '../components/ui';
+import { Foot, Button, Check, Dialog, Req, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocPane, EditButtons, type FixMode } from './FixPanel';
 import { openPreview } from './Step5';
@@ -102,17 +102,13 @@ function PlanStage({ p, reload }: StepProps) {
   }
 
   return (
-    <div className="rounded-xl border border-line p-5">
+    <div className="flex flex-1 flex-col rounded-xl border border-line p-5">
       <h3 className="mb-2 mt-0 text-[17px]">{imp.backlogNo} の計画</h3>
       <p className="mt-0 text-sub">{imp.text}</p>
       <DocPane key={`${imp.id}-${mode}`} full={imp.planFull} mode={mode} fullLabel="計画の全文" askLabel="計画で直したいこと" askRows={3} askButton="計画の修正" busy={busy} onSave={save} onAsk={fix} onCancel={() => setMode(null)} />
-      <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-        <div className="flex items-center gap-3">
-          {!editing && <EditButtons onPick={setMode} disabled={p.readOnly} />}
-          <span className="text-[13px] text-sub">計画を {imp.planFixes} 回直しました（履歴に残っています）</span>
-        </div>
+      <Foot left={<>{!editing && <EditButtons onPick={setMode} disabled={p.readOnly} />}<span className="text-[13px] text-sub">計画を {imp.planFixes} 回直しました（履歴に残っています）</span></>}>
         <Button ai onClick={approve} disabled={busy || editing || p.readOnly}>この計画で進める</Button>
-      </div>
+      </Foot>
     </div>
   );
 }
@@ -156,7 +152,7 @@ function BuiltStage({ p, reload }: StepProps) {
         {option('review', 'レビューとテストへ進む', '選んだテストとレビューをしてから、リリースします')}
         {option('another', '次の修正に取り組む', 'まだリリースせず、バックログから次の 1 件を選びます。いくつかの修正をまとめてリリースするとき')}
       </div>
-      <div className="mt-4 flex justify-end"><Button onClick={go} disabled={!next || !imp.checked || busy || p.readOnly}>選んだ段階へ進む</Button></div>
+      <Foot><Button onClick={go} disabled={!next || !imp.checked || busy || p.readOnly}>選んだ段階へ進む</Button></Foot>
     </div>
   );
 }

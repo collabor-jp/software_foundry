@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { DesignSystem, FixNeedsLayout } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Req, useApp } from '../components/ui';
+import { Foot, Button, Req, useApp } from '../components/ui';
 import { PrototypeLink, type StepProps } from '../projects/ProjectFrame';
 
 export const SYSTEMS: { key: DesignSystem; name: string; by: string; url: string }[] = [
@@ -57,10 +57,9 @@ export function Step3({ p, reload }: StepProps) {
             </div>
           ))}
         </div>
-        <div className="mt-4 flex justify-between">
-          {p.protoVersion > 0 ? <Button variant="gray" onClick={() => setChoosing(false)}>← 変えずに戻る</Button> : <span />}
+        <Foot left={p.protoVersion > 0 && <Button variant="gray" onClick={() => setChoosing(false)}>← 変えずに戻る</Button>}>
           <Button ai disabled={!ds || busy || (p.protoVersion > 0 && ds === p.designSystem)} onClick={make}>{p.protoVersion > 0 ? 'デザインシステムを変える' : 'このデザインシステムでプロトタイプを作る'}</Button>
-        </div>
+        </Foot>
       </div>
     );
   }
@@ -98,7 +97,7 @@ export function Step3({ p, reload }: StepProps) {
           </div>
         </div>
       )}
-      <div className="mt-4"><Button variant="gray" onClick={() => setChoosing(true)}>← デザインシステムを選び直す</Button></div>
+      <Foot left={<Button variant="gray" onClick={() => setChoosing(true)}>← デザインシステムを選び直す</Button>} />
     </div>
   );
 }

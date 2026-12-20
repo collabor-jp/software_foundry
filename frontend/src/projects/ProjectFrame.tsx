@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { JobView, Phase, ProjectView, StepIntro } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, JobProgress, Stepper, useApp, AiBlocked } from '../components/ui';
+import { Button, Dialog, JobProgress, Stepper, useApp, AiBlocked, FootSlot } from '../components/ui';
 import { PHASE_LABEL } from '../format';
 import { Manage } from './Manage';
 import { Step1 } from '../steps/Step1';
@@ -26,6 +26,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   const [confirm3, setConfirm3] = useState(false);
   const [busy, setBusy] = useState(false);
   const [introAgain, setIntroAgain] = useState(false);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -83,9 +84,9 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   else if ((p.step === 5 || p.step === 6) && p.stage === 5) body = <ReleaseStage {...props} />;
   else body = [<Step1 {...props} />, <Step2 {...props} />, <Step3 {...props} />, <Step4 {...props} />, <Step5 {...props} />, <Step6 {...props} />][p.step - 1];
 
-  // 一番下のボタンの帯：「次のステップへ進む →」（最後の段階だけ）。「内容をチェックする ✓」は 1. の「前へ」「次へ」の行に置く（B-085）
+  // 一番下のボタンの帯：ステップの画面が <Foot> で出す部品と、「次のステップへ進む →」（最後の段階だけ。B-085・B-125）
   const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
-  const showBar = p.step !== 4 && lastStage;
+  const showAdvance = p.step !== 4 && lastStage;
   // FR-09 1. の段階「プロジェクト名・アプリ名」では、接続の注意を出さない（B-076・B-082）
   const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage === 0);
   const onAdvance = () => (p.step === 3 ? setConfirm3(true) : advance());
@@ -106,9 +107,11 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
               const now = s === p.step;
               const done = s < p.step;
               return (
-                <div key={s} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] ${now ? 'bg-primary font-bold text-white' : ''}`} aria-current={now ? 'step' : undefined} title={STEPS[s - 1]}>
+                <div key={s} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] ${folded ? 'flex-col' : ''} ${now ? 'bg-primary font-bold text-white' : ''}`} aria-current={now ? 'step' : undefined} title={STEPS[s - 1]}>
                   <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${now ? 'bg-white text-primary' : done ? 'bg-selected text-green' : 'bg-divider text-faint'}`}>{done ? '✓' : s}</span>
-                  {!folded && <span className={!now && !done ? 'text-faint' : ''}>{STEPS[s - 1]}</span>}
+                  {!folded && <span className={`flex-1 ${!now && !done ? 'text-faint' : ''}`}>{STEPS[s - 1]}</span>}
+                  {/* B-125 「説明を見る」は、いまのステップの行にだけ出す（ほかのステップの説明は開かない） */}
+                  {now && !manage && <IntroLink folded={folded} onClick={() => setIntroAgain(true)} />}
                 </div>
               );
             })}
@@ -123,23 +126,24 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
           <Manage p={p} reload={reload} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
         ) : (
           <>
-            <div className="pj flex-1 overflow-auto p-6">
+            <div className="pj flex flex-1 flex-col overflow-auto p-6">
               {p.readOnly && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="readonly">読むだけで開いています（作った人: {p.ownerName}）</div>}
               {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, stageNames.length - 1) : p.stage} /></div>}
               <AutoNotice p={p} reload={reload} />
-              {p.guide
-                ? <div className="mb-5 flex items-baseline gap-3 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span className="flex-1" data-testid="guide"><b>ガイド：</b>{p.guide}</span><IntroLink onClick={() => setIntroAgain(true)} /></div>
-                : <div className="mb-3 flex justify-end"><IntroLink onClick={() => setIntroAgain(true)} /></div>}
+              {p.guide && <div className="mb-5 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span data-testid="guide"><b>ガイド：</b>{p.guide}</span></div>}
               {showAiNotice && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>} {/* MSG-E43（FR-09。B-082・B-110） */}
               <AiBlocked.Provider value={!p.aiReady}>
-                <fieldset disabled={p.readOnly} className="m-0 min-w-0 border-0 p-0">{body}</fieldset>
+                <FootSlot.Provider value={{ el: slot, readOnly: p.readOnly }}>
+                  {/* B-125 中身（4.・5. の全文と表示など）を枠の高さいっぱいに伸ばせるよう、縦に並べて残りの高さを渡す */}
+                  <fieldset disabled={p.readOnly} className="m-0 flex min-w-0 flex-[1_0_auto] flex-col border-0 p-0">{body}</fieldset>
+                </FootSlot.Provider>
               </AiBlocked.Provider>
             </div>
-            {showBar && (
-              <div className="flex items-center justify-end border-t border-line px-6 py-3">
-                {lastStage && <Button onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>}
-              </div>
-            )}
+            {/* B-125 ボタンの帯。段階を移るボタンを右下に、その段階の操作を左端に置く。置くボタンがないときは出さない */}
+            <div className="hidden items-center gap-2 border-t border-line px-6 py-3 has-[button]:flex" data-testid="action-bar">
+              <div ref={setSlot} className="contents" />
+              {showAdvance && <Button className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>}
+            </div>
           </>
         )}
       </section>
@@ -268,9 +272,11 @@ function Confetti({ spots, onEnd }: { spots: number; onEnd: () => void }) {
   );
 }
 
-// FR-47 プロトタイプを別のタブで開き、いまの版を開いたことを記録する（B-042）
-function IntroLink({ onClick }: { onClick: () => void }) {
-  return <button type="button" className="cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 text-[13px] text-green underline" onClick={onClick}>説明を見る</button>;
+// FR-103 いまのステップの説明を開き直す。畳んだメニューでは小さな「?」にする（B-125）
+function IntroLink({ folded, onClick }: { folded: boolean; onClick: () => void }) {
+  return folded
+    ? <button type="button" className="h-5 w-5 cursor-pointer rounded-full border border-white bg-transparent p-0 text-[12px] font-bold leading-none text-white" aria-label="説明を見る" title="説明を見る" onClick={onClick}>?</button>
+    : <button type="button" className="cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 text-[12px] font-normal text-white underline" onClick={onClick}>説明を見る</button>;
 }
 
 // 確認のダイアログと見分けられるように、ヘッダーを緑にし、段階の流れを縦の線でつなぐ（B-044）

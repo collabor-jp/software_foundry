@@ -15,23 +15,23 @@ export function DocPane({ full, mode, fullLabel, askLabel, askPlaceholder, askRo
   const [tried, setTried] = useState(false);
   const direct = mode === 'direct';
   const cancel = <Button variant="gray" onClick={onCancel} disabled={busy}>キャンセル</Button>;
-  const box = 'h-[320px] overflow-auto rounded-lg p-4';
+  const box = 'min-h-[320px] flex-1 overflow-auto rounded-lg p-4'; // B-125 枠の高さいっぱいに伸ばす
 
   function save() {
     setTried(true);
     if (draft.trim()) onSave(draft);
   }
   return (
-    <div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0">
+    <div className="flex flex-1 flex-col">
+      <div className="grid flex-1 grid-cols-2 gap-3">
+        <div className="flex min-w-0 flex-col">
           <div className="mb-1 text-[12px] font-bold text-sub">全文</div>
           {direct
             ? <textarea className={`${box} block resize-y border-primary`} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={fullLabel} aria-invalid={tried && !draft.trim()} />
             : <div className={`${box} whitespace-pre-wrap bg-bg`} data-testid="doc-body">{full}</div>}
           {direct && tried && !draft.trim() && <span className="text-[13px] text-error">全文を空にはできません</span>}
         </div>
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col">
           <div className="mb-1 text-[12px] font-bold text-sub">表示</div>
           <div className={`${box} border border-line`}><Markdown text={direct ? draft : full} /></div>
         </div>
@@ -47,7 +47,7 @@ export function DocPane({ full, mode, fullLabel, askLabel, askPlaceholder, askRo
   );
 }
 
-// 読む形のときだけ、下の行の左に出す
+// 読む形のときだけ、ボタンの帯の左に出す
 export function EditButtons({ onPick, disabled }: { onPick: (m: 'direct' | 'ai') => void; disabled?: boolean }) {
   return (
     <div className="flex gap-2">

@@ -92,7 +92,7 @@ export function App() {
   return (
     <Ctx.Provider value={ctx}>
       <Header me={me} path={path} navigate={navigate} onLogout={() => { setMe(null); setError(null); }} />
-      <main className="mx-auto max-w-[1440px] px-6 pb-14 pt-6">
+      <main className="px-6 pb-14 pt-6">
         {path === '/password' ? <Login me={me} change fail={fail} onDone={loggedIn} />
           : projectMatch ? <ProjectFrame key={projectMatch[1]} id={Number(projectMatch[1])} manage={!!projectMatch[2]} />
           : adminMatch && me.role === 'admin' ? <Admin tab={adminMatch[1] ?? 'usage'} />

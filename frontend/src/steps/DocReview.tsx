@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { JobView, ProjectView, ProposalView, ReviewItemView, ReviewKind } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, Stepper, useApp } from '../components/ui';
+import { Foot, Button, Dialog, Stepper, useApp } from '../components/ui';
 import { DocPane, EditButtons, type FixMode } from './FixPanel';
 
 // 作った文書と計画を、全文と Markdown の表示で読み、「直接編集」「生成AIで編集」を押したときだけ直す（4. の 4 つの内容と 5. の実装計画で共通。FR-20。B-054・B-072）
@@ -60,7 +60,7 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
 
   const isLast = idx === items.length - 1;
   return (
-    <div className="rounded-xl border border-line p-5" data-testid={`review-${kind}`}>
+    <div className="flex flex-1 flex-col rounded-xl border border-line p-5" data-testid={`review-${kind}`}>
       {kind === 'plan' && <div className="mb-3"><Stepper small names={items.map((i) => i.title)} current={idx} done={(i) => i < idx} /></div>}
       <div className="mb-3 flex items-center justify-between">
         <h3 className="m-0 text-[17px]">{it.title}</h3>
@@ -69,14 +69,11 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
       <DocPane key={`${it.id}-${mode}`} full={it.full} mode={mode} fullLabel="全文" busy={busy} onSave={saveFull} onAsk={askAi} onCancel={() => setMode(null)}
         askLabel={kind === 'specs' ? '業務に合わないところ' : '実装計画で直したいこと'} askRows={kind === 'specs' ? 2 : 3}
         askPlaceholder={kind === 'specs' ? '業務に合わないところを書きます' : '実装計画で直したいことを書きます'} askButton={kind === 'specs' ? '修正内容を提案' : '計画の修正'} />
-      <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
-        <div>{!editing && <EditButtons onPick={setMode} disabled={p.readOnly} />}</div>
-        <div className="flex gap-2">
-          <Button variant="gray" disabled={idx === 0 || editing} onClick={() => move(idx - 1)}>前へ</Button>
-          {isLast ? <Button onClick={last.onClick} disabled={last.disabled || editing}>{last.label}</Button>
-            : <Button onClick={() => move(idx + 1)} disabled={editing}>次へ</Button>}
-        </div>
-      </div>
+      <Foot left={!editing && <EditButtons onPick={setMode} disabled={p.readOnly} />}>
+        <Button variant="gray" disabled={idx === 0 || editing} onClick={() => move(idx - 1)}>前へ</Button>
+        {isLast ? <Button onClick={last.onClick} disabled={last.disabled || editing}>{last.label}</Button>
+          : <Button onClick={() => move(idx + 1)} disabled={editing}>次へ</Button>}
+      </Foot>
       {proposal && (
         <Dialog title="修正内容の提案" width={760} actions={<><Button variant="gray" onClick={() => setProposal(null)}>反映しない</Button><Button onClick={apply} disabled={busy}>OK。反映する</Button></>}>
           <p className="mt-0 text-sub">依頼: {proposal.ask}</p>

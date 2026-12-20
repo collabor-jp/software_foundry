@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AutoInputs, Density, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Req, useApp } from '../components/ui';
+import { Foot, Button, Req, useApp } from '../components/ui';
 import { CheckButton, type StepProps } from '../projects/ProjectFrame';
 
 const FOLDER_HINT = '英字で始まる 3〜30 文字の半角英数字と _・- のみ（空白・日本語は利用不可）';
@@ -96,13 +96,12 @@ export function Step1({ p, reload }: StepProps) {
         </>
       )}
       {p.stage >= 2 && <AutoMode p={p} reload={reload} part={p.stage === 2 ? 'mode' : 'inputs'} />}
-      <div className="mt-6 flex items-center gap-2">
-        {/* B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ行の左端に置く（段階「アプリ原案・業務データ」だけ） */}
-        <div className="flex-1">{p.stage === 1 && <CheckButton p={p} reload={reload} />}</div>
+      {/* B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ帯の左端に置く（段階「アプリ原案・業務データ」だけ。B-125） */}
+      <Foot left={p.stage === 1 && <CheckButton p={p} reload={reload} />}>
         {p.stage > 0 && <Button variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
         {/* BR-05 チェックが済むまで先へ進めない（判定はバックエンド。B-076・B-082） */}
         {p.stage < p.stageNames.length - 1 && <Button disabled={busy || p.readOnly || (p.stage === 1 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
-      </div>
+      </Foot>
     </div>
   );
 }

@@ -34,9 +34,8 @@ a { color: var(--color-green); }
 a:hover { color: var(--color-green-hover); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th { background: var(--color-bg); font-weight: 700; color: var(--color-sub); text-align: left; position: sticky; top: 0; z-index: 1; }
-/* B-089 プロジェクトの中身の枠（余白 24px）では、見出しを枠の上端に、ボタンの帯（.foot）を枠の下端に止める */
+/* B-089 プロジェクトの中身の枠（余白 24px）では、見出しを枠の上端に止める（ボタンの帯は枠の下端の外。B-125） */
 .pj th { top: -24px; }
-.pj .foot { position: sticky; bottom: -24px; z-index: 2; margin: 16px -24px -24px; padding: 12px 24px; background: #fff; border-top: 1px solid var(--color-line); }
 th, td { padding: 8px 12px; border-bottom: 1px solid var(--color-divider); vertical-align: top; }
 input[type=text], input[type=password], textarea, select { border: 1px solid var(--color-input); border-radius: 8px; padding: 8px 12px; font: inherit; background: #fff; color: var(--color-ink); box-sizing: border-box; }
 input[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--color-error); }

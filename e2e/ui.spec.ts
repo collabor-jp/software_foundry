@@ -179,7 +179,7 @@ test.describe('1. 初期設定・情報入力', () => {
   });
 });
 
-test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると再読み込みしても出ない。2. では 2. の説明が出て、「説明を見る」で開き直せる', async ({ page }) => {
+test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると再読み込みしても出ない。2. では 2. の説明が出て、左のメニューのいまのステップの「説明を見る」で開き直せる', async ({ page }) => {
   const api = await as(page, 'sato');
   await page.goto('./');
   await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
@@ -207,7 +207,12 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro.locator('ol li')).toHaveCount(3);
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
-  await page.getByRole('button', { name: '説明を見る' }).click();
+  // B-125 「説明を見る」は左のメニューの、いまのステップの行にだけある
+  const nav = page.getByLabel('フェーズとステップ');
+  await expect(page.getByRole('button', { name: '説明を見る' })).toHaveCount(1);
+  await expect(nav.locator('[aria-current=step]').getByRole('button', { name: '説明を見る' })).toBeVisible();
+  await expect(page.getByTestId('guide')).not.toContainText('説明を見る');
+  await nav.locator('[aria-current=step]').getByRole('button', { name: '説明を見る' }).click();
   await expect(intro).toContainText('2. 企画インタビューを始めます');
   await intro.getByRole('button', { name: '閉じる' }).click();
   await expect(intro).toHaveCount(0);
@@ -234,7 +239,7 @@ test('AC-109 1. でチェックを済ませて「実行モード」に進むと 
   const q = page.getByTestId('question');
   for (let i = 0; i < 3; i++) {
     await q.getByRole('button').first().click();
-    await q.getByRole('button', { name: '次へ' }).click();
+    await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
   }
   await modalGone(page);
   await expect(confetti).toHaveAttribute('data-spots', '2');
@@ -464,7 +469,8 @@ test.describe('一覧と枠', () => {
     await page.getByRole('button', { name: 'メニューを畳む' }).click();
     expect((await nav.boundingBox())?.width).toBe(64);
     await expect(nav.getByText('情報入力')).toHaveCount(0);
-    await expect(nav.getByRole('button')).toHaveCount(1); // 開くボタンだけ（履歴はプロジェクトの管理へ移した。B-003）
+    await expect(nav.getByRole('button')).toHaveCount(2); // 開くボタンと、いまのステップの「説明を見る」の「?」だけ（履歴はプロジェクトの管理へ移した。B-003・B-125）
+    await expect(nav.getByRole('button', { name: '説明を見る' })).toHaveText('?');
     await page.mouse.wheel(0, 800);
     await page.waitForTimeout(200);
     expect((await page.locator('header').boundingBox())?.y).toBe(0);
@@ -487,7 +493,7 @@ test.describe('2. 企画インタビュー', () => {
     await expect(list.locator('thead')).toContainText('番号カテゴリー質問');
     await page.getByRole('button', { name: '質問を開始する' }).click();
     const q = page.getByTestId('question');
-    const next = q.getByRole('button', { name: '次へ' });
+    const next = page.getByTestId('action-bar').getByRole('button', { name: '次へ' });
     await q.getByRole('button').first().click();
     await next.click();
     await expect(q).toContainText('残り 4 問');
@@ -515,7 +521,7 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
     await modalGone(page);
     await page.getByRole('button', { name: '質問を開始する' }).click();
     const q = page.getByTestId('question');
-    const next = q.getByRole('button', { name: '次へ' });
+    const next = page.getByTestId('action-bar').getByRole('button', { name: '次へ' });
     const opts = q.locator('.grid button');
     await expect(next).toBeDisabled();
     const a = (await opts.nth(0).textContent()) ?? '';
@@ -544,8 +550,8 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
     await modalGone(page);
     await page.getByRole('button', { name: '質問を開始する' }).click();
     const q = page.getByTestId('question');
-    const next = q.getByRole('button', { name: '次へ' });
-    const back = q.getByRole('button', { name: '← 前の質問' });
+    const next = page.getByTestId('action-bar').getByRole('button', { name: '次へ' });
+    const back = page.getByTestId('action-bar').getByRole('button', { name: '← 前の質問' });
     const opts = q.locator('.grid button');
     await expect(back).toHaveCount(0);
     for (const s of ['① 選択肢から選ぶ（複数選べます）', '② 文で答える・指定する', '③ 未決事項にする']) await expect(q).toContainText(s);
@@ -749,7 +755,7 @@ test.describe('4. 要件定義・設計', () => {
 });
 
 test.describe('5. アプリ作成', () => {
-  test('AC-53・AC-54・AC-55・AC-56・AC-152 実装計画の小さな Stepper、最後の内容まで作るボタンが出ない、作ると動作確認・修正、ボタンの並び、プレビューは別のタブ', async ({ page, context }) => {
+  test('AC-08・AC-53・AC-54・AC-55・AC-56・AC-152 実装計画の小さな Stepper、最後の内容まで作るボタンが出ない、作ると動作確認・修正、ボタンの並び、プレビューは別のタブ、開いてチェックするまで次へは押せない', async ({ page, context }) => {
     const { id } = await openAt(page, 5);
     await page.getByRole('button', { name: '実装計画を立てる' }).click();
     await expect(page.getByTestId('job-modal')).toBeVisible();
@@ -768,8 +774,11 @@ test.describe('5. アプリ作成', () => {
     await modalGone(page);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('動作確認・修正');
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
-    const ok = page.getByRole('button', { name: 'アプリの動作確認（OK）' });
-    await expect(ok).toBeDisabled();
+    // AC-08 画面では、プレビューを開くまでチェックを付けられず、チェックを付けるまで「次へ」を押せない（B-125）
+    const checked = page.getByLabel('アプリの動作を確かめた');
+    const next = page.getByTestId('action-bar').getByRole('button', { name: '次へ', exact: true });
+    await expect(checked).toBeDisabled();
+    await expect(next).toBeDisabled();
     // AC-152 「プレビューを開く ↗」が「アプリの修正」の上にあり、開くまでは動作確認を促す
     const openBox = await page.getByRole('button', { name: 'プレビューを開く ↗' }).boundingBox();
     const fixBox = await page.getByRole('button', { name: 'アプリの修正' }).boundingBox();
@@ -779,8 +788,13 @@ test.describe('5. アプリ作成', () => {
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
     await tab.waitForURL(`${BASE}preview/p${id}/`);
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
-    await expect(ok).toBeEnabled();
+    await expect(checked).toBeEnabled();
+    await expect(next).toBeDisabled();
     await expect(hint).toHaveCount(0);
+    await checked.check();
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('レビュー');
   });
 
   test('AC-57・AC-58・AC-59・AC-60・AC-86・AC-154 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストは 2 種、作ってタブで確かめてから流す', async ({ page }) => {
@@ -858,9 +872,11 @@ test.describe('5. アプリ作成', () => {
     const th = page.getByTestId('findings-review').locator('thead th').first();
     const fix = page.getByRole('button', { name: '修正する' });
     const box = (await frame.boundingBox())!;
+    const outer = (await frame.locator('..').boundingBox())!; // B-125 帯はスクロールする領域の外の、中身の枠の下端
     // 一番上では、帯は枠の下端に止まっている
     await expect(fix).toBeInViewport();
-    expect((await fix.boundingBox())!.y + 40).toBeLessThanOrEqual(box.y + box.height);
+    expect((await fix.boundingBox())!.y + 40).toBeLessThanOrEqual(outer.y + outer.height);
+    expect((await fix.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
     // 一番下までスクロールしても、見出しは枠の上端（余白で下がらず、上に行が透けない）
     await frame.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await expect.poll(async () => Math.round((await th.boundingBox())!.y - box.y)).toBeLessThanOrEqual(1);
@@ -1132,6 +1148,26 @@ test('AC-87 処理中は、読み書き・検索している対象と経過時�
     await expect(modal).toHaveCount(0, { timeout: 20_000 });
   } finally {
     await page.request.post('api/test/fake', { data: { delayMs: 0 } });
+  }
+});
+
+test('AC-181 処理中と、終わって 100% と「OK」が出たときとで、処理中のモーダルの幅と高さが変わらない', async ({ page }) => {
+  const { api } = await openAt(page, 5);
+  await page.removeLocatorHandler(jobOk(page));
+  await json(await api.post('api/test/fake', { data: { delayMs: 1500 } }));
+  try {
+    await page.getByRole('button', { name: '実装計画を立てる' }).click();
+    const box = page.getByRole('dialog', { name: '実装計画の作成' }).locator('> div');
+    await expect(page.getByTestId('job-activity')).toBeVisible();
+    const running = await box.boundingBox();
+    await expect(jobOk(page)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('job-modal').getByRole('img', { name: '100%' })).toBeVisible();
+    const finished = await box.boundingBox();
+    expect(finished!.width).toBe(running!.width);
+    expect(finished!.height).toBe(running!.height);
+    await jobOk(page).click();
+  } finally {
+    await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));
   }
 });
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Density, InterviewView, QuestionView } from '../../../shared/types';
 import { api, isJob } from '../api';
-import { Button, useApp } from '../components/ui';
+import { Foot, Button, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { QaLog, QuestionCard, type Answer } from './Questions';
 
@@ -67,10 +67,9 @@ export function Step2({ p, reload }: StepProps) {
             <tr key={q.id}><td className="text-right">{q.no}</td><td><span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-bold text-sub">{q.category}</span></td><td>{q.text}</td></tr>
           ))}</tbody>
         </table>
-        <div className="foot flex justify-between">
-          <Button variant="gray" disabled={busy} onClick={() => choose(null)}>← 密度を選び直す</Button>
+        <Foot left={<Button variant="gray" disabled={busy} onClick={() => choose(null)}>← 密度を選び直す</Button>}>
           <Button ai disabled={busy} onClick={start}>質問を開始する</Button>
-        </div>
+        </Foot>
       </div>
     );
   }
