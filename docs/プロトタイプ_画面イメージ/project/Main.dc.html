@@ -575,7 +575,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{rvStart}}" hint-placeholder-val="{{ true }}">
 <fieldset style="border:1px solid #D8D9DA;border-radius:10px;padding:12px 14px;margin:0 0 12px">
 <legend style="font-weight:bold;font-size:14px;padding:0 4px">レビューの対象</legend>
-<sc-for list="{{rvTargets}}" as="it" hint-placeholder-count="2"><label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0"><input type="checkbox" checked="{{it.on}}" disabled="{{it.locked}}" onChange="{{it.toggle}}" style="width:18px;height:18px;accent-color:#298737">{{it.name}}<span style="color:#686E73;font-size:12px">（{{it.how}}）</span></label></sc-for>
+<!-- B-123 5. は変えられないので、チェックボックスではなく「含めるもの」の表示 -->
+<sc-if value="{{rvFixed}}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;padding:4px 0" data-testid="review-targets-fixed">含めるもの：<sc-for list="{{rvTargets}}" as="it" hint-placeholder-count="2"><span style="margin-right:12px">{{it.name}}<span style="color:#686E73;font-size:12px">（{{it.how}}）</span></span></sc-for></div></sc-if>
+<sc-if value="{{rvCanPick}}" hint-placeholder-val="{{ true }}"><sc-for list="{{rvTargets}}" as="it" hint-placeholder-count="2"><label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0"><input type="checkbox" checked="{{it.on}}" disabled="{{it.locked}}" onChange="{{it.toggle}}" style="width:18px;height:18px;accent-color:#298737">{{it.name}}<span style="color:#686E73;font-size:12px">（{{it.how}}）</span></label></sc-for></sc-if>
 <sc-if value="{{rvNone}}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#D91C0B;margin-top:4px">レビューの対象を 1 つ以上選んでください</div></sc-if>
 </fieldset>
 <!-- B-092 6. だけ、差分の範囲を選ぶ -->
@@ -1566,7 +1568,7 @@ class Component extends DCLogic {
       openPreview: () => this.upd(p => { p.impPvOpened = true; return p; }),
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
       reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
-      rvCanPick: vs === 5,
+      rvCanPick: vs === 5, rvFixed: vs !== 5,
       // B-095 6. のレビューは、始める前に注意を確かめてスキップできる（テストは省けない）
       skipReview: () => this.setState({confirmPwText:'', confirm:{title:'レビューのスキップ', body:'コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。', items:[], ok:'スキップする', cancel:'やめる',
         run: () => this.upd(p => { p.stage = 'test'; p.review = 'cases'; p.rvSkipped = true; return this.addHist(p, 'レビューをスキップした'); })}}),
@@ -1677,7 +1679,7 @@ class Component extends DCLogic {
       protoPrev: () => this.upd(p => { p.protoSub = 0; return p; }),
       toggleImpChecked: () => { if (!P.impPvOpened) return; this.upd(p => { p.impChecked = !p.impChecked; if (!p.impChecked) p.dest = -1; return p; }); },
       destLocked: !P.impChecked, impChkLocked: !P.impPvOpened,
-      destChoices: [{v:5, label:'レビューとテストへ進む', desc:'選んだテストとレビューをしてから、リリースします'},{v:6, label:'リリースへ進む', desc:'レビューとテストを飛ばして、デプロイします（小さな修正のとき。初版では選べません）'},{v:7, label:'次の修正に取り組む', desc:'まだリリースせず、バックログから次の 1 件を選びます。いくつかの修正をまとめてリリースするとき'}]
+      destChoices: [{v:5, label:'レビューとテストへ進む', desc:'レビューと、受け入れテスト・スモークテストをしてから、リリースします'},{v:6, label:'リリースへ進む', desc:'レビューとテストを飛ばして、デプロイします（小さな修正のとき。初版では選べません）'},{v:7, label:'次の修正に取り組む', desc:'まだリリースせず、バックログから次の 1 件を選びます。いくつかの修正をまとめてリリースするとき'}]
         .map(d => ({label:d.label, desc:d.desc, on: P.dest === d.v, disabled: !P.impChecked, op: P.impChecked ? '1' : '0.5', pick: () => { if (!P.impChecked) return; this.upd(p => { p.dest = d.v; return p; }); }})),
       completeStep: () => {
         const cur = P.cur;
