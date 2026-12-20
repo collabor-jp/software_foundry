@@ -111,6 +111,8 @@ erDiagram
 | プレビューを開いた | `previewOpened` | 真偽 | 必須 | 作ったり直したりすると 0 に戻す（BR-09）。3. では、いまの版のプロトタイプを開いたかを表し、新しい版ができると 0 に戻す（FR-47。B-042） | 0 |
 | 通らない受け入れ条件の数 | `failingAcceptance` | 整数 | 必須 | 0 以上（BR-13） | 0 |
 | いまのレビューの回 | `reviewRound` | 整数 | 必須 | 0 以上。レビューの段階に入ると 0 に戻し、レビューを始めるたびに `findings.round` の最大 + 1 にする（いまの回の指摘だけを表に出すため） | 0 |
+| レビューを直した回数 | `reviewFixes` | 整数 | 必須 | 0 以上。いまのレビューの段階で「修正する」ともう一度のレビューを終えた回数。1 以上なら、指摘を残したまま「次へ」を押せる。自動モードは 3 で止める。`reviewRound` を 0 に戻すときに 0 に戻す（BR-41。B-101） | 0 |
+| レビューの対象と範囲 | `reviewChoice` | JSON | 任意 | 6. で「レビューを始める」で選んだ `{ kinds, range }`。もう一度のレビューで同じものを使う。5. は空（BR-41。B-101） | {"kinds":["code"],"range":"release"} |
 | レビューを省いた | `reviewSkipped` | 真偽 | 必須 | 6. でレビューをスキップしたら 1。レビューの段階に入るとき・リリースしたとき・リリースをスキップしたときに 0 に戻す（BR-12。B-095） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
 | テストを作った | `testsCreated` | 真偽 | 必須 | いまのテストの段階で「テストの作成」を終えたら 1。`testRound` を 0 に戻すときに 0 に戻す（B-090） | 0 |
@@ -171,7 +173,7 @@ erDiagram
 | 段階 | `stage` | 整数 | 必須 | 0 から | 1 |
 | 内容 | `text` | 文字列 | 必須 | — | プロトタイプの版 3（期限切れを借りる人ごとに並べる） |
 | コミット | `commitSha` | 文字列 | 必須 | リポジトリのコミット。戻すときに使う | 9f2c1ab |
-| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・testRound・testsCreated・testsChanged。BR-18） | — |
+| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・reviewFixes・reviewChoice・testRound・testsCreated・testsChanged。BR-18） | — |
 
 ### ステップの時間（step_times）
 
@@ -347,6 +349,8 @@ CREATE TABLE projects (
   tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)),
   tests_changed INTEGER NOT NULL DEFAULT 0 CHECK (tests_changed IN (0, 1)),
   review_skipped INTEGER NOT NULL DEFAULT 0 CHECK (review_skipped IN (0, 1)),
+  review_fixes INTEGER NOT NULL DEFAULT 0 CHECK (review_fixes >= 0),
+  review_choice TEXT,
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   intro_seen TEXT NOT NULL DEFAULT '[]',
@@ -543,7 +547,7 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null;
-  reviewRound: number; reviewSkipped: boolean; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; introSeen: Step[];
+  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: { kinds: ReviewTarget[]; range: ReviewRange } | null; testRound: number; testsCreated: boolean; testsChanged: boolean; repoUrl: string | null; updatedAt: string; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
 }
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
@@ -577,6 +581,7 @@ export interface ProjectView extends Project {
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
+  reviewPrevious: { total: number; fixed: number; left: number; skipped: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
 export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02

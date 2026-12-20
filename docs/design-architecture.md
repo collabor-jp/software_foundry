@@ -290,7 +290,7 @@ sequenceDiagram
 | 84 | `POST /api/projects/:id/review/skip` | 6. のレビューを、始める前にスキップしてテストの段階に進む（BR-12。B-095） | — | 200 `ProjectView` | 403・404・422 |
 | 37 | `POST /api/projects/:id/tests` | テストの作成（B-090） | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
-| 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
+| 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る）。レビューは、直した後に同じ処理の中で、同じ対象・範囲でもう一度レビューし、前の回の結果をもう一度のレビューで決めて、指摘を新しい回として入れる（BR-41。B-101） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
 | 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
 | 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。6. では `version`（`vX.Y.Z`。前にリリースした版より大きい番号。BR-16。B-093）を直せる。デプロイ先は選べない（B-108）。失敗したら前の版のまま。処理の結果に MSG-E50） | `{ version?: string }` | 202 `JobRef` | 400・403・409・422 |
 | 42 | `POST /api/projects/:id/releases/:releaseId/opened` | 公開した URL を開いたことを記録する（BR-15。B-039） | — | 200 `ReleaseView` | 403・404 |
@@ -374,8 +374,8 @@ AI の処理の進み具合（成功）:
 | specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上） |
 | proposal（修正内容の提案） | `changes`・`full` |
 | sectionFix（実装計画を直す） | `full` |
-| review | `findings`（0 件でもよい） |
+| review | `findings`（0 件でもよい。もう一度のレビューでは、前の回の指摘を `previous` で渡し、残っている問題は同じ番号で返させる。BR-41。B-101） |
 | test | なし（結果は流したテストの JUnit XML で決める。BR-37） |
-| fix（レビューの指摘を直す） | `failing`（0 件でもよい） |
+| fix（レビューの指摘を直す） | なし（結果は続けて行うもう一度のレビューで決める。BR-41。B-101） |
 | fix（テストの結果を直す） | なし（結果は流したテストの JUnit XML で決める。BR-37） |
 | improvePlan（改善の計画） | `planFull` |
