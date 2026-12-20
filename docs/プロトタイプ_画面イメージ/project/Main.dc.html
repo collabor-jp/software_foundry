@@ -614,25 +614,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 <!-- 段階: テスト（5. と 6. で共通） -->
 <sc-if value="{{showTest}}" hint-placeholder-val="{{ false }}">
-<sc-if value="{{reviewSelect}}" hint-placeholder-val="{{ true }}">
-<sc-if value="{{isImproving}}" hint-placeholder-val="{{ false }}">
-<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px;cursor:pointer">
-<input type="checkbox" checked="{{P.limited}}" onChange="{{toggleLimited}}" style="width:18px;height:18px;accent-color:#298737">今回の修正が影響する範囲に限ったテストだけにする（10→100）
-</label>
-</sc-if>
-<div style="font-size:12px;color:#464D53;margin-bottom:8px">いまは、受け入れテスト（いつも含める）のほかのテストは選べません。✓ の付いたテストを流します（選べるようにするのは 10→100 で対応します）。</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
-<sc-for list="{{quadrants}}" as="q" hint-placeholder-count="4">
-<fieldset style="border:1px solid #D8D9DA;border-radius:10px;padding:12px 14px;margin:0">
-<legend style="font-weight:bold;font-size:14px;padding:0 4px">{{q.key}} {{q.title}}<span style="font-weight:normal;color:#464D53;font-size:12px">（{{q.how}}）</span></legend>
-<sc-for list="{{q.items}}" as="it" hint-placeholder-count="3">
-<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:4px 0;cursor:pointer"><input type="checkbox" checked="{{it.on}}" disabled="{{it.locked}}" onChange="{{it.toggle}}" style="width:18px;height:18px;accent-color:#298737">{{it.name}}</label>
-</sc-for>
-</fieldset>
-</sc-for>
-</div>
-<div style="display:flex;justify-content:flex-end;margin-top:14px"><button onClick="{{startTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの作成</button></div>
-</sc-if>
+<!-- B-121 テストはアプリの作成で作る。テストの段階に 4 象限と「テストの作成」は置かない -->
 <!-- B-090 テストケースを種類ごとのタブで確かめ、「テストの実行」で流す。B-102 テストケースは読むだけ（直すのは 4. のテスト項目と受け入れ条件）。B-103 流した後も同じ表に、行ごとの結果・理由・対処を出す。タブ「トレーサビリティ」 -->
 <sc-if value="{{testCasesOn}}" hint-placeholder-val="{{ false }}">
 <div role="tablist" aria-label="テストの種類" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA;margin-bottom:12px">
@@ -1153,8 +1135,8 @@ const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れ�
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < DOCS.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
-  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','アプリの作成で作ったテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','アプリの作成で作ったテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
 // B-072 Markdown の表示（画面イメージでは、見出し・箇条書き・表・太字だけを簡単に整える）
@@ -1169,7 +1151,7 @@ function mdBlocks(t){
     return {text: plain(l), size: '13px', weight: 'normal', indent: '0', margin: '4px 0'};
   }).filter(Boolean);
 }
-function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:0, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:0, build:'none', buildLog:[], review:'select', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:0, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:0, build:'none', buildLog:[], review:'cases', tests:{}, limited:true, triage:null,
   rel:{tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -1313,7 +1295,7 @@ class Component extends DCLogic {
     const triageRows = (P.triage || TRIAGE.map(t => t.ai));
     // B-103 テストケースごとの結果（流す前は未実施。直した後は「修正」の行が通る）
     const tcTab = P.tcTab || 'acceptance';
-    const tcAll = (P.tcases || []).concat(P.review === 'cases' ? [] : UNLISTED);
+    const tcAll = (P.tcases || TEST_CASES).concat(P.review === 'cases' ? [] : UNLISTED);
     const statusOf = (code) => {
       const u = UNLISTED.find(x => x.code === code);
       if (P.review === 'cases' || !['triage','fixed'].includes(P.review)) return u && u.status === 'missing' ? 'missing' : 'notRun';
@@ -1384,7 +1366,7 @@ class Component extends DCLogic {
         if (cur === 4 || cur === 5) {
           if (p.hours[cur] == null) p.hours[cur] = 0.6;
           if (cur === 4) { p.hours[5] = null; p.cur = 5; } else { p.backlog = p.backlog.filter(b => b.id !== p.impId); }
-          p.released = true; p.version = relVer; p.relVer = null; p.rvSkipped = false; p.loop = true; p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null; p.rvRound = 0; p.rvVisible = null; p.rvPrev = null; p.rvLeft = [];
+          p.released = true; p.version = relVer; p.relVer = null; p.rvSkipped = false; p.loop = true; p.stage = 'build'; p.review = 'cases'; p.triage = null; p.rv = 'start'; p.rvTriage = null; p.rvRound = 0; p.rvVisible = null; p.rvPrev = null; p.rvLeft = [];
           p.rel = {tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}}; p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.pendingFixes = []; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1;
           return p;
         }
@@ -1490,7 +1472,7 @@ class Component extends DCLogic {
       toRelease: () => this.upd(p => { p.stage = 'release'; return p; }),
       impGoDisabled: !P.impChecked || P.dest < 0,
       impGo: () => this.upd(p => { if (p.dest === 7) { const id = p.impId; p.backlog = p.backlog.filter(b => b.id !== id); p.pendingFixes = (p.pendingFixes || []).concat([id]); p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1; return this.addHist(p, id + ' を作った。リリースせずに次の修正に取り組む'); }
-        p.stage = p.dest === 5 ? 'review' : 'release'; p.rv = 'start'; p.rvRound = 0; p.rvVisible = null; p.rvPrev = null; p.rvLeft = []; p.review = 'select'; return this.addHist(p, p.dest === 5 ? 'レビューとテストへ進んだ' : 'レビューとテストを飛ばしてリリースへ進んだ'); }),
+        p.stage = p.dest === 5 ? 'review' : 'release'; p.rv = 'start'; p.rvRound = 0; p.rvVisible = null; p.rvPrev = null; p.rvLeft = []; p.review = 'cases'; return this.addHist(p, p.dest === 5 ? 'レビューとテストへ進んだ' : 'レビューとテストを飛ばしてリリースへ進んだ'); }),
       planViewTabs: [['full','全文'],['sum','サマリ']].map(t => ({label:t[1], selected: (st.planTab || 'sum') === t[0] ? 'true' : 'false', line: (st.planTab || 'sum') === t[0] ? '#298737' : 'transparent', fg: (st.planTab || 'sum') === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({planTab:t[0]})})),
       planShowSum: (st.planTab || 'sum') === 'sum', planShowFull: st.planTab === 'full',
       logOpen: st.logOpen !== false, logExpanded: st.logOpen !== false ? 'true' : 'false', logRotate: st.logOpen !== false ? 90 : 0, toggleLog: () => this.setState({logOpen: st.logOpen === false}),
@@ -1583,11 +1565,11 @@ class Component extends DCLogic {
       approvePlan: () => { if (st.planEditing) return; this.upd(p => { p.build = 'building'; return this.addHist(p, '実装計画を承認した'); }, {fullOpen:false}); this.run('アプリの作成', BUILD_LOG, () => this.upd(p => { p.build = 'done'; return this.addHist(p, '初版を作った'); })); },
       openPreview: () => this.upd(p => { p.impPvOpened = true; return p; }),
       isImproving: vs === 5, toggleLimited: () => this.upd(p => { p.limited = !p.limited; return p; }),
-      reviewSelect: P.review === 'select', reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
+      reviewTriage: P.review === 'triage', reviewFixed: P.review === 'fixed',
       rvCanPick: vs === 5,
       // B-095 6. のレビューは、始める前に注意を確かめてスキップできる（テストは省けない）
       skipReview: () => this.setState({confirmPwText:'', confirm:{title:'レビューのスキップ', body:'コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。', items:[], ok:'スキップする', cancel:'やめる',
-        run: () => this.upd(p => { p.stage = 'test'; p.review = 'select'; p.rvSkipped = true; return this.addHist(p, 'レビューをスキップした'); })}}),
+        run: () => this.upd(p => { p.stage = 'test'; p.review = 'cases'; p.rvSkipped = true; return this.addHist(p, 'レビューをスキップした'); })}}),
       rvTargets: [['code','コードのレビュー','読みやすさ・重複・要件とのずれ'],['security','セキュリティのレビュー','入力の確かめ・データの扱い']].map(t => ({name:t[1], how:t[2], on: vs !== 5 || !(P.rvOff || []).includes(t[0]), locked: vs !== 5,
         toggle: () => this.upd(p => { const off = p.rvOff || []; p.rvOff = off.includes(t[0]) ? off.filter(x => x !== t[0]) : off.concat([t[0]]); return p; })})),
       rvNone: vs === 5 && (P.rvOff || []).length === 2,
@@ -1595,7 +1577,7 @@ class Component extends DCLogic {
       rvStart: P.rv === 'start', rvTriageOn: P.rv === 'triage', rvTableOn: rvVis.length > 0, rvEmpty: rvVis.length === 0, rvEditable: P.rv === 'triage' && rvVis.length > 0, rvFixed: P.rv === 'triage' && ((P.rvRound || 0) > 0 || rvVis.length === 0),
       rvPrevOn: (P.rvRound || 0) > 0 && !!P.rvPrev, rvPrevText: P.rvPrev ? 'もう一度レビューしました。前の回の指摘 ' + P.rvPrev.total + ' 件のうち、直ったもの ' + P.rvPrev.fixed + ' 件・残ったもの ' + P.rvPrev.left + ' 件・修正しないもの ' + P.rvPrev.skipped + ' 件です。' : '',
       rvLeftOn: (P.rvLeft || []).length > 0, rvLeftText: '残したままのレビューの指摘が ' + (P.rvLeft || []).length + ' 件あります', rvLeftItems: P.rvLeft || [],
-      toTest: () => this.upd(p => { p.rvLeft = (p.rvVisible || [0, 1, 2]).map(i => ({id: REVIEW_ITEMS[i].id, text: REVIEW_ITEMS[i].text})); p.stage = 'test'; p.review = 'select'; return p; }), // B-101 残したまま進んだ指摘はリリースの段階に出す
+      toTest: () => this.upd(p => { p.rvLeft = (p.rvVisible || [0, 1, 2]).map(i => ({id: REVIEW_ITEMS[i].id, text: REVIEW_ITEMS[i].text})); p.stage = 'test'; p.review = 'cases'; return p; }), // B-101 残したまま進んだ指摘はリリースの段階に出す
       startReview: () => this.run('レビュー', ['コードをレビューしています','セキュリティを確かめています','指摘の対処の案を作っています'],
         () => this.upd(p => { p.rv = 'triage'; p.rvTriage = REVIEW_ITEMS.map(t => t.ai); return this.addHist(p, 'コードとセキュリティをレビューした'); })),
       rvRows: rvVis.map((ri) => { const t = REVIEW_ITEMS[ri]; const cur = (P.rvTriage || REVIEW_ITEMS.map(x => x.ai))[ri]; return {id:t.id, category: t.id.startsWith('SR') ? 'セキュリティレビュー' : 'コードレビュー', text:t.text, why:t.why, editable: P.rv === 'triage', done: false, result: cur > 0 ? '修正しない（B-0' + (30 + ri) + '）' : '修正済み', resBg: cur > 0 ? '#EBECED' : '#E7F5E9', resFg: cur > 0 ? '#464D53' : '#237B31',
@@ -1608,16 +1590,12 @@ class Component extends DCLogic {
           p.backlog = p.backlog.concat(skipped.map(i => ({id:'B-0' + (30 + i), text:REVIEW_ITEMS[i].text}))); const next = (p.rvRound || 0) === 0 ? [1].filter(i => vis.includes(i) && !skipped.includes(i)) : [];
           p.rvPrev = {total: vis.length, fixed: vis.length - next.length - skipped.length, left: next.length, skipped: skipped.length}; p.rvRound = (p.rvRound || 0) + 1; p.rvVisible = next; p.rvTriage = REVIEW_ITEMS.map(() => 0);
           return this.addHist(p, 'レビューの指摘を直し、もう一度レビューした'); })),
-      quadrants: QUADS.map(q => ({key:q.key, title:q.title, how:q.how,
-        items: q.items.map(n => ({name:n, locked: true, on: n === ACCEPT || !!P.tests[n], toggle: () => {}}))})),
       testCount: 1 + Object.keys(P.tests).filter(k => k !== ACCEPT && P.tests[k]).length,
-      startTests: () => this.run('テストの作成', ['テストのコードとテストケースの一覧の作成'],
-        () => this.upd(p => { p.review = 'cases'; p.tcases = TEST_CASES.map(c => Object.assign({}, c)); p.tcTab = 'acceptance'; return this.addHist(p, 'テストを作った'); })),
       testCasesOn: ['cases','triage','fixed'].includes(P.review) && P.stage === 'test',
       tcTabs: [['acceptance','受け入れテスト'],['smoke','スモークテスト'],['trace','トレーサビリティ']].map(([k, l]) => { const on = tcTab === k; return {label: k === 'trace' ? l : l + '（' + tcAll.filter(c => c.kind === k).length + '）', selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.upd(p => { p.tcTab = k; return p; })}; }),
       tcPlainOn: P.review === 'cases' && tcTab !== 'trace', tcResultOn: P.review !== 'cases' && tcTab !== 'trace', traceOn: tcTab === 'trace',
       reviewCases: P.review === 'cases',
-      tcRows: (P.tcases || []).filter(c => c.kind === tcTab).map(c => ({code: c.code, text: c.text})),
+      tcRows: (P.tcases || TEST_CASES).filter(c => c.kind === tcTab).map(c => ({code: c.code, text: c.text})),
       tcResRows: tcAll.filter(c => c.kind === tcTab).map(c => { const st = statusOf(c.code); const ri = TRIAGE.findIndex(t => t.id === c.code); const t = TRIAGE[ri];
         return {code: c.code, text: c.text, st: ST_STYLE[st], why: t ? t.why : '', noAction: ri < 0, editable: ri >= 0 && P.review === 'triage', done: ri >= 0 && P.review === 'fixed',
           res: ri >= 0 && triageRows[ri] > 0 ? {label:'修正しない（B-0' + (10 + ri) + '）', bg:'#EBECED', fg:'#464D53'} : {label:'修正済み', bg:'#E7F5E9', fg:'#237B31'},
@@ -1642,7 +1620,7 @@ class Component extends DCLogic {
       relCanSkip: vs === 5 && !P.rel.built[P.rel.tab],
       skipRelease: () => this.setState({confirmPwText:'', confirm:{title:'リリースのスキップ', body:'この修正はリリースせず、次のリリースでまとめて出します。次のリリースの前に、レビューとテストをもう一度します。', items:[], ok:'スキップする', cancel:'やめる',
         run: () => this.upd(p => { const id = p.impId; p.backlog = p.backlog.filter(b => b.id !== id); p.pendingFixes = (p.pendingFixes || []).concat(id ? [id] : []); p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1;
-          p.stage = 'build'; p.review = 'select'; p.triage = null; p.rv = 'start'; p.rvTriage = null; p.rvRound = 0; p.rvVisible = null; p.rvPrev = null; p.rvLeft = []; p.rel = {tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}};
+          p.stage = 'build'; p.review = 'cases'; p.triage = null; p.rv = 'start'; p.rvTriage = null; p.rvRound = 0; p.rvVisible = null; p.rvPrev = null; p.rvLeft = []; p.rel = {tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}};
           return this.addHist(p, 'リリースをスキップした（' + (id || '') + ' は次のリリースでまとめて出す）'); })}}),
       relCheckLabel: P.version ? '開いて、前の版のデータが残っていることを確かめた' : '公開した URL を開いて確かめた',
       relUrl: '/factory/apps/' + P.id + '/',

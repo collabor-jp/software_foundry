@@ -116,7 +116,6 @@ erDiagram
 | レビューの対象と範囲 | `reviewChoice` | JSON | 任意 | 6. で「レビューを始める」で選んだ `{ kinds, range }`。もう一度のレビューで同じものを使う。5. は空（BR-41。B-101） | {"kinds":["code"],"range":"release"} |
 | レビューを省いた | `reviewSkipped` | 真偽 | 必須 | 6. でレビューをスキップしたら 1。レビューの段階に入るとき・リリースしたとき・リリースをスキップしたときに 0 に戻す（BR-12。B-095） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
-| テストを作った | `testsCreated` | 真偽 | 必須 | いまのテストの段階で「テストの作成」を終えたら 1。`testRound` を 0 に戻すときに 0 に戻す（B-090） | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
 | 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに、ファクトリーが決めて入れ、その後は変えない（BR-34。B-097）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
 | 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、変わらない（BR-34）。`/factory/apps/{publicName}`（B-097 より前に、管理者が登録したパスでデプロイしたプロジェクトは、そのパスのまま）。末尾の `/` は付けない。空でなければ一意（BR-34）（B-039） | /factory/apps/kintai-shukei |
@@ -173,7 +172,7 @@ erDiagram
 | 段階 | `stage` | 整数 | 必須 | 0 から | 1 |
 | 内容 | `text` | 文字列 | 必須 | — | プロトタイプの版 3（期限切れを借りる人ごとに並べる） |
 | コミット | `commitSha` | 文字列 | 必須 | リポジトリのコミット。戻すときに使う | 9f2c1ab |
-| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・reviewFixes・reviewChoice・testRound・testsCreated。BR-18。B-102 より前の履歴に入っている `testsChanged` は、戻すときに読まない） | — |
+| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・reviewFixes・reviewChoice・testRound。BR-18。B-102 より前の履歴に入っている `testsChanged` と、B-121 より前の履歴に入っている `testsCreated` は、戻すときに読まない） | — |
 
 ### ステップの時間（step_times）
 
@@ -365,7 +364,6 @@ CREATE TABLE projects (
   public_path TEXT CHECK ((public_name IS NULL) = (public_path IS NULL)),
   review_round INTEGER NOT NULL DEFAULT 0,
   test_round INTEGER NOT NULL DEFAULT 0,
-  tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)),
   review_skipped INTEGER NOT NULL DEFAULT 0 CHECK (review_skipped IN (0, 1)),
   review_fixes INTEGER NOT NULL DEFAULT 0 CHECK (review_fixes >= 0),
   review_choice TEXT,
@@ -578,7 +576,7 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null;
-  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; testsCreated: boolean; repoUrl: string | null; updatedAt: string; introSeen: Step[];
+  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
 }
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
@@ -652,7 +650,6 @@ export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜4。B-054・B-102）
-export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export type TestCaseKind = 'acceptance' | 'smoke';
 export interface TestCaseView { code: string; kind: TestCaseKind; text: string; } // 作業場所の docs/テストケース.json の 1 件（BR-38。B-090）
 export type TestStatus = 'passed' | 'failed' | 'missing';

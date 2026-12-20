@@ -289,7 +289,6 @@ sequenceDiagram
 | 35 | `POST /api/projects/:id/preview/fixes` | アプリの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める。6. は、選んだ対象と差分の範囲で、隔離のコンテナの AI に `/security-review`・`/code-review` を流す。範囲は、作業場所の git の HEAD を一時のブランチ（`factory-review`）に移して差分の起点に向け、まだコミットしていない変更として見せる（作業ツリーとコミットは変えず、終わったら戻す。BR-12。B-092） | 6. は `ReviewInput`（`kinds`: `code`・`security` の 1 つ以上、`range`: `release`・`improvement`・`all`）。5. は送らない | 202 `JobRef` | 400・403・409・422 |
 | 84 | `POST /api/projects/:id/review/skip` | 6. のレビューを、始める前にスキップしてテストの段階に進む（BR-12。B-095） | — | 200 `ProjectView` | 403・404・422 |
-| 37 | `POST /api/projects/:id/tests` | テストの作成（B-090） | `TestSelectionInput` | 202 `JobRef` | 400・403・409・422 |
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
 | 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る）。レビューは、直した後に同じ処理の中で、同じ対象・範囲でもう一度レビューし、前の回の結果をもう一度のレビューで決めて、指摘を新しい回として入れる（BR-41。B-101） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
 | 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
