@@ -19,6 +19,7 @@ export default defineConfig({
   workers: 1,
   timeout: 60_000,
   globalSetup: './e2e/global-setup.ts',
+  globalTeardown: './e2e/global-teardown.ts', // B-104 テストのコンテナとイメージを片付ける
   use: { baseURL: `http://localhost:${FRONTEND_PORT}/factory/`, // B-056 テストの goto と API は、ここからの相対で書く
     browserName: 'chromium', viewport: { width: 1280, height: 900 } },
   // 利用者の環境（パソコンの Google Chrome）と同じブラウザで確かめる

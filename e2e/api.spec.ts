@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
 import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, DeployOption, DeployTargetView, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
+import { cleanupTestDocker } from './cleanup';
 import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
@@ -1208,6 +1209,33 @@ test('AC-150 テストの設定でサンプルデータを入れ直してファ�
   } finally {
     server?.kill();
     for (const n of [...dev, ...mine]) try { docker('rm', '-f', n); } catch { /* なければよい */ }
+  }
+});
+
+test('AC-166 テストの片付けで、テストのファクトリーのコンテナとイメージだけが消える', async () => {
+  const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const exists = (name: string) => docker('ps', '-aq', '--filter', `name=^/${name}$`) !== '';
+  const imageExists = (ref: string) => docker('images', '-q', ref) !== '';
+  // 実行中のほかのテストのコンテナを消さないように、テストのファクトリーの頭の代わりに P を使う
+  const P = 'factory-ac166';
+  // テストのファクトリー・開発中のファクトリー・Compose のテスト（-p で同じ頭）のコンテナと、作ったアプリのイメージを置く
+  const mine = [`${P}-app-p99998`, `${P}-preview-p99998`, `${P}-ai-p99998`];
+  const keep = ['factory-app-p99998', 'factory-preview-p99998', 'factory-ai-p99998', `${P}-factory-1`];
+  const myImage = `${P}-apps:ac166`;
+  const devImage = 'factory-apps:ac166';
+  for (const n of [...mine, ...keep]) {
+    try { docker('rm', '-f', n); } catch { /* なければよい */ }
+    docker('create', '--name', n, 'factory-sandbox', 'true');
+  }
+  for (const ref of [myImage, devImage]) docker('tag', 'factory-sandbox', ref);
+  try {
+    cleanupTestDocker(P);
+    expect(mine.filter(exists)).toEqual([]);
+    expect(keep.filter(exists)).toEqual(keep);
+    expect([imageExists(myImage), imageExists(devImage), imageExists('factory-sandbox')]).toEqual([false, true, true]);
+  } finally {
+    for (const n of [...mine, ...keep]) try { docker('rm', '-f', n); } catch { /* なければよい */ }
+    for (const ref of [myImage, devImage]) try { docker('rmi', ref); } catch { /* なければよい */ }
   }
 });
 
