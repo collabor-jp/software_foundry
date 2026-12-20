@@ -126,7 +126,7 @@ software_foundry/
 
 - docs/implementation.md「最初の 1 回り（1→10）と、その後の進め方（10→100）」に従い、docs/PRD.md の機能要件をすべて備えた初版を作る
 - 区切りごとにテストを通してコミットし、区切りを 1 つ終えるたびに確かめた結果を報告する
-- 最後に、受け入れ条件 AC のそれぞれを満たしているか・どのテストで確かめたかを表にして報告し、利用者の確認を待つ
+- 最後に、`npx playwright test` の後に `npm run trace` で作った表（`test-results/traceability.md`）の全体で、受け入れ条件 AC のそれぞれを満たしているか・どのテストで確かめたかを報告し、利用者の確認を待つ
 - 利用者が受け入れたら、「push の確認」をする
 
 ## 10→100：バックログから 1 項目ずつ足す
@@ -145,7 +145,7 @@ software_foundry/
    - 最後に AskUserQuestion で「この計画で進める」「計画を直す」を聞く。「この計画で進める」と答えられるまで 3. に進まない
 3. 新しく起票する項目なら、まず docs/backlog.md の「機能の拡張」に起票する。続けて、承認された計画のとおりに docs/ だけを直し、ドキュメントのあいだで ID と用語が食い違っていないことを確かめて、`docs: B 番号 項目の要件・設計を直す` の形でコミットする
 4. 直した docs/ のとおりに実装し、受け入れ条件のテストを e2e/ に足して、`npx playwright test` をすべて通す。アプリを起動して、この項目とこれまでの機能が動くことを確かめ、README.md の機能の一覧を直す。作業中に見つけた別の改善は作らず、docs/backlog.md に 1 行ずつ足す
-5. ■ AC ごとの結果とどのテストで確かめたか・変えたファイル・docs/backlog.md に足した項目・アプリの URL を報告し、アプリを起動したまま、利用者が画面で確かめるのを待つ。直すところを言われたら、この項目の範囲なら 4. に戻って直し、範囲の外なら docs/backlog.md に 1 行足す
+5. ■ AC ごとの結果とどのテストで確かめたか（`npm run trace` の表から、この項目の AC の行と、全体の状態ごとの件数と、失敗の行を抜き出す）・変えたファイル・docs/backlog.md に足した項目・アプリの URL を報告し、アプリを起動したまま、利用者が画面で確かめるのを待つ。直すところを言われたら、この項目の範囲なら 4. に戻って直し、範囲の外なら docs/backlog.md に 1 行足す
 6. ■ 利用者にコミットするように言われるまでコミットしない。言われたら、項目を docs/backlog.md から削除して `feat: B 番号 項目` の形でコミットし、「push の確認」をしてから、次の項目は新しい会話（`/clear` の後）で始めるように伝えて止まる
 
 ## push の確認
@@ -206,7 +206,7 @@ software_foundry/
 
 # 8. テスト
 
-- テストは Playwright で書き、e2e/ に置く。受け入れ条件（AC）とテストの対応は docs/implementation.md「テストの方針」
+- テストは Playwright で書き、e2e/ に置く。テストの名前は確かめる AC の番号で始める。受け入れ条件（AC）とテストの対応は `npm run trace` で作る（決まりは docs/implementation.md「テストの方針」）
 - テストは一時のデータベース（環境変数 `DB_PATH`）で行い、サンプルデータ（`data/sample/seed.json`）を入れてから始める。`data/app.db` とサンプルを変えない
 - AI サービスは偽の AI（`AI_PROVIDER=fake`）か Messages API のモック（`AI_UPSTREAM_URL`）、GitHub・S3・ECR はローカルの代わり（`INFRA_MODE=local`）で確かめる。既定ではテストから本物の AI サービスと AWS を呼ばない。本物の AI は、`REAL_AI_API_KEY` を渡して `npx playwright test --grep @real-ai` と明示したときだけ呼ぶ（料金がかかり応答が毎回変わるため、完了条件の「すべてのテスト」には含めない。docs/implementation.md「テストの方針」）
 - プレビューは、テストでも本物と同じ Docker のコンテナで起動する（`factory-sandbox` のイメージとネットワークが要る。infra/README.md）。Docker の代わりの仕組みでは、コンテナでだけ起きる起動の失敗を見落としたため
@@ -217,6 +217,7 @@ software_foundry/
 ## 実行コマンド
 
 - すべてのテスト：プロジェクト直下で `npx playwright test`
+- 受け入れ条件とテストの対応表：テストの後に、プロジェクト直下で `npm run trace`（`test-results/traceability.md`）
 - 型の検査：backend/ と frontend/ で `npx tsc --noEmit`
 - ビルド：backend/ と frontend/ で `npm run build`
 

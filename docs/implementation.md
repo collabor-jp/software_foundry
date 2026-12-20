@@ -121,7 +121,8 @@ software_foundry/
 | プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ファクトリー・隔離のコンテナ・リバースプロキシのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker pull`・`docker tag`・`docker push` で社内の ECR に同じダイジェストのまま写す（B-055） |
 | プロジェクト直下（開発のパソコン） | `GITHUB_ORG=… infra/verify-up.sh`・`infra/verify-down.sh` | 検証用の環境を、コマンド 1 つで作る（スタック・イメージ・ファクトリーの起動まで。2 回目からは新しい版への入れ替え）・消す（`infra/README.md` の「3.1.」。B-107） |
 | サーバー（`/opt/factory`） | `docker compose --profile pull pull && docker compose up -d` | AWS の環境で、ECR からイメージを取って起動する。設定は同じフォルダの `.env`（秘密の情報は書かない。`infra/README.md`）（B-027・B-055） |
-| プロジェクト直下 | `npx playwright test` | `webServer` で、一時のデータベース（`DB_PATH`）・偽の AI（`AI_PROVIDER=fake`）・ローカルの代わり（`INFRA_MODE=local`）を使うバックエンドとフロントエンドを起動し、`e2e/` のテストを実行して止める |
+| プロジェクト直下 | `npx playwright test` | `webServer` で、一時のデータベース（`DB_PATH`）・偽の AI（`AI_PROVIDER=fake`）・ローカルの代わり（`INFRA_MODE=local`）を使うバックエンドとフロントエンドを起動し、`e2e/` のテストを実行して止める。結果を `test-results/junit.xml` にも書く（B-106） |
+| プロジェクト直下 | `npm run trace` | `test-results/traceability.md` にトレーサビリティマトリクスを作る（B-106） |
 
 | 環境変数 | 意味 | 既定 |
 |---|---|---|
@@ -174,13 +175,15 @@ software_foundry/
 - ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。dind の Docker のデータは、2 回目からのビルドを速くするために名前付きのボリューム（`factory-linux-docker`）に残すので、始める前に、前の回のコンテナとその匿名ボリューム（レジストリのもの）、使われていないボリューム、デプロイで作ったアプリのイメージ（`factory-apps`）・レジストリから取ったイメージ（ダイジェストで取るのでタグが残らない）・名前のないイメージを消し、ビルドキャッシュを 10 GB までに減らす（溜まって Docker のディスクが満杯になり、push が失敗したため。B-068）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-118）
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
-| テストのファイル | 確かめる受け入れ条件 |
-|---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-129・AC-130・AC-134・AC-138・AC-144〜AC-147・AC-150・AC-155・AC-156・AC-160〜AC-167・AC-169・AC-170（もう一度のレビュー。B-101）・AC-173・AC-176・AC-177（4. のテスト項目。B-102） |
-| `e2e/ui.spec.ts` | AC-151（偽の AI の一覧）・AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-137・AC-148・AC-152・AC-153・AC-154・AC-155・AC-174・AC-175・AC-160・AC-163・AC-164・AC-165・AC-168・AC-171（指摘を残したまま次へ。B-101） |
-| `e2e/perf.spec.ts` | AC-68 |
-| `e2e/auto.spec.ts` | AC-139〜AC-143（自動モード。B-058）・AC-172（もう一度のレビューを 3 回で止める。B-101） |
-| `e2e/sandbox-ai.spec.ts` | AC-131・AC-132・AC-135・AC-149・AC-151（Messages API のモックの `/v1/models`。`@real-ai` は `REAL_AI_API_KEY` があるときだけ） |
-| `tsc --noEmit` / `npm run build` | AC-72 |
-| `e2e/compose.spec.ts`（`COMPOSE_TEST=1` のときだけ。イメージのビルドに数分かかるため、ふだんは飛ばす） | AC-96・AC-117・AC-126・AC-136 |
-| 手で確かめる（`infra/README.md`） | AC-118 |
+受け入れ条件とテストの対応は、手で書かずに、テストの名前から作る（B-106）。
+
+- テストの名前は、確かめる受け入れ条件の番号（AC-NN）で始める。いくつも確かめるときは「AC-57・AC-58」のように並べる
+- `e2e/traceability.spec.ts` は、`docs/PRD.md` の受け入れ条件のうち、e2e/ のどのテストの名前にもないものがあれば、その番号を出して失敗する（下の「自動テストの外で確かめる受け入れ条件」は除く）
+- `npx playwright test` は、画面への出力のほかに、JUnit XML を `test-results/junit.xml` に書く
+- プロジェクト直下の `npm run trace`（`e2e/trace.mjs`。Node だけで動き、ライブラリは足さない）は、`docs/PRD.md`・e2e/ のテストの名前・`test-results/junit.xml` から、トレーサビリティマトリクスを `test-results/traceability.md` に作る（コミットしない）。列は、要件 ID（その受け入れ条件を **AC-NN** で置いた要件の行の ID と、「関連：AC-NN」の行の ID）・AC・テスト名・種別（テストのファイル名。api・ui など）・状態（通過・失敗・未実施・テストなし）。先頭に状態ごとの件数を、最後に「どの受け入れ条件とも結び付かないテスト」の節を出す
+- `e2e/compose.spec.ts` は `COMPOSE_TEST=1` のときだけ流れる（イメージのビルドに数分かかるため）。ふだんの表では「未実施」になる
+
+### 自動テストの外で確かめる受け入れ条件
+
+- AC-72 `npx tsc --noEmit` と `npm run build`（frontend・backend）
+- AC-118 手で確かめる（`infra/README.md`）
