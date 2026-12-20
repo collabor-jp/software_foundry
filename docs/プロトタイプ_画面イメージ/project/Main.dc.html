@@ -900,7 +900,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 確認のダイアログ -->
 <sc-if value="{{confirmOpen}}" hint-placeholder-val="{{ false }}">
 <div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
-<div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" style="background:#FFFFFF;border-radius:16px;padding:0;width:480px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
+<div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" style="background:#FFFFFF;border-radius:16px;padding:0;width:{{confirmWidth}}px;max-width:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
 <div id="confirm-title" style="padding:14px 20px;border-bottom:1px solid #D8D9DA;background:#F5F6F6;font-size:16px;font-weight:bold">{{confirmTitle}}</div>
 <div style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:12px">
 <div style="font-size:14px;color:#464D53">{{confirmBody}}</div>
@@ -908,6 +908,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <ul style="margin:0;padding:12px 14px 12px 32px;background:#F5F6F6;border-radius:8px;font-size:13px;display:flex;flex-direction:column;gap:4px">
 <sc-for list="{{confirmItems}}" as="ci" hint-placeholder-count="3"><li>{{ci}}</li></sc-for>
 </ul>
+</sc-if>
+<!-- B-114 アーカイブ・削除の確かめる内容（カテゴリー・項目・内容の表） -->
+<sc-if value="{{confirmHasRows}}" hint-placeholder-val="{{ false }}">
+<table aria-label="確かめる内容" style="width:100%;border-collapse:collapse;font-size:13px">
+<thead><tr><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">カテゴリー</th><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">項目</th><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">内容</th></tr></thead>
+<tbody><sc-for list="{{confirmRows}}" as="cr" hint-placeholder-count="4"><tr><td style="padding:6px 10px;border-bottom:1px solid #D8D9DA;font-weight:bold;vertical-align:top;white-space:nowrap">{{cr.cat}}</td><td style="padding:6px 10px;border-bottom:1px solid #D8D9DA;vertical-align:top;color:#464D53">{{cr.item}}</td><td style="padding:6px 10px;border-bottom:1px solid #D8D9DA;vertical-align:top;word-break:break-all">{{cr.val}}</td></tr></sc-for></tbody>
+</table>
 </sc-if>
 <sc-if value="{{confirmTyped}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;flex-direction:column;gap:6px;font-size:14px">確かめるため、「{{confirmWord}}」と入れてください
@@ -1211,7 +1218,15 @@ class Component extends DCLogic {
         segs: STEPS.map((s, i) => ({bg: doneOf(p, i) ? '#298737' : (i === p.cur ? '#7BC583' : '#D8D9DA')})),
         archived: !!p.archived, openLabel: p.archived ? '通常のプロジェクトに戻す' : '選択',
         remove: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトの削除', body:'削除すると元に戻せません。',
-          items:['消えるもの: アプリ名「' + (p.name || '—') + '」（プロジェクト名 ' + (p.folder || '—') + '）の、ファクトリーのデータ（ファイル・質問・履歴・ステップの時間・処理の記録）。利用状況からも消えます', '名前を変えて残るもの: GitHub のリポジトリ「' + (p.folder || 'プロジェクト名') + '」→「' + (p.folder || 'プロジェクト名') + '-deleted-日時」'], ok:'削除', cancel:'キャンセル', danger:true, pw:true, typed: p.folder || '削除',
+          // B-114 確かめる内容は、カテゴリー・項目・内容の表。確かめる入力はパスワードだけ
+          items:[], rows:[
+            {cat:'消えるもの', item:'アプリ名', val:p.name || '—'},
+            {cat:'', item:'プロジェクト名', val:p.folder || '—'},
+            {cat:'', item:'ファクトリーのデータ', val:'ファイル・質問・履歴・ステップの時間・処理の記録。利用状況からも消えます'},
+            ...(p.released ? [{cat:'', item:'公開中のアプリ', val:'/factory/apps/' + p.id + '/ と、このプロジェクトに登録したアプリのパス'}] : []),
+            {cat:'名前を変えて残るもの', item:'GitHub のリポジトリ', val:(p.folder || 'プロジェクト名') + ' → ' + (p.folder || 'プロジェクト名') + '-deleted-日時'},
+            ...(p.released ? [{cat:'', item:'作ったアプリのデータのフォルダ', val:p.id + ' → ' + p.id + '-deleted-日時'}] : [])],
+          ok:'削除', cancel:'キャンセル', danger:true, pw:true,
           run: () => { this.setState({projects: this.state.projects.filter(x => x.id !== p.id)}); this.say('「' + p.name + '」を削除しました'); }}}),
         open: () => p.archived ? (this.setState({projects: st.projects.map(x => x.id === p.id ? Object.assign({}, x, {archived:false}) : x)}), this.say('「' + p.name + '」を通常のプロジェクトに戻しました'))
           : this.setState({view:'project', pid:p.id, ivLogOpen:null, fullOpen:false, chatOpen:false, pickLayout:false, historyOpen:false}) };
@@ -1394,7 +1409,14 @@ class Component extends DCLogic {
       mgmtGeneralLine: st.mgmtTab === 'general' ? '#298737' : 'transparent', mgmtHistoryLine: st.mgmtTab === 'history' ? '#298737' : 'transparent',
       mgmtGeneralFg: st.mgmtTab === 'general' ? '#237B31' : '#464D53', mgmtHistoryFg: st.mgmtTab === 'history' ? '#237B31' : '#464D53',
       archive: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトのアーカイブ', body:'',
-        items:['一覧に出さなくなるもの: アプリ名「' + (P.name || '—') + '」（プロジェクト名 ' + (P.folder || '—') + '）', '残るもの: ファクトリーのデータ（ファイル・質問・履歴など）と、GitHub のリポジトリ「' + (P.folder || 'プロジェクト名') + '」', '戻し方: 一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」'], ok:'アーカイブ', cancel:'キャンセル', danger:true, pw:false, typed:'アーカイブ',
+        // B-114 確かめる内容は、カテゴリー・項目・内容の表
+        items:[], rows:[
+          {cat:'一覧に出さなくなるもの', item:'アプリ名', val:P.name || '—'},
+          {cat:'', item:'プロジェクト名', val:P.folder || '—'},
+          ...(P.released ? [{cat:'止めるもの', item:'公開中のアプリ', val:'/factory/apps/' + P.id + '/。戻すと動かし直します'}] : []),
+          {cat:'残るもの', item:'ファクトリーのデータ', val:'ファイル・質問・履歴など'},
+          {cat:'', item:'GitHub のリポジトリ', val:P.folder || 'プロジェクト名'},
+          {cat:'戻し方', item:'通常のプロジェクトに戻す', val:'一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」'}], ok:'アーカイブ', cancel:'キャンセル', danger:true, pw:false, typed:'アーカイブ',
         run: () => { this.setState({projects: st.projects.map(x => x.id === P.id ? Object.assign({}, x, {archived:true}) : x), view:'projects', historyOpen:false}); this.say('「' + P.name + '」をアーカイブしました。一覧の「アーカイブしたプロジェクトを表示」から戻せます'); }}}),
       historyBtnBg: st.historyOpen ? '#298737' : '#FFFFFF', historyBtnFg: st.historyOpen ? '#FFFFFF' : '#237B31',
       hasStepper: SUBSV.length > 0, stepper: stepperView,
@@ -1659,7 +1681,7 @@ class Component extends DCLogic {
         }
         doNext();
       },
-      confirmOpen: !!st.confirm, confirmTitle: st.confirm ? st.confirm.title : '', confirmBody: st.confirm ? st.confirm.body : '', confirmItems: st.confirm ? st.confirm.items : [], confirmHasItems: !!(st.confirm && st.confirm.items.length), confirmOpened: !!st.confirmOpened, confirmNotOpened: !st.confirmOpened,
+      confirmOpen: !!st.confirm, confirmTitle: st.confirm ? st.confirm.title : '', confirmBody: st.confirm ? st.confirm.body : '', confirmItems: st.confirm ? st.confirm.items : [], confirmHasItems: !!(st.confirm && st.confirm.items.length), confirmRows: st.confirm && st.confirm.rows ? st.confirm.rows : [], confirmHasRows: !!(st.confirm && st.confirm.rows), confirmWidth: st.confirm && st.confirm.rows ? 560 : 480, confirmOpened: !!st.confirmOpened, confirmNotOpened: !st.confirmOpened,
       confirmOkLabel: st.confirm ? st.confirm.ok : '', confirmCancelLabel: st.confirm ? st.confirm.cancel : '', confirmOkBg: st.confirm && st.confirm.danger ? '#D91C0B' : '#298737',
       confirmCancel: () => this.setState({confirm:null}),
       confirmProto: !!(st.confirm && st.confirm.proto),
