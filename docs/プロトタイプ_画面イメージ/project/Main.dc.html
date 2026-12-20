@@ -20,7 +20,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .t{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .t thead th{position:sticky;top:65px;z-index:2}
 .pj .t thead th{top:-24px}
-.pj .foot{position:sticky;bottom:-24px;z-index:2;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;background:#FFFFFF;border-top:1px solid #D8D9DA;margin:12px -24px -24px;padding:12px 24px}
+.bar sc-if{display:contents}
 .t th{background:#F5F6F6;color:#464D53;font-weight:bold;text-align:left;padding:10px 12px;border-bottom:1px solid #D8D9DA}
 .t td{padding:10px 12px;border-bottom:1px solid #EBECED;vertical-align:top;background:#FFFFFF}
 .t tbody tr:last-child td{border-bottom:none}
@@ -32,7 +32,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="min-height:100vh;font-family:&quot;M PLUS 1p&quot;,&quot;Helvetica Neue&quot;,Helvetica,Arial,&quot;Segoe UI&quot;,&quot;Hiragino Sans&quot;,&quot;ヒラギノ角ゴ ProN&quot;,&quot;Hiragino Kaku Gothic ProN&quot;,メイリオ,Meiryo,&quot;Yu Gothic Medium&quot;,sans-serif;color:#08121A;font-size:14px;line-height:1.6">
 
 <header style="position:sticky;top:0;z-index:30;background:#FFFFFF;border-bottom:1px solid #D8D9DA">
-<div style="max-width:1440px;margin:0 auto;padding:0 24px;height:64px;box-sizing:border-box;display:flex;align-items:center;gap:16px">
+<div style="padding:0 24px;height:64px;box-sizing:border-box;display:flex;align-items:center;gap:16px">
 <div style="display:flex;align-items:center;gap:10px;flex-grow:1;min-width:0">
 <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="24" height="24" rx="12" fill="#298737"></rect><path d="M9 19V9h8M9 14h6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 <div style="font-weight:bold;font-size:15px;white-space:nowrap;flex-shrink:0">業務アプリ作成ソフトウェアファクトリー</div>
@@ -56,7 +56,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
 
 
-<main style="max-width:1440px;margin:0 auto;padding:24px">
+<main style="padding:24px"><!-- B-125 幅の上限を設けない -->
 
 <!-- プロジェクト一覧 -->
 <sc-if value="{{isProjects}}" hint-placeholder-val="{{ true }}">
@@ -123,6 +123,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <li aria-current="{{st.ariaCurrent}}" style="display:flex;align-items:center;gap:8px;border-radius:8px;padding:5px 8px;background:{{st.bg}};color:{{st.fg}}">
 <span style="width:20px;height:20px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;flex-shrink:0;background:{{st.numBg}};color:{{st.numFg}}">{{st.mark}}</span>
 <span style="font-size:13px;font-weight:bold;flex-grow:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{st.name}}</span>
+<sc-if value="{{st.isCur}}" hint-placeholder-val="{{ false }}"><button onClick="{{introAgain}}" style="background:none;border:none;padding:0;color:#FFFFFF;text-decoration:underline;cursor:pointer;font-size:12px;white-space:nowrap">説明を見る</button></sc-if><!-- B-125 いまのステップの行にだけ出す -->
 </li>
 </sc-for>
 </ol>
@@ -137,6 +138,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </button>
 <sc-for list="{{railSteps}}" as="r" hint-placeholder-count="8">
 <span title="{{r.title}}" style="width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;background:{{r.bg}};color:{{r.fg}}">{{r.mark}}</span>
+<sc-if value="{{r.isCur}}" hint-placeholder-val="{{ false }}"><button onClick="{{introAgain}}" aria-label="説明を見る" title="説明を見る" style="width:20px;height:20px;border-radius:999px;border:1px solid #298737;background:#FFFFFF;color:#237B31;font-size:12px;font-weight:bold;cursor:pointer;padding:0;line-height:1">?</button></sc-if>
 </sc-for>
 </div>
 </sc-if>
@@ -233,7 +235,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </li>
 </sc-for>
 </ol>
-<p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:baseline"><span style="flex-grow:1"><b style="color:#237B31">ガイド：</b>{{subDesc}}</span><button onClick="{{introAgain}}" style="background:none;border:none;padding:0;color:#237B31;text-decoration:underline;cursor:pointer;font-size:13px;white-space:nowrap">説明を見る</button></p>
+<p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:baseline"><span style="flex-grow:1"><b style="color:#237B31">ガイド：</b>{{subDesc}}</span></p>
 </sc-if>
 
 <!-- 1. 初期設定・情報入力（B-072・B-076・B-082。プロジェクト名・アプリ名 → アプリ原案・業務データ → 実行モード →（自動モードのときだけ）事前設定 の段階。B-097） -->
@@ -301,12 +303,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>密度 <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>最小</option><option selected>標準</option><option>しっかり</option></select></label>
 </div>
 </sc-if>
-<!-- B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ行の左端に置く -->
-<div style="display:flex;align-items:center;gap:8px;margin-top:20px">
-<div style="flex-grow:1;display:flex"><sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">内容をチェックする ✓</button></sc-if></div>
-<sc-if value="{{s1CanPrev}}" hint-placeholder-val="{{ false }}"><button onClick="{{s1Prev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">前へ</button></sc-if>
-<sc-if value="{{s1CanNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{s1Next}}" disabled="{{s1NextDisabled}}" style="background:{{s1NextBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
-</div>
 </sc-if>
 
 <!-- 2. 企画インタビュー -->
@@ -331,10 +327,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-for list="{{qListView}}" as="q" hint-placeholder-count="5"><tr><td>{{q.no}}</td><td><span style="font-size:12px;font-weight:bold;background:{{q.catBg}};color:{{q.catFg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{q.cat}}</span></td><td>{{q.q}}</td></tr></sc-for>
 </tbody>
 </table>
-</div>
-<div class="foot">
-<button onClick="{{ivBack}}" style="margin-right:auto;background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold">← 密度を選び直す</button>
-<button onClick="{{startInterview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 22px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold">質問を開始する</button>
 </div>
 </sc-if>
 <sc-if value="{{ivAsking}}" hint-placeholder-val="{{ false }}">
@@ -364,12 +356,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-size:14px;color:#464D53;font-weight:bold;margin-bottom:12px">③ 未決事項にする</div>
 <button onClick="{{qUndecided.pick}}" aria-pressed="{{qUndecided.on}}" style="text-align:left;background:{{qUndecided.bg}};border:1px solid {{qUndecided.border}};border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:40px;color:{{qUndecided.fg}}">未決事項にする</button>
 </div>
-</div>
-<div style="margin-top:16px;display:flex;align-items:center;gap:8px">
-<sc-if value="{{qCanBack}}" hint-placeholder-val="{{ true }}">
-<button onClick="{{answerBack}}" style="background:#FFFFFF;color:#237B31;border:1px solid #298737;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap">← 前の質問</button>
-</sc-if>
-<button onClick="{{answerNext}}" disabled="{{qEmpty}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap;opacity:{{qNextOpacity}}">次へ</button>
 </div>
 </div>
 </sc-if>
@@ -406,10 +392,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-for>
 </div>
-<div style="border-top:1px solid #EBECED;margin-top:16px;padding-top:14px;display:flex;flex-wrap:wrap;gap:8px">
-<sc-if value="{{protoMade}}" hint-placeholder-val="{{ false }}"><button onClick="{{protoCancelDs}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← 変えずに戻る</button></sc-if>
-<button onClick="{{protoNext}}" disabled="{{protoNextDisabled}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{protoBtnLabel}}</button>
-</div>
 </sc-if>
 <sc-if value="{{protoSub1}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start">
@@ -437,9 +419,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </div>
 </sc-if>
-<div style="margin-top:14px">
-<button onClick="{{protoPrev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← デザインシステムを選び直す</button>
-</div>
 </sc-if>
 </sc-if>
 
@@ -453,11 +432,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- B-072 左に全文、右に Markdown の表示。「直接編集」で左が欄になり、「生成AIで編集」で下にプロンプトの欄を出す -->
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
 <div style="min-width:0"><div style="font-size:12px;font-weight:bold;color:#464D53;margin-bottom:4px">全文</div>
-<sc-if value="{{docRead}}" hint-placeholder-val="{{ true }}"><pre style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;font-family:inherit;white-space:pre-wrap;height:260px;overflow:auto;box-sizing:border-box">{{docCard.full}}</pre></sc-if>
-<sc-if value="{{docFixDirect}}" hint-placeholder-val="{{ false }}"><textarea value="{{docFullDraft}}" onChange="{{setDocFullDraft}}" aria-label="全文" style="display:block;width:100%;height:260px;padding:14px;border:1px solid #298737;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea></sc-if>
+<sc-if value="{{docRead}}" hint-placeholder-val="{{ true }}"><pre style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;font-family:inherit;white-space:pre-wrap;height:max(260px, calc(100vh - 560px));overflow:auto;box-sizing:border-box">{{docCard.full}}</pre></sc-if>
+<sc-if value="{{docFixDirect}}" hint-placeholder-val="{{ false }}"><textarea value="{{docFullDraft}}" onChange="{{setDocFullDraft}}" aria-label="全文" style="display:block;width:100%;height:max(260px, calc(100vh - 560px));padding:14px;border:1px solid #298737;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea></sc-if>
 </div>
 <div style="min-width:0"><div style="font-size:12px;font-weight:bold;color:#464D53;margin-bottom:4px">表示</div>
-<div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:14px;height:260px;overflow:auto;box-sizing:border-box">
+<div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:14px;height:max(260px, calc(100vh - 560px));overflow:auto;box-sizing:border-box">
 <sc-for list="{{docMd}}" as="b" hint-placeholder-count="4"><div style="font-size:{{b.size}};font-weight:{{b.weight}};padding-left:{{b.indent}};margin:{{b.margin}};white-space:pre-wrap">{{b.text}}</div></sc-for>
 </div>
 </div>
@@ -471,13 +450,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px"><button onClick="{{cancelDocFix}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">キャンセル</button><button onClick="{{sendDocFix}}" disabled="{{docFixOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">修正内容を提案</button></div>
 </div>
 </sc-if>
-<div style="border-top:1px solid #EBECED;margin-top:16px;padding-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-<div style="flex-grow:1"><sc-if value="{{docNotEditing}}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex;gap:8px"><button onClick="{{editDocDirect}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">直接編集</button><button onClick="{{editDocAi}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">生成AIで編集</button></span></sc-if></div>
-<button onClick="{{docPrev}}" disabled="{{docPrevOff}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
-<sc-if value="{{docNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{docNext}}" disabled="{{docNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
-<sc-if value="{{docIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{completeStep}}" disabled="{{docLastOff}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次のステップへ進む →</button></sc-if>
-</div>
-</div>
 </sc-if>
 
 <!-- 5. アプリ作成 -->
@@ -501,11 +473,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- B-072 左に全文、右に Markdown の表示。「直接編集」で左が欄になり、「生成AIで編集」で下にプロンプトの欄を出す -->
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
 <div style="min-width:0"><div style="font-size:12px;font-weight:bold;color:#464D53;margin-bottom:4px">全文</div>
-<sc-if value="{{planRead}}" hint-placeholder-val="{{ true }}"><pre style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;font-family:inherit;white-space:pre-wrap;height:260px;overflow:auto;box-sizing:border-box">{{planCard.full}}</pre></sc-if>
-<sc-if value="{{planFixDirect}}" hint-placeholder-val="{{ false }}"><textarea value="{{planFullDraft}}" onChange="{{setPlanFullDraft}}" aria-label="全文" style="display:block;width:100%;height:260px;padding:14px;border:1px solid #298737;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea></sc-if>
+<sc-if value="{{planRead}}" hint-placeholder-val="{{ true }}"><pre style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;font-family:inherit;white-space:pre-wrap;height:max(260px, calc(100vh - 560px));overflow:auto;box-sizing:border-box">{{planCard.full}}</pre></sc-if>
+<sc-if value="{{planFixDirect}}" hint-placeholder-val="{{ false }}"><textarea value="{{planFullDraft}}" onChange="{{setPlanFullDraft}}" aria-label="全文" style="display:block;width:100%;height:max(260px, calc(100vh - 560px));padding:14px;border:1px solid #298737;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea></sc-if>
 </div>
 <div style="min-width:0"><div style="font-size:12px;font-weight:bold;color:#464D53;margin-bottom:4px">表示</div>
-<div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:14px;height:260px;overflow:auto;box-sizing:border-box">
+<div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:14px;height:max(260px, calc(100vh - 560px));overflow:auto;box-sizing:border-box">
 <sc-for list="{{planMd}}" as="b" hint-placeholder-count="4"><div style="font-size:{{b.size}};font-weight:{{b.weight}};padding-left:{{b.indent}};margin:{{b.margin}};white-space:pre-wrap">{{b.text}}</div></sc-for>
 </div>
 </div>
@@ -519,13 +491,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px"><button onClick="{{cancelPlanFix}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">キャンセル</button><button onClick="{{sendPlanFix}}" disabled="{{planFixOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">計画の修正</button></div>
 </div>
 </sc-if>
-<div style="border-top:1px solid #EBECED;margin-top:16px;padding-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-<div style="flex-grow:1"><sc-if value="{{planNotEditing}}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex;gap:8px"><button onClick="{{editPlanDirect}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">直接編集</button><button onClick="{{editPlanAi}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">生成AIで編集</button></span></sc-if></div>
-<button onClick="{{planPrev}}" disabled="{{planPrevOff}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
-<sc-if value="{{planNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{planNext}}" disabled="{{planNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
-<sc-if value="{{planIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{approvePlan}}" disabled="{{planEditing}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この実装計画で作る</button></sc-if>
-</div>
-</div>
 </sc-if>
 <sc-if value="{{buildDone}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">
@@ -535,10 +500,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{sendPvFix}}" disabled="{{pvFixEmpty}}" style="background:#EBECED;color:#08121A;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">アプリの修正</button>
 </div>
 </div>
-<div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px">
-<sc-if value="{{pvNotOpened}}" hint-placeholder-val="{{ true }}"><span style="font-size:12px;color:#464D53">プレビューを開いて動作確認をしてください</span></sc-if>
-<button onClick="{{toReview}}" disabled="{{pvNotOpened}}" style="background:{{pvBtnBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">アプリの動作確認（OK）</button>
-</div>
+<!-- B-125 動作確認はチェックにし、段階を移る「次へ」はボタンの帯の右下に置く -->
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:12px;cursor:{{pvChkCursor}};opacity:{{pvChkOp}}"><input type="checkbox" checked="{{pvChecked}}" disabled="{{pvNotOpened}}" onChange="{{togglePvChecked}}" style="width:18px;height:18px;accent-color:#298737">アプリの動作を確かめた<span style="color:#D91C0B;font-size:12px">必須</span></label>
+<sc-if value="{{pvNotOpened}}" hint-placeholder-val="{{ true }}"><div style="font-size:12px;color:#464D53;margin-top:4px">プレビューを開いて動作確認をしてください</div></sc-if>
 </sc-if>
 </sc-if>
 </sc-if>
@@ -566,11 +530,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- B-072 左に全文、右に Markdown の表示。「直接編集」で左が欄になり、「生成AIで編集」で下にプロンプトの欄を出す -->
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
 <div style="min-width:0"><div style="font-size:12px;font-weight:bold;color:#464D53;margin-bottom:4px">全文</div>
-<sc-if value="{{impRead}}" hint-placeholder-val="{{ true }}"><pre style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;font-family:inherit;white-space:pre-wrap;height:260px;overflow:auto;box-sizing:border-box">{{impPlanFull}}</pre></sc-if>
-<sc-if value="{{impFixDirect}}" hint-placeholder-val="{{ false }}"><textarea value="{{impFullDraft}}" onChange="{{setImpFullDraft}}" aria-label="全文" style="display:block;width:100%;height:260px;padding:14px;border:1px solid #298737;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea></sc-if>
+<sc-if value="{{impRead}}" hint-placeholder-val="{{ true }}"><pre style="margin:0;background:#F5F6F6;border-radius:8px;padding:14px;font-size:13px;font-family:inherit;white-space:pre-wrap;height:max(260px, calc(100vh - 560px));overflow:auto;box-sizing:border-box">{{impPlanFull}}</pre></sc-if>
+<sc-if value="{{impFixDirect}}" hint-placeholder-val="{{ false }}"><textarea value="{{impFullDraft}}" onChange="{{setImpFullDraft}}" aria-label="全文" style="display:block;width:100%;height:max(260px, calc(100vh - 560px));padding:14px;border:1px solid #298737;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea></sc-if>
 </div>
 <div style="min-width:0"><div style="font-size:12px;font-weight:bold;color:#464D53;margin-bottom:4px">表示</div>
-<div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:14px;height:260px;overflow:auto;box-sizing:border-box">
+<div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:14px;height:max(260px, calc(100vh - 560px));overflow:auto;box-sizing:border-box">
 <sc-for list="{{impMd}}" as="b" hint-placeholder-count="4"><div style="font-size:{{b.size}};font-weight:{{b.weight}};padding-left:{{b.indent}};margin:{{b.margin}};white-space:pre-wrap">{{b.text}}</div></sc-for>
 </div>
 </div>
@@ -585,10 +549,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 <sc-if value="{{impFixed}}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#464D53;margin-top:6px">計画を {{P.impFixes}} 回直しました（履歴に残っています）</div></sc-if>
-<div style="display:flex;gap:8px;margin-top:10px;justify-content:space-between;align-items:center">
-<div><sc-if value="{{impNotEditing}}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex;gap:8px"><button onClick="{{editImpDirect}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">直接編集</button><button onClick="{{editImpAi}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">生成AIで編集</button></span></sc-if></div>
-<button onClick="{{approveImp}}" disabled="{{impEditing}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この計画で進める</button>
-</div>
 </div>
 </sc-if>
 <sc-if value="{{impBuilt}}" hint-placeholder-val="{{ false }}">
@@ -606,7 +566,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </label>
 </sc-for>
 </fieldset>
-<div style="display:flex;justify-content:flex-end;margin-top:12px"><button onClick="{{impGo}}" disabled="{{impGoDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">選んだ段階へ進む</button></div>
 </sc-if>
 </sc-if>
 </sc-if>
@@ -650,7 +609,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </table>
 </div>
 </sc-if>
-<div class="foot"><sc-if value="{{rvEditable}}" hint-placeholder-val="{{ true }}"><button onClick="{{confirmReview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">修正する</button></sc-if><sc-if value="{{rvFixed}}" hint-placeholder-val="{{ false }}"><button onClick="{{toTest}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if></div>
 </sc-if>
 </sc-if>
 
@@ -725,9 +683,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </table>
 </div>
 </sc-if>
-<sc-if value="{{reviewCases}}" hint-placeholder-val="{{ true }}"><div class="foot"><button onClick="{{runTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの実行</button></div></sc-if>
-<sc-if value="{{reviewTriage}}" hint-placeholder-val="{{ false }}"><div class="foot"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">修正する</button></div></sc-if>
-<sc-if value="{{reviewFixed}}" hint-placeholder-val="{{ false }}"><div class="foot"><button onClick="{{toRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></div></sc-if>
 </sc-if>
 </sc-if>
 
@@ -760,14 +715,86 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 </div>
 <sc-if value="{{showActionBar}}" hint-placeholder-val="{{ true }}">
-<div style="flex-shrink:0;background:#FFFFFF;border-top:1px solid #D8D9DA;padding:12px 24px;display:flex;align-items:center;gap:12px">
-<div style="flex-grow:1"></div>
-<sc-if value="{{showNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">次のステップへ進む →</button></sc-if>
+<!-- B-125 段階を移るボタンは、どの段階でも枠の下端のこの帯の右下に置き、その段階の操作は左端に置く -->
+<div class="bar" style="flex-shrink:0;background:#FFFFFF;border-top:1px solid #D8D9DA;padding:12px 24px;display:flex;align-items:center;gap:12px">
+<sc-if value="{{s1}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<div style="flex-grow:1;display:flex"><sc-if value="{{needCheck}}" hint-placeholder-val="{{ false }}"><button onClick="{{checkStep}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">内容をチェックする ✓</button></sc-if></div>
+<sc-if value="{{s1CanPrev}}" hint-placeholder-val="{{ false }}"><button onClick="{{s1Prev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">前へ</button></sc-if>
+<sc-if value="{{s1CanNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{s1Next}}" disabled="{{s1NextDisabled}}" style="background:{{s1NextBg}};color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{s2}}" hint-placeholder-val="{{ false }}"><sc-if value="{{ivList}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end">
+<button onClick="{{ivBack}}" style="margin-right:auto;background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold">← 密度を選び直す</button>
+<button onClick="{{startInterview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 22px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold">質問を開始する</button>
+</div>
+</sc-if></sc-if>
+<sc-if value="{{s2}}" hint-placeholder-val="{{ false }}"><sc-if value="{{ivAsking}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<sc-if value="{{qCanBack}}" hint-placeholder-val="{{ true }}">
+<button onClick="{{answerBack}}" style="background:#FFFFFF;color:#237B31;border:1px solid #298737;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap">← 前の質問</button>
+</sc-if>
+<button onClick="{{answerNext}}" disabled="{{qEmpty}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 18px;cursor:pointer;min-height:40px;font-size:14px;font-weight:bold;white-space:nowrap;opacity:{{qNextOpacity}}">次へ</button>
+</div>
+</sc-if></sc-if>
+<sc-if value="{{s3}}" hint-placeholder-val="{{ false }}"><sc-if value="{{protoSub0}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<sc-if value="{{protoMade}}" hint-placeholder-val="{{ false }}"><button onClick="{{protoCancelDs}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← 変えずに戻る</button></sc-if>
+<button onClick="{{protoNext}}" disabled="{{protoNextDisabled}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{protoBtnLabel}}</button>
+</div>
+</sc-if></sc-if>
+<sc-if value="{{s3}}" hint-placeholder-val="{{ false }}"><sc-if value="{{protoSub1}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<button onClick="{{protoPrev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← デザインシステムを選び直す</button>
+</div>
+</sc-if></sc-if>
+<sc-if value="{{s4}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<div style="flex-grow:1"><sc-if value="{{docNotEditing}}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex;gap:8px"><button onClick="{{editDocDirect}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">直接編集</button><button onClick="{{editDocAi}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">生成AIで編集</button></span></sc-if></div>
+<button onClick="{{docPrev}}" disabled="{{docPrevOff}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
+<sc-if value="{{docNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{docNext}}" disabled="{{docNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
+<sc-if value="{{docIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{completeStep}}" disabled="{{docLastOff}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次のステップへ進む →</button></sc-if>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{s5}}" hint-placeholder-val="{{ false }}"><sc-if value="{{showBuild}}" hint-placeholder-val="{{ false }}"><sc-if value="{{buildPlan}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+<div style="flex-grow:1"><sc-if value="{{planNotEditing}}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex;gap:8px"><button onClick="{{editPlanDirect}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">直接編集</button><button onClick="{{editPlanAi}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">生成AIで編集</button></span></sc-if></div>
+<button onClick="{{planPrev}}" disabled="{{planPrevOff}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">前へ</button>
+<sc-if value="{{planNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{planNext}}" disabled="{{planNextDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
+<sc-if value="{{planIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{approvePlan}}" disabled="{{planEditing}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この実装計画で作る</button></sc-if>
+</div>
+</div>
+</sc-if></sc-if></sc-if>
+<sc-if value="{{s5}}" hint-placeholder-val="{{ false }}"><sc-if value="{{showBuild}}" hint-placeholder-val="{{ false }}"><sc-if value="{{buildDone}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;justify-content:flex-end">
+<button onClick="{{toReview}}" disabled="{{pvNextOff}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button>
+</div>
+</sc-if></sc-if></sc-if>
+<sc-if value="{{s6}}" hint-placeholder-val="{{ false }}"><sc-if value="{{showImp}}" hint-placeholder-val="{{ false }}"><sc-if value="{{impPlan}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between">
+<div><sc-if value="{{impNotEditing}}" hint-placeholder-val="{{ true }}"><span style="display:inline-flex;gap:8px"><button onClick="{{editImpDirect}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">直接編集</button><button onClick="{{editImpAi}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">生成AIで編集</button></span></sc-if></div>
+<button onClick="{{approveImp}}" disabled="{{impEditing}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">この計画で進める</button>
+</div>
+</sc-if></sc-if></sc-if>
+<sc-if value="{{s6}}" hint-placeholder-val="{{ false }}"><sc-if value="{{showImp}}" hint-placeholder-val="{{ false }}"><sc-if value="{{impBuilt}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end"><button onClick="{{impGo}}" disabled="{{impGoDisabled}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">選んだ段階へ進む</button></div>
+</sc-if></sc-if></sc-if>
+<sc-if value="{{showReview}}" hint-placeholder-val="{{ false }}"><sc-if value="{{rvTriageOn}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end"><sc-if value="{{rvEditable}}" hint-placeholder-val="{{ true }}"><button onClick="{{confirmReview}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">修正する</button></sc-if><sc-if value="{{rvFixed}}" hint-placeholder-val="{{ false }}"><button onClick="{{toTest}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if></div>
+</sc-if></sc-if>
+<sc-if value="{{showTest}}" hint-placeholder-val="{{ false }}"><sc-if value="{{testCasesOn}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{reviewCases}}" hint-placeholder-val="{{ true }}"><div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end"><button onClick="{{runTests}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">テストの実行</button></div></sc-if>
+<sc-if value="{{reviewTriage}}" hint-placeholder-val="{{ false }}"><div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end"><button onClick="{{confirmTriage}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">修正する</button></div></sc-if>
+<sc-if value="{{reviewFixed}}" hint-placeholder-val="{{ false }}"><div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end"><button onClick="{{toRelease}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></div></sc-if>
+</sc-if></sc-if>
+<sc-if value="{{showNext}}" hint-placeholder-val="{{ true }}"><button onClick="{{completeStep}}" disabled="{{nextDisabled}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">次のステップへ進む →</button></sc-if>
 </div>
 </sc-if>
 <sc-if value="{{historyClosed}}" hint-placeholder-val="{{ true }}">
 <footer style="position:fixed;left:0;right:0;bottom:0;z-index:28;background:#FFFFFF;border-top:1px solid #D8D9DA">
-<div role="status" aria-live="polite" style="max-width:1440px;margin:0 auto;padding:6px 24px;box-sizing:border-box;height:32px;display:flex;align-items:center;justify-content:center;gap:8px">
+<div role="status" aria-live="polite" style="padding:6px 24px;box-sizing:border-box;height:32px;display:flex;align-items:center;justify-content:center;gap:8px">
 <sc-if value="{{footHasIcon}}" hint-placeholder-val="{{ true }}"><span aria-label="{{footKindLabel}}" style="width:18px;height:18px;border-radius:999px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:{{footIconBg}};color:#FFFFFF;font-size:11px;font-weight:bold">{{footIcon}}</span></sc-if>
 <span style="font-size:13px;font-weight:bold;color:{{footMsgFg}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{footMsg}}</span>
 </div>
@@ -1027,8 +1054,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div aria-live="polite" style="font-size:14px;color:#237B31;font-weight:bold;text-align:center">{{taskNow}}</div>
 <ul style="list-style:none;margin:0;padding:0;width:100%;display:flex;flex-direction:column;gap:4px;font-size:13px">
 <sc-for list="{{taskLines}}" as="l" hint-placeholder-count="3"><li style="color:{{l.fg}}">{{l.mark}} {{l.text}}<sc-if value="{{l.activity}}" hint-placeholder-val="{{ false }}"><div style="margin-left:18px;font-size:12px;font-weight:normal;color:#686E73">{{l.activity}}</div></sc-if></li></sc-for>
+<sc-if value="{{taskNoActivity}}" hint-placeholder-val="{{ false }}"><li aria-hidden="true" style="visibility:hidden;margin-left:18px;font-size:12px">&nbsp;</li></sc-if><!-- B-125 対象の行がないときも場所を空けておく -->
 </ul>
-<sc-if value="{{taskCanNext}}" hint-placeholder-val="{{ false }}"><div style="width:100%;display:flex;justify-content:flex-end"><button onClick="{{taskNext}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{taskNextLabel}}</button></div></sc-if>
+<div style="width:100%;display:flex;justify-content:flex-end;min-height:40px"><!-- B-125 「OK」の場所を処理中から空けておき、終わっても大きさを変えない --><sc-if value="{{taskCanNext}}" hint-placeholder-val="{{ false }}"><button onClick="{{taskNext}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{taskNextLabel}}</button></sc-if></div>
 </div>
 </div>
 </div>
@@ -1125,7 +1153,7 @@ const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れ�
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。','すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < DOCS.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
-  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作確認（OK）」を押します（プレビューを開くと押せます）。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
+  ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
 const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
 
@@ -1237,7 +1265,7 @@ class Component extends DCLogic {
     const stepView = (i) => {
       const isCur = i === P.cur, done = doneOf(P, i);
       return { num:i + 1, name:STEPS[i].name, mark: done ? '✓' : String(i + 1),
-        badge: isCur ? 'いま' : (done ? '完了' : 'まだ'), ariaCurrent: isCur ? 'step' : 'false',
+        badge: isCur ? 'いま' : (done ? '完了' : 'まだ'), ariaCurrent: isCur ? 'step' : 'false', isCur,
         bg: isCur ? '#298737' : 'transparent', fg: isCur ? '#FFFFFF' : (done ? '#464D53' : '#686E73'),
         numBg: isCur ? '#FFFFFF' : (done ? '#E7F5E9' : '#EBECED'), numFg: isCur ? '#237B31' : (done ? '#237B31' : '#686E73') };
     };
@@ -1245,7 +1273,7 @@ class Component extends DCLogic {
       status: pi < curPhase ? '完了' : (pi === curPhase ? '進行中' : 'まだ'),
       fg: pi <= curPhase ? phaseColors[pi].fg : '#686E73', badgeBg: pi <= curPhase ? phaseColors[pi].bg : '#EBECED',
       steps: STEPS.map((s, i) => i).filter(i => STEPS[i].phase === pi).map(stepView) }));
-    const railSteps = STEPS.map((s, i) => { const v = stepView(i); return {mark:v.mark, title:v.num + '. ' + v.name, bg: i === P.cur ? '#298737' : v.numBg, fg: i === P.cur ? '#FFFFFF' : v.numFg}; });
+    const railSteps = STEPS.map((s, i) => { const v = stepView(i); return {mark:v.mark, title:v.num + '. ' + v.name, isCur: i === P.cur, bg: i === P.cur ? '#298737' : v.numBg, fg: i === P.cur ? '#FFFFFF' : v.numFg}; });
 
     const fv = P.folder || '', nv = P.name || '';
     const folderErr = !fv ? 'プロジェクト名を入れてください' : (!/^[A-Za-z][A-Za-z0-9_-]{2,29}$/.test(fv) ? '英字で始まる 3〜30 文字の半角英数字と _・- にしてください' : '');
@@ -1341,7 +1369,7 @@ class Component extends DCLogic {
     const inBuild = (vs === 4 || vs === 5);
     const notice = vs === 4 && P.build === 'drafting' ? 'AI が実装計画を立てています'
       : vs === 4 && P.build === 'building' ? 'AI がアプリを作っています'
-      : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「アプリの動作確認（OK）」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
+      : vs === 4 && P.stage === 'build' && P.build === 'done' ? (P.pvOpened ? 'プレビューを開きました。動きを確かめたら「アプリの動作を確かめた」にチェックを付けて「次へ」を押します' : '初版ができました。AWS 上でこのプロジェクトのアプリを起動しています。プレビューで触って確かめます')
       : vs === 5 && P.stage === 'build' && P.imp === 'built' ? P.impId + ' を作りました。プレビューで確かめます'
       : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && !P.rel.checked[P.rel.tab] ? 'デプロイしました（' + relVer + '）。URL を開いて確かめます'
       : '';
@@ -1451,13 +1479,14 @@ class Component extends DCLogic {
       s2: vs === 1, s3: vs === 2, s4: vs === 3, s5: vs === 4, s6: vs === 5,
       showBuild: vs === 4 && P.stage === 'build', showImp: vs === 5 && P.stage === 'build',
       showReview: (vs === 4 || vs === 5) && P.stage === 'review', showTest: (vs === 4 || vs === 5) && P.stage === 'test', showRelease: (vs === 4 || vs === 5) && P.stage === 'release',
-      toReview: () => { if (!P.pvOpened) return; this.upd(p => { p.stage = 'review'; return this.addHist(p, 'プレビューの動作を確認した'); }); },
+      toReview: () => { if (!P.pvOpened || !st.pvChecked) return; this.upd(p => { p.stage = 'review'; return this.addHist(p, 'プレビューの動作を確認した'); }, {pvChecked:false}); },
       openBuildPreview: () => { this.upd(p => { p.pvOpened = true; return p; }, null, true); this.say('プレビューを別のタブで開きます（画面イメージでは開きません）'); },
-      pvNotOpened: !P.pvOpened, pvBtnBg: P.pvOpened ? '#298737' : '#B5B8BA',
+      pvNotOpened: !P.pvOpened, pvChecked: !!(P.pvOpened && st.pvChecked), pvNextOff: !(P.pvOpened && st.pvChecked), // B-125 チェックは画面だけの状態で記録しない
+      togglePvChecked: () => { if (P.pvOpened) this.setState({pvChecked: !st.pvChecked}); }, pvChkCursor: P.pvOpened ? 'pointer' : 'not-allowed', pvChkOp: P.pvOpened ? 1 : 0.4,
       setPvFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.pvFixDraft = v; return p; }); },
       pvFixEmpty: !(P.pvFixDraft || '').trim(),
       sendPvFix: () => { const txt = (P.pvFixDraft || '').trim(); if (!txt) return; this.run('アプリの修正', ['直したいことを読んでいます','原因を探しています','アプリを直しています','関係するテストを流しています','プレビューを起動し直しています'],
-        () => this.upd(p => { p.pvFixDraft = ''; p.pvOpened = false; return this.addHist(p, 'プレビューを直した: ' + txt); })); },
+        () => this.upd(p => { p.pvFixDraft = ''; p.pvOpened = false; return this.addHist(p, 'プレビューを直した: ' + txt); }, {pvChecked:false})); },
       toRelease: () => this.upd(p => { p.stage = 'release'; return p; }),
       impGoDisabled: !P.impChecked || P.dest < 0,
       impGo: () => this.upd(p => { if (p.dest === 7) { const id = p.impId; p.backlog = p.backlog.filter(b => b.id !== id); p.pendingFixes = (p.pendingFixes || []).concat([id]); p.imp = null; p.impId = ''; p.impChecked = false; p.impPvOpened = false; p.impFixDraft = ''; p.impFixes = 0; p.impPlanFull = ''; p.dest = -1; return this.addHist(p, id + ' を作った。リリースせずに次の修正に取り組む'); }
@@ -1646,7 +1675,9 @@ class Component extends DCLogic {
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
       needCheck: vs === 0 && (P.s1Sub || 0) === 1, // B-076 段階「アプリ原案・業務データ」でチェックする
-      showNext: showNext, showActionBar: !st.historyOpen && showNext, // B-085 1. のチェックは段階の行に移した
+      showNext: showNext, showActionBar: !st.historyOpen && (showNext || vs <= 1 && !(vs === 1 && P.iv !== 'list' && P.iv !== 'asking') || vs === 2 || vs === 3
+        || (vs === 4 && P.stage === 'build' && (P.build === 'plan' || P.build === 'done')) || (vs === 5 && P.stage === 'build' && (P.imp === 'plan' || P.imp === 'built'))
+        || ((vs === 4 || vs === 5) && ((P.stage === 'review' && P.rv === 'triage') || (P.stage === 'test' && ['cases','triage','fixed'].includes(P.review))))), // B-125 段階を移るボタンはすべてこの帯に置く
       nextDisabled: !!blockMsg || (vs === 0 && !P.checked),
       footMsg: footSt.text, footMsgFg: FOOT[footSt.kind].fg, footIcon: FOOT[footSt.kind].icon, footIconBg: FOOT[footSt.kind].bg, footKindLabel: FOOT[footSt.kind].label, footHasIcon: footSt.kind !== 'none',
       checkStep: () => {
@@ -1695,7 +1726,7 @@ class Component extends DCLogic {
       toggleIvLog: () => this.setState({ivLogOpen: !ivLogOn}),
       taskCanNext: !!(tk && tk.nextLabel && ti >= tn), taskNextLabel: tk && tk.nextLabel ? tk.nextLabel : '',
       taskNext: () => { const d = tk && tk.done; this.setState({task:null}); if (d) d(); },
-      taskOpen: !!tk, taskTitle: tk ? tk.title : '', taskPct: pct, taskOffset: (314.16 * (1 - pct / 100)).toFixed(1),
+      taskNoActivity: !(tk && ti < tn), taskOpen: !!tk, taskTitle: tk ? tk.title : '', taskPct: pct, taskOffset: (314.16 * (1 - pct / 100)).toFixed(1),
       taskNow: tk ? (ti >= tn ? '終わりました' : tk.lines[ti] + '…') : '',
       taskLines: tk ? tk.lines.map((l, i) => ({text:l, mark: i < ti ? '✓' : (i === ti ? '▶' : '・'), fg: i < ti ? '#237B31' : (i === ti ? '#08121A' : '#686E73'), activity: i === ti ? ['読んでいます: docs/PRD.md','探しています: **/*.ts','編集しています: app/server.js'][ti % 3] : ''})) : [],
       // B-031 経過時間と、AI が読み書きしているファイル（いまの行の下）
