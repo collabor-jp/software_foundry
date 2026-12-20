@@ -140,7 +140,7 @@ software_foundry/
 | `APP_BASE_IMAGE` | 作ったアプリのイメージのベース（B-039）。AWS の環境は ECR に写したイメージをダイジェストで書く | `node:22-bookworm-slim` |
 | `APP_REPOSITORY` | 作ったアプリのイメージを置く ECR のリポジトリ（`{アカウント}.dkr.ecr.{リージョン}.amazonaws.com/factory-apps`。B-039） | なし（`INFRA_MODE=aws` で必ず書く。`local` では使わない） |
 | `APP_PORT_BASE` | 公開中のアプリのコンテナをホストに出す番号の始まり。番号は `APP_PORT_BASE + プロジェクト ID`（B-039） | 4000（テストは 14000。B-077） |
-| `CONTAINER_PREFIX` | ファクトリーが作るコンテナとイメージの名前の頭（`{CONTAINER_PREFIX}-ai-p{id}`・`{CONTAINER_PREFIX}-preview-p{id}`・`{CONTAINER_PREFIX}-app-p{id}`・`INFRA_MODE=local` の作ったアプリのイメージ `{CONTAINER_PREFIX}-apps`）。起動・サンプルデータの入れ直しのときの片付けも、この頭のコンテナだけにする。テストを開発中のファクトリーと同時に動かしても、互いのコンテナを消さないため（B-077） | `factory`（テストは `factory-test`） |
+| `CONTAINER_PREFIX` | ファクトリーが作るコンテナとイメージの名前の頭（`{CONTAINER_PREFIX}-ai-p{id}`・`{CONTAINER_PREFIX}-preview-p{id}`・`{CONTAINER_PREFIX}-app-p{id}`・`INFRA_MODE=local` の作ったアプリのイメージ `{CONTAINER_PREFIX}-apps`）。起動・サンプルデータの入れ直しのときの片付けも、この頭のコンテナだけにする。テストを開発中のファクトリーと同時に動かしても、互いのコンテナを消さないため（B-077）。テストの初めと終わりの片付け（B-104）も、この頭のコンテナとイメージだけを消す | `factory`（テストは `factory-test`） |
 | `PROXY_CONTAINER` | リバースプロキシのコンテナの名前。あれば、作ったアプリの振り分けを `data/proxy/` に書いて読み直させ、公開した URL をパスだけにする（B-039） | なし（`npm run dev`）。`compose.yaml` で `factory-proxy` |
 
 - 秘密の情報（API キー・GitHub のトークン）は、環境変数やファイルに書かず、AWS の環境では Secrets Manager から読む。`INFRA_MODE=local` では使わない
@@ -163,6 +163,7 @@ software_foundry/
 
 - テストは Playwright で書き、`e2e/` に置く。`playwright.config.ts` は、`baseURL` を `http://localhost:15173/factory/`（テストの `goto` は `./` からの相対で書く。B-056）、ブラウザを chromium だけにし、`webServer` でバックエンドとフロントエンドを起動する
 - テストのファクトリーは、開発のポートに 10000 を足した番号（バックエンド 13001・フロントエンド 15173・AI の中継 13002・公開中のアプリ 14000 + ID）と、コンテナ・イメージの名前の頭 `factory-test`（`CONTAINER_PREFIX`）で動かす。テストの中で別に起動するバックエンドにも同じ頭を渡す。開発中のファクトリーを止めずにテストを流せる（AC-150 は `e2e/api.spec.ts`。B-077）。ポートとコンテナ名は `e2e/helpers.ts` の定数から取り、テストに番号を直書きしない
+- テストの初め（`globalSetup`）と終わり（`globalTeardown`）に、`e2e/cleanup.ts` で、テストのファクトリーのコンテナ（`factory-test-app-`・`factory-test-preview-`・`factory-test-ai-` で始まるもの）と作ったアプリのイメージ（`factory-test-apps`。タグを外す）を消す。初めにも消すのは、Ctrl + C などで終わりの片付けが流れなかったときにも、次のテストで片付けるため。`factory-test` で始まるものをまとめては消さない（Compose のテストのコンテナ `factory-test-*-1` も同じ頭のため）。テストで公開したアプリのコンテナが次のテストまで動き続け、イメージがたまっていたため（AC-166 は `e2e/api.spec.ts`。B-104）
 - テストは一時のデータベース（`DB_PATH`）で行い、テストの初めにサンプルデータを入れる。`data/app.db` とサンプルを変えない
 - 既定ではテストから本物の AI サービスと AWS を呼ばない。本物の AI は、`REAL_AI_API_KEY`（Anthropic の API キー。ファイルに書かず、そのときの環境変数で渡す）を渡して `npx playwright test --grep @real-ai` と明示したときだけ呼ぶ。料金と時間がかかり、応答が毎回変わるので、確かめるのは「処理が終わり、結果の JSON があり、コンテナに API キーがない」までにし、完了条件の「すべてのテストを通す」には含めない（SDK の版を上げたときなどに手で流す。B-063）
 - AI の作業の隔離（AC-131・AC-132）は `e2e/sandbox-ai.spec.ts` で、本物の AI の経路（`AI_PROVIDER=real`）のバックエンドを別のポートと一時のデータベースで起動し、中継の送り先を Messages API のモック（テストの中で起動し、決まった応答をストリーミングで返し、届いた問い合わせを記録する）にして確かめる。モックは、AI に Bash でコンテナの中を調べさせ、その結果（道具の結果）を記録から確かめる。`factory-sandbox` のイメージとネットワークが要る
@@ -175,7 +176,7 @@ software_foundry/
 
 | テストのファイル | 確かめる受け入れ条件 |
 |---|---|
-| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-129・AC-130・AC-134・AC-138・AC-144〜AC-147・AC-150・AC-155・AC-156・AC-157〜AC-165 |
+| `e2e/api.spec.ts` | AC-01・AC-02・AC-06〜AC-11・AC-14〜AC-22・AC-28・AC-34・AC-35・AC-41・AC-49・AC-69〜AC-71・AC-74・AC-76・AC-77・AC-79・AC-84・AC-88・AC-93・AC-95・AC-99〜AC-102（AC-100 の `AI_UPSTREAM_URL` を含む）・AC-106・AC-108・AC-110・AC-112・AC-115・AC-119・AC-120・AC-122・AC-123・AC-124・AC-125・AC-129・AC-130・AC-134・AC-138・AC-144〜AC-147・AC-150・AC-155・AC-156・AC-157〜AC-165・AC-166 |
 | `e2e/ui.spec.ts` | AC-151（偽の AI の一覧）・AC-03〜AC-05・AC-12・AC-13・AC-23〜AC-27・AC-29〜AC-33・AC-36〜AC-40・AC-42〜AC-48・AC-50〜AC-67・AC-73・AC-75・AC-78・AC-80〜AC-83・AC-85〜AC-87・AC-89〜AC-92・AC-94・AC-97・AC-98・AC-103〜AC-105・AC-107・AC-109・AC-111・AC-113〜AC-116・AC-121・AC-137・AC-148・AC-152・AC-153・AC-154・AC-155・AC-157・AC-158・AC-160・AC-163・AC-164・AC-165 |
 | `e2e/perf.spec.ts` | AC-68 |
 | `e2e/auto.spec.ts` | AC-139〜AC-143（自動モード。B-058） |
