@@ -94,7 +94,7 @@ aws cloudformation describe-stacks --profile （検証用のプロファイル�
 - VPC・サブネット・NAT・VPC エンドポイント・internal の ALB（パス `/factory` と `/factory/*` のルールで EC2 の 80 番へ送る。ほかのパスは 404）・EC2・IAM ロール・ECR の 5 つのリポジトリ・S3 のバケット・EBS のスナップショットの設定（DLM）を作る。EC2 には Docker・Compose・`amazon-ecr-credential-helper` を入れておく（UserData）
 - ALB の証明書は、パラメーター `CertificateArn` に ACM の証明書を渡すと HTTPS で受ける。空なら HTTP の 80 番で受ける（ALB は internal で、届くのは SSM のポートフォワードを使う開発者だけのため）
 - ECR のリポジトリは作った後に空なので、続けて「2. イメージを作る」で push してから、「4. ファクトリーを置く」に進む
-- 使わないときは、S3 のバケットを空にしてから（`aws s3 rm s3://（出力の ReleaseBucket） --recursive`）、`aws cloudformation delete-stack --profile （検証用のプロファイル） --stack-name factory-verify` で消す（ECR のイメージも消える。NAT と VPC エンドポイントは動かしておくだけで費用がかかる）
+- 使わないときは、「3.1.」の `infra/verify-down.sh` で消す（ECR のイメージも消える。NAT と VPC エンドポイントは動かしておくだけで費用がかかる）
 - 手元のブラウザから入るときは、SSM のポートフォワードで ALB につなぐ（出力の `PortForwardCommand`）。`http://localhost:8080/factory/` を開く
 
 ## 4. ファクトリーを置く（サーバー）

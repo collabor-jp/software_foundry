@@ -335,7 +335,7 @@ Resources:
   SnapshotPolicy:
     Type: AWS::DLM::LifecyclePolicy
     Properties:
-      Description: factory-verify daily snapshot (B-039)
+      Description: factory-verify daily snapshot B-039 # DLM の説明は英数字・空白・_・- だけ
       State: ENABLED
       ExecutionRoleArn: !GetAtt SnapshotRole.Arn
       PolicyDetails:
