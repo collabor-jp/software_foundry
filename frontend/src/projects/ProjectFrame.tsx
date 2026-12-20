@@ -130,7 +130,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
               {p.guide
                 ? <div className="mb-5 flex items-baseline gap-3 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span className="flex-1" data-testid="guide"><b>ガイド：</b>{p.guide}</span><IntroLink onClick={() => setIntroAgain(true)} /></div>
                 : <div className="mb-3 flex justify-end"><IntroLink onClick={() => setIntroAgain(true)} /></div>}
-              {showAiNotice && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">このプロジェクトの生成 AI の接続が確認できていません。プロジェクトの管理の「一般」で接続を確かめてください（ファクトリーの設定を使うときは、管理者に設定を頼んでください）</div>}
+              {showAiNotice && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>} {/* MSG-E43（FR-09。B-082・B-110） */}
               <AiBlocked.Provider value={!p.aiReady}>
                 <fieldset disabled={p.readOnly} className="m-0 min-w-0 border-0 p-0">{body}</fieldset>
               </AiBlocked.Provider>

@@ -1295,7 +1295,7 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
   await json(await admin.put('api/admin/ai-settings/anthropic', { data: { ...SAMPLE_AI, password: PASSWORD } }));
   try {
     // 管理者はログインすると設定の「接続設定（AIプロバイダー）」が開く。ほかの画面にも移れる（B-082）
-    await loginPage(page, 'yamamoto');
+    await loginPage(page, 'yamamoto', PASSWORD, false); // 一覧は出ないので、一覧の見出しを待たない（B-110）
     await expect(page).toHaveURL(/\/settings\/ai$/);
     await expect(page.getByTestId('ai-setup')).toHaveText('接続を確かめると、プロジェクトで AI を使えるようになります。');
     await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認');
