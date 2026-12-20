@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FindingAction, FindingKind, FindingView, ReviewRange, ReviewTarget, TestCaseKind, TestCaseView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Check, Dialog, Empty, Req, Tabs, useApp } from '../components/ui';
+import { Button, Check, Dialog, Empty, Tabs, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 
 function useFindings(p: StepProps['p'], kind: FindingKind) {
@@ -203,80 +203,34 @@ export function TestStage({ p, reload }: StepProps) {
   );
 }
 
-// FR-115 テストケースを種類ごとのタブで確かめて直す。受け入れテストは直すだけ、スモークテストは足す・直す・消す（BR-38）
+// FR-115 テストケースを種類ごとのタブで確かめる。直すのは 4. の受け入れ条件とテスト項目で、ここでは読むだけ（BR-38。B-102）
 const CASE_TABS: { key: TestCaseKind; name: string }[] = [{ key: 'acceptance', name: '受け入れテスト' }, { key: 'smoke', name: 'スモークテスト' }];
-const MAX_CASE_TEXT = 1000;
 function TestCases({ p, busy, onRun }: StepProps & { busy: boolean; onRun: () => void }) {
   const { fail } = useApp();
   const [cases, setCases] = useState<TestCaseView[]>([]);
   const [tab, setTab] = useState<TestCaseKind>('acceptance');
-  const [editing, setEditing] = useState<{ code: string | null; text: string } | null>(null); // code が null なら足す
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const loadCases = useCallback(async () => {
     try { setCases(await api.get<TestCaseView[]>(`/projects/${p.id}/test-cases`)); } catch (e) { fail(e); }
   }, [p.id, fail]);
   useEffect(() => { void loadCases(); }, [loadCases]);
 
-  async function save() {
-    if (!editing) return;
-    setSaving(true);
-    try {
-      if (editing.code) await api.put(`/projects/${p.id}/test-cases/${editing.code}`, { text: editing.text.trim() });
-      else await api.post(`/projects/${p.id}/test-cases`, { text: editing.text.trim() });
-      setEditing(null);
-      await loadCases();
-    } catch (e) { fail(e); }
-    setSaving(false);
-  }
-  async function remove() {
-    if (!removing) return;
-    setSaving(true);
-    try { await api.delete(`/projects/${p.id}/test-cases/${removing}`); setRemoving(null); await loadCases(); } catch (e) { fail(e); }
-    setSaving(false);
-  }
-
   const shown = cases.filter((c) => c.kind === tab);
-  const tooLong = (editing?.text.length ?? 0) > MAX_CASE_TEXT;
   return (
     <div>
       <Tabs label="テストの種類" value={tab} onChange={setTab} tabs={CASE_TABS.map((t) => ({ key: t.key, label: `${t.name}（${cases.filter((c) => c.kind === t.key).length}）` }))} />
-      {tab === 'smoke' && <div className="mt-3 flex justify-end"><Button variant="secondary" className="h-8 px-3 text-[13px]" disabled={p.readOnly} onClick={() => setEditing({ code: null, text: '' })}>＋ スモークテストの追加</Button></div>}
       <table data-testid="test-cases" className="mt-3">
-        <thead><tr><th className="w-24">番号</th><th>確かめること</th><th className="w-40" /></tr></thead>
+        <thead><tr><th className="w-24">番号</th><th>確かめること</th></tr></thead>
         <tbody>
-          {shown.length === 0 && <tr><td colSpan={3} className="text-faint">テストケースはありません</td></tr>}
+          {shown.length === 0 && <tr><td colSpan={2} className="text-faint">テストケースはありません</td></tr>}
           {shown.map((c) => (
             <tr key={c.code} data-code={c.code}>
               <td className="font-bold">{c.code}</td>
               <td className="whitespace-pre-wrap">{c.text}</td>
-              <td className="text-right">
-                <div className="flex justify-end gap-1">
-                  <Button variant="secondary" className="h-8 px-3 text-[13px]" disabled={p.readOnly} onClick={() => setEditing({ code: c.code, text: c.text })}>直す</Button>
-                  {c.kind === 'smoke' && <Button variant="gray" className="h-8 px-3 text-[13px]" disabled={p.readOnly} onClick={() => setRemoving(c.code)}>消す</Button>}
-                </div>
-              </td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="foot flex justify-end"><Button ai onClick={onRun} disabled={busy || p.readOnly}>テストの実行</Button></div>
-      {editing && (
-        <Dialog title={editing.code ? `テストケース ${editing.code} を直す` : 'スモークテストの追加'}
-          actions={<><Button variant="gray" onClick={() => setEditing(null)}>やめる</Button><Button onClick={save} disabled={saving || !editing.text.trim() || tooLong}>保存する</Button></>}>
-          <label className="block">
-            <span className="mb-1 block font-bold">確かめること<Req /></span>
-            <textarea rows={4} value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })} aria-invalid={tooLong} />
-            {tooLong && <span className="text-[13px] text-error">{MAX_CASE_TEXT.toLocaleString()} 文字までにしてください</span>}
-          </label>
-        </Dialog>
-      )}
-      {removing && (
-        <Dialog title="このテストケースを消しますか？"
-          actions={<><Button variant="gray" onClick={() => setRemoving(null)}>やめる</Button><Button variant="danger" onClick={remove} disabled={saving}>消す</Button></>}>
-          <p className="m-0">{removing} を一覧から消します。「テストの実行」で、テストのコードからも消えます。</p>
-        </Dialog>
-      )}
     </div>
   );
 }

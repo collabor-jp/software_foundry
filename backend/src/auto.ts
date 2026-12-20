@@ -52,7 +52,7 @@ function move(owner: User, id: number): Move {
       if (p.protoVersion === 0) { store.createPrototype(owner, id, DEFAULT_DESIGN_SYSTEM); return 'job'; } // FR-41 既定のデザインシステム（B-097）
       return advance(); // FR-47 の確認のダイアログは出さない
     case 4:
-      if (data.count('review_items', { projectId: id, kind: 'specs' })) { store.setSpecsPosition(owner, id, 3); return advance(); } // 4 つの内容を最後まで進める
+      { const n = data.count('review_items', { projectId: id, kind: 'specs' }); if (n) { store.setSpecsPosition(owner, id, n - 1); return advance(); } } // 内容を最後まで進める（B-102 で 5 つ）
       if (unanswered('specs')) return 'wait';
       store.generateSpecs(owner, id);
       return 'job';

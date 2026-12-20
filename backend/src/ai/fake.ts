@@ -91,12 +91,17 @@ function setTestScript(p: AiProject, test: string): void {
   ws.write(p.id, 'app/package.json', `${JSON.stringify(pkg, null, 2)}\n`);
 }
 // BR-38 テストケースの一覧（docs/テストケース.json。B-090）
-function writeCaseList(p: AiProject, codes: (keyof typeof CASES)[]): void {
-  const list = codes.map((c) => ({ code: c, kind: c.startsWith('AC-') ? 'acceptance' : 'smoke', text: CASES[c].slice(c.length + 1) }));
+function writeCaseList(p: AiProject, cases: string[]): void {
+  const list = cases.map((c) => { const code = c.split(' ')[0]; return { code, kind: code.startsWith('AC-') ? 'acceptance' : 'smoke', text: c.slice(code.length + 1) }; });
   ws.write(p.id, 'docs/テストケース.json', `${JSON.stringify(list, null, 2)}\n`);
 }
 // 偽の AI の作業場所の PRD（specsDocs）の受け入れ条件 AC-01〜AC-03 に合わせたテストケース
-const CASES = { 'AC-01': 'AC-01 貸出中の備品は貸し出せない', 'AC-02': 'AC-02 期限を過ぎた貸し出しが一覧に出る', 'AC-03': 'AC-03 誤りのある Excel は取り込まない', 'ST-1': 'ST-1 画面が開く' };
+const CASES = { 'AC-01': 'AC-01 貸出中の備品は貸し出せない', 'AC-02': 'AC-02 期限を過ぎた貸し出しが一覧に出る', 'AC-03': 'AC-03 誤りのある Excel は取り込まない' };
+// BR-38 スモークテストは、作業場所の docs/implementation.md のテスト項目の表のとおり。表がなければ考えて作る（B-102）
+function smokeCases(p: AiProject): string[] {
+  const rows = [...ws.read(p.id, 'docs/implementation.md').matchAll(/^\| (ST-\d+) \| (.+?) \|$/gm)].map((m) => `${m[1]} ${m[2].trim()}`);
+  return rows.length ? rows : ['ST-1 画面が開く'];
+}
 
 // 本物の AI のように、書くファイルごとに「編集しています」を出す（B-053 ファイルの行を進める）
 async function specsDocs(p: AiProject, progress: Progress): Promise<void> {
@@ -104,9 +109,10 @@ async function specsDocs(p: AiProject, progress: Progress): Promise<void> {
   const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール |\n|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない |\n| BR-02 | 返却日は、貸出日より前にできない |\n| BR-03 | 在庫の数は 0 より少なくならない |\n\n## 1.6. 機能要件\n\n| ID | 機能 |\n|---|---|\n| FR-01 | 備品を貸し出す |\n| FR-02 | 返却を受ける |\n| FR-03 | 期限を過ぎた貸し出しを一覧する |\n| FR-04 | Excel を取り込む |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
   await write('CLAUDE.md', `# 1. プロジェクト概要\n\n${p.appName}を作る。\n`);
   await write('docs/PRD.md', prd);
-  for (const f of ['design-features', 'design-architecture', 'design-data-model', 'implementation', 'coding-conventions', 'security']) {
+  for (const f of ['design-features', 'design-architecture', 'design-data-model', 'coding-conventions', 'security']) {
     await write(`docs/${f}.md`, `# ${f}\n\n${p.appName}の${f}。\n`);
   }
+  await write('docs/implementation.md', `# implementation\n\n${p.appName}の implementation。\n\n## 5.5. テストの方針\n\n- テストは Playwright で書く\n\n### スモークテスト\n\n| 番号 | 確かめること |\n|---|---|\n| ST-1 | 画面が開く |\n`);
   await write('docs/backlog.md', '# バックログ\n\n## 機能の拡張\n\n- **B-001** 備品の写真を登録する — 未着手\n- **B-002** 備品の廃棄 — 未着手\n- **B-003** 貸出の期限を延長する — 未着手\n\n## 要件の確認\n\n- **B-004** 返却予定日の初期値を確かめる — 未着手\n');
 }
 
@@ -133,7 +139,7 @@ export const fake: AiRunner = {
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
     if (fakeOptions.omit === task.kind) {
-      if (task.kind === 'test' || task.kind === 'testSync' || task.kind === 'fix') setTestScript(p, 'node -e ""'); // test では一覧（docs/テストケース.json）も書かない（B-090）
+      if (task.kind === 'test' || task.kind === 'fix') setTestScript(p, 'node -e ""'); // test では一覧（docs/テストケース.json）も書かない（B-090）
       return {};
     }
     switch (task.kind) {
@@ -163,6 +169,7 @@ export const fake: AiRunner = {
           { title: '業務ルール', path: 'docs/PRD.md', heading: '## 1.5. 業務ルール（ガードレール）', summary: '備品の貸し出しと在庫について、守る決まりは 3 つです。貸出中のものは重ねて貸さず、日付と在庫の数がおかしくならないようにします。', points: ['貸出中の備品は、ほかの人に貸し出せない', '返却日は、貸出日より前にできない', '在庫の数は 0 より少なくならない'] },
           { title: '機能要件', path: 'docs/PRD.md', heading: '## 1.6. 機能要件', summary: '初版で作る機能は 4 つです。貸し出しと返却の記録、期限を過ぎた貸し出しの一覧、いまの Excel の取り込みです。', points: ['備品を貸し出す', '返却を受ける', '期限を過ぎた貸し出しを一覧する', 'Excel を取り込む'] },
           { title: '受け入れ条件', path: 'docs/PRD.md', heading: '## 1.8. 受け入れ条件（完成の条件）', summary: '初版ができたと言える条件は 3 つです。', points: ['貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない', '返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る', 'Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない'] },
+          { title: 'テスト項目', path: 'docs/implementation.md', heading: '### スモークテスト', summary: 'スモークテストで確かめることは 1 つです。', points: ['ST-1 画面が開く'] },
           { title: '未決事項・【推測】', path: 'docs/PRD.md', heading: '## 1.10. 未決事項', summary: 'まだ決めていないことが 2 つあります。', points: ['返却予定日の初期値は、貸出日の 14 日後【推測】', '備品の廃棄は 10→100 のバックログ'] },
         ] };
       }
@@ -199,15 +206,10 @@ export const fake: AiRunner = {
       ].filter((f) => !task.kinds || task.kinds.includes(f.code.startsWith('SR') ? 'security' : 'code')) }; // B-092 選んだ対象の指摘だけ
       }
       case 'test': {
-        // AC-01 とスモークテストが通らず、AC-03 はテストがない（AC-144）
-        writeTests(p, [CASES['AC-01'], CASES['AC-02'], CASES['ST-1']], ['AC-01', 'ST-1']);
-        writeCaseList(p, ['AC-01', 'AC-02', 'ST-1']);
-        return {};
-      }
-      case 'testSync': {
-        // BR-38 直した一覧に合わせてテストを作り直す（AC-01 とスモークテスト ST-1 は通らないまま。B-090）
-        const list = JSON.parse(ws.read(p.id, 'docs/テストケース.json') || '[]') as { code: string; text: string }[];
-        writeTests(p, list.map((c) => `${c.code} ${c.text}`), ['AC-01', 'ST-1'].filter((f) => list.some((c) => c.code === f)));
+        // AC-01 とスモークテスト ST-1 が通らず、AC-03 はテストがない（AC-144）
+        const cases = [CASES['AC-01'], CASES['AC-02'], ...smokeCases(p)];
+        writeTests(p, cases, ['AC-01', 'ST-1 ']);
+        writeCaseList(p, cases);
         return {};
       }
       case 'fix': {
@@ -215,8 +217,9 @@ export const fake: AiRunner = {
         ws.write(p.id, 'app/fixes.md', task.findings.map((f) => `- ${f.code} ${f.text}`).join('\n') + '\n');
         if (task.scope === 'review') return {};
         // 受け入れ条件のうち failingAfterFix 件は、直しても通らないまま（BR-13）。ほかはテストを作って通す
-        writeTests(p, Object.values(CASES), acc.slice(0, fakeOptions.failingAfterFix));
-        writeCaseList(p, Object.keys(CASES) as (keyof typeof CASES)[]);
+        const all = [...Object.values(CASES), ...smokeCases(p)];
+        writeTests(p, all, acc.slice(0, fakeOptions.failingAfterFix));
+        writeCaseList(p, all);
         return {};
       }
       case 'improvePlan': {

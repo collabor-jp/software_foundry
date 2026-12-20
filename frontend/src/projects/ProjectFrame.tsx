@@ -125,7 +125,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
           <>
             <div className="pj flex-1 overflow-auto p-6">
               {p.readOnly && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="readonly">読むだけで開いています（作った人: {p.ownerName}）</div>}
-              {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, 3) : p.stage} /></div>}
+              {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, stageNames.length - 1) : p.stage} /></div>}
               <AutoNotice p={p} reload={reload} />
               {p.guide
                 ? <div className="mb-5 flex items-baseline gap-3 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span className="flex-1" data-testid="guide"><b>ガイド：</b>{p.guide}</span><IntroLink onClick={() => setIntroAgain(true)} /></div>

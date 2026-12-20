@@ -23,18 +23,19 @@ import type { AiProject } from './ai/types.js';
 
 // ===== 名前と固定の文 =====
 export const STEP_NAMES = ['初期設定・情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
-const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', '未決事項・【推測】'];
+const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', 'テスト項目', '未決事項・【推測】']; // B-102 テスト項目を足した（前のプロジェクトは 4 つのまま）
+const specGuides = (titles: string[]) => titles.map((t, i) => `${t}を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。${i < titles.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`);
 // 1. の「事前設定」は自動モードのときだけ（B-076・B-097）
 const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える'], ['作るアプリのデザインシステム', 'プロトタイプの修正'], SPEC_TITLES,
   ['実装計画', 'アプリ作成', '動作確認・修正', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
-const TEST_GUIDE = 'どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめ、直したいものがあれば直してから「テストの実行」を押します。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
+const TEST_GUIDE = 'どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
 const RELEASE_GUIDE = '公開する URL を確かめて「デプロイする」を押します。できたら「開く ↗」で公開した URL を開いて確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
 const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。', '実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。', '2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
-  SPEC_TITLES.map((t, i) => `${t}を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。${i < 3 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`),
+  specGuides(SPEC_TITLES),
   ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作確認（OK）」を押します（プレビューを開くと押せます）。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
 // ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
@@ -50,8 +51,8 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
   { summary: 'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。',
     flow: [{ name: '作るアプリのデザインシステム', text: '画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）' }, { name: 'プロトタイプの修正', text: '直したいことを書いて、AI に直してもらいます' }],
     done: 'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）' },
-  { summary: 'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。4 つの内容を順に読み、業務に合わないところを直します。',
-    flow: [{ name: '業務ルール', text: '守る決まりを確かめます' }, { name: '機能要件', text: 'アプリでできることを確かめます' }, { name: '受け入れ条件', text: '完成したと言える条件を確かめます' }, { name: '未決事項・【推測】', text: '決めていないことと、AI が推測したことを確かめます' }],
+  { summary: 'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。5 つの内容を順に読み、業務に合わないところを直します。',
+    flow: [{ name: '業務ルール', text: '守る決まりを確かめます' }, { name: '機能要件', text: 'アプリでできることを確かめます' }, { name: '受け入れ条件', text: '完成したと言える条件を確かめます' }, { name: 'テスト項目', text: 'スモークテストで確かめることを確かめます' }, { name: '未決事項・【推測】', text: '決めていないことと、AI が推測したことを確かめます' }],
     done: '最後の「未決事項・【推測】」まで進んだら' },
   { summary: 'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。',
     flow: [{ name: '実装計画', text: '作る機能・作らないもの・未決事項の扱いを確かめます' }, { name: 'アプリ作成', text: 'AI がアプリを作ります' }, { name: '動作確認・修正', text: 'プレビューを開いて動きを確かめ、直したいことを AI に直させます' },
@@ -100,7 +101,7 @@ function record(projectId: number, text: string): void {
   const p = data.findOne<Project>('projects', { id: projectId }) as Project;
   const sha = ws.commit(projectId, text);
   const snapshot = { step: p.step, stage: p.stage, checked: p.checked, density: p.density, designSystem: p.designSystem, protoVersion: p.protoVersion,
-    previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, reviewFixes: p.reviewFixes, reviewChoice: p.reviewChoice, testRound: p.testRound, testsCreated: p.testsCreated, testsChanged: p.testsChanged };
+    previewOpened: p.previewOpened, failingAcceptance: p.failingAcceptance, releasedVersion: p.releasedVersion, reviewRound: p.reviewRound, reviewFixes: p.reviewFixes, reviewChoice: p.reviewChoice, testRound: p.testRound, testsCreated: p.testsCreated };
   const now = nowIso();
   data.insert('history', { projectId, at: now, step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
   data.update('projects', { id: projectId }, { updatedAt: now }); // 一覧の最終更新（FR-11。B-042）
@@ -195,7 +196,7 @@ function canAdvance(p: Project): boolean {
     case 1: return p.stage === lastStep1Stage(p) && p.checked && checkErrors(p).length === 0;
     case 2: { const q = data.find<Question>('questions', { projectId: p.id, scene: 'interview' }); return q.length > 0 && q.every((x) => x.answer !== null); }
     case 3: return p.protoVersion >= 1 && p.stage === 1;
-    case 4: return p.stage === 3 && data.count('review_items', { projectId: p.id, kind: 'specs' }) === 4; // BR-06 最後の内容まで進んだ
+    case 4: { const n = data.count('review_items', { projectId: p.id, kind: 'specs' }); return n > 0 && p.stage === n - 1; } // BR-06 最後の内容まで進んだ（B-102 より前のプロジェクトは 4 つ、後は 5 つ）
     default: {
       const rel = currentRelease(p);
       return p.stage === 5 && !!rel && !!rel.imageTag && rel.checked && (p.failingAcceptance === 0 || rel.acceptanceAck);
@@ -231,10 +232,12 @@ export function projectView(user: User, p: Project): ProjectView {
   const running = data.find<{ id: number }>('jobs', { projectId: p.id, status: 'running' })[0];
   const rel = currentRelease(p);
   const imp = currentImprovement(p);
-  const guides = GUIDES[p.step - 1];
+  // 4. の内容は、作った内容の名前で出す（B-102 より前のプロジェクトは「テスト項目」のない 4 つ）
+  const specTitles = p.step === 4 ? data.find<ReviewItem>('review_items', { projectId: p.id, kind: 'specs' }, 'idx').map((x) => x.title) : [];
+  const guides = specTitles.length ? specGuides(specTitles) : GUIDES[p.step - 1];
   const guideIdx = p.step === 2 && p.stage === 2 && canAdvance(p) ? 3 : p.stage;
   return {
-    ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: p.step === 1 ? STAGES[0].slice(0, lastStep1Stage(p) + 1) : STAGES[p.step - 1],
+    ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: p.step === 1 ? STAGES[0].slice(0, lastStep1Stage(p) + 1) : specTitles.length ? specTitles : STAGES[p.step - 1],
     readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[guideIdx] ?? guides[0] ?? '',
     previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `${BASE_PATH}/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
@@ -433,7 +436,7 @@ export function advance(user: User, id: number): ProjectView {
         endTime(id);
       } else endTime(id);
       startTime(id, 6);
-      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, ...RESET_REVIEW, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false, previewOpened: false });
+      patch(p, { step: 6, stage: 0, releasedVersion: rel.version, failingAcceptance: 0, ...RESET_REVIEW, reviewSkipped: false, testRound: 0, testsCreated: false, previewOpened: false });
     } else {
       endTime(id);
       startTime(id, p.step + 1);
@@ -452,7 +455,7 @@ export function stage(user: User, id: number, next: string, auto = false): Proje
   if (next === 'review') {
     at(p, 5, [2]);
     if (!p.previewOpened && !auto) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-09
-    patch(p, { stage: 3, ...RESET_REVIEW, testRound: 0, testsCreated: false, testsChanged: false });
+    patch(p, { stage: 3, ...RESET_REVIEW, testRound: 0, testsCreated: false });
   } else if (next === 'test') {
     if (p.stage !== 3 || !reviewDone(p)) throw rule(MSG.E23); // BR-10
     // BR-41 残したまま進んだ指摘は「修正できず」にし、リリースの段階に出す
@@ -506,7 +509,8 @@ export function restore(user: User, id: number, historyId: number, password: unk
     startTime(id, h.snapshot.step ?? h.step);
     // BR-36 履歴から戻すと、自動モードを止める（B-058）
     const autoStop = p.autoStatus === 'waiting' ? { autoStatus: 'stopped' as const, autoReason: '履歴から戻しました' } : {};
-    patch(p, { ...h.snapshot, ...autoStop });
+    const { testsChanged: _old, ...snapshot } = h.snapshot as Partial<Project> & { testsChanged?: boolean }; // B-102 より前の履歴の列は読まない
+    patch(p, { ...snapshot, ...autoStop });
   });
   record(id, `${display(h.at)} の状態に戻しました`);
   return getProjectView(user, id);
@@ -985,41 +989,38 @@ export function startTests(user: User, id: number, tests: string[], limited: boo
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, TEST_MAKE);
       const cases = readTestCases(id, true); // BR-29 一覧が読めなければ処理を失敗にする
-      patch(p, { testsCreated: true, testsChanged: false });
+      patch(p, { testsCreated: true });
       record(id, `テストを作りました（テストケース ${cases.length} 件）`);
       return {};
     } });
 }
-// FR-116 テストを流す。一覧を直していれば、先に AI にテストのコードを合わせさせる（BR-38。B-090）
+// FR-116 テストを流す（B-090）
 export function runTests(user: User, id: number): number {
   const p = own(user, id);
   atStage(p, 4);
   if (!p.testsCreated) throw rule(MSG.E23, ['先に「テストの作成」でテストを作ってください']);
   if (p.testRound) throw rule(MSG.E23, ['テストはもう流しました']);
-  const sync = p.testsChanged;
   const round = data.maxOf('findings', 'round', { projectId: id, kind: 'test' }) + 1;
   return startJob({ projectId: id, kind: 'testRun', title: 'テストの実行',
-    lines: [...(sync ? aiLines(TEST_SYNC) : []), counted(TEST_TALLY)],
+    lines: [counted(TEST_TALLY)],
     run: async (progress) => {
-      if (sync) await runAi(aiProject(p), { kind: 'testSync' }, progress, TEST_SYNC);
       const found = await testedFindings(p, progress, TEST_TALLY);
       data.tx(() => {
         for (const f of found) data.insert('findings', { projectId: id, round, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: f.isAcceptance, action: 'fix' });
-        patch(p, { testRound: round, testsChanged: false }); // 流せなかったときは、次の実行でもう一度合わせる
+        patch(p, { testRound: round });
       });
       record(id, `テストを流しました（指摘 ${found.length} 件）`);
       return {};
     } });
 }
 const TEST_MAKE = 'テストのコードとテストケースの一覧の作成';
-const TEST_SYNC = 'テストケースに合わせたテストのコードの修正';
 const TEST_TALLY = 'テストの結果の集計';
 
 // ===== テストケースの一覧（FR-115・BR-38。B-090） =====
 // 作業場所の docs/テストケース.json に持つ（履歴から戻すとテストのコードと一緒に戻り、リポジトリを引き継げば残る）
+// 画面では読むだけ。直すのは 4. の受け入れ条件とテスト項目（BR-38。B-102）
 const CASES_FILE = 'docs/テストケース.json';
 const CASE_CODE = { acceptance: /^AC-\d+$/, smoke: /^ST-\d+$/ } as const;
-const MAX_CASE_TEXT = 1000;
 // strict: AI が書いた直後に確かめる。読めない・形が違う・1 件もないときは失敗にする（BR-29）
 function readTestCases(projectId: number, strict = false): TestCaseView[] {
   const raw = ws.read(projectId, CASES_FILE);
@@ -1047,47 +1048,6 @@ function readTestCases(projectId: number, strict = false): TestCaseView[] {
 export function testCases(user: User, id: number): TestCaseView[] {
   getProject(user, id, false);
   return readTestCases(id);
-}
-// BR-38 直せるのは「テストの作成」の後、「テストの実行」の前だけ
-function editableCases(user: User, id: number): { p: Project; list: TestCaseView[] } {
-  const p = own(user, id);
-  atStage(p, 4);
-  if (!p.testsCreated || p.testRound) throw rule(MSG.E23, ['テストケースを直せるのは、「テストの作成」の後、「テストの実行」の前だけです']);
-  return { p, list: readTestCases(id) };
-}
-function caseText(text: unknown): string {
-  const t = typeof text === 'string' ? text.trim() : '';
-  if (!t) throw bad(MSG.E10, ['確かめることを入れてください']);
-  if (t.length > MAX_CASE_TEXT) throw bad(MSG.E10, [`確かめることは ${MAX_CASE_TEXT.toLocaleString()} 文字までにしてください`]);
-  return t;
-}
-function saveCases(p: Project, list: TestCaseView[], text: string): void {
-  ws.write(p.id, CASES_FILE, `${JSON.stringify(list, null, 2)}\n`);
-  patch(p, { testsChanged: true });
-  record(p.id, text);
-}
-export function addTestCase(user: User, id: number, text: unknown): TestCaseView {
-  const t = caseText(text);
-  const { p, list } = editableCases(user, id);
-  const code = `ST-${Math.max(0, ...list.filter((c) => c.kind === 'smoke').map((c) => Number(c.code.slice(3)))) + 1}`;
-  const c: TestCaseView = { code, kind: 'smoke', text: t };
-  saveCases(p, [...list, c], `テストケース ${code} を足しました（${t}）`);
-  return c;
-}
-export function updateTestCase(user: User, id: number, code: string, text: unknown): TestCaseView {
-  const t = caseText(text);
-  const { p, list } = editableCases(user, id);
-  const c = list.find((x) => x.code === code);
-  if (!c) throw notFound(MSG.E06);
-  saveCases(p, list.map((x) => (x.code === code ? { ...x, text: t } : x)), `テストケース ${code} を直しました（${t}）`);
-  return { ...c, text: t };
-}
-export function deleteTestCase(user: User, id: number, code: string): void {
-  const { p, list } = editableCases(user, id);
-  const c = list.find((x) => x.code === code);
-  if (!c) throw notFound(MSG.E06);
-  if (c.kind === 'acceptance') throw rule(MSG.E23, ['受け入れテストは消せません']); // BR-10・BR-38
-  saveCases(p, list.filter((x) => x.code !== code), `テストケース ${code} を消しました`);
 }
 // BR-37 テストの段階の結果は、AI の申告ではなく、ファクトリーが流したテストの JUnit XML で決める（B-040）
 // 作業場所の PRD の受け入れ条件のうち、テストケースのないものは通らない扱いにする。流せなければ処理を失敗にする（ws.runAppTests）
@@ -1202,7 +1162,7 @@ export function skipRelease(user: User, id: number): ProjectView {
     for (const i of done) data.update('improvements', { id: i.id }, { status: 'pending' });
     endTime(id, { step: 6 });
     startTime(id, 6);
-    patch(p, { stage: 0, previewOpened: false, reviewRound: 0, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false, failingAcceptance: 0 });
+    patch(p, { stage: 0, previewOpened: false, ...RESET_REVIEW, reviewSkipped: false, testRound: 0, testsCreated: false, failingAcceptance: 0 });
   });
   record(id, `リリースをスキップしました（${done.map((i) => i.backlogNo).join('・')} は次のリリースでまとめて出します）`);
   return getProjectView(user, id);
@@ -1325,7 +1285,7 @@ export function nextImprovement(user: User, id: number, impId: number, next: str
   if (!i.checked) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
   data.tx(() => {
     data.update('improvements', { id: i.id }, { next });
-    if (next === 'review') patch(p, { stage: 3, ...RESET_REVIEW, reviewSkipped: false, testRound: 0, testsCreated: false, testsChanged: false });
+    if (next === 'review') patch(p, { stage: 3, ...RESET_REVIEW, reviewSkipped: false, testRound: 0, testsCreated: false });
     else {
       data.update('improvements', { id: i.id }, { status: 'pending' });
       endTime(id, { step: 6 });

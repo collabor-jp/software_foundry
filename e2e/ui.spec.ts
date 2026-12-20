@@ -730,6 +730,8 @@ test.describe('4. 要件定義・設計', () => {
     expect(hist[0].text).toBe('業務ルールを直しました（直接編集）');
     await expect(page.getByLabel('全文')).toHaveCount(0); // 保存すると読む形に戻る
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '次へ' }).click();
+    await expect(page.getByRole('heading', { name: 'テスト項目' })).toBeVisible(); // B-102 4 つ目はテスト項目
+    await page.getByRole('button', { name: '次へ' }).click();
     await expect(page.getByRole('heading', { name: '未決事項・【推測】' })).toBeVisible();
     await expect(page.getByRole('button', { name: '次へ' })).toHaveCount(0);
     await expect(advanceBtn(page)).toBeEnabled();
@@ -858,32 +860,16 @@ test.describe('5. アプリ作成', () => {
     await expect(fix).toBeInViewport();
   });
 
-  test('AC-155 スモークテストを足して直し、消してから流すと、足したものが残り、消したものは流れない', async ({ page }) => {
-    const { id } = await openAt(page, 'test');
+  test('AC-155 テストケースの表は読むだけで、「直す」「消す」「＋ スモークテストの追加」がなく、テストの実行で結果の表が出る', async ({ page }) => {
+    await openAt(page, 'test');
     await page.getByRole('button', { name: 'テストの作成' }).click();
     await modalGone(page);
     await page.getByRole('tab', { name: 'スモークテスト（1）' }).click();
-    await page.getByRole('button', { name: '＋ スモークテストの追加' }).click();
-    const dlg = page.getByRole('dialog', { name: 'スモークテストの追加' });
-    await dlg.getByLabel('確かめること').fill('備品の一覧が開く');
-    await dlg.getByRole('button', { name: '保存する' }).click();
     const rows = page.getByTestId('test-cases');
-    await expect(rows.locator('tr[data-code="ST-2"]')).toContainText('備品の一覧が開く');
-    await rows.locator('tr[data-code="ST-2"]').getByRole('button', { name: '直す' }).click();
-    const edit = page.getByRole('dialog', { name: 'テストケース ST-2 を直す' });
-    await edit.getByLabel('確かめること').fill('備品の一覧が開き、貸出中が分かる');
-    await edit.getByRole('button', { name: '保存する' }).click();
-    await expect(rows.locator('tr[data-code="ST-2"]')).toContainText('貸出中が分かる');
-    await rows.locator('tr[data-code="ST-1"]').getByRole('button', { name: '消す' }).click();
-    await page.getByRole('dialog', { name: 'このテストケースを消しますか？' }).getByRole('button', { name: '消す' }).click();
-    await expect(page.getByRole('tab', { name: 'スモークテスト（1）' })).toBeVisible();
+    await expect(rows.locator('tr[data-code="ST-1"]')).toContainText('画面が開く');
+    for (const name of ['直す', '消す', '＋ スモークテストの追加']) await expect(page.getByRole('button', { name })).toHaveCount(0);
     await page.getByRole('button', { name: 'テストの実行' }).click();
-    await modalGone(page);
-    // 偽の AI は一覧に合わせてテストを作り直す。消した ST-1 は流れず、AC-01 と、テストのない AC-03 が残る
-    await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(2);
-    await expect(page.getByTestId('findings-test').locator('tr[data-code="ST-1"]')).toHaveCount(0);
-    const cases = await (await page.request.get(`api/projects/${id}/test-cases`)).json() as { code: string }[];
-    expect(cases.map((c) => c.code)).toEqual(['AC-01', 'AC-02', 'ST-2']);
+    await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3, { timeout: 20_000 });
   });
 
   test('AC-12 受け入れ条件が 1 つ通らないと、注意と条件が出て、確かめるまで進めない', async ({ page }) => {

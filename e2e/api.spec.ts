@@ -41,14 +41,15 @@ test('AC-02 管理者はほかの人のプロジェクトを読めるが変え�
   expect((await tanaka.patch(`api/projects/${id}`, { data: { folder: 'x', appName: 'y' } })).status()).toBe(404);
 });
 
-test('AC-06 4. で 3 つ目の内容にいるときに進むと 422。最後の内容に進むと通る', async () => {
+test('AC-06 4. で 4 つ目の内容（テスト項目）にいるときに進むと 422。最後の内容に進むと通る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 4);
   await done(api, await api.post(`api/projects/${id}/specs`));
-  expect((await json<ProjectView>(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 2 } }))).canAdvance).toBe(false);
+  const v = await json<ProjectView>(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 3 } }));
+  expect([v.canAdvance, v.stageNames[3]]).toEqual([false, 'テスト項目']); // B-102
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
   expect((await project(api, id)).step).toBe(4);
-  expect((await json<ProjectView>(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 3 } }))).canAdvance).toBe(true);
+  expect((await json<ProjectView>(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 4 } }))).canAdvance).toBe(true);
   await json(await api.post(`api/projects/${id}/advance`));
   expect((await project(api, id)).step).toBe(5);
 });
@@ -255,11 +256,6 @@ test('AC-146 テストケースの一覧を書かない・作ったアプリの�
   await failsWith('test', api.post(`api/projects/${id}/tests`, { data: TESTS }), 'テストケースの一覧（docs/テストケース.json）が読めませんでした');
   expect((await project(api, id)).testsCreated).toBe(false);
   await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
-  // 一覧を直して、AI が合わせたテストが XML を出さないと、テストの実行が失敗し、指摘は出ない
-  await json(await api.put(`api/projects/${id}/test-cases/ST-1`, { data: { text: '一覧の画面が開く' } }));
-  await failsWith('testSync', api.post(`api/projects/${id}/tests/run`), NO_XML);
-  expect(testRows(await json<FindingView[]>(await api.get(`api/projects/${id}/findings`)))).toEqual([]);
-  expect((await project(api, id)).testsChanged).toBe(true); // 次の実行でもう一度合わせる
   await done(api, await api.post(`api/projects/${id}/tests/run`));
   const before = await json<FindingView[]>(await api.get(`api/projects/${id}/findings`));
   await failsWith('fix', api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }), NO_XML);
@@ -268,38 +264,38 @@ test('AC-146 テストケースの一覧を書かない・作ったアプリの�
   expect([p.stage, p.failingAcceptance]).toEqual([4, 0]);
 });
 
-test('AC-155 一覧を直したときだけ、テストの実行で AI がテストのコードを合わせる', async () => {
-  const api = await login('sato');
-  const lines = (j: JobView) => j.lines.map((l) => l.text);
-  const a = await driveTo(api, 'test');
-  await done(api, await api.post(`api/projects/${a}/tests`, { data: TESTS }));
-  expect(lines(await done(api, await api.post(`api/projects/${a}/tests/run`)))).toEqual(['テストの結果の集計']);
-  const b = await driveTo(api, 'test');
-  await done(api, await api.post(`api/projects/${b}/tests`, { data: TESTS }));
-  await json(await api.post(`api/projects/${b}/test-cases`, { data: { text: '備品の一覧が開く' } }), 201);
-  expect(lines(await done(api, await api.post(`api/projects/${b}/tests/run`)))).toEqual(['テストケースに合わせたテストのコードの修正', 'テストの結果の集計']);
-  expect((await json<TestCaseView[]>(await api.get(`api/projects/${b}/test-cases`))).map((c) => c.code)).toEqual(['AC-01', 'AC-02', 'ST-1', 'ST-2']);
-});
-
-test('AC-156 受け入れテストのテストケースは消せず足せない。作る前と流した後は直せない', async () => {
+test('AC-155 テストケースの一覧は直せず、テストの実行は結果の集計だけ', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 'test');
-  const put = () => api.put(`api/projects/${id}/test-cases/ST-1`, { data: { text: '画面が開く' } });
-  expect((await put()).status()).toBe(422); // 作る前
+  await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
+  expect((await done(api, await api.post(`api/projects/${id}/tests/run`))).lines.map((l) => l.text)).toEqual(['テストの結果の集計']);
+});
+
+test('AC-156 テストの作成は 4. のテスト項目のとおりにスモークテストを作り、テストケースを足す・直す・消す API はない', async () => {
+  const api = await login('sato');
+  const smoke = '### スモークテスト\n\n| 番号 | 確かめること |\n|---|---|\n| ST-1 | 画面が開く |\n| ST-2 | 備品の一覧が開き、貸出中が分かる |';
+  const id = await driveTo(api, 'test', { smoke });
   await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
   const cases = await json<TestCaseView[]>(await api.get(`api/projects/${id}/test-cases`));
-  expect(cases.map((c) => [c.code, c.kind])).toEqual([['AC-01', 'acceptance'], ['AC-02', 'acceptance'], ['ST-1', 'smoke']]);
-  expect((await api.delete(`api/projects/${id}/test-cases/AC-01`)).status()).toBe(422); // BR-10
-  // 足すのはいつもスモークテスト（送った種類や番号は使わない）
-  const added = await json<TestCaseView>(await api.post(`api/projects/${id}/test-cases`, { data: { text: '備品を登録できる', kind: 'acceptance', code: 'AC-09' } }), 201);
-  expect([added.code, added.kind]).toEqual(['ST-2', 'smoke']);
-  expect((await api.post(`api/projects/${id}/test-cases`, { data: { text: ' ' } })).status()).toBe(400);
-  expect((await json<TestCaseView>(await api.put(`api/projects/${id}/test-cases/AC-01`, { data: { text: '貸出中の備品を選ぶと「貸出中です」と出る' } }))).text).toBe('貸出中の備品を選ぶと「貸出中です」と出る');
-  expect((await api.delete(`api/projects/${id}/test-cases/ST-2`)).status()).toBe(204);
-  expect((await project(api, id)).testsChanged).toBe(true);
-  await done(api, await api.post(`api/projects/${id}/tests/run`));
-  expect((await put()).status()).toBe(422); // 流した後
-  expect((await api.post(`api/projects/${id}/test-cases`, { data: { text: '画面が開く' } })).status()).toBe(422);
+  expect(cases.filter((c) => c.kind === 'smoke').map((c) => [c.code, c.text])).toEqual([['ST-1', '画面が開く'], ['ST-2', '備品の一覧が開き、貸出中が分かる']]);
+  expect((await api.post(`api/projects/${id}/test-cases`, { data: { text: '画面が開く' } })).status()).toBe(404);
+  expect((await api.put(`api/projects/${id}/test-cases/ST-1`, { data: { text: '画面が開く' } })).status()).toBe(404);
+  expect((await api.delete(`api/projects/${id}/test-cases/ST-1`)).status()).toBe(404);
+});
+
+test('AC-173 4. の 4 つ目の内容「テスト項目」は作業場所のスモークテストの表で、直接編集で足すと保存されて履歴に残る', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 4);
+  await done(api, await api.post(`api/projects/${id}/specs`));
+  const items = await json<ReviewItemView[]>(await api.get(`api/projects/${id}/reviews/specs`));
+  expect(items.map((x) => x.title)).toEqual(['業務ルール', '機能要件', '受け入れ条件', 'テスト項目', '未決事項・【推測】']);
+  expect(items[3].path).toBe('docs/implementation.md#### スモークテスト');
+  expect(items[3].full).toContain('| ST-1 | 画面が開く |');
+  const full = `${items[3].full}\n| ST-2 | 備品を登録できる |`;
+  await json(await api.put(`api/projects/${id}/reviews/specs/3`, { data: { full } }));
+  expect((await json<ReviewItemView[]>(await api.get(`api/projects/${id}/reviews/specs`)))[3].full).toContain('| ST-2 | 備品を登録できる |');
+  const hist = await json<HistoryView[]>(await api.get(`api/projects/${id}/history`));
+  expect(hist.some((h) => h.text.includes('テスト項目'))).toBe(true);
 });
 
 // B-092 6. のレビューのところまで進める（改善を 1 件作って確かめる）
@@ -818,7 +814,7 @@ test('AC-108 管理者には説明が自動で出ず、記録は 403。閉じた
   const p = await json<ProjectView>(await api.post(`api/projects/${id}/advance`));
   expect(p.showIntro).toBe(true);
   expect(p.intro.title).toBe('4. 要件定義・設計を始めます');
-  expect(p.intro.flow.map((f) => f.name)).toEqual(['業務ルール', '機能要件', '受け入れ条件', '未決事項・【推測】']);
+  expect(p.intro.flow.map((f) => f.name)).toEqual(['業務ルール', '機能要件', '受け入れ条件', 'テスト項目', '未決事項・【推測】']); // B-102
   expect((await json<ProjectView>(await admin.get(`api/projects/${id}`))).showIntro).toBe(false);
   expect((await admin.post(`api/projects/${id}/intro`)).status()).toBe(403);
   const hist = await json<HistoryView[]>(await api.get(`api/projects/${id}/history`));

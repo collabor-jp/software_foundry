@@ -92,13 +92,14 @@ export async function toLastStage1(api: APIRequestContext, id: number): Promise<
 }
 
 // API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
-export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string } = {}): Promise<number> {
+// smoke: 4. の内容「テスト項目」（4 つ目）の全文を、この文に直してから進める（BR-38。B-102）
+export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string; smoke?: string } = {}): Promise<number> {
   const id = await drive(api, target, opts);
   await json(await api.post(`api/projects/${id}/intro`));
   return id;
 }
 
-async function drive(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string }): Promise<number> {
+async function drive(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string; smoke?: string }): Promise<number> {
   const p = await json<ProjectView>(await api.post('api/projects'), 201);
   const id = p.id;
   await json(await api.patch(`api/projects/${id}`, { data: { folder: opts.folder ?? `app_p${id}`, appName: '備品管理アプリ' } })); // 公開する URL の名前は app-p{ID} になる（BR-34。B-097）
@@ -126,7 +127,9 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 4) return id;
   await done(api, await api.post(`api/projects/${id}/specs`));
-  await json(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 3 } })); // BR-06 最後の内容まで進む
+  if (opts.smoke) await json(await api.put(`api/projects/${id}/reviews/specs/3`, { data: { full: opts.smoke } }));
+  const items = await json<unknown[]>(await api.get(`api/projects/${id}/reviews/specs`));
+  await json(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: items.length - 1 } })); // BR-06 最後の内容まで進む
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 5) return id;
   await done(api, await api.post(`api/projects/${id}/plan`));

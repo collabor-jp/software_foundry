@@ -2,12 +2,15 @@ import * as ws from '../../workspace.js';
 import { dataAsText, draftAsText } from '../../files.js';
 import { usesJson, type AiProject, type AiTask } from '../types.js';
 
+// BR-38 テスト項目。4. で docs/implementation.md「テストの方針」に書かせ、業務担当者が 4. で直す。テストの作成はこのとおりに作る（B-102）
+const SMOKE_HEADING = '### スモークテスト';
 // BR-37 テストの結果は、ファクトリーが npm test を流して、この JUnit XML から決める（B-040）
 const TEST_RESULTS = [
   '- `npm test` は、テストの結果を JUnit XML で app/test-results/ に出す（テストが通らなくても出す。ファクトリーはこの XML で通った・通らないを決める）',
   '- テストケースの名前は、受け入れテストは docs/PRD.md の受け入れ条件の番号（例: AC-01）、スモークテストは ST-1 のような番号で始める。docs/PRD.md の受け入れ条件には、すべてテストケースを作る（ないものは通らない扱いになる）',
+  `- スモークテストは、docs/implementation.md「テストの方針」の「${SMOKE_HEADING}」の表（番号・確かめること）のとおりに、同じ番号と文で作る。表がなければ、画面が開くことなどを確かめるスモークテストを考えて作る（BR-38。B-102）`,
 ].join('\n');
-// BR-38 テストケースの一覧。業務担当者が画面で読んで直すので、確かめることは業務の言葉で書く（B-090）
+// BR-38 テストケースの一覧。業務担当者が画面で読むので、確かめることは業務の言葉で書く（B-090）
 const TEST_CASES = '- テストケースの一覧を docs/テストケース.json に、`[{"code":"AC-01","kind":"acceptance","text":"確かめること"},{"code":"ST-1","kind":"smoke","text":"確かめること"}]` の形で書く（テストのコードのテストケースと 1 対 1 にする。kind は受け入れテストが acceptance、スモークテストが smoke。text は業務担当者が読んで分かる文で、何を確かめるか）';
 
 // 作ったアプリの決まり（B-026）。プレビューは app/ だけを入れたコンテナで `npm ci && npm start` を動かし、テストは `npm test` で流す
@@ -42,7 +45,7 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   planningDocs: 'スキル planning-interview の手順 4 のインタビュー記録と、手順 5「企画書の初期版を作る」をする。質問と答えはタスクの answers。',
   prototype: 'スキル create-prototype の手順 1・2・4b をする（企画書が足りなくても止まらず、【推測】で補って企画書の「8. 未決事項」に載せる）。タスクの designSystem を見た目に使い、fix があれば、CLAUDE.md の作業ルールの「プロトタイプを直すとき」のとおりに直す。',
   specsQuestions: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに流し込むのに足りない業務の判断だけを、10 問までの questions で返す。ファイルは作らない。',
-  specs: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers は docs/質疑の記録.md に残す。',
+  specs: `docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers は docs/質疑の記録.md に残す。docs/implementation.md「テストの方針」の最後に、見出し「${SMOKE_HEADING}」と、スモークテストで確かめることの表（列は「番号」「確かめること」。番号は ST-1 から。業務担当者が読んで分かる文で、画面が開くことなど、アプリが動いていることを手早く確かめる項目を 3〜5 つ）を書く（BR-38。B-102）。`,
   proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes で返す。ファイルは直さない。',
   sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full で返す。',
   plan: 'CLAUDE.md の「5. 開発の進め方」の 1→10 のとおりに実装計画を立て、docs/実装計画.md に書く。',
@@ -50,7 +53,6 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   // B-039 公開中のアプリはファクトリーと同じオリジンで社内の誰でも開くので、ファクトリーの API を呼んでいないかを確かめる（docs/security.md 7.1.）
   review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
   test: `タスクの tests のテストを作って流す。アプリは直さない。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}`,
-  testSync: `docs/テストケース.json は、業務担当者が直したテストケースの一覧。テストのコードを、この一覧に合わせて足す・直す・消す。一覧とアプリは直さない。\n# テストの決まり\n${TEST_RESULTS}`,
   fix: `タスクの findings を直す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）`,
   improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
 };
@@ -71,7 +73,7 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
   estimate: '{"unknowns":7}',
   questions: Q,
   specsQuestions: Q,
-  specs: `${ITEMS}（items は「業務ルール」「機能要件」「受け入れ条件」「未決事項・【推測】」の 4 つ。heading は docs/PRD.md の実際の見出しの行そのまま）`,
+  specs: `${ITEMS}（items は「業務ルール」「機能要件」「受け入れ条件」「テスト項目」「未決事項・【推測】」の 5 つ、この順。heading はそのファイルの実際の見出しの行そのまま。「テスト項目」は path が docs/implementation.md で、heading が「${SMOKE_HEADING}」。ほかは path が docs/PRD.md）`,
   plan: `${ITEMS}（items は「作る機能」「作らないもの」「未決事項の扱い」の 3 つ。path は docs/実装計画.md、heading はその実際の見出しの行そのまま）`,
   proposal: '{"changes":[{"where":"場所","before":"直す前","after":"直した後"}],"full":"直した後の節の全文"}',
   sectionFix: '{"full":"直した後の節の全文"}',

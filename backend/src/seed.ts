@@ -121,8 +121,8 @@ for (const sp of seed.projects) {
 
   const specs = await ai({ kind: 'specs', answers: [] });
   (specs.items ?? []).forEach((it, idx) => insert('review_items', { projectId: id, kind: 'specs', idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points }));
-  update('projects', { id }, { stage: 3 });
-  record('要件定義書・設計書を作り、4 つの内容を確かめました');
+  update('projects', { id }, { stage: (specs.items ?? []).length - 1 });
+  record('要件定義書・設計書を作り、5 つの内容を確かめました');
   nextStep(5);
 
   const plan = await ai({ kind: 'plan' });

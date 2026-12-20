@@ -142,9 +142,6 @@ api.post('/projects/:id/tests', h((u, req) => store.startTests(u, id(req), req.b
 api.post('/projects/:id/tests/run', h((u, req) => store.runTests(u, id(req))));
 // BR-38 テストケースの一覧（B-090）
 api.get('/projects/:id/test-cases', h((u, req) => store.testCases(u, id(req))));
-api.post('/projects/:id/test-cases', h((u, req) => store.addTestCase(u, id(req), req.body?.text), { status: 201 }));
-api.put('/projects/:id/test-cases/:code', h((u, req) => store.updateTestCase(u, id(req), String(req.params.code), req.body?.text)));
-api.delete('/projects/:id/test-cases/:code', h((u, req) => store.deleteTestCase(u, id(req), String(req.params.code))));
 api.get('/projects/:id/findings', h((u, req) => store.findingsOf(u, id(req))));
 api.post('/projects/:id/findings/apply', h((u, req) => store.applyFindings(u, id(req), req.body?.kind, req.body?.actions)));
 api.get('/projects/:id/releases', h((u, req) => store.releasesOf(u, id(req))));

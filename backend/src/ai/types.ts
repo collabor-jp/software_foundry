@@ -19,7 +19,6 @@ export type AiTask =
   | { kind: 'build'; note: string }
   | { kind: 'review'; kinds?: ReviewTarget[]; range?: ReviewRange; previous?: { code: string; text: string }[] } // kinds は 6. だけ（/code-review・/security-review を流す。B-092）。previous: もう一度のレビューで渡す前の回の指摘（BR-41。B-101）
   | { kind: 'test'; tests: string[] }
-  | { kind: 'testSync' } // テストのコードを docs/テストケース.json に合わせる（BR-38。B-090）
   | { kind: 'fix'; findings: { code: string; text: string; isAcceptance: boolean }[]; scope: 'review' | 'test' }
   | { kind: 'improvePlan'; backlogNo: string; text: string; fix?: string };
 
@@ -39,7 +38,7 @@ export interface AiOutput {
 
 // AI の最後の文から JSON を取り出す（最後のコードブロック。なければ最後の { 〜 }）。読めなければ理由を付けて止める
 // ファイルを作るだけで、結果の JSON を使わない処理。テストの結果の修正は流したテストの JUnit XML で（BR-37）、レビューの指摘の修正は続けて行うもう一度のレビューで決める（BR-41）
-const NO_JSON = new Set<AiTask['kind']>(['planningDocs', 'prototype', 'build', 'test', 'testSync', 'fix']);
+const NO_JSON = new Set<AiTask['kind']>(['planningDocs', 'prototype', 'build', 'test', 'fix']);
 export const usesJson = (task: AiTask) => !NO_JSON.has(task.kind);
 
 export function lastJson(text: string): unknown {
