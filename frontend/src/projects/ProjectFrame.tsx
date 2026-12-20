@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { JobView, Phase, ProjectView, StepIntro } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, JobProgress, Stepper, useApp, AiBlocked, FootSlot } from '../components/ui';
+import { Button, Dialog, JobModal, JobProgress, Stepper, useApp, AiBlocked, FootSlot } from '../components/ui';
 import { PHASE_LABEL } from '../format';
 import { Manage } from './Manage';
 import { Step1 } from '../steps/Step1';
@@ -58,6 +58,14 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
     setBurst({ spots: pendingBurst, key: Date.now() });
     setPendingBurst(null);
   }, [pendingBurst, jobOpen]);
+
+  // FR-101 手動で進めているときも、開き直したら動いている処理の処理中のモーダルを出し直す（作った人だけ。B-120）
+  const [resumeId, setResumeId] = useState<number | null>(null);
+  const autoRunning = p?.autoStatus === 'running' || p?.autoStatus === 'stopping';
+  useEffect(() => {
+    if (p?.runningJobId && !p.readOnly && !autoRunning && !jobOpen) setResumeId((id) => id ?? p.runningJobId);
+  }, [p, autoRunning, jobOpen]);
+  const endResume = useCallback(async () => { setResumeId(null); await reload(); }, [reload]);
 
   if (!p) return null;
 
@@ -150,6 +158,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
 
       {/* FR-103 ステップのはじめの説明。自動で出すかはバックエンドが決める（BR-31） */}
       {autoActive && !manage && <AutoModal id={id} onEnd={reload} />}
+      {resumeId !== null && !autoActive && <ResumeModal jobId={resumeId} onEnd={endResume} />}
 
       {!manage && !autoActive && (p.showIntro || introAgain) && (
         <IntroDialog intro={p.intro} phase={p.phase} ok={introAgain ? '閉じる' : '始める'} busy={busy}
@@ -226,6 +235,32 @@ function AutoModal({ id, onEnd }: { id: number; onEnd: () => Promise<void> }) {
       </div>
     </Dialog>
   );
+}
+
+// FR-101 開き直したときの処理中のモーダル。1 秒ごとに取り直し、終わったら「OK」で閉じる。開いたときにもう終わっていれば出さない（B-120）
+function ResumeModal({ jobId, onEnd }: { jobId: number; onEnd: () => Promise<void> }) {
+  const { fail } = useApp();
+  const [job, setJob] = useState<JobView | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
+    const tick = async () => {
+      try {
+        const j = await api.get<JobView>(`/jobs/${jobId}`);
+        if (!alive) return;
+        if (first && j.status !== 'running') { void onEnd(); return; }
+        first = false;
+        setJob(j);
+        if (j.status !== 'running') return;
+      } catch (e) { fail(e); void onEnd(); return; }
+      timer = setTimeout(tick, 1000);
+    };
+    void tick();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [jobId, onEnd, fail]);
+  if (!job) return null;
+  return <JobModal job={job} title={job.title} onClose={() => { void onEnd(); }} />;
 }
 
 // FR-114 自動モードの知らせ（ステップの画面の上。リリースすると出さない）

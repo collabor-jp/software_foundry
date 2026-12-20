@@ -1171,6 +1171,34 @@ test('AC-181 処理中と、終わって 100% と「OK」が出たときとで�
   }
 });
 
+test('AC-182 手動で進めているとき、AI の処理中に再読み込みすると、作った人には処理中のモーダルが出直し、終わると「OK」で閉じられる。読むだけでは出ない', async ({ page }) => {
+  const { api, id } = await openAt(page, 5);
+  await page.removeLocatorHandler(jobOk(page));
+  await json(await api.post('api/test/fake', { data: { delayMs: 1500 } }));
+  try {
+    await page.getByRole('button', { name: '実装計画を立てる' }).click();
+    const modal = page.getByTestId('job-modal');
+    await expect(modal).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('dialog', { name: '実装計画の作成' })).toBeVisible();
+    await expect(modal.getByRole('listitem').first()).toBeVisible();
+    // 管理者が読むだけで開いても出ない
+    const admin = await page.context().browser()!.newContext({ baseURL: BASE });
+    const other = await admin.newPage();
+    await as(other, 'yamamoto');
+    await other.goto(`projects/${id}`);
+    await expect(other.getByTestId('readonly')).toBeVisible();
+    await expect(other.getByTestId('job-modal')).toHaveCount(0);
+    await admin.close();
+    await expect(jobOk(page)).toBeVisible({ timeout: 30_000 });
+    await jobOk(page).click();
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByTestId('review-plan')).toBeVisible();
+  } finally {
+    await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));
+  }
+});
+
 test('AC-114・AC-115 要件定義書・設計書の作成は、作るファイルごとに行が出て、AI が編集し始めたファイルの行が ▶ になる。タイトルは体言止めで、行と同じ文はない', async ({ page }) => {
   test.setTimeout(180_000);
   const { api } = await openAt(page, 4);
