@@ -190,6 +190,19 @@ CREATE TABLE IF NOT EXISTS findings (
   backlog_no TEXT,
   CHECK (is_acceptance = 0 OR action = 'fix')
 );
+-- BR-37 テストケースごとの結果（通ったものも持つ。B-103）
+CREATE TABLE IF NOT EXISTS test_results (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  round INTEGER NOT NULL CHECK (round >= 1),
+  code TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('acceptance', 'smoke')),
+  text TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('passed', 'failed', 'missing')),
+  why TEXT,
+  listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1))
+);
+CREATE INDEX IF NOT EXISTS test_results_round ON test_results(project_id, round);
 CREATE TABLE IF NOT EXISTS ai_settings (
   provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす。B-109 プロバイダーごとに 1 行
   active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使うプロバイダー（1 行だけ。BR-26）
@@ -309,13 +322,13 @@ db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(publ
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'testsCreated', 'reviewSkipped', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'testsCreated', 'reviewSkipped', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'releases' | 'improvements' | 'ai_settings';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'test_results' | 'releases' | 'improvements' | 'ai_settings';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;
@@ -415,6 +428,7 @@ export function deleteProjectRows(projectId: number): void {
       'DELETE FROM proposals WHERE review_item_id IN (SELECT id FROM review_items WHERE project_id = ?)',
       'DELETE FROM review_items WHERE project_id = ?',
       'DELETE FROM findings WHERE project_id = ?',
+      'DELETE FROM test_results WHERE project_id = ?',
       'DELETE FROM step_times WHERE project_id = ?',
       'DELETE FROM improvements WHERE project_id = ?',
       'DELETE FROM releases WHERE project_id = ?',

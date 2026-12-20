@@ -92,10 +92,14 @@ export interface DesignSystemInput { designSystem: DesignSystem; }
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
-export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜3。B-054）
+export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜4。B-054・B-102）
 export interface TestSelectionInput { tests: string[]; limited: boolean; }
 export type TestCaseKind = 'acceptance' | 'smoke';
 export interface TestCaseView { code: string; kind: TestCaseKind; text: string; } // 作業場所の docs/テストケース.json の 1 件（BR-38。B-090）
+export type TestStatus = 'passed' | 'failed' | 'missing';
+export interface TestResult { id: number; projectId: number; round: number; code: string; kind: TestCaseKind; text: string; status: TestStatus; why: string | null; listed: boolean; } // BR-37（B-103）
+export interface TestResultView extends TestResult { finding: FindingView | null; } // 通らない・テストなしの行の対処（同じ番号の指摘）
+export interface TraceRow { code: string; text: string; requirements: string[]; testCase: string | null; kind: TestCaseKind; status: TestStatus | 'notRun'; } // トレーサビリティマトリクスの 1 行（FR-123。B-103）
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
 export interface BacklogInput { text: string; }

@@ -43,6 +43,12 @@ test.beforeEach(async ({ page }, info) => {
 });
 const modalGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 20_000 });
 // B-039 デプロイは、アプリのイメージを作って起動を待つので長くかかる
+// B-103 テストを流し終わると、結果のまとめのダイアログが出る。閉じてから次の操作をする
+const closeSummary = async (page: Page) => {
+  const dlg = page.getByRole('dialog', { name: 'テストの結果' });
+  await dlg.getByRole('button', { name: '閉じる' }).click();
+  await expect(dlg).toHaveCount(0);
+};
 const deployGone = (page: Page) => expect(page.getByTestId('job-modal')).toHaveCount(0, { timeout: 90_000 });
 
 test.describe('1. 初期設定・情報入力', () => {
@@ -810,11 +816,12 @@ test.describe('5. アプリ作成', () => {
     await expect(page.getByRole('tab', { name: 'スモークテスト（1）' })).toBeVisible();
     await expect(page.getByTestId('test-cases').locator('tbody tr')).toHaveCount(2);
     await expect(page.getByTestId('test-cases').locator('tr[data-code="AC-01"]').getByRole('button', { name: '消す' })).toHaveCount(0); // BR-38
-    // AC-154 テストの実行で結果の表
+    // AC-154 テストの実行で、テストケースの表の行ごとに結果（B-103）。テストのない AC-03 も行になる
     await page.getByRole('button', { name: 'テストの実行' }).click();
     await modalGone(page);
-    await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3);
-    await expect(page.getByTestId('findings-test').locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+    await closeSummary(page);
+    await expect(page.getByTestId('test-cases').locator('tbody tr')).toHaveCount(3);
+    await expect(page.getByTestId('test-cases').locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
   });
 
   test('AC-171 指摘を残したまま「次へ」を押すと「修正できず」になり、リリースの段階に残した指摘が出る', async ({ page }) => {
@@ -869,7 +876,51 @@ test.describe('5. アプリ作成', () => {
     await expect(rows.locator('tr[data-code="ST-1"]')).toContainText('画面が開く');
     for (const name of ['直す', '消す', '＋ スモークテストの追加']) await expect(page.getByRole('button', { name })).toHaveCount(0);
     await page.getByRole('button', { name: 'テストの実行' }).click();
-    await expect(page.getByTestId('findings-test').locator('tbody tr')).toHaveCount(3, { timeout: 20_000 });
+    await modalGone(page);
+    await closeSummary(page);
+    await expect(rows.locator('tr[data-code="ST-1"]').getByTestId('status-pill')).toHaveText('通らない');
+  });
+
+  test('AC-174・AC-175 流すと行ごとに結果のピルが出て、通過の行には対処がない。流し終わるたびに種類ごとの件数のまとめが出る', async ({ page }) => {
+    await openAt(page, 'test');
+    await page.getByRole('button', { name: 'テストの作成' }).click();
+    await modalGone(page);
+    await page.getByRole('button', { name: 'テストの実行' }).click();
+    await modalGone(page);
+    // AC-175 受け入れテストは通過 1・通らない 1（AC-01）・テストなし 1（AC-03）、スモークテストは通らない 1（ST-1）
+    const sum = page.getByTestId('test-summary');
+    await expect(sum.locator('tr[data-kind="acceptance"] td')).toHaveText(['受け入れテスト', '1', '1', '1']);
+    await expect(sum.locator('tr[data-kind="smoke"] td')).toHaveText(['スモークテスト', '0', '1', '0']);
+    await closeSummary(page);
+    // AC-174 通過の行は対処がなく、通らない行とテストなしの行は理由と対処が出る（受け入れ条件は「修正」のまま）
+    const rows = page.getByTestId('test-cases');
+    await expect(rows.locator('tr[data-code="AC-02"]').getByTestId('status-pill')).toHaveText('通過');
+    await expect(rows.locator('tr[data-code="AC-02"]').getByRole('radio')).toHaveCount(0);
+    await expect(rows.locator('tr[data-code="AC-01"]').getByTestId('status-pill')).toHaveText('通らない');
+    await expect(rows.locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+    await expect(rows.locator('tr[data-code="AC-03"]').getByTestId('status-pill')).toHaveText('テストなし');
+    await expect(rows.locator('tr[data-code="AC-03"]')).toContainText('テストの結果にありません');
+    await page.getByRole('tab', { name: 'スモークテスト（1）' }).click();
+    await expect(rows.locator('tr[data-code="ST-1"]').getByRole('radio', { name: '修正しない' })).toBeEnabled();
+    // 「修正する」の後も、流し直した結果でまとめが出て、表の結果が書き換わる
+    await page.getByRole('button', { name: '修正する' }).click();
+    await modalGone(page);
+    await expect(sum.locator('tr[data-kind="acceptance"] td')).toHaveText(['受け入れテスト', '3', '0', '0']);
+    await closeSummary(page);
+    await expect(rows.locator('tr[data-code="ST-1"]').getByTestId('status-pill')).toHaveText('通過');
+    await expect(rows.locator('tr[data-code="ST-1"]').getByTestId('result-pill')).toHaveText('修正済み');
+    // FR-123 タブ「トレーサビリティ」
+    await page.getByRole('tab', { name: 'トレーサビリティ' }).click();
+    await expect(page.getByTestId('traceability').locator('tr[data-code="AC-01"] td').first()).toHaveText('FR-01・BR-01');
+  });
+
+  test('AC-176（画面） リリースの段階の「トレーサビリティを見る」で、受け入れ条件ごとの要件 ID と状態の表が開く', async ({ page }) => {
+    await openAt(page, 'release');
+    await page.getByRole('button', { name: 'トレーサビリティを見る' }).click();
+    const dlg = page.getByRole('dialog', { name: 'トレーサビリティ' });
+    await expect(dlg.getByTestId('traceability').locator('tr[data-code="AC-02"] td')).toHaveText(['FR-03', /AC-02/, 'AC-02', '受け入れテスト', '通過']);
+    await dlg.getByRole('button', { name: '閉じる' }).click();
+    await expect(dlg).toHaveCount(0);
   });
 
   test('AC-12 受け入れ条件が 1 つ通らないと、注意と条件が出て、確かめるまで進めない', async ({ page }) => {
@@ -880,8 +931,10 @@ test.describe('5. アプリ作成', () => {
       await modalGone(page);
       await page.getByRole('button', { name: 'テストの実行' }).click();
       await modalGone(page);
+      await closeSummary(page);
       await page.getByRole('button', { name: '修正する' }).click();
       await modalGone(page);
+      await closeSummary(page);
       await expect(page.getByRole('button', { name: '次へ' })).toBeVisible();
       await expect(notice(page)).toBeEmpty(); // 注意はフッターではなく、リリースの段階の画面に出す（BR-13。B-042）
     } finally {

@@ -2,7 +2,7 @@ import type {
   AiProvider, AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseView, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
+  ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { ACCEPTANCE_TEST, BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, SMOKE_TEST, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -30,7 +30,7 @@ const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ�
   ['実装計画', 'アプリ作成', '動作確認・修正', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
-const TEST_GUIDE = 'どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
+const TEST_GUIDE = 'どのテストをするかを選び、「テストの作成」を押します（受け入れテストはいつも含めます）。できたテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。テストケースの表で行ごとの結果と対処を確かめ（タブ「トレーサビリティ」で要件とのつながりも見られます）、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
 const RELEASE_GUIDE = '公開する URL を確かめて「デプロイする」を押します。できたら「開く ↗」で公開した URL を開いて確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
 const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。', '実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。', '2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
@@ -1004,8 +1004,9 @@ export function runTests(user: User, id: number): number {
   return startJob({ projectId: id, kind: 'testRun', title: 'テストの実行',
     lines: [counted(TEST_TALLY)],
     run: async (progress) => {
-      const found = await testedFindings(p, progress, TEST_TALLY);
+      const { findings: found, results } = await testOutcome(p, progress, TEST_TALLY);
       data.tx(() => {
+        saveResults(id, round, results);
         for (const f of found) data.insert('findings', { projectId: id, round, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: f.isAcceptance, action: 'fix' });
         patch(p, { testRound: round });
       });
@@ -1054,22 +1055,96 @@ export function testCases(user: User, id: number): TestCaseView[] {
 const TEST_RUN = 'テストの実行';
 const codeKey = (code: string) => code.replace(/-0*(\d+)$/, '-$1'); // AC-1 と AC-01 を同じ条件にする
 type TestFinding = { code: string; text: string; why: string; isAcceptance: boolean };
-async function testedFindings(p: Project, progress: Progress, line = TEST_RUN): Promise<TestFinding[]> {
+type ResultDraft = Omit<TestResult, 'id' | 'projectId' | 'round'>;
+const NO_RESULT = 'テストの結果にありません';
+// BR-37 流した結果を、テストケースの一覧の行ごとに決める。一覧にない XML のテストと、一覧にない受け入れ条件も行にする（B-103）
+async function testOutcome(p: Project, progress: Progress, line = TEST_RUN): Promise<{ findings: TestFinding[]; results: ResultDraft[] }> {
   await progress.enter(line, true);
-  const cases = ws.runAppTests(p.id);
-  const acs = [...new Set(ws.read(p.id, 'docs/PRD.md').match(/\bAC-\d+\b/g) ?? [])];
-  const tested = new Set<string>();
-  const failed = new Map<string, TestFinding>();
-  cases.forEach((c, i) => {
+  const xml = ws.runAppTests(p.id);
+  const prd = prdAcceptance(p.id);
+  const list = readTestCases(p.id);
+  // 番号ごとにまとめる（同じ番号のケースが複数あれば、1 つでも通らなければ通らない）
+  const ran = new Map<string, { code: string; name: string; failure: string | null }>();
+  xml.forEach((c, i) => {
     const found = /\b(?:AC|ST)-\d+\b/.exec(c.name)?.[0] ?? `T-${i + 1}`;
-    const code = acs.find((a) => codeKey(a) === codeKey(found)) ?? found; // 作業場所の PRD の書き方にそろえる
-    tested.add(codeKey(code));
-    if (c.failure !== null && !failed.has(codeKey(code))) failed.set(codeKey(code), { code, text: c.name, why: c.failure, isAcceptance: code.startsWith('AC-') });
+    const code = [...prd.keys()].find((a) => codeKey(a) === codeKey(found)) ?? found; // 作業場所の PRD の書き方にそろえる
+    const had = ran.get(codeKey(code));
+    if (!had) ran.set(codeKey(code), { code, name: c.name, failure: c.failure });
+    else if (had.failure === null && c.failure !== null) had.failure = c.failure;
   });
-  const untested = acs.filter((a) => !tested.has(codeKey(a)))
-    .map((a) => ({ code: a, text: 'テストがありません', why: '受け入れ条件を確かめるテストケースが、テストの結果にありません', isAcceptance: true }));
-  log(`作ったアプリのテスト ケース ${cases.length} 件・通らない ${failed.size} 件・テストのない受け入れ条件 ${untested.length} 件`, 'ai');
-  return [...failed.values(), ...untested];
+  const kindOf = (code: string): TestCaseKind => (code.startsWith('AC-') ? 'acceptance' : 'smoke');
+  const results: ResultDraft[] = list.map((c) => {
+    const r = ran.get(codeKey(c.code));
+    return { code: c.code, kind: c.kind, text: c.text, status: !r ? 'missing' : r.failure === null ? 'passed' : 'failed', why: !r ? NO_RESULT : r.failure, listed: true };
+  });
+  const listed = new Set(list.map((c) => codeKey(c.code)));
+  for (const [key, r] of ran) {
+    if (!listed.has(key)) results.push({ code: r.code, kind: kindOf(r.code), text: r.name, status: r.failure === null ? 'passed' : 'failed', why: r.failure, listed: false });
+  }
+  for (const [code, text] of prd) {
+    if (!listed.has(codeKey(code)) && !ran.has(codeKey(code))) results.push({ code, kind: 'acceptance', text: text || 'テストがありません', status: 'missing', why: NO_RESULT, listed: false });
+  }
+  // 指摘は、通らないものとテストのないもの（内容は前と同じく、通らないものはテストケースの名前、ないものは「テストがありません」）
+  const findings = results.filter((r) => r.status !== 'passed').map((r) => ({
+    code: r.code, isAcceptance: r.kind === 'acceptance',
+    text: r.status === 'missing' ? 'テストがありません' : ran.get(codeKey(r.code))?.name ?? r.text,
+    why: r.status === 'missing' ? (r.kind === 'acceptance' ? '受け入れ条件を確かめるテストケースが、テストの結果にありません' : 'テストケースが、テストの結果にありません') : r.why ?? '通りませんでした',
+  }));
+  log(`作ったアプリのテスト ケース ${xml.length} 件・通らない ${results.filter((r) => r.status === 'failed').length} 件・テストなし ${results.filter((r) => r.status === 'missing').length} 件`, 'ai');
+  return { findings, results };
+}
+function saveResults(projectId: number, round: number, results: ResultDraft[]): void {
+  data.remove('test_results', { projectId, round });
+  for (const r of results) data.insert('test_results', { projectId, round, ...r });
+}
+// FR-116 いまのテストの回の、テストケースごとの結果と、対処のための指摘（B-103）
+export function testResultsOf(user: User, id: number): TestResultView[] {
+  const p = getProject(user, id, false);
+  if (!p.testRound) return [];
+  const fs = roundFindings(p, 'test');
+  return data.find<TestResult>('test_results', { projectId: id, round: p.testRound }, 'id').map((r) => {
+    const f = fs.find((x) => codeKey(x.code) === codeKey(r.code));
+    return { ...r, finding: f ? { ...f, editable: f.result === null && !f.isAcceptance, categoryName: null } : null };
+  });
+}
+// 作業場所の PRD の受け入れ条件（番号 → 文）。表の **AC-NN** の後ろ、なければ「- AC-NN 文」の箇条書きから取る
+function prdAcceptance(projectId: number): Map<string, string> {
+  const text = ws.read(projectId, 'docs/PRD.md');
+  const out = new Map<string, string>();
+  for (const code of text.match(/\bAC-\d+\b/g) ?? []) if (!out.has(code)) out.set(code, '');
+  for (const m of text.matchAll(/\*\*(AC-\d+)\*\*\s*([^|]*?)(?=\*\*AC-|\||$)/gm)) if (!out.get(m[1])) out.set(m[1], m[2].trim().replace(/。$/, ''));
+  for (const m of text.matchAll(/^\s*[-*]\s*\**(AC-\d+)\**\s+(.+)$/gm)) if (!out.get(m[1])) out.set(m[1], m[2].trim());
+  return new Map([...out].sort((a, b) => Number(a[0].slice(3)) - Number(b[0].slice(3))));
+}
+// FR-123 トレーサビリティマトリクス。要件の表の行（1 列目が ID）と、そこに置いた **AC-NN**・「関連：AC-NN」を結ぶ。AI は使わない（B-103）
+export function traceabilityOf(user: User, id: number): TraceRow[] {
+  const p = getProject(user, id, false);
+  const prd = prdAcceptance(id);
+  const placed = new Map<string, string[]>();
+  const related = new Map<string, string[]>();
+  const add = (m: Map<string, string[]>, code: string, req: string) => { const k = codeKey(code); m.set(k, [...new Set([...(m.get(k) ?? []), req])]); };
+  for (const row of ws.read(id, 'docs/PRD.md').split('\n').filter((l) => l.trim().startsWith('|'))) {
+    const req = row.split('|')[1]?.trim().replace(/\*\*/g, '') ?? '';
+    if (!req || /^-+$/.test(req) || req === 'ID' || req === '区分') continue;
+    const mine = [...row.matchAll(/\*\*(AC-\d+)\*\*/g)].map((m) => m[1]);
+    mine.forEach((c) => add(placed, c, req));
+    const at = row.search(/関連[：:]/);
+    if (at >= 0) for (const m of row.slice(at).matchAll(/\bAC-\d+\b/g)) if (!mine.includes(m[0])) add(related, m[0], req);
+  }
+  const list = readTestCases(id);
+  const results = p.testRound ? data.find<TestResult>('test_results', { projectId: id, round: p.testRound }) : [];
+  const statusOf = (code: string, hasCase: boolean): TraceRow['status'] => {
+    const r = results.find((x) => codeKey(x.code) === codeKey(code));
+    if (r) return r.status;
+    return p.testRound || !hasCase ? 'missing' : 'notRun';
+  };
+  const rows: TraceRow[] = [...prd].map(([code, text]) => {
+    const tc = list.find((c) => c.kind === 'acceptance' && codeKey(c.code) === codeKey(code));
+    const reqs = [...new Set([...(placed.get(codeKey(code)) ?? []), ...(related.get(codeKey(code)) ?? [])])];
+    return { code, text: text || tc?.text || '', requirements: reqs, testCase: tc?.code ?? null, kind: 'acceptance', status: statusOf(code, !!tc) };
+  });
+  for (const c of list.filter((x) => x.kind === 'smoke')) rows.push({ code: c.code, text: c.text, requirements: [], testCase: c.code, kind: 'smoke', status: statusOf(c.code, true) });
+  return rows;
 }
 function nextBacklogNo(projectId: number): string {
   const nums = [...ws.allBacklogNumbers(projectId),
@@ -1097,7 +1172,9 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
       await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress, '指摘のあったコードの修正');
       // レビューの指摘はもう一度のレビューで（BR-41。B-101）、テストの結果は流し直したテストで決める（BR-37）。番号の 0 の付け方の違いは同じとみなす
       const again = kind === 'review' ? await reviewOnce(p, p.reviewChoice, progress, RE_REVIEW_LINE, open.map((f) => ({ code: f.code, text: f.text }))) : [];
-      const failing = new Set((kind === 'review' ? again : await testedFindings(p, progress)).map((f) => codeKey(f.code)));
+      const tested = kind === 'test' ? await testOutcome(p, progress) : null;
+      if (tested) saveResults(id, p.testRound, tested.results); // B-103 流し直した結果で表を書き換える
+      const failing = new Set((tested ? tested.findings : again).map((f) => codeKey(f.code)));
       const skipped = new Set(open.filter((f) => chosen.get(f.id) === 'skip').map((f) => codeKey(f.code)));
       for (const f of open) {
         if (chosen.get(f.id) === 'skip') {

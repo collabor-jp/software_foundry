@@ -3,12 +3,13 @@ import * as ws from '../workspace.js';
 import type { AiConn, AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; }
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; notInXml: string[]; extraXml: string[]; }
+// notInXml: テストの作成で、一覧には書くが XML には出さない番号。extraXml: XML にだけ出すテストの名前（一覧と XML の食い違い。AC-177）
 // reviewLeft: もう一度のレビュー（BR-41）で返す指摘の番号。前の回の指摘と番号の 0 の付け方が違っても、内容は前の回のものを使う（AC-169・AC-170）
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
 // omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。test・fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [] };
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], notInXml: [], extraXml: [] };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -106,7 +107,7 @@ function smokeCases(p: AiProject): string[] {
 // 本物の AI のように、書くファイルごとに「編集しています」を出す（B-053 ファイルの行を進める）
 async function specsDocs(p: AiProject, progress: Progress): Promise<void> {
   const write = async (f: string, body: string) => { await progress.activity(`編集しています: ${f}`); await wait(); ws.write(p.id, f, body); };
-  const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール |\n|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない |\n| BR-02 | 返却日は、貸出日より前にできない |\n| BR-03 | 在庫の数は 0 より少なくならない |\n\n## 1.6. 機能要件\n\n| ID | 機能 |\n|---|---|\n| FR-01 | 備品を貸し出す |\n| FR-02 | 返却を受ける |\n| FR-03 | 期限を過ぎた貸し出しを一覧する |\n| FR-04 | Excel を取り込む |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
+  const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール | 受け入れ条件 |\n|---|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない | 関連：AC-01 |\n| BR-02 | 返却日は、貸出日より前にできない | — |\n| BR-03 | 在庫の数は 0 より少なくならない | — |\n\n## 1.6. 機能要件\n\n| ID | 機能 | 受け入れ条件 |\n|---|---|---|\n| FR-01 | 備品を貸し出す | **AC-01** 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない |\n| FR-02 | 返却を受ける | — |\n| FR-03 | 期限を過ぎた貸し出しを一覧する | **AC-02** 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る |\n| FR-04 | Excel を取り込む | **AC-03** Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
   await write('CLAUDE.md', `# 1. プロジェクト概要\n\n${p.appName}を作る。\n`);
   await write('docs/PRD.md', prd);
   for (const f of ['design-features', 'design-architecture', 'design-data-model', 'coding-conventions', 'security']) {
@@ -208,7 +209,7 @@ export const fake: AiRunner = {
       case 'test': {
         // AC-01 とスモークテスト ST-1 が通らず、AC-03 はテストがない（AC-144）
         const cases = [CASES['AC-01'], CASES['AC-02'], ...smokeCases(p)];
-        writeTests(p, cases, ['AC-01', 'ST-1 ']);
+        writeTests(p, [...cases.filter((c) => !fakeOptions.notInXml.includes(c.split(' ')[0])), ...fakeOptions.extraXml], ['AC-01', 'ST-1 ']);
         writeCaseList(p, cases);
         return {};
       }

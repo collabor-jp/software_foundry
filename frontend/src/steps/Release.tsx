@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { Button, Check, Dialog, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
+import { TraceTable } from './ReviewTest';
 
 const nums = (v: string | null) => /^v(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/.exec(v ?? '')?.slice(1).map(Number);
 function versionAbove(v: string, last: string | null): boolean {
@@ -17,6 +18,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
   const rel = p.currentRelease;
   const [busy, setBusy] = useState(false);
   const [skipping, setSkipping] = useState(false);
+  const [tracing, setTracing] = useState(false); // FR-123 トレーサビリティ（B-103）
   // 6. のデプロイする前だけ、版の番号を直せ、スキップできる
   const canPick = p.step === 6 && !rel && !p.readOnly;
   // BR-16 6. は、デプロイする前に版の番号を直せる。前にリリースした版より大きい vX.Y.Z（判定はバックエンド。B-093）
@@ -70,6 +72,12 @@ export function ReleaseStage({ p, reload }: StepProps) {
           <ul className="mb-2 mt-1">{(rel?.failingAcceptance ?? []).map((f) => <li key={f.id}><b>{f.code}</b> {f.text}</li>)}</ul>
           {rel && <Check label="通らない受け入れ条件を確かめた" checked={rel.acceptanceAck} onChange={(v) => check({ acceptanceAck: v })} disabled={p.readOnly} />}
         </div>
+      )}
+      <div className="mb-2 flex justify-end"><Button variant="secondary" onClick={() => setTracing(true)}>トレーサビリティを見る</Button></div>
+      {tracing && (
+        <Dialog title="トレーサビリティ" width={860} actions={<Button variant="secondary" onClick={() => setTracing(false)}>閉じる</Button>}>
+          <TraceTable projectId={p.id} />
+        </Dialog>
       )}
       {canPick ? (
         <label className="mb-3 block text-sub">版の番号 <input type="text" name="version" className="ml-1 w-32" value={version} onChange={(e) => setVersion(e.target.value)} aria-invalid={!!versionError} />

@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test } from '@playwright/test';
-import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, UsageView, UserCreated } from '../shared/types';
+import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
 import { cleanupTestDocker } from './cleanup';
 import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
@@ -296,6 +296,42 @@ test('AC-173 4. の 4 つ目の内容「テスト項目」は作業場所のス�
   expect((await json<ReviewItemView[]>(await api.get(`api/projects/${id}/reviews/specs`)))[3].full).toContain('| ST-2 | 備品を登録できる |');
   const hist = await json<HistoryView[]>(await api.get(`api/projects/${id}/history`));
   expect(hist.some((h) => h.text.includes('テスト項目'))).toBe(true);
+});
+
+test('AC-176 トレーサビリティは、要件の行に置いた受け入れ条件をその行と「関連」の行に結び、テストケースのない条件は流す前から「テストなし」', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'test');
+  await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
+  const pick = (rows: TraceRow[]) => rows.map((r) => [r.code, r.requirements.join('・'), r.testCase, r.kind, r.status]);
+  expect(pick(await json<TraceRow[]>(await api.get(`api/projects/${id}/traceability`)))).toEqual([
+    ['AC-01', 'FR-01・BR-01', 'AC-01', 'acceptance', 'notRun'],
+    ['AC-02', 'FR-03', 'AC-02', 'acceptance', 'notRun'],
+    ['AC-03', 'FR-04', null, 'acceptance', 'missing'],
+    ['ST-1', '', 'ST-1', 'smoke', 'notRun'],
+  ]);
+  await done(api, await api.post(`api/projects/${id}/tests/run`));
+  const after = await json<TraceRow[]>(await api.get(`api/projects/${id}/traceability`));
+  expect(after.map((r) => r.status)).toEqual(['failed', 'passed', 'missing', 'failed']);
+  expect(after[0].text).toBe('貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない');
+});
+
+test('AC-177 一覧にあって XML にないスモークテストは「テストなし」の指摘になり、XML にだけあるテストは「一覧にないテスト」の行になる', async () => {
+  const api = await login('sato');
+  const smoke = '### スモークテスト\n\n| 番号 | 確かめること |\n|---|---|\n| ST-1 | 画面が開く |\n| ST-2 | 備品の一覧が開く |';
+  const id = await driveTo(api, 'test', { smoke });
+  await json(await api.post('api/test/fake', { data: { notInXml: ['ST-2'], extraXml: ['画面の読み込みが速い'] } }));
+  try {
+    await done(api, await api.post(`api/projects/${id}/tests`, { data: TESTS }));
+  } finally {
+    await json(await api.post('api/test/fake', { data: { notInXml: [], extraXml: [] } }));
+  }
+  await done(api, await api.post(`api/projects/${id}/tests/run`));
+  const rows = await json<TestResultView[]>(await api.get(`api/projects/${id}/test-results`));
+  const st2 = rows.find((r) => r.code === 'ST-2')!;
+  expect([st2.status, st2.listed, st2.why, st2.finding?.editable]).toEqual(['missing', true, 'テストの結果にありません', true]);
+  const extra = rows.find((r) => !r.listed && r.status !== 'missing')!;
+  expect([extra.code, extra.kind, extra.text, extra.status, extra.finding]).toEqual(['T-4', 'smoke', '画面の読み込みが速い', 'passed', null]);
+  expect(rows.filter((r) => r.listed).map((r) => r.code)).toEqual(['AC-01', 'AC-02', 'ST-1', 'ST-2']);
 });
 
 // B-092 6. のレビューのところまで進める（改善を 1 件作って確かめる）
