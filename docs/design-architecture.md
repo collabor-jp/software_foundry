@@ -304,9 +304,10 @@ sequenceDiagram
 | 50 | `PUT /api/projects/:id/improvements/:impId/check` | プレビューで動きを確かめた | `CheckInput` | 200 `ImprovementView` | 403・422 |
 | 51 | `POST /api/projects/:id/improvements/:impId/next` | 選んだ段階へ進む | `ImprovementNextInput` | 200 `ProjectView` | 400・403・422 |
 | 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
-| 53 | `GET /api/admin/ai-settings` | 生成 AI の設定 | — | 200 `AiSettingView[]` | 403 |
-| 54 | `PUT /api/admin/ai-settings/:target` | 生成 AI の設定を保存（`target` は `factory` だけ。ほかは 404。B-028） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView` | 400・403・404・422（パスワード） |
-| 55 | `POST /api/admin/ai-settings/:target/test` | 接続を確かめる（`target` は `factory` だけ）。Anthropic で接続できたときは、`GET /v1/models` で取ったモデルの ID の一覧を `models` に入れる（取れなければ入れない。B-087） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
+| 53 | `GET /api/admin/ai-settings` | 生成 AI の設定（Microsoft Foundry・Anthropic の 2 つ。保存していないプロバイダーは `hasKey: false`。B-109） | — | 200 `AiSettingView[]` | 403 |
+| 54 | `PUT /api/admin/ai-settings/:provider` | 生成 AI の設定を保存（`provider` は `foundry`・`anthropic`。ほかは 404。まだどのプロバイダーも使っていなければ、使うプロバイダーにする。B-028・B-109） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView` | 400・403・404・422（パスワード） |
+| 55 | `POST /api/admin/ai-settings/:provider/test` | 接続を確かめる。接続できたときは、`GET /v1/models` で取ったモデルの ID の一覧を `models` に入れる（取れなければ入れない。Microsoft Foundry も同じ口で試す。保存してある設定と同じ情報なら、結果と一覧を記録する。B-087・B-109） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
+| 85 | `POST /api/admin/ai-settings/:provider/activate` | 使うプロバイダーを切り替える（接続できたと記録されていなければ 422。次に始める AI の処理から使う。BR-26・FR-121。B-109） | `ReauthInput`（BR-33） | 200 `AiSettingView[]` | 403・404・422（パスワード・未確認） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
@@ -314,7 +315,7 @@ sequenceDiagram
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
 
-バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` のファクトリーの設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、接続できているかを `aiReady` で返し（管理者がログインしたときに SC-14 を開くため。B-082）、`ProjectView` も同じ値を返す（BR-26）。
+バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` の保存してあるプロバイダーの設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、使うプロバイダーの接続ができているかを `aiReady` で返し（管理者がログインしたときに SC-14 を開くため。B-082）、`ProjectView` も同じ値を返す（BR-26）。
 
 ### 主な API の例
 

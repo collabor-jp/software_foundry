@@ -43,7 +43,7 @@ erDiagram
 | 指摘 | `findings` | `Finding` | トランザクション | 読む・追加・更新 | 6 |
 | リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
-| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | 1 |
+| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | プロバイダーごとに 1（最大 2。B-109） |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
 - 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容のサマリと ✓ の状態だけを持ち、全文はリポジトリのファイルから読む
@@ -286,14 +286,17 @@ erDiagram
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| 対象 | `target` | 文字列 | 必須 | 主キー。`factory`（ファクトリーの設定。どのプロジェクトもこれを使う。B-082）だけ。作ったアプリの中で使う AI はファクトリーで持たない（B-028。前に持っていた `app` の行と、その API キーのシークレットは、バックエンドを起動したときに消す） | factory |
-| 生成 AI | `provider` | 文字列 | 必須 | `foundry`（Microsoft Foundry）・`anthropic`。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
+| 生成 AI | `provider` | 文字列 | 必須 | 主キー。`foundry`（Microsoft Foundry）・`anthropic`。プロバイダーごとに 1 行持つ（B-109）。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
+| 使うプロバイダー | `active` | 真偽 | 必須 | 1 つの行だけが真（BR-26。B-109） | true |
 | ベース URL | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる | https://contoso.services.ai.azure.com/anthropic |
-| モデル | `model` | 文字列 | 必須 | Anthropic: claude-opus-5-5・claude-sonnet-5-5・claude-haiku-5-5。Microsoft Foundry: デプロイ名 | claude-opus-5-5 |
-| API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前。API キーの値はデータベースに持たない | factory/ai/factory |
+| モデル | `model` | 文字列 | 必須 | Anthropic: モデルの ID。Microsoft Foundry: デプロイ名 | claude-opus-5-5 |
+| モデルの一覧 | `models` | 文字列の配列（JSON） | 任意 | 保存してある情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま。保存し直しても残す（FR-07。B-109） | ["claude-opus-5-5","claude-sonnet-5-5"] |
+| API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前（`factory/ai/{provider}`。B-109 より前に保存した行は `factory/ai/factory` のまま）。API キーの値はデータベースに持たない | factory/ai/anthropic |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users | 2・2026-12-01T09:00:00+09:00 |
 | 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存し直す・確かめて失敗すると空に戻す（空は「未確認」か「接続できませんでした」。BR-26） | 2026-12-01T09:05:00+09:00 |
 | 確かめて失敗した理由 | `verifyError` | 文字列 | 任意 | 自動の確かめ（起動・AI の処理の失敗の後）か「接続を確かめる」で失敗したときの理由。API キーを入れない | HTTP 401 |
+
+B-109 より前の `ai_settings`（主キーが `target`。`factory` の 1 行）は、バックエンドを起動したときに、プロバイダーごとの形に作り直し、`factory` の行をそのプロバイダーの使う行にする（`app` の行の API キーのシークレットは消す）。
 
 B-076 で持っていた、プロジェクトの生成 AI の接続（`project_ai_settings`）は、B-082 でなくした。バックエンドを起動したときに、テーブルが残っていれば、`own` の行の API キーのシークレット（`factory/ai/p{projectId}`）を消してから、テーブルを消す。
 
@@ -498,10 +501,11 @@ CREATE TABLE releases (
 );
 
 CREATE TABLE ai_settings (
-  target TEXT PRIMARY KEY CHECK (target = 'factory'),
-  provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')),
+  provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')),
+  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
   endpoint TEXT,
   model TEXT NOT NULL,
+  models TEXT,
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
@@ -509,6 +513,7 @@ CREATE TABLE ai_settings (
   verify_error TEXT,
   CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
 );
+CREATE UNIQUE INDEX ai_settings_active ON ai_settings(active) WHERE active = 1;
 ```
 
 `improvements` は `releases` を参照するので、実際の作成の順は `releases` を先にする（上は読みやすさの順）。
@@ -528,7 +533,6 @@ export type ReviewKind = 'specs' | 'plan';
 export type FindingKind = 'review' | 'test';
 export type FindingAction = 'fix' | 'skip';
 export type JobStatus = 'running' | 'done' | 'failed';
-export type AiTarget = 'factory' | 'app';
 export type AiProvider = 'foundry' | 'anthropic';
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
@@ -558,7 +562,7 @@ export interface Job { id: number; projectId: number; kind: string; title: strin
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
-export interface AiSetting { target: AiTarget; provider: AiProvider; endpoint: string | null; model: string; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+export interface AiSetting { provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
@@ -596,7 +600,7 @@ export interface UsageView { releasedCount: number; projectCount: number; avgRel
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
-export interface AiTestResult { ok: boolean; message: string; }
+export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: 接続できたときに Models API で取ったモデルの ID（B-087・B-109）
 export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 
 // ===== 画面から送る型（〇〇Input） =====
@@ -622,7 +626,7 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { provider: AiProvider; endpoint?: string; apiKey?: string; model?: string; }
+export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; } // プロバイダーは URL の :provider（B-109）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 export type ReviewTarget = 'code' | 'security'; // B-092
 export type ReviewRange = 'release' | 'improvement' | 'all';

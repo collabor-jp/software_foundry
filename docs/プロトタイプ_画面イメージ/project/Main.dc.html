@@ -804,36 +804,35 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-for>
 </div>
 <sc-if value="{{adminAi}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 16px;color:#464D53">ファクトリーの設定の生成 AI を選び、接続の情報を入れます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px">
+<p style="margin:0 0 16px;color:#464D53">ファクトリーの設定の生成 AI の接続の情報を、プロバイダーごとに入れて、使うプロバイダーを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+<div style="max-width:640px">
 <sc-for list="{{aiTargets}}" as="g" hint-placeholder-count="2">
-<section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px">
-<div><h2 style="margin:0;font-size:16px">{{g.title}}</h2><div style="font-size:12px;color:#464D53;margin-top:2px">{{g.desc}}</div></div>
-<fieldset style="border:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap">
-<legend style="font-size:13px;font-weight:bold;margin-bottom:6px">生成 AI <span style="color:#D91C0B;font-size:12px">必須</span></legend>
+<!-- B-109 プロバイダーごとのタブ。接続の情報はプロバイダーごとに持ち、接続できたタブでだけ「このプロバイダーを使う」 -->
+<section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
+<div><h2 style="margin:0;font-size:16px">{{g.title}}</h2><div style="font-size:12px;color:#464D53;margin-top:4px">{{g.desc}}</div></div>
+<div role="tablist" aria-label="プロバイダー" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA">
 <sc-for list="{{g.provs}}" as="pv" hint-placeholder-count="2">
-<label style="display:flex;gap:8px;align-items:center;border:2px solid {{pv.border}};background:{{pv.bg}};border-radius:10px;padding:8px 14px;cursor:pointer;font-size:14px;font-weight:bold">
-<input type="radio" name="{{g.key}}" checked="{{pv.on}}" onChange="{{pv.pick}}" style="width:18px;height:18px;accent-color:#298737">{{pv.label}}
-</label>
+<button role="tab" aria-selected="{{pv.selected}}" onClick="{{pv.pick}}" style="background:none;border:none;border-bottom:3px solid {{pv.line}};color:{{pv.fg}};padding:8px 12px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;font-family:inherit;display:flex;gap:6px;align-items:center">{{pv.label}}<sc-if value="{{pv.active}}" hint-placeholder-val="{{ false }}"><span style="background:#E7F5E9;color:#237B31;border-radius:999px;padding:2px 8px;font-size:11px">使用中</span></sc-if></button>
 </sc-for>
-</fieldset>
-<sc-if value="{{g.isFoundry}}" hint-placeholder-val="{{ true }}">
+</div>
+<sc-if value="{{g.isFoundry}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ベース URL <input defaultValue="{{g.foundryUrl}}" placeholder="https://（リソース名）.services.ai.azure.com/anthropic" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル（デプロイ名） <input defaultValue="claude-opus-5-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 </sc-if>
-<sc-if value="{{g.isAnthropic}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{g.isAnthropic}}" hint-placeholder-val="{{ true }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
-<!-- B-087 接続できたら、AI サービスから取ったモデルの一覧を選択肢にする -->
-<sc-if value="{{g.modelsLoaded}}" hint-placeholder-val="{{ false }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option><option>claude-fable-5-2</option><option>claude-opus-5</option><option>claude-sonnet-5</option></select></sc-if>
-<sc-if value="{{g.modelsDefault}}" hint-placeholder-val="{{ true }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select></sc-if>
+<!-- B-087・B-109 接続できたら、Models API で取ったモデルの一覧を選択肢にする（開き直しても残す） -->
+<sc-if value="{{g.modelsLoaded}}" hint-placeholder-val="{{ true }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option><option>claude-fable-5-2</option><option>claude-opus-5</option><option>claude-sonnet-5</option></select></sc-if>
+<sc-if value="{{g.modelsDefault}}" hint-placeholder-val="{{ false }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select></sc-if>
 </label>
 </sc-if>
-<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:12px">
+<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:16px">
 <span role="status" style="font-size:12px;font-weight:bold;color:{{g.statusFg}};flex-grow:1">{{g.status}}</span>
 <button onClick="{{g.test}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>
 <button onClick="{{g.save}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button>
+<button onClick="{{g.use}}" disabled="{{g.cantUse}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;opacity:{{g.useOpacity}}">このプロバイダーを使う</button>
 </div>
 </section>
 </sc-for>
@@ -1076,7 +1075,7 @@ class Component extends DCLogic {
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', confirmPwText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
-      aiCfg:{factory:{prov:'anthropic', status:'接続できています（12/15 に確かめた）', ok:true}, app:{prov:'foundry', status:'接続できています（12/15 に確かめた）', ok:true}},
+      aiTab:'anthropic', aiActive:'anthropic', aiCfg:{foundry:{status:'未確認', ok:false}, anthropic:{status:'接続できました（2026-12-15 10:00）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
         mk({id:'p1', name:'備品管理アプリ', folder:'equipment_inventory', owner:'佐藤 美咲', started:'2026-12-15', cur:2, protoSub:1, hours:[0.3,1.4,null,null,null,null], hasData:true,
@@ -1591,17 +1590,21 @@ class Component extends DCLogic {
       settingsTabs: [['ai','接続設定（AIプロバイダー）'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
       adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
       aiTargets: [['factory','ファクトリーの設定','要件定義書・設計書やアプリを作るときに使います']].map(t => {
-        const c = st.aiCfg[t[0]];
-        const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[t[0]] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
-        return {key:'ai-' + t[0], title:t[1], desc:t[2], isFoundry: c.prov === 'foundry', isAnthropic: c.prov === 'anthropic',
+        const tab = st.aiTab, c = st.aiCfg[tab], name = tab === 'foundry' ? 'Microsoft Foundry' : 'Anthropic';
+        const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[tab] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
+        const cantUse = !c.ok || st.aiActive === tab;
+        return {key:'ai-' + t[0], title:t[1], desc:t[2], isFoundry: tab === 'foundry', isAnthropic: tab === 'anthropic',
           foundryUrl:'https://example-corp.services.ai.azure.com/anthropic', secret:'••••••••••••',
           status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
-          modelsLoaded: !!c.ok, modelsDefault: !c.ok,
-          provs: [['foundry','Microsoft Foundry（Azure 上の Claude）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], on: c.prov === p[0], border: c.prov === p[0] ? '#298737' : '#D8D9DA', bg: c.prov === p[0] ? '#E7F5E9' : '#FFFFFF',
-            pick: () => setCfg({prov:p[0], status:'まだ確かめていません', ok:false})})),
-          test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', (c.prov === 'foundry' ? 'Microsoft Foundry' : 'Anthropic') + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました', ok:true}))),
+          modelsLoaded: !!c.ok, modelsDefault: !c.ok, cantUse, useOpacity: cantUse ? '0.4' : '1',
+          provs: [['foundry','Microsoft Foundry（Azure 上の Claude）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], active: st.aiActive === p[0],
+            selected: tab === p[0] ? 'true' : 'false', line: tab === p[0] ? '#298737' : 'transparent', fg: tab === p[0] ? '#237B31' : '#464D53',
+            pick: () => this.setState({aiTab:p[0]})})),
+          test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', name + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました（2026-12-20 10:00）', ok:true}))),
           // B-087 保存した後、続けて接続を確かめる（パスワードは 1 回）
-          save: () => this.askPw(() => { setCfg({status:'接続できました', ok:true}); this.say(t[1] + 'の設定を保存しました（画面イメージでは保存しません）'); })};
+          save: () => this.askPw(() => { setCfg({status:'接続できました（2026-12-20 10:00）', ok:true}); this.say(name + 'の設定を保存しました（画面イメージでは保存しません）'); }),
+          // B-109 接続できたプロバイダーだけ、使うプロバイダーにできる（次の AI の処理から）
+          use: () => { if (!cantUse) this.askPw(() => { this.setState({aiActive:tab}); this.say(name + 'を使います（次の AI の処理から）'); }); }};
       }),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,
       adminRows
