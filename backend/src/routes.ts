@@ -5,6 +5,7 @@ import { AI_PROVIDER, MAX_FILE_BYTES } from './config.js';
 import * as auth from './auth.js';
 import * as auto from './auto.js';
 import { AppError, tooLarge, bad } from './errors.js';
+import { forgetJobRates } from './db.js';
 import { getJob } from './jobs.js';
 import { consoleAfter, logError } from './log.js';
 import { MSG } from './messages.js';
@@ -58,6 +59,8 @@ if (AI_PROVIDER === 'fake') {
   api.delete('/test/fake/calls', (_req, res) => { fakeCalls.length = 0; res.json({ ok: true }); });
   // AC-21 のために、いまのステップに入った時刻を N 分前にずらす
   api.post('/test/shift-step', express.json(), (req, res) => { store.shiftOpenStep(Number(req.body?.projectId), Number(req.body?.minutes)); res.json({ ok: true }); });
+  // AC-110・AC-180 のために、その種類の処理の実績を見込みに使わないようにする（規模を 0 にする。B-116）
+  api.post('/test/forget-jobs', express.json(), (req, res) => { forgetJobRates(String(req.body?.kind)); res.json({ ok: true }); });
   // AC-77 のために、起動したときと同じ、生成 AI の接続の確かめ直しを動かす
   api.post('/test/verify-all', (_req, res, next) => { verifyAll().then(() => res.json({ ok: true }), next); });
 }

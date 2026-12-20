@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, request, test } from '@playwright/test';
+import { expect, request, test, type APIRequestContext } from '@playwright/test';
 import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
 import { cleanupTestDocker } from './cleanup';
@@ -982,24 +982,72 @@ test('AC-88 初版でプレビューが起動しなければ、直す行が足�
   expect(j.percent).toBe(100);
 });
 
-// AC-110 実装計画を直す処理（planFix）は、ほかのテストで動かさないので、このテストのときは初めての処理になる
-test('AC-110 同じ種類の処理が初めてのときは、種類ごとの目安の数が分母になる', async () => {
+// B-116 処理が終わるまで、動いているあいだの % と見込み時間を取る
+async function watchJob(api: APIRequestContext, jobId: number): Promise<{ job: JobView; seen: JobView[] }> {
+  const seen: JobView[] = [];
+  let j: JobView;
+  do {
+    j = await json<JobView>(await api.get(`api/jobs/${jobId}`));
+    if (j.status === 'running') seen.push(j);
+    await new Promise((r) => setTimeout(r, 150));
+  } while (j.status === 'running');
+  return { job: j, seen };
+}
+const secondsOf = (j: JobView) => (Date.parse(j.finishedAt as string) - Date.parse(j.startedAt)) / 1000;
+const rising = (xs: number[]) => xs.every((x, k) => k === 0 || x >= xs[k - 1]);
+
+// AC-110 実装計画を直す処理（planFix）は、ほかのテストで動かさない。前の実行の実績も使わないようにしてから始める
+test('AC-90・AC-110 見込み時間は、実績がなければ目安、あれば「時間 ÷ 規模」の中央値 × 規模。% は経過時間とともに増え、見込みを超えても 99% に張り付かない', async () => {
+  test.setTimeout(120_000);
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));
-  await json(await api.post('api/test/fake', { data: { delayMs: 800 } }));
+  await json(await api.post('api/test/forget-jobs', { data: { kind: 'planFix' } }));
+  const fixPlan = async (text: string) => (await json<{ jobId: number }>(await api.post(`api/projects/${id}/reviews/plan/0/fixes`, { data: { text } }), 202)).jobId;
   try {
-    const { jobId } = await json<{ jobId: number }>(await api.post(`api/projects/${id}/reviews/plan/0/fixes`, { data: { text: '作る機能に貸出の延長を足す' } }), 202);
-    const seen = new Set<number>();
-    let j: JobView;
-    do {
-      j = await json<JobView>(await api.get(`api/jobs/${jobId}`));
-      if (j.status === 'running') seen.add(j.percent);
-      await new Promise((r) => setTimeout(r, 100));
-    } while (j.status === 'running');
-    expect(j.status).toBe('done');
-    // 目安の 20 を分母に、処理数 2〜4 で 10%・15%・20%（AI の行に入った 5% は、すぐ道具を使うので取れないことがある）
-    expect([...seen].filter((v) => v > 5).sort((a, b) => a - b)).toEqual([10, 15, 20]);
+    // AC-110 実績がないときは、種類ごとの目安の時間（実装計画の修正は 2 分）
+    await json(await api.post('api/test/fake', { data: { delayMs: 1000 } }));
+    const first = await watchJob(api, await fixPlan('作る機能に貸出の延長を足す'));
+    expect(first.job.status).toBe('done');
+    expect(first.seen[0].expectedSec).toBe(120);
+    expect(first.seen[0].model).toBe(SAMPLE_AI.model);
+    expect(first.job.percent).toBe(100);
+    // AC-90 2 回目は、1 回目の「時間 ÷ 規模」× 今回の規模（実装計画の修正では PRD は変わらないので、規模は同じ）
+    await json(await api.post('api/test/fake', { data: { delayMs: 2500 } })); // 見込みの 2 倍以上かける
+    const second = await watchJob(api, await fixPlan('貸出の上限を足す'));
+    expect(second.job.status).toBe('done');
+    expect(second.seen[0].scale).toBe(first.job.scale);
+    expect(second.seen[0].expectedSec).toBe(Math.max(1, Math.round(secondsOf(first.job))));
+    const ps = second.seen.map((j) => j.percent);
+    expect(rising(ps)).toBe(true); // 一度出した % は下げない（AC-180）
+    expect(ps.some((x) => x > 10 && x < 90)).toBe(true); // 経過時間とともに増える
+    // AC-110 見込みを超えると 90% からゆっくり増え、終わるまで 100% にならない
+    expect(ps.some((x) => x > 90)).toBe(true);
+    expect(Math.max(...ps)).toBeLessThan(99);
+  } finally {
+    await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));
+  }
+});
+
+test('AC-180 行が見込みより先に進むと、% が済んだ行の割合まで上がり、予定にない行が足されると見込みが延びる', async () => {
+  test.setTimeout(120_000);
+  const api = await login('sato');
+  const id = await driveTo(api, 4);
+  await json(await api.post('api/test/forget-jobs', { data: { kind: 'specsQuestions' } })); // 見込みを目安の 3 分にする
+  await json(await api.post('api/test/fake', { data: { delayMs: 300, specsQuestions: 0 } }));
+  try {
+    const { jobId } = await json<{ jobId: number }>(await api.post(`api/projects/${id}/specs`), 202);
+    const { job, seen } = await watchJob(api, jobId);
+    expect(job.status).toBe('done');
+    expect(seen[0].expectedSec).toBe(180);
+    // 質問がないので、続けて作る行（読み取りと 9 つのファイル）が足され、見込みが行の数の比で延びる
+    expect(Math.max(...seen.map((j) => j.expectedSec))).toBe(Math.round((180 * job.lines.length) / seen[0].lines.length));
+    // 経過時間は見込みのごく一部でも、済んだ行の割合まで % が上がる
+    const ratio = (j: JobView) => j.lines.filter((l) => l.state === 'done').length / j.lines.length;
+    const late = seen.filter((j) => ratio(j) >= 0.5 && ratio(j) <= 0.9); // 0.9 を超えると、99% にゆっくり近づく曲線に乗る
+    expect(late.length).toBeGreaterThan(0);
+    for (const j of late) expect(j.percent).toBeGreaterThanOrEqual(Math.floor(ratio(j) * 100));
+    expect(rising(seen.map((j) => j.percent))).toBe(true);
   } finally {
     await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));
   }

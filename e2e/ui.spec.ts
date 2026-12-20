@@ -1113,17 +1113,14 @@ test.describe('6. アプリ改善', () => {
   });
 });
 
-test('AC-87・AC-90・AC-110 処理中は、読み書き・検索している対象と経過時間が出て、% が前の処理数の平均を分母に道具ごとに増え、99% で止まる。「…ができました」の行はない', async ({ page }) => {
-  const { api } = await openAt(page, 5);
-  // AC-90 同じ種類の処理を前に 1 回終えておく（偽の AI の実装計画は、AI の行に入る 1 つと道具 3 回で、処理数 4）
-  const other = await driveTo(api, 5);
-  expect((await done(api, await api.post(`api/projects/${other}/plan`))).count).toBe(4);
-  await json(await api.post('api/test/fake', { data: { delayMs: 1500 } }));
+test('AC-87 処理中は、読み書き・検索している対象と経過時間が出て、% が出る。「…ができました」の行はない', async ({ page }) => {
+  await openAt(page, 5);
+  await page.request.post('api/test/fake', { data: { delayMs: 1500 } });
   try {
     await page.getByRole('button', { name: '実装計画を立てる' }).click();
     const modal = page.getByTestId('job-modal');
-    // AC-90 AI の呼び出しが 1 回の処理でも、道具を使うたびに、平均の 4 を分母に % が増える（1 回目の道具の後は 2/4）
-    await expect(modal.getByRole('img', { name: '50%' })).toBeVisible();
+    // % は経過時間 ÷ 見込み時間（AC-90・AC-110・AC-180 は API のテストで確かめる。B-116）
+    await expect(modal.getByRole('img', { name: /^\d+%$/ })).toBeVisible();
     await expect(page.getByTestId('job-activity')).toContainText(/^(読んでいます|編集しています|探しています): \S+/);
     await expect(page.getByTestId('job-activity')).toContainText('探しています: **/*.ts');
     await expect(modal.getByRole('listitem').filter({ hasText: '要件定義書・設計書の読み取り' })).toContainText('▶');
@@ -1131,13 +1128,10 @@ test('AC-87・AC-90・AC-110 処理中は、読み書き・検索している対
     await expect(modal.getByRole('listitem').nth(1)).toHaveText('docs/実装計画.md（実装計画）');
     await expect(modal).not.toContainText('ができました');
     await expect(modal).not.toContainText('資料をまとめています');
-    await expect(modal.getByRole('img', { name: '75%' })).toBeVisible();
-    // AC-110 処理数が分母に届いても、終わるまでは 99% で止まる
-    await expect(modal.getByRole('img', { name: '99%' })).toBeVisible();
     await expect(page.getByTestId('job-elapsed')).toContainText(/経過 0 分 [1-9]\d* 秒/, { timeout: 5000 });
     await expect(modal).toHaveCount(0, { timeout: 20_000 });
   } finally {
-    await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));
+    await page.request.post('api/test/fake', { data: { delayMs: 0 } });
   }
 });
 

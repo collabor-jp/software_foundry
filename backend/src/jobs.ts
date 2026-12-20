@@ -5,7 +5,7 @@ import { conflict } from './errors.js';
 import { log, logError } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
-import { requireAiReady, verifyAll } from './ai/provider.js';
+import { requireAiReady, settingOf, verifyAll } from './ai/provider.js';
 import { EDITING, READ_LINE, type Progress } from './ai/types.js';
 
 export interface JobSpec {
@@ -13,6 +13,7 @@ export interface JobSpec {
   kind: string;
   title: string;
   lines: (string | JobLine)[]; // 文字列はすぐ終わる区切り。処理数に数える区切りは counted() で渡す
+  scale: number; // 処理の規模（見込み時間を決める。FR-101。B-116）
   run: (progress: Progress) => Promise<JobResult>;
   noAi?: boolean; // AI を使わない処理（デプロイする）
   failMessage?: string; // 失敗したときの文（既定は MSG-E31。デプロイは MSG-E50。B-039）
@@ -44,16 +45,31 @@ export function finishFile(lines: JobLine[], file: string): JobLine[] {
   return lines.map((l) => (l.file === f && l.state === 'now' ? { ...l, state: 'done' } : { ...l }));
 }
 
-// FR-101 同じ種類の処理がまだ終わっていないときの分母（処理数の目安。B-046）
-const FIRST_TOTAL: Record<string, number> = {
-  check: 10, questions: 10, planningDocs: 20, prototype: 30, specsQuestions: 20, specs: 40, proposal: 10,
-  plan: 20, planFix: 20, build: 60, previewFix: 30, review: 20, test: 20, fix: 30, release: 3, improvePlan: 20, improveBuild: 60,
+// FR-101 同じ種類の処理の実績がないときの見込み時間（秒。docs/design-features.md の処理中のモーダル。B-116）
+const FIRST_SEC: Record<string, number> = {
+  check: 60, questions: 60, planningDocs: 180, prototype: 300, specsQuestions: 180, specs: 900, proposal: 120,
+  plan: 300, planFix: 120, build: 1200, previewFix: 600, review: 300, test: 600, testRun: 120, fix: 600, release: 180, improvePlan: 300, improveBuild: 900,
 };
-const RECENT = 10; // 平均を取る回数。AI の設定を変えたときに、前の数に引きずられないようにする
+const RECENT = 10; // 中央値を取る回数。AI の設定を変えたときに、前の実績に引きずられないようにする
 
-// 処理数 ÷ 分母。分母に届いても、終わるまでは 99%
-function percentOf(count: number, total: number): number {
-  return Math.min(99, Math.floor((count / total) * 100));
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+// FR-101 見込み時間 ＝ 同じ種類・同じモデルの直近 10 回の「時間 ÷ 規模」の中央値 × 規模。なければほかのモデル、それもなければ目安（B-116）
+export function expectedSecOf(kind: string, model: string | null, scale: number): number {
+  const same = data.recentJobRates(kind, model, true, RECENT);
+  const rates = same.length ? same : data.recentJobRates(kind, model, false, RECENT);
+  return Math.max(1, Math.round(rates.length ? median(rates) * scale : FIRST_SEC[kind] ?? 300));
+}
+// FR-101 % ＝ 経過時間 ÷ 見込み時間と、済んだ行の割合の大きいほう。90% を超えたら 99% にゆっくり近づける。前に出した % より下げない（B-116）
+export function percentNow(j: Pick<Job, 'startedAt' | 'expectedSec' | 'lines' | 'percent'>, now = Date.now()): number {
+  const elapsed = Math.max(0, (now - Date.parse(j.startedAt)) / 1000);
+  const done = j.lines.filter((l) => l.state === 'done').length;
+  const r = Math.max(elapsed / j.expectedSec, j.lines.length ? done / j.lines.length : 0);
+  const p = r <= 0.9 ? r * 100 : 99 - 9 * Math.exp(-(r - 0.9) / 0.3);
+  return Math.max(j.percent, Math.min(99, Math.floor(p)));
 }
 
 export function enterLine(lines: JobLine[], text: string, counts = false): JobLine[] {
@@ -88,18 +104,21 @@ export function startJob(spec: JobSpec): number {
   if (!spec.noAi) requireAiReady(); // BR-26
   if (data.count('jobs', { projectId: spec.projectId, status: 'running' })) throw conflict(MSG.E07);
   const initial: JobLine[] = spec.lines.map((l) => (typeof l === 'string' ? { text: l, state: 'todo', counts: false } : { ...l, state: 'todo' }));
+  // FR-101 規模・モデル・見込み時間は始めるときに決める（B-116）
+  const scale = Math.max(1, Math.round(spec.scale));
+  const model = spec.noAi ? null : settingOf().model;
+  const planned = expectedSecOf(spec.kind, model, scale);
   let id: number;
   try {
-    id = data.insert('jobs', { projectId: spec.projectId, kind: spec.kind, title: spec.title, status: 'running', percent: 0, count: 0, lines: initial, activity: null, startedAt: nowIso() });
+    id = data.insert('jobs', { projectId: spec.projectId, kind: spec.kind, title: spec.title, status: 'running', percent: 0, count: 0, scale, model, expectedSec: planned, lines: initial, activity: null, startedAt: nowIso() });
   } catch {
     throw conflict(MSG.E07);
   }
   log(`処理を始めました job=${id} project=${spec.projectId} kind=${spec.kind}「${spec.title}」`, 'ai');
   let lines = initial;
   let count = 0;
-  // 分母は始めるときに決め、処理のあいだは変えない（B-046）
-  const total = Math.max(1, Math.round(data.recentJobCountAvg(spec.kind, RECENT) ?? FIRST_TOTAL[spec.kind] ?? 20));
-  const save = (patch: Record<string, unknown>) => data.update('jobs', { id }, { ...patch, count, percent: percentOf(count, total), lines });
+  // 予定にない行が足されたら、行の数の比で見込み時間を延ばす（B-116）
+  const save = (patch: Record<string, unknown>) => data.update('jobs', { id }, { ...patch, count, lines, expectedSec: Math.max(planned, Math.round((planned * lines.length) / Math.max(1, initial.length))) });
   // FR-105 作業の行と、AI が読み書き・検索した対象を、後から見られるように残す（B-047）
   const addEvent = (level: 'line' | 'activity', text: string) => data.insert('job_events', { jobId: id, level, text, at: nowIso() });
   const progress: Progress = {
@@ -137,8 +156,13 @@ export function startJob(spec: JobSpec): number {
   return id;
 }
 
+// 動いている処理は、取りに来るたびに % を出し直して残す（FR-101。B-116）
 export function getJob(id: number): Job | undefined {
-  return data.findOne<Job>('jobs', { id });
+  const j = data.findOne<Job>('jobs', { id });
+  if (j?.status !== 'running') return j;
+  const percent = percentNow(j);
+  if (percent > j.percent) data.update('jobs', { id }, { percent });
+  return { ...j, percent };
 }
 
 // バックエンドを再起動したときは、動いていた処理を失敗として終える

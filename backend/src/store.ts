@@ -403,7 +403,7 @@ export function check(user: User, id: number): number {
   const errors = checkErrors(p);
   if (errors.length) { patch(p, { stage: 0 }); throw rule(MSG.E21, errors); }
   if (data.find<Project>('projects', { folder: p.folder }).some((x) => x.id !== p.id)) { patch(p, { stage: 0 }); throw rule(MSG.E22); } // BR-03
-  return startJob({ projectId: id, kind: 'check', title: '内容のチェック',
+  return startJob({ projectId: id, kind: 'check', scale: scaleOf(p, 'check'), title: '内容のチェック',
     lines: aiLines(CHECK_LINE),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'estimate' }, progress, CHECK_LINE);
@@ -551,7 +551,7 @@ export function setDensity(user: User, id: number, density: Density | null): num
   }
   if (!['min', 'std', 'full'].includes(density)) throw bad(MSG.E10, ['密度は min・std・full のどれかです']);
   const count = densityCounts(id)[density];
-  return startJob({ projectId: id, kind: 'questions', title: '質問の作成',
+  return startJob({ projectId: id, kind: 'questions', scale: scaleOf(p, 'questions'), title: '質問の作成',
     lines: aiLines('企画書に足りない情報の洗い出し'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'questions', count }, progress, '企画書に足りない情報の洗い出し');
@@ -595,7 +595,7 @@ export function answer(user: User, id: number, questionId: number, ans: Partial<
   at(p, 2, [2]);
   const qs = saveAnswer(p, 'interview', questionId, ans);
   if (qs.some((q) => q.answer === null)) return interviewOf(id, 'interview', p.density);
-  return startJob({ projectId: id, kind: 'planningDocs', title: '企画書の作成',
+  return startJob({ projectId: id, kind: 'planningDocs', scale: scaleOf(p, 'planningDocs'), title: '企画書の作成',
     lines: [counted('インタビューの答えの読み取り'), ...planningFiles(p)],
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'planningDocs', answers: qs.map((q) => ({ q: q.text, a: q.answer ?? '' })) }, progress, 'インタビューの答えの読み取り');
@@ -612,7 +612,7 @@ function planningFiles(p: Project): JobLine[] {
 function protoJob(p: Project, ds: DesignSystem, text: string, fix?: string, layout?: string): number {
   const version = p.protoVersion + 1;
   const read = p.protoVersion ? '直したいことの読み取り' : '企画書とデザインシステムの読み取り';
-  return startJob({ projectId: p.id, kind: 'prototype', title: p.protoVersion ? 'プロトタイプの修正' : 'プロトタイプの作成',
+  return startJob({ projectId: p.id, kind: 'prototype', scale: scaleOf(p, 'prototype'), title: p.protoVersion ? 'プロトタイプの修正' : 'プロトタイプの作成',
     lines: [counted(read), fileLine('docs/プロトタイプ_画面イメージ/index.html', '画面イメージ'), ...planningFiles(p)],
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'prototype', designSystem: ds, version, fix, layout }, progress, read);
@@ -685,7 +685,7 @@ const SPECS_FILES: [string, string][] = [
 ];
 const specsLines = () => [counted(SPECS_READ), ...SPECS_FILES.map(([f, l]) => fileLine(f, l))];
 function specsDocsJob(p: Project): number {
-  return startJob({ projectId: p.id, kind: 'specs', title: '要件定義書・設計書の作成',
+  return startJob({ projectId: p.id, kind: 'specs', scale: scaleOf(p, 'specs'), title: '要件定義書・設計書の作成',
     lines: specsLines(),
     run: async (progress) => {
       const answers = data.find<Question>('questions', { projectId: p.id, scene: 'specs' }, 'no').map((q) => ({ q: q.text, a: q.answer ?? '' }));
@@ -701,7 +701,7 @@ export function generateSpecs(user: User, id: number): number {
   at(p, 4);
   if (data.count('review_items', { projectId: id, kind: 'specs' })) throw rule(MSG.E23, ['要件定義書・設計書はもうできています']);
   if (data.count('questions', { projectId: id, scene: 'specs' })) return specsDocsJob(p);
-  return startJob({ projectId: id, kind: 'specsQuestions', title: '要件定義書・設計書の作成', // 押したボタン「要件定義書・設計書を作る」に合わせる。質問がなければ続けて作る
+  return startJob({ projectId: id, kind: 'specsQuestions', scale: scaleOf(p, 'specsQuestions'), title: '要件定義書・設計書の作成', // 押したボタン「要件定義書・設計書を作る」に合わせる。質問がなければ続けて作る
     lines: aiLines('要件定義書・設計書に足りない業務の判断の洗い出し'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'specsQuestions' }, progress, '要件定義書・設計書に足りない業務の判断の洗い出し');
@@ -782,7 +782,7 @@ export function propose(user: User, id: number, idx: number, ask: string): numbe
   const it = itemOf(p, 'specs', idx);
   const a = (ask ?? '').trim();
   if (!a) throw bad(MSG.E10, ['業務に合わないところを入れてください']);
-  return startJob({ projectId: id, kind: 'proposal', title: '修正内容の提案',
+  return startJob({ projectId: id, kind: 'proposal', scale: scaleOf(p, 'proposal'), title: '修正内容の提案',
     lines: aiLines(`「${it.title}」の修正案の作成`),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'proposal', title: it.title, section: itemFull(id, it), ask: a }, progress, `「${it.title}」の修正案の作成`);
@@ -808,7 +808,7 @@ export function makePlan(user: User, id: number): number {
   const p = own(user, id);
   at(p, 5, [0]);
   if (data.count('review_items', { projectId: id, kind: 'plan' })) throw rule(MSG.E23, ['実装計画はもうできています']);
-  return startJob({ projectId: id, kind: 'plan', title: '実装計画の作成',
+  return startJob({ projectId: id, kind: 'plan', scale: scaleOf(p, 'plan'), title: '実装計画の作成',
     lines: [counted('要件定義書・設計書の読み取り'), fileLine('docs/実装計画.md', '実装計画')],
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'plan' }, progress, '要件定義書・設計書の読み取り');
@@ -823,7 +823,7 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
   const it = itemOf(p, 'plan', idx);
   const a = (ask ?? '').trim();
   if (!a) throw bad(MSG.E10, ['直したいことを入れてください']);
-  return startJob({ projectId: id, kind: 'planFix', title: '実装計画の修正',
+  return startJob({ projectId: id, kind: 'planFix', scale: scaleOf(p, 'planFix'), title: '実装計画の修正',
     lines: aiLines(`「${it.title}」の修正`),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'sectionFix', title: it.title, section: itemFull(id, it), ask: a }, progress, `「${it.title}」の修正`);
@@ -858,7 +858,7 @@ export function build(user: User, id: number): number {
   at(p, 5, [0]);
   if (data.count('review_items', { projectId: id, kind: 'plan' }) !== 3) throw rule(MSG.E23, ['実装計画ができていません']); // BR-08
   patch(p, { stage: 1 });
-  return startJob({ projectId: id, kind: 'build', title: 'アプリの作成',
+  return startJob({ projectId: id, kind: 'build', scale: scaleOf(p, 'build'), title: 'アプリの作成',
     lines: buildLines('アプリのコードの作成'),
     run: async (progress) => {
       let started: boolean;
@@ -889,7 +889,7 @@ export function fixPreview(user: User, id: number, text: string): number {
   at(p, 5, [2]);
   const t = (text ?? '').trim();
   if (!t) throw bad(MSG.E10, ['直したいことを入れてください']);
-  return startJob({ projectId: id, kind: 'previewFix', title: 'アプリの修正', lines: buildLines('アプリを直すコードの修正'),
+  return startJob({ projectId: id, kind: 'previewFix', scale: scaleOf(p, 'previewFix'), title: 'アプリの修正', lines: buildLines('アプリを直すコードの修正'),
     run: async (progress) => {
       const started = await buildApp(p, `直したこと: ${t}`, progress, 'アプリを直すコードの修正');
       patch(p, { previewOpened: false }); // BR-09 直した後は、もう一度開くまで押せない
@@ -927,6 +927,18 @@ function reviewChoice(p: Project, input: ReviewInput): { kinds: ReviewTarget[]; 
   if (!REVIEW_RANGES.includes(range)) throw bad(MSG.E10, ['差分の範囲は release・improvement・all です']);
   return { kinds, range };
 }
+// FR-101 処理の規模（docs/design-features.md の処理中のモーダル「% の出し方」。B-116）
+const charsOf = (id: number, rel: string) => (ws.exists(id, rel) ? ws.read(id, rel).length : 0);
+function scaleOf(p: Project, kind: string): number {
+  const planning = charsOf(p.id, `docs/プロトタイプ_企画書（${p.appName}）.md`);
+  switch (kind) {
+    case 'check': case 'questions': case 'planningDocs': return data.find<ProjectFile>('project_files', { projectId: p.id }).reduce((n, f) => n + f.size, 0);
+    case 'prototype': return planning;
+    case 'specsQuestions': case 'specs': case 'proposal': return planning + charsOf(p.id, 'docs/プロトタイプ_インタビュー記録.md');
+    case 'test': case 'testRun': return ws.diffLines(p.id, p.step === 6 ? currentImprovement(p)?.baseSha ?? null : null);
+    default: return charsOf(p.id, 'docs/PRD.md'); // 5. の計画・計画の修正・初版・アプリの修正、6. の改善の計画・改善の作成
+  }
+}
 // 差分の起点。「いまの修正だけ」はいまの改善を始めたとき、「前にリリースした版から」はまだリリースしていない最初の改善を始めたとき。分からなければすべてのコード
 function reviewBase(p: Project, range: ReviewRange): string | null {
   if (range === 'all') return null;
@@ -941,7 +953,7 @@ export function startReview(user: User, id: number, input: ReviewInput = {}): nu
   if (p.reviewRound && !roundDone(p, 'review')) throw rule(MSG.E23, ['いまのレビューの指摘を先に対処してください']);
   const choice = reviewChoice(p, input);
   const line = REVIEW_LINE[(choice?.kinds ?? REVIEW_TARGETS).join(',')];
-  return startJob({ projectId: id, kind: 'review', title: 'レビュー',
+  return startJob({ projectId: id, kind: 'review', scale: ws.diffLines(id, choice ? reviewBase(p, choice.range) : null), title: 'レビュー',
     lines: aiLines(line),
     run: async (progress) => {
       const found = await reviewOnce(p, choice, progress, line);
@@ -984,7 +996,7 @@ export function startTests(user: User, id: number, tests: string[], limited: boo
   // BR-10 受け入れテストとスモークテストはいつも含める。ほかは選べない（B-006）
   if (limited || chosen.length !== 2 || !chosen.includes(ACCEPTANCE_TEST) || !chosen.includes(SMOKE_TEST)) throw rule(MSG.E23, ['受け入れテストとスモークテストは外せません。ほかのテストを選べるのは 10→100 で対応します']);
   if (p.testsCreated) throw rule(MSG.E23, ['テストはもう作りました。「テストの実行」で流します']);
-  return startJob({ projectId: id, kind: 'test', title: 'テストの作成',
+  return startJob({ projectId: id, kind: 'test', scale: scaleOf(p, 'test'), title: 'テストの作成',
     lines: writeLines(TEST_MAKE),
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, TEST_MAKE);
@@ -1001,7 +1013,7 @@ export function runTests(user: User, id: number): number {
   if (!p.testsCreated) throw rule(MSG.E23, ['先に「テストの作成」でテストを作ってください']);
   if (p.testRound) throw rule(MSG.E23, ['テストはもう流しました']);
   const round = data.maxOf('findings', 'round', { projectId: id, kind: 'test' }) + 1;
-  return startJob({ projectId: id, kind: 'testRun', title: 'テストの実行',
+  return startJob({ projectId: id, kind: 'testRun', scale: scaleOf(p, 'testRun'), title: 'テストの実行',
     lines: [counted(TEST_TALLY)],
     run: async (progress) => {
       const { findings: found, results } = await testOutcome(p, progress, TEST_TALLY);
@@ -1165,7 +1177,7 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
     if (f.isAcceptance && a.action === 'skip') throw rule(MSG.E23, ['通らなかった受け入れ条件の対処は「修正」のまま変えられません']); // BR-11
     chosen.set(f.id, a.action);
   }
-  return startJob({ projectId: id, kind: 'fix', title: kind === 'review' ? 'レビューの指摘の修正' : 'テストの結果の修正',
+  return startJob({ projectId: id, kind: 'fix', scale: open.filter((f) => chosen.get(f.id) === 'fix').length, title: kind === 'review' ? 'レビューの指摘の修正' : 'テストの結果の修正',
     lines: [...writeLines('指摘のあったコードの修正'), ...(kind === 'test' ? [counted(TEST_RUN)] : aiLines(RE_REVIEW_LINE))],
     run: async (progress) => {
       const fixes = open.filter((f) => chosen.get(f.id) === 'fix');
@@ -1208,7 +1220,7 @@ export function createRelease(user: User, id: number, input: ReleaseInput = {}):
   const version = input.version === undefined ? nextVersion(id) : chosenVersion(p, input.version);
   const rid = data.insert('releases', { projectId: id, version });
   try {
-    return startJob({ projectId: id, kind: 'release', noAi: true, title: 'アプリのデプロイ', failMessage: MSG.E50, lines: DEPLOY_LINES.map(counted),
+    return startJob({ projectId: id, kind: 'release', scale: 1, noAi: true, title: 'アプリのデプロイ', failMessage: MSG.E50, lines: DEPLOY_LINES.map(counted),
       run: async (progress) => {
         try {
           const tag = await deploy({ ...p, publicName, publicPath }, version, (line) => progress.enter(line, true));
@@ -1284,7 +1296,7 @@ export function addBacklogItem(user: User, id: number, text: string): BacklogVie
   return backlogOf(user, id);
 }
 function improveJob(p: Project, imp: Improvement, fix?: string): number {
-  return startJob({ projectId: p.id, kind: 'improvePlan', title: fix ? '改善の計画の修正' : '改善の計画の作成',
+  return startJob({ projectId: p.id, kind: 'improvePlan', scale: scaleOf(p, 'improvePlan'), title: fix ? '改善の計画の修正' : '改善の計画の作成',
     lines: aiLines(fix ? '要件定義書・設計書を先に直す計画の修正' : '要件定義書・設計書を先に直す計画の作成'),
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'improvePlan', backlogNo: imp.backlogNo, text: imp.text, fix }, progress, fix ? '要件定義書・設計書を先に直す計画の修正' : '要件定義書・設計書を先に直す計画の作成');
@@ -1336,7 +1348,7 @@ export function approveImprovement(user: User, id: number, impId: number): numbe
   at(p, 6, [1]);
   const i = impOf(p, impId);
   if (i.status !== 'plan') throw rule(MSG.E23);
-  return startJob({ projectId: id, kind: 'improveBuild', title: '改善の作成', lines: buildLines('改善のコードの作成'),
+  return startJob({ projectId: id, kind: 'improveBuild', scale: scaleOf(p, 'improveBuild'), title: '改善の作成', lines: buildLines('改善のコードの作成'),
     run: async (progress) => {
       ws.write(id, `.factory/plans/${i.backlogNo}.md`, i.planFull);
       const started = await buildApp(p, `${i.backlogNo} ${i.text}`, progress, '改善のコードの作成');

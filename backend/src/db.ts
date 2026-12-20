@@ -160,6 +160,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
   percent INTEGER NOT NULL DEFAULT 0 CHECK (percent BETWEEN 0 AND 100),
   count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0),
+  scale INTEGER NOT NULL DEFAULT 0 CHECK (scale >= 0),
+  model TEXT,
+  expected_sec INTEGER NOT NULL DEFAULT 1 CHECK (expected_sec >= 1),
   lines TEXT NOT NULL DEFAULT '[]',
   activity TEXT,
   result TEXT,
@@ -251,6 +254,10 @@ if (!(db.prepare('PRAGMA table_info(improvements)').all() as { name: string }[])
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'activity')) db.exec('ALTER TABLE jobs ADD COLUMN activity TEXT');
 // 処理数の列を足す（B-046）
 if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'count')) db.exec('ALTER TABLE jobs ADD COLUMN count INTEGER NOT NULL DEFAULT 0 CHECK (count >= 0)');
+// 規模・モデル・見込み時間の列を足す（B-116）。前の処理は規模 0（記録なし）にして、見込みに使わない
+if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((x) => x.name === 'scale')) {
+  db.exec('ALTER TABLE jobs ADD COLUMN scale INTEGER NOT NULL DEFAULT 0 CHECK (scale >= 0); ALTER TABLE jobs ADD COLUMN model TEXT; ALTER TABLE jobs ADD COLUMN expected_sec INTEGER NOT NULL DEFAULT 1 CHECK (expected_sec >= 1)');
+}
 // テストを作ったか・テストケースを直したかの列を足す（B-090）。前からテストの結果があるプロジェクトは、作ったものとする
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'tests_created')) {
   db.exec('ALTER TABLE projects ADD COLUMN tests_created INTEGER NOT NULL DEFAULT 0 CHECK (tests_created IN (0, 1)); ALTER TABLE projects ADD COLUMN tests_changed INTEGER NOT NULL DEFAULT 0 CHECK (tests_changed IN (0, 1)); UPDATE projects SET tests_created = 1 WHERE test_round > 0');
@@ -386,8 +393,16 @@ export function maxOf(table: Table, column: string, where: Row = {}): number {
 
 // FR-101 同じ種類の処理のうち、成功して終わった直近 n 回の処理数の平均（なければ null。B-046）
 // 処理数が 0 の行は、処理数を数える前（B-046 より前）に終わった処理なので使わない
-export function recentJobCountAvg(kind: string, n: number): number | null {
-  return (db.prepare("SELECT AVG(count) AS a FROM (SELECT count FROM jobs WHERE kind = ? AND status = 'done' AND count > 0 ORDER BY id DESC LIMIT ?)").get(kind, n) as { a: number | null }).a;
+// テスト用（AC-110・AC-180）：その種類の処理の実績を見込みに使わないようにする（B-116）
+export function forgetJobRates(kind: string): void {
+  db.prepare('UPDATE jobs SET scale = 0 WHERE kind = ?').run(kind);
+}
+// FR-101 全プロジェクトの同じ種類で成功した直近 n 回の「かかった時間（秒）÷ 規模」。sameModel のときは同じモデル（なしを含む）だけ（B-116）
+export function recentJobRates(kind: string, model: string | null, sameModel: boolean, n: number): number[] {
+  const rows = db.prepare(`SELECT (julianday(finished_at) - julianday(started_at)) * 86400.0 / scale AS r FROM jobs
+    WHERE kind = ? AND status = 'done' AND scale > 0 AND finished_at IS NOT NULL ${sameModel ? 'AND model IS ?' : ''} ORDER BY id DESC LIMIT ?`)
+    .all(...(sameModel ? [kind, model, n] : [kind, n])) as { r: number }[];
+  return rows.map((x) => x.r);
 }
 
 // FR-105 処理の履歴の一覧（新しい順）。細かい内容の記録があるかも返す（B-047）

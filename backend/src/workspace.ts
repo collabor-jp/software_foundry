@@ -119,6 +119,15 @@ export function showDiffFrom(projectId: number, base: string | null): () => void
     try { git(projectId, ['update-ref', '-d', REVIEW_BRANCH]); } catch { /* なければよい */ }
   };
 }
+// FR-101 差分の行数（足した行と消した行の合計。base が null なら、まだ何もない状態から）。処理の規模に使う（B-116）
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+export function diffLines(projectId: number, base: string | null): number {
+  if (!fs.existsSync(path.join(dir(projectId), '.git'))) return 0;
+  return git(projectId, ['diff', '--numstat', base ?? EMPTY_TREE]).split('\n').reduce((n, line) => {
+    const [a, d] = line.split('\t');
+    return n + (Number(a) || 0) + (Number(d) || 0); // バイナリは「-」で数えない
+  }, 0);
+}
 export function stagedFiles(projectId: number): string[] {
   return git(projectId, ['diff', '--cached', '--name-only']).split('\n').filter(Boolean);
 }
