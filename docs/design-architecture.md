@@ -284,10 +284,6 @@ sequenceDiagram
 | 76 | `PUT /api/projects/:id/test-cases/:code` | テストケースの確かめることを直す（BR-38） | `TestCaseInput` | 200 `TestCaseView` | 400・403・404・422 |
 | 77 | `DELETE /api/projects/:id/test-cases/:code` | スモークテストを消す（受け入れテストは 422。BR-38） | — | 204 | 403・404・422 |
 | 78 | `POST /api/projects/:id/tests/run` | テストの実行（一覧を直していれば、先に AI がテストのコードを合わせる。B-090） | — | 202 `JobRef` | 403・409・422 |
-| 79 | `GET /api/admin/deploy-targets` | デプロイ先の一覧（管理者。使っているプロジェクトのアプリ名を含む。B-091） | — | 200 `DeployTargetView[]` | 403 |
-| 80 | `POST /api/admin/deploy-targets` | デプロイ先を登録する（BR-39） | `DeployTargetInput`（`password` を含む。BR-33） | 201 `DeployTargetView` | 400・403・422（パスワード・重なり） |
-| 81 | `DELETE /api/admin/deploy-targets/:targetId` | デプロイ先を消す（使われていれば 422。BR-39） | `{ password }`（BR-33） | 204 | 403・404・422 |
-| 82 | `GET /api/projects/:id/deploy-targets` | 6. のリリースで選べるデプロイ先（既定と、登録した先。ほかのプロジェクトが使っているかは真偽だけ返す。BR-02） | — | 200 `DeployOption[]` | 404 |
 | 83 | `POST /api/projects/:id/releases/skip` | 6. のリリースをスキップする。デプロイする前だけ。いまの修正をリリース待ち（`pending`）にし、「取り組む 1 件を選ぶ」に戻す（BR-40。B-094） | — | 200 `ProjectView` | 403・404・422 |
 | 35 | `POST /api/projects/:id/preview/fixes` | アプリの修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 36 | `POST /api/projects/:id/review` | レビューを始める。6. は、選んだ対象と差分の範囲で、隔離のコンテナの AI に `/security-review`・`/code-review` を流す。範囲は、作業場所の git の HEAD を一時のブランチ（`factory-review`）に移して差分の起点に向け、まだコミットしていない変更として見せる（作業ツリーとコミットは変えず、終わったら戻す。BR-12。B-092） | 6. は `ReviewInput`（`kinds`: `code`・`security` の 1 つ以上、`range`: `release`・`improvement`・`all`）。5. は送らない | 202 `JobRef` | 400・403・409・422 |
@@ -296,7 +292,7 @@ sequenceDiagram
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
 | 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
 | 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
-| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。6. では `version`（`vX.Y.Z`。前にリリースした版より大きい番号。BR-16。B-093）と `target`（`default` か登録したデプロイ先の ID。なければいまのパスのまま）でデプロイ先を変えられる（BR-39。B-091）。失敗したら前の版のまま。処理の結果に MSG-E50） | `{ version?: string; target?: 'default' \| number }` | 202 `JobRef` | 400・403・409・422 |
+| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。6. では `version`（`vX.Y.Z`。前にリリースした版より大きい番号。BR-16。B-093）を直せる。デプロイ先は選べない（B-108）。失敗したら前の版のまま。処理の結果に MSG-E50） | `{ version?: string }` | 202 `JobRef` | 400・403・409・422 |
 | 42 | `POST /api/projects/:id/releases/:releaseId/opened` | 公開した URL を開いたことを記録する（BR-15。B-039） | — | 200 `ReleaseView` | 403・404 |
 | 43 | `PUT /api/projects/:id/releases/:releaseId/check` | 確かめた・通らない受け入れ条件を確かめた | `ReleaseCheckInput` | 200 `ReleaseView` | 403・422 |
 | 44 | `GET /api/projects/:id/backlog` | バックログとリリース待ちの修正 | — | 200 `BacklogView` | 404 |

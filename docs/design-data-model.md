@@ -117,7 +117,7 @@ erDiagram
 | テストケースを直した | `testsChanged` | 真偽 | 必須 | テストを作った後に、業務担当者がテストケースの一覧を直したら 1。「テストの実行」で AI がテストのコードを合わせたら 0 に戻す（BR-38。B-090） | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
 | 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに、ファクトリーが決めて入れ、その後は変えない（BR-34。B-097）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
-| 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入る。6. のリリースでデプロイ先を変えてデプロイすると、そのパスに変わる（BR-34・BR-39。B-091）。`/factory/apps/{publicName}`（B-097 より前に、管理者が登録したパスでデプロイしたプロジェクトは、そのパスのまま）。末尾の `/` は付けない。空でなければ一意（BR-34）（B-039） | /factory/apps/kintai-shukei |
+| 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、変わらない（BR-34）。`/factory/apps/{publicName}`（B-097 より前に、管理者が登録したパスでデプロイしたプロジェクトは、そのパスのまま）。末尾の `/` は付けない。空でなければ一意（BR-34）（B-039） | /factory/apps/kintai-shukei |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
@@ -299,16 +299,7 @@ B-076 で持っていた、プロジェクトの生成 AI の接続（`project_a
 
 B-039・B-061 で持っていた、管理者が登録したアプリのパス（`app_paths`）と、転送している前のパス（`projects.previous_path`）は、B-097 でなくした。バックエンドを起動したときに、残っていればテーブルと列を消す（リバースプロキシの振り分けに残った前のパスからの転送は、そのプロジェクトの次のデプロイで消える）。
 
-### デプロイ先（deploy_targets）
-
-管理者が登録する、作ったアプリを公開できる ALB の下のパス（BR-39。B-091）。どのプロジェクトが使っているかは持たず、`projects.publicPath` が同じパスのプロジェクトを使っているものとする。B-097 でなくした `app_paths` と違い、業務担当者は入れず、6. のリリースで選ぶだけにする。
-
-| 列名 | キー | 型 | 必須 | 制約 | 例 |
-|---|---|---|---|---|---|
-| ID | `id` | 整数 | 必須 | 主キー | 1 |
-| 名前 | `name` | 文字列 | 必須 | 1〜50 文字 | 貸し出し管理 |
-| パス | `path` | 文字列 | 必須 | 一意。`/` で始まる英小文字・数字・`-` の区切り（1〜5 段・100 文字まで）。末尾の `/` は付けない。`/factory` とその下は使えない（BR-39） | /kashidashi |
-| 登録した日時 | `createdAt` | 日時 | 必須 | — | 2026-12-20T10:00:00+09:00 |
+B-091 で持っていた、管理者が登録したデプロイ先（`deploy_targets`）は、B-108 でなくした。バックエンドを起動したときに、残っていればテーブルを消す。
 
 ### テーブルの作成
 
@@ -506,13 +497,6 @@ CREATE TABLE releases (
   CHECK (checked = 0 OR opened = 1)
 );
 
-CREATE TABLE deploy_targets (
-  id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL,
-  path TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
-);
-
 CREATE TABLE ai_settings (
   target TEXT PRIMARY KEY CHECK (target = 'factory'),
   provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')),
@@ -643,10 +627,6 @@ export interface UserInput extends ReauthInput { loginId: string; name: string; 
 export type ReviewTarget = 'code' | 'security'; // B-092
 export type ReviewRange = 'release' | 'improvement' | 'all';
 export interface ReviewInput { kinds?: ReviewTarget[]; range?: ReviewRange; } // 6. のレビューだけ
-export interface DeployTarget { id: number; name: string; path: string; createdAt: string; } // BR-39（B-091）
-export interface DeployTargetView extends DeployTarget { usedBy: string | null; } // 管理者の一覧。使っているプロジェクトのアプリ名
-export interface DeployTargetInput extends ReauthInput { name: string; path: string; }
-export interface DeployOption { target: 'default' | number; label: string; url: string; current: boolean; available: boolean; } // 6. のリリースで選べる先
 
 // ===== 共通（エラーの本文） =====
 export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）
