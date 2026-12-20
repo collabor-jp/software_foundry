@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ProjectCard, ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, Notes, PhaseLabel, useApp, usePassword } from '../components/ui';
+import { Button, ConfirmTable, Dialog, PhaseLabel, useApp, usePassword } from '../components/ui';
 import { dateTime } from '../format';
 
 // SC-01 プロジェクトの一覧
@@ -11,7 +11,6 @@ export function ProjectList() {
   const [busy, setBusy] = useState(false);
   const [archived, setArchived] = useState(false); // FR-100 アーカイブしたプロジェクトも表示する
   const [removing, setRemoving] = useState<ProjectCard | null>(null); // FR-106 削除の確認のダイアログ
-  const [word, setWord] = useState('');
   const pw = usePassword(); // BR-33
   const load = useCallback(() => { api.get<ProjectCard[]>(`/projects${archived ? '?archived=1' : ''}`).then(setCards, fail); }, [fail, archived]);
   useEffect(load, [load]);
@@ -79,31 +78,27 @@ export function ProjectList() {
             <div className="text-[13px]">いまのステップ: {c.stepName}</div>
             <div className="text-[12px] text-sub">{c.note}</div>
             <div className="mt-3 flex justify-end gap-2">{c.archived
-              ? <><Button variant="secondary" onClick={() => restore(c)}>通常のプロジェクトに戻す</Button><Button variant="danger" onClick={() => { setWord(''); pw.reset(); setRemoving(c); }}>削除</Button></>
+              ? <><Button variant="secondary" onClick={() => restore(c)}>通常のプロジェクトに戻す</Button><Button variant="danger" onClick={() => { pw.reset(); setRemoving(c); }}>削除</Button></>
               : <Button variant="secondary" onClick={() => navigate(`/projects/${c.id}`)}>選択</Button>}</div>
           </article>
         ))}
       </div>
-      {removing && (() => {
-        const expected = removing.folder || '削除';
-        return (
-          <Dialog title="プロジェクトの削除" actions={<><Button variant="gray" onClick={() => setRemoving(null)}>キャンセル</Button><Button variant="danger" onClick={() => remove(removing)} disabled={busy || word !== expected || !pw.password}>削除</Button></>}>
-            <p className="mt-0">削除すると元に戻せません。</p>
-            {/* docs/design-features.md SC-01 の箇条書き（B-075） */}
-            <Notes items={[
-              `消えるもの: アプリ名「${removing.appName}」（プロジェクト名 ${removing.folder || '—'}）の、ファクトリーのデータ（ファイル・質問・履歴・ステップの時間・処理の記録）。利用状況からも消えます`,
-              removing.refs.appUrl && `消えるもの: 公開中のアプリ（${removing.refs.appUrl}）と、このプロジェクトに登録したアプリのパス`,
-              removing.refs.repoName && `名前を変えて残るもの: GitHub のリポジトリ「${removing.refs.repoName}」→「${removing.refs.repoName}-deleted-日時」`,
-              removing.refs.appDataName && `名前を変えて残るもの: 作ったアプリのデータのフォルダ「${removing.refs.appDataName}」→「${removing.refs.appDataName}-deleted-日時」`,
-            ]} />
-            <label className="block">
-              <span className="mb-1 block">確かめるため、「{expected}」と入れてください</span>
-              <input type="text" value={word} onChange={(e) => setWord(e.target.value)} aria-label="確かめの言葉" className="w-full" />
-            </label>
-            {pw.field}
-          </Dialog>
-        );
-      })()}
+      {removing && (
+        // BR-33 確かめる入力はパスワードだけ（B-114）
+        <Dialog title="プロジェクトの削除" width={560} actions={<><Button variant="gray" onClick={() => setRemoving(null)}>キャンセル</Button><Button variant="danger" onClick={() => remove(removing)} disabled={busy || !pw.password}>削除</Button></>}>
+          <p className="mt-0">削除すると元に戻せません。</p>
+          {/* docs/design-features.md SC-01 の確かめる内容の表（B-075・B-114） */}
+          <ConfirmTable rows={[
+            { cat: '消えるもの', item: 'アプリ名', val: removing.appName || '—' },
+            { cat: '消えるもの', item: 'プロジェクト名', val: removing.folder || '—' },
+            { cat: '消えるもの', item: 'ファクトリーのデータ', val: 'ファイル・質問・履歴・ステップの時間・処理の記録。利用状況からも消えます' },
+            removing.refs.appUrl && { cat: '消えるもの', item: '公開中のアプリ', val: `${removing.refs.appUrl} と、このプロジェクトに登録したアプリのパス` },
+            removing.refs.repoName && { cat: '名前を変えて残るもの', item: 'GitHub のリポジトリ', val: `${removing.refs.repoName} → ${removing.refs.repoName}-deleted-日時` },
+            removing.refs.appDataName && { cat: '名前を変えて残るもの', item: '作ったアプリのデータのフォルダ', val: `${removing.refs.appDataName} → ${removing.refs.appDataName}-deleted-日時` },
+          ]} />
+          {pw.field}
+        </Dialog>
+      )}
     </section>
   );
 }

@@ -1221,11 +1221,12 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   const dialog = page.getByRole('dialog', { name: 'プロジェクトのアーカイブ' });
   const ok = dialog.getByRole('button', { name: 'アーカイブ' });
   await expect(ok).toBeDisabled();
-  // 一覧に出さなくなるもの・残るもの・戻し方を、名前とともに箇条書きで出す（B-075）
-  const notes = dialog.getByRole('list', { name: '注意' }).getByRole('listitem');
-  await expect(notes.first()).toContainText(`プロジェクト名 ${folder}`);
-  await expect(notes.filter({ hasText: '残るもの' })).toHaveCount(1);
-  await expect(notes.filter({ hasText: '戻し方' })).toHaveCount(1);
+  // 一覧に出さなくなるもの・残るもの・戻し方を、カテゴリー・項目・内容の表で出す（B-075・B-114）
+  const rows = dialog.getByRole('table', { name: '確かめる内容' }).locator('tbody tr');
+  await expect(rows.nth(0).locator('td')).toHaveText(['一覧に出さなくなるもの', 'アプリ名', '備品管理アプリ']);
+  await expect(rows.nth(1).locator('td')).toHaveText(['', 'プロジェクト名', folder]); // 同じカテゴリーの 2 行目は空ける
+  await expect(rows.filter({ hasText: '残るもの' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: '戻し方' })).toHaveCount(1);
   await expect(dialog.getByLabel('パスワード', { exact: true })).toHaveCount(0); // BR-33 の対象にしない（B-075）
   await expect(dialog.getByLabel('確かめの言葉')).toHaveCSS('border-top-style', 'solid'); // 欄の枠線が見える（B-051）
   await dialog.getByLabel('確かめの言葉').fill('削除');
@@ -1253,7 +1254,7 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   await expect(page).toHaveURL(new RegExp(`/projects/${id}$`));
 });
 
-test('AC-113 削除の確認のダイアログでプロジェクト名を入れるまで「削除」を押せず、削除するとカードが消える', async ({ page }) => {
+test('AC-113 削除の確認のダイアログに表が出て、プロジェクト名の欄はなく、パスワードを入れるまで「削除」を押せず、削除するとカードが消える', async ({ page }) => {
   const { id } = await openAt(page, 1);
   const folder = (await (await page.request.get(`api/projects/${id}`)).json()).folder as string;
   expect((await page.request.post(`api/projects/${id}/archive`, { data: { password: PASSWORD } })).status()).toBe(204);
@@ -1264,11 +1265,11 @@ test('AC-113 削除の確認のダイアログでプロジェクト名を入れ�
   const dialog = page.getByRole('dialog', { name: 'プロジェクトの削除' });
   const ok = dialog.getByRole('button', { name: '削除' });
   await expect(ok).toBeDisabled();
-  await expect(dialog.getByRole('list', { name: '注意' }).getByRole('listitem').first()).toContainText(`プロジェクト名 ${folder}`); // B-075
-  await dialog.getByLabel('確かめの言葉').fill('削除');
-  await expect(ok).toBeDisabled();
-  await dialog.getByLabel('確かめの言葉').fill(folder);
-  await expect(ok).toBeDisabled(); // BR-33 パスワードを入れるまで押せない
+  // B-114 消えるもの・名前を変えて残るものを、カテゴリー・項目・内容の表で出す
+  const rows = dialog.getByRole('table', { name: '確かめる内容' }).locator('tbody tr');
+  await expect(rows.nth(1).locator('td')).toHaveText(['', 'プロジェクト名', folder]);
+  await expect(rows.locator('td:nth-child(2)')).toHaveText(['アプリ名', 'プロジェクト名', 'ファクトリーのデータ']); // リポジトリを作る前・公開する前は、その行を出さない
+  await expect(dialog.getByLabel('確かめの言葉')).toHaveCount(0); // 確かめる入力はパスワードだけ（B-114）
   await dialog.getByLabel('パスワード', { exact: true }).fill(PASSWORD);
   await ok.click();
   await expect(dialog).toHaveCount(0);

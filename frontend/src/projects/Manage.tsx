@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ProjectView } from '../../../shared/types';
 import { api } from '../api';
-import { Button, Dialog, Notes, Tabs, useApp } from '../components/ui';
+import { Button, ConfirmTable, Dialog, Tabs, useApp } from '../components/ui';
 import { AppLogs } from './AppLogs';
 import { History } from './History';
 import { Jobs } from './Jobs';
@@ -60,13 +60,15 @@ export function Manage({ p, onClose, onRestored, reload }: { p: ProjectView; onC
         )}
       </div>
       {confirm && (
-        <Dialog title="プロジェクトのアーカイブ" actions={<><Button variant="gray" onClick={() => setConfirm(false)}>キャンセル</Button><Button variant="danger" onClick={archive} disabled={busy || word !== WORD}>アーカイブ</Button></>}>
-          {/* docs/design-features.md SC-17 の箇条書き（B-075） */}
-          <Notes items={[
-            `一覧に出さなくなるもの: アプリ名「${name}」（プロジェクト名 ${p.folder || '—'}）`,
-            p.refs.appUrl && `止めるもの: 公開中のアプリ（${p.refs.appUrl}）。戻すと動かし直します`,
-            p.refs.repoName ? `残るもの: ファクトリーのデータ（ファイル・質問・履歴など）と、GitHub のリポジトリ「${p.refs.repoName}」` : '残るもの: ファクトリーのデータ（ファイル・質問・履歴など）',
-            '戻し方: 一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」',
+        <Dialog title="プロジェクトのアーカイブ" width={560} actions={<><Button variant="gray" onClick={() => setConfirm(false)}>キャンセル</Button><Button variant="danger" onClick={archive} disabled={busy || word !== WORD}>アーカイブ</Button></>}>
+          {/* docs/design-features.md SC-17 の確かめる内容の表（B-075・B-114） */}
+          <ConfirmTable rows={[
+            { cat: '一覧に出さなくなるもの', item: 'アプリ名', val: name },
+            { cat: '一覧に出さなくなるもの', item: 'プロジェクト名', val: p.folder || '—' },
+            p.refs.appUrl && { cat: '止めるもの', item: '公開中のアプリ', val: `${p.refs.appUrl}。戻すと動かし直します` },
+            { cat: '残るもの', item: 'ファクトリーのデータ', val: 'ファイル・質問・履歴など' },
+            p.refs.repoName && { cat: '残るもの', item: 'GitHub のリポジトリ', val: p.refs.repoName },
+            { cat: '戻し方', item: '通常のプロジェクトに戻す', val: '一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」' },
           ]} />
           <label className="block">
             <span className="mb-1 block">確かめるため、「{WORD}」と入れてください</span>

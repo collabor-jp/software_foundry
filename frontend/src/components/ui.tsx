@@ -55,12 +55,25 @@ export function Dialog({ title, children, actions, width = 480 }: { title: strin
   );
 }
 
-// アーカイブ・削除の確認のダイアログの箇条書き（null の行は出さない。B-075）
-export function Notes({ items }: { items: (string | null)[] }) {
+// アーカイブ・削除の確認のダイアログの確かめる内容。カテゴリー・項目・内容の表（null の行は出さない。B-075・B-114）
+export type ConfirmRow = { cat: string; item: string; val: string } | null | false | '' | undefined;
+export function ConfirmTable({ rows }: { rows: ConfirmRow[] }) {
+  const shown = rows.filter((r): r is { cat: string; item: string; val: string } => !!r);
+  const cell = 'border-b border-line px-2.5 py-1.5 align-top';
   return (
-    <ul className="m-0 mb-3 flex flex-col gap-1 rounded-lg bg-bg py-3 pl-8 pr-3.5 text-[13px]" aria-label="注意">
-      {items.filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}
-    </ul>
+    <table className="mb-3 w-full border-collapse text-[13px]" aria-label="確かめる内容">
+      <thead><tr>{['カテゴリー', '項目', '内容'].map((h) => <th key={h} scope="col" className={`${cell} bg-bg text-left font-bold`}>{h}</th>)}</tr></thead>
+      <tbody>
+        {shown.map((r, i) => (
+          <tr key={`${r.cat}-${r.item}`}>
+            {/* 同じカテゴリーの 2 行目からは空ける */}
+            <td className={`${cell} whitespace-nowrap font-bold`}>{i > 0 && shown[i - 1].cat === r.cat ? '' : r.cat}</td>
+            <td className={`${cell} text-sub`}>{r.item}</td>
+            <td className={`${cell} break-all`}>{r.val}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
