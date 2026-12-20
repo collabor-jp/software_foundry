@@ -459,7 +459,7 @@ test.describe('一覧と枠', () => {
     await page.goto('./');
     await page.goto(`projects/${id}`);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('テスト');
-    await expect(page.getByTestId('quadrants')).toBeVisible();
+    await expect(page.getByTestId('test-cases')).toBeVisible();
   });
 
   test('AC-33 メニューを畳むと 64px。スクロールしてもヘッダーとメニューは動かない', async ({ page }) => {
@@ -797,11 +797,11 @@ test.describe('5. アプリ作成', () => {
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('レビュー');
   });
 
-  test('AC-57・AC-58・AC-59・AC-60・AC-86・AC-154 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストは 2 種、作ってタブで確かめてから流す', async ({ page }) => {
+  test('AC-57・AC-58・AC-59・AC-60・AC-86・AC-154・AC-185 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストはアプリの作成で作ってあり、タブで確かめてから流す', async ({ page }) => {
     await openAt(page, 'review');
-    // 5. はいつもすべての対象で、範囲は選ばない（BR-10。B-092）
-    await expect(page.getByLabel('コードのレビュー')).toBeDisabled();
-    await expect(page.getByLabel('セキュリティのレビュー')).toBeChecked();
+    // AC-185 5. はいつもすべての対象で、チェックボックスではなく「含めるもの」の表示。範囲は選ばない（BR-10。B-092・B-123）
+    await expect(page.getByTestId('review-targets-fixed')).toHaveText('含めるもの：コードのレビュー・セキュリティのレビュー');
+    await expect(page.getByRole('checkbox', { name: 'コードのレビュー' })).toHaveCount(0);
     await expect(page.getByText('差分の範囲')).toHaveCount(0);
     await expect(page.getByText('いまは、すべての対象をいつもレビューします')).toHaveCount(0);
     await page.getByRole('button', { name: 'レビューを始める' }).click();
@@ -820,11 +820,10 @@ test.describe('5. アプリ作成', () => {
     await expect(page.getByText('指摘はありませんでした。')).toBeVisible();
     await expect(page.getByRole('button', { name: '修正する' })).toHaveCount(0);
     await page.getByRole('button', { name: '次へ' }).click();
-    const fixed = page.getByTestId('quadrants').getByRole('checkbox', { checked: true });
-    await expect(fixed).toHaveCount(2);
-    await expect(page.getByTestId('quadrants').getByRole('checkbox', { name: '受け入れテスト（いつも含める）' })).toBeDisabled();
-    await page.getByRole('button', { name: 'テストの作成' }).click();
-    await modalGone(page);
+    // AC-59 テスト 4 象限と「テストの作成」は出ない（B-121）
+    await expect(page.getByTestId('test-cases')).toBeVisible();
+    await expect(page.getByTestId('quadrants')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'テストの作成' })).toHaveCount(0);
     // AC-60 種類ごとのタブと、テストケースの表（B-090）
     await expect(page.getByRole('tab', { name: '受け入れテスト（2）' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tab', { name: 'スモークテスト（1）' })).toBeVisible();
@@ -853,7 +852,7 @@ test.describe('5. アプリ作成', () => {
     await expect(page.getByTestId('findings-review').locator('tbody tr')).toHaveCount(1);
     await expect(page.getByRole('button', { name: '修正する' })).toBeVisible();
     await page.getByRole('button', { name: '次へ' }).click();
-    await expect(page.getByRole('button', { name: 'テストの作成' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'テストの実行' })).toBeVisible();
     const left = (await project(api, id)).reviewLeft;
     expect(left.map((f) => [f.code, f.result])).toEqual([['CR-2', '修正できず']]);
     await reviewAndTest(api, id, 0, 'release');
@@ -885,8 +884,6 @@ test.describe('5. アプリ作成', () => {
 
   test('AC-155 テストケースの表は読むだけで、「直す」「消す」「＋ スモークテストの追加」がなく、テストの実行で結果の表が出る', async ({ page }) => {
     await openAt(page, 'test');
-    await page.getByRole('button', { name: 'テストの作成' }).click();
-    await modalGone(page);
     await page.getByRole('tab', { name: 'スモークテスト（1）' }).click();
     const rows = page.getByTestId('test-cases');
     await expect(rows.locator('tr[data-code="ST-1"]')).toContainText('画面が開く');
@@ -899,8 +896,6 @@ test.describe('5. アプリ作成', () => {
 
   test('AC-174・AC-175 流すと行ごとに結果のピルが出て、通過の行には対処がない。流し終わるたびに種類ごとの件数のまとめが出る', async ({ page }) => {
     await openAt(page, 'test');
-    await page.getByRole('button', { name: 'テストの作成' }).click();
-    await modalGone(page);
     await page.getByRole('button', { name: 'テストの実行' }).click();
     await modalGone(page);
     // AC-175 受け入れテストは通過 1・通らない 1（AC-01）・テストなし 1（AC-03）、スモークテストは通らない 1（ST-1）
@@ -943,8 +938,6 @@ test.describe('5. アプリ作成', () => {
     await openAt(page, 'test');
     await page.request.post('api/test/fake', { data: { failingAfterFix: 1 } });
     try {
-      await page.getByRole('button', { name: 'テストの作成' }).click();
-      await modalGone(page);
       await page.getByRole('button', { name: 'テストの実行' }).click();
       await modalGone(page);
       await closeSummary(page);
@@ -1029,7 +1022,7 @@ test.describe('6. アプリ改善', () => {
     const d = page.getByRole('dialog', { name: 'レビューのスキップ' });
     await expect(d).toContainText('コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。');
     await d.getByRole('button', { name: 'スキップする' }).click();
-    await expect(page.getByRole('button', { name: 'テストの作成' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'テストの実行' })).toBeVisible();
     await reviewAndTest(api, id, 0, 'release');
     await page.reload();
     await expect(page.getByTestId('review-skipped')).toHaveText('この版はレビューを省いています（6. のレビューをスキップしました）');

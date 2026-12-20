@@ -18,7 +18,7 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときにファクトリーが決め、変えない。BR-34。B-039・B-097）
-  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; testsCreated: boolean; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
+  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（FR-113・FR-114。B-058）
 }
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲

@@ -48,7 +48,7 @@ export function finishFile(lines: JobLine[], file: string): JobLine[] {
 // FR-101 同じ種類の処理の実績がないときの見込み時間（秒。docs/design-features.md の処理中のモーダル。B-116）
 const FIRST_SEC: Record<string, number> = {
   check: 60, questions: 60, planningDocs: 180, prototype: 300, specsQuestions: 180, specs: 900, proposal: 120,
-  plan: 300, planFix: 120, build: 1200, previewFix: 600, review: 300, test: 600, testRun: 120, fix: 600, release: 180, improvePlan: 300, improveBuild: 900,
+  plan: 300, planFix: 120, build: 1200, previewFix: 600, review: 300, testRun: 120, fix: 600, release: 180, improvePlan: 300, improveBuild: 900,
 };
 const RECENT = 10; // 中央値を取る回数。AI の設定を変えたときに、前の実績に引きずられないようにする
 

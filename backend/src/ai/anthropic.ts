@@ -101,13 +101,7 @@ export const anthropic: AiRunner = {
       closeRelay(token);
       ws.stopAiInSandbox(project.id);
     }
-    // 作ったアプリのテストを、隔離のコンテナで流す（B-026）。通らなくても AI の作業は捨てず、結果をコンソールに出す
-    // テストとテストの結果の修正は、ファクトリーが流した結果で決めるので、ここでは流さない（BR-37）
-    if (task.kind === 'build' || (task.kind === 'fix' && task.scope === 'review')) {
-      await progress.enter('テストの実行', true);
-      const t = ws.testAppInSandbox(project.id);
-      log(`作ったアプリのテスト ok=${t.ok} ${t.message}`, t.ok ? 'ai' : 'error');
-    }
+    // B-122 ファクトリーはここではテストを流さない（結果を使わないため）。テストの結果は、テストの段階で流して決める（BR-37）
     return (usesJson(task) ? lastJson(text) : {}) as AiOutput;
   },
 };

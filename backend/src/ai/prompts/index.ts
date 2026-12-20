@@ -2,7 +2,7 @@ import * as ws from '../../workspace.js';
 import { dataAsText, draftAsText } from '../../files.js';
 import { usesJson, type AiProject, type AiTask } from '../types.js';
 
-// BR-38 テスト項目。4. で docs/implementation.md「テストの方針」に書かせ、業務担当者が 4. で直す。テストの作成はこのとおりに作る（B-102）
+// BR-38 テスト項目。4. で docs/implementation.md「テストの方針」に書かせ、業務担当者が 4. で直す。アプリの作成でこのとおりにテストを作る（B-102・B-121）
 const SMOKE_HEADING = '### スモークテスト';
 // BR-37 テストの結果は、ファクトリーが npm test を流して、この JUnit XML から決める（B-040）
 const TEST_RESULTS = [
@@ -23,6 +23,7 @@ const APP_RULES = [
   '- クッキーを使うときは、Path を BASE_PATH/ にする',
   '- `npm test` で受け入れ条件のテストを流す（Playwright を使うときは、ブラウザはコンテナに入っているものを使う）',
   TEST_RESULTS,
+  TEST_CASES,
   '- 動かしているあいだに書くデータは app/data/ に置く。初めに入れる業務データは、app/ の下に写して使う（app/ の外は読めない）',
   '- node_modules と app/data/ は履歴に入れない（.gitignore に書いてある）',
 ].join('\n');
@@ -49,10 +50,10 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes で返す。ファイルは直さない。',
   sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full で返す。',
   plan: 'CLAUDE.md の「5. 開発の進め方」の 1→10 のとおりに実装計画を立て、docs/実装計画.md に書く。',
-  build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件のテストも作る。タスクの note があれば、それに合わせて直す。' + APP_RULES,
+  // B-121 テストとテストケースの一覧は、アプリと一緒にここで作る（テストの段階では作らない）
+  build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件とテスト項目のとおりのテストと、テストケースの一覧も作る（直したら合わせる）。タスクの note があれば、それに合わせて直す。' + APP_RULES,
   // B-039 公開中のアプリはファクトリーと同じオリジンで社内の誰でも開くので、ファクトリーの API を呼んでいないかを確かめる（docs/security.md 7.1.）
   review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
-  test: `タスクの tests のテストを作って流す。アプリは直さない。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}`,
   fix: `タスクの findings を直す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）`,
   improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
 };

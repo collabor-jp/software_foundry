@@ -44,7 +44,7 @@ export async function runAi(project: AiProject, task: AiTask, progress: Progress
   log(`AI に頼みます kind=${task.kind} provider=${AI_PROVIDER === 'fake' ? 'fake' : s.provider} model=${s.model} 指示 ${prompt.length} 文字`, 'ai');
   return normalize(task, await runner().run(s, key, project, task, prompt, tracked));
 }
-const WRITES = new Set<AiTask['kind']>(['build', 'test', 'fix']);
+const WRITES = new Set<AiTask['kind']>(['build', 'fix']);
 function readThenWrite(progress: Progress, aiLine: string): Progress {
   let writing = false;
   return {

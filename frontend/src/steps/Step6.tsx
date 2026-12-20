@@ -149,7 +149,7 @@ function BuiltStage({ p, reload }: StepProps) {
       </div>
       <div className="mb-2 font-bold">次に進む段階<Req /></div>
       <div className="grid grid-cols-2 gap-3">
-        {option('review', 'レビューとテストへ進む', '選んだテストとレビューをしてから、リリースします')}
+        {option('review', 'レビューとテストへ進む', 'レビューと、受け入れテスト・スモークテストをしてから、リリースします')}
         {option('another', '次の修正に取り組む', 'まだリリースせず、バックログから次の 1 件を選びます。いくつかの修正をまとめてリリースするとき')}
       </div>
       <Foot><Button onClick={go} disabled={!next || !imp.checked || busy || p.readOnly}>選んだ段階へ進む</Button></Foot>

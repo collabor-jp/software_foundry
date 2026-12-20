@@ -3,13 +3,14 @@ import * as ws from '../workspace.js';
 import type { AiConn, AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; notInXml: string[]; extraXml: string[]; }
-// notInXml: テストの作成で、一覧には書くが XML には出さない番号。extraXml: XML にだけ出すテストの名前（一覧と XML の食い違い。AC-177）
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; noCaseLists: number; notInXml: string[]; extraXml: string[]; }
+// notInXml: アプリの作成で、一覧には書くが XML には出さない番号（B-121）。extraXml: XML にだけ出すテストの名前（一覧と XML の食い違い。AC-177）
 // reviewLeft: もう一度のレビュー（BR-41）で返す指摘の番号。前の回の指摘と番号の 0 の付け方が違っても、内容は前の回のものを使う（AC-169・AC-170）
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
-// omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。test・fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], notInXml: [], extraXml: [] };
+// noCaseLists: 次の N 回の build で、テストケースの一覧を書かない（AC-183。B-121）
+// omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], noCaseLists: 0, notInXml: [], extraXml: [] };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -142,7 +143,7 @@ export const fake: AiRunner = {
     await progress.edited('app/server.js');
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
     if (fakeOptions.omit === task.kind) {
-      if (task.kind === 'test' || task.kind === 'fix') setTestScript(p, 'node -e ""'); // test では一覧（docs/テストケース.json）も書かない（B-090）
+      if (task.kind === 'fix') setTestScript(p, 'node -e ""');
       return {};
     }
     switch (task.kind) {
@@ -194,7 +195,10 @@ export const fake: AiRunner = {
         const broken = fakeOptions.brokenBuilds > 0;
         if (broken) fakeOptions.brokenBuilds--;
         writeApp(p, task.note.split('\n')[0], broken);
-        ws.write(p.id, 'e2e/acceptance.spec.ts', '// 受け入れ条件のテスト\n');
+        // B-121 テストとテストケースの一覧もここで作る。AC-01 とスモークテスト ST-1 が通らず、AC-03 はテストがない（AC-144）
+        const cases = [CASES['AC-01'], CASES['AC-02'], ...smokeCases(p)];
+        writeTests(p, [...cases.filter((c) => !fakeOptions.notInXml.includes(c.split(' ')[0])), ...fakeOptions.extraXml], ['AC-01', 'ST-1 ']);
+        if (fakeOptions.noCaseLists > 0) fakeOptions.noCaseLists--; else writeCaseList(p, cases);
         return {};
       }
       case 'review': {
@@ -207,13 +211,6 @@ export const fake: AiRunner = {
         { code: 'CR-2', text: '同じ日付の計算が 2 か所にある', why: '動きは正しい', isAcceptance: false },
         { code: 'CR-5', text: '一覧を担当者で並べ替えたい', why: 'PRD の範囲の外', isAcceptance: false },
       ].filter((f) => !task.kinds || task.kinds.includes(f.code.startsWith('SR') ? 'security' : 'code')) }; // B-092 選んだ対象の指摘だけ
-      }
-      case 'test': {
-        // AC-01 とスモークテスト ST-1 が通らず、AC-03 はテストがない（AC-144）
-        const cases = [CASES['AC-01'], CASES['AC-02'], ...smokeCases(p)];
-        writeTests(p, [...cases.filter((c) => !fakeOptions.notInXml.includes(c.split(' ')[0])), ...fakeOptions.extraXml], ['AC-01', 'ST-1 ']);
-        writeCaseList(p, cases);
-        return {};
       }
       case 'fix': {
         const acc = task.findings.filter((f) => f.isAcceptance).map((f) => f.code);

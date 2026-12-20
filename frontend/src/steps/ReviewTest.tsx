@@ -123,10 +123,13 @@ export function ReviewStage({ p, reload }: StepProps) {
         <div className="flex items-start justify-between rounded-xl border border-line p-5">
           <div>
             <div className="mb-2 font-bold">レビューの対象</div>
-            <div className="flex flex-col gap-1">
-              <Check label="コードのレビュー" checked={!canPick || kinds.includes('code')} onChange={(v) => toggle('code', v)} disabled={!canPick || p.readOnly} />
-              <Check label="セキュリティのレビュー" checked={!canPick || kinds.includes('security')} onChange={(v) => toggle('security', v)} disabled={!canPick || p.readOnly} />
-            </div>
+            {/* B-123 5. は変えられないので、選択の部品ではなく「含めるもの」の表示（BR-10） */}
+            {canPick ? (
+              <div className="flex flex-col gap-1">
+                <Check label="コードのレビュー" checked={kinds.includes('code')} onChange={(v) => toggle('code', v)} disabled={p.readOnly} />
+                <Check label="セキュリティのレビュー" checked={kinds.includes('security')} onChange={(v) => toggle('security', v)} disabled={p.readOnly} />
+              </div>
+            ) : <p className="m-0" data-testid="review-targets-fixed">含めるもの：コードのレビュー・セキュリティのレビュー</p>}
             {canPick && kinds.length === 0 && <p className="mb-0 mt-1 text-[13px] text-error">レビューの対象を 1 つ以上選んでください</p>}
             {canPick && (
               <fieldset className="mt-4 border-0 p-0">
@@ -155,48 +158,14 @@ export function ReviewStage({ p, reload }: StepProps) {
   );
 }
 
-const QUADRANTS = [
-  { q: 'Q1', title: '小さなコードが正しく動くか', how: '自動', tests: ['コンポーネントテスト', 'コンポーネント統合テスト', 'API テスト'] },
-  { q: 'Q2', title: 'ビジネスの期待どおりに動くか', how: '自動＋手動', tests: ['機能テスト', '実例', 'ユーザーストーリーテスト', 'UX テスト', 'シミュレーション'] },
-  { q: 'Q3', title: 'ユーザーにとって使いものになるか', how: '手動', tests: ['探索的テスト', 'ユーザビリティテスト', '受け入れテスト（いつも含める）'] },
-  { q: 'Q4', title: '製品の品質特性を満たすか', how: 'ツール', tests: ['スモークテスト', '非機能テスト（ユーザビリティを除く）'] },
-];
-const FIXED = ['受け入れテスト（いつも含める）', 'スモークテスト'];
-
-// SC-09 段階「テスト」。「テストの作成」→ テストケースを確かめる →「テストの実行」→ 同じ表に行ごとの結果（B-090・B-103）
+// SC-09 段階「テスト」。テストはアプリの作成で作ってあるので、テストケースを確かめて「テストの実行」→ 同じ表に行ごとの結果（B-090・B-103・B-121）
 export function TestStage({ p, reload }: StepProps) {
-  const { run, fail } = useApp();
-  const [busy, setBusy] = useState(false);
-
-  async function create() {
-    setBusy(true);
-    await run('テストの作成', () => api.post(`/projects/${p.id}/tests`, { tests: FIXED, limited: false }));
-    setBusy(false);
-    await reload();
-  }
+  const { fail } = useApp();
   async function next() {
     try { await api.post(`/projects/${p.id}/stage`, { next: 'release' }); } catch (e) { fail(e); }
     await reload();
   }
-
-  if (p.testsCreated || p.testRound > 0) return <TestCases p={p} reload={reload} onNext={next} />;
-  return (
-    <div>
-      {p.step === 6 && <div className="mb-3"><Check label="今回の修正が影響する範囲に限ったテストだけにする（10→100）" checked={false} onChange={() => undefined} disabled /></div>}
-      <p className="mt-0 text-[13px] text-sub">いまは、受け入れテスト（いつも含める）のほかのテストは選べません。スモークテストも含めます（ほかのテストを選べるようにするのは 10→100 で対応します）。</p>
-      <div className="grid grid-cols-2 gap-3" data-testid="quadrants">
-        {QUADRANTS.map((q) => (
-          <div key={q.q} className="rounded-xl border border-line p-4">
-            <div className="font-bold">{q.q} {q.title}<span className="ml-2 text-[12px] font-normal text-sub">（{q.how}）</span></div>
-            <div className="mt-2 flex flex-col gap-1">
-              {q.tests.map((t) => <Check key={t} label={t} checked={FIXED.includes(t)} onChange={() => undefined} disabled />)}
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-4 flex justify-end"><Button ai onClick={create} disabled={busy || p.readOnly}>テストの作成</Button></div>
-    </div>
-  );
+  return <TestCases p={p} reload={reload} onNext={next} />;
 }
 
 // 結果のピル（B-103）。通過は緑、通らない・テストなしは赤、未実施は灰色

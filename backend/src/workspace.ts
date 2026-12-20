@@ -305,16 +305,6 @@ export function relayAddress(): { listen: string; fromContainer: string } {
 
 // 作ったアプリのテストを、同じイメージの使い捨てのコンテナで流す（B-026）
 const APP_TEST = 'cd app && (npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npm test';
-// 通らなくても止めず、結果を返す（アプリ作成とレビューの指摘の修正の後に、ログに出すだけのもの）
-export function testAppInSandbox(projectId: number): { ok: boolean; message: string } {
-  if (!exists(projectId, 'app/package.json')) return { ok: false, message: 'app/package.json がありません' };
-  try {
-    runInSandbox(projectId, ['sh', '-c', APP_TEST]);
-    return { ok: true, message: 'テストが通りました' };
-  } catch (e) {
-    return { ok: false, message: (e as Error).message.split('\n')[0].slice(0, 300) };
-  }
-}
 
 // BR-37 テストの段階で流すテスト。作ったアプリが app/test-results/ に出した JUnit XML のテストケースを返す（B-040）
 // 前の結果を使わないように、コンテナの中で消してから流す（作業場所のファイルはコンテナの利用者が書くため）

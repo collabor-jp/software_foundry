@@ -1,5 +1,5 @@
 import type { Finding, Job, Project, ProjectView, Question, User } from '../../shared/types.js';
-import { ACCEPTANCE_TEST, DEFAULT_DESIGN_SYSTEM, SMOKE_TEST } from './config.js';
+import { DEFAULT_DESIGN_SYSTEM } from './config.js';
 import * as data from './db.js';
 import { forbidden, rule } from './errors.js';
 import { setFinishHook } from './jobs.js';
@@ -73,7 +73,6 @@ function move(owner: User, id: number): Move {
           }
           store.stage(owner, id, 'test'); return 'again';
         case 4:
-          if (!p.testsCreated) { store.startTests(owner, id, [ACCEPTANCE_TEST, SMOKE_TEST], false); return 'job'; }
           if (!p.testRound) { store.runTests(owner, id); return 'job'; } // B-090 作ったテストケースはそのまま流す
           if (!v.testDone) { store.applyFindings(owner, id, 'test', []); return 'job'; }
           store.stage(owner, id, 'release'); return 'again';

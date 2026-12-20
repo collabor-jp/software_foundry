@@ -64,5 +64,3 @@ export const DATA_EXT = ['.xlsx', '.csv'];
 export const UNDECIDED = '未決事項にする';
 // FR-41 3. で最初に選んでおき、自動モードで使うデザインシステム（先頭の Human Interface Guidelines。B-097）
 export const DEFAULT_DESIGN_SYSTEM: DesignSystem = 'apple';
-export const ACCEPTANCE_TEST = '受け入れテスト（いつも含める）';
-export const SMOKE_TEST = 'スモークテスト';
