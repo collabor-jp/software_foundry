@@ -1142,9 +1142,10 @@ test('AC-87・AC-90・AC-110 処理中は、読み書き・検索している対
 });
 
 test('AC-114・AC-115 要件定義書・設計書の作成は、作るファイルごとに行が出て、AI が編集し始めたファイルの行が ▶ になる。タイトルは体言止めで、行と同じ文はない', async ({ page }) => {
+  test.setTimeout(180_000);
   const { api } = await openAt(page, 4);
   await page.removeLocatorHandler(jobOk(page));
-  await json(await api.post('api/test/fake', { data: { delayMs: 400 } }));
+  await json(await api.post('api/test/fake', { data: { delayMs: 1200 } }));
   try {
     await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
     const dialog = page.getByRole('dialog', { name: '要件定義書・設計書の作成' });
@@ -1152,8 +1153,8 @@ test('AC-114・AC-115 要件定義書・設計書の作成は、作るファイ�
     await expect(dialog).toBeVisible();
     // AC-114 AI が「編集しています: docs/PRD.md」のあいだは、その行が ▶ になる
     const prd = modal.getByRole('listitem').filter({ hasText: 'docs/PRD.md（要件定義書）' });
-    await expect.poll(async () => `${await prd.textContent()}`, { intervals: [100], timeout: 30_000 }).toContain('▶docs/PRD.md（要件定義書）編集しています: docs/PRD.md');
-    await expect(jobOk(page)).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => `${await prd.textContent()}`, { intervals: [100], timeout: 60_000 }).toContain('▶docs/PRD.md（要件定義書）編集しています: docs/PRD.md');
+    await expect(jobOk(page)).toBeVisible({ timeout: 60_000 });
     const files = ['CLAUDE.md（AI への指示）', 'docs/PRD.md（要件定義書）', 'docs/design-features.md（画面と機能の設計）', 'docs/design-architecture.md（アーキテクチャ設計）',
       'docs/design-data-model.md（データモデル設計）', 'docs/implementation.md（技術スタックと実装方針）', 'docs/coding-conventions.md（コーディング規約）',
       'docs/security.md（セキュリティ設計）', 'docs/backlog.md（バックログ）'];
@@ -1161,6 +1162,45 @@ test('AC-114・AC-115 要件定義書・設計書の作成は、作るファイ�
     // AC-115 タイトルは「…しています」で終わらず、行にタイトルと同じ文が出ない
     await expect(dialog.getByText('要件定義書・設計書の作成', { exact: true })).toHaveCount(1);
     await expect(dialog).not.toContainText(/AI が|しています$/);
+    await jobOk(page).click();
+  } finally {
+    await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));
+  }
+});
+
+test('AC-179 書き終えたファイルの行は順番によらず ✓ になり、アプリの作成は読み取りから最初の編集でコードの作成に進む', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { api } = await openAt(page, 4);
+  await page.removeLocatorHandler(jobOk(page));
+  await json(await api.post('api/test/fake', { data: { delayMs: 1200 } }));
+  const modal = page.getByTestId('job-modal');
+  const line = (t: string) => modal.getByRole('listitem').filter({ hasText: t });
+  try {
+    await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
+    // AI は docs/implementation.md を docs/coding-conventions.md・docs/security.md の後に書く。書き終えた行から ✓ になり、飛ばした行はまだのまま
+    await expect(line('docs/security.md（セキュリティ設計）')).toContainText('✓', { timeout: 60_000 });
+    await expect(line('docs/implementation.md（技術スタックと実装方針）')).not.toContainText('✓');
+    // 最後のファイルも、書き終えたら処理が終わる前に ✓ になる
+    await expect(line('docs/backlog.md（バックログ）')).toContainText('✓', { timeout: 60_000 });
+    await expect(jobOk(page)).toHaveCount(0);
+    await expect(jobOk(page)).toBeVisible({ timeout: 60_000 });
+    await jobOk(page).click();
+  } finally {
+    await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));
+  }
+  // アプリの作成：最初の編集までは読み取りの行が ▶、編集し始めるとコードの作成の行が ▶ になり、読み取りの行が ✓ になる
+  const id5 = await driveTo(api, 5);
+  await done(api, await api.post(`api/projects/${id5}/plan`));
+  await page.goto(`projects/${id5}`);
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '次へ' }).click(); // BR-08 最後の内容で出る
+  await json(await api.post('api/test/fake', { data: { delayMs: 1200 } }));
+  try {
+    await page.getByRole('button', { name: 'この実装計画で作る' }).click();
+    await expect(line('資料とコードの読み取り')).toContainText('▶', { timeout: 10_000 });
+    await expect(line('アプリのコードの作成')).not.toContainText('▶');
+    await expect(line('アプリのコードの作成')).toContainText('▶アプリのコードの作成編集しています: app/server.js', { timeout: 20_000 });
+    await expect(line('資料とコードの読み取り')).toContainText('✓');
+    await expect(jobOk(page)).toBeVisible({ timeout: 60_000 });
     await jobOk(page).click();
   } finally {
     await json(await api.post('api/test/fake', { data: { delayMs: 0 } }));

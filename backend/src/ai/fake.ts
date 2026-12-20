@@ -106,7 +106,8 @@ function smokeCases(p: AiProject): string[] {
 
 // 本物の AI のように、書くファイルごとに「編集しています」を出す（B-053 ファイルの行を進める）
 async function specsDocs(p: AiProject, progress: Progress): Promise<void> {
-  const write = async (f: string, body: string) => { await progress.activity(`編集しています: ${f}`); await wait(); ws.write(p.id, f, body); };
+  // 書き終えたら知らせ（B-115 その行を ✓ にする）、次のファイルまで少し待つ
+  const write = async (f: string, body: string) => { await progress.activity(`編集しています: ${f}`); await wait(); ws.write(p.id, f, body); await progress.edited(f); await wait(); };
   const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール | 受け入れ条件 |\n|---|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない | 関連：AC-01 |\n| BR-02 | 返却日は、貸出日より前にできない | — |\n| BR-03 | 在庫の数は 0 より少なくならない | — |\n\n## 1.6. 機能要件\n\n| ID | 機能 | 受け入れ条件 |\n|---|---|---|\n| FR-01 | 備品を貸し出す | **AC-01** 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない |\n| FR-02 | 返却を受ける | — |\n| FR-03 | 期限を過ぎた貸し出しを一覧する | **AC-02** 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る |\n| FR-04 | Excel を取り込む | **AC-03** Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
   await write('CLAUDE.md', `# 1. プロジェクト概要\n\n${p.appName}を作る。\n`);
   await write('docs/PRD.md', prd);
@@ -138,6 +139,7 @@ export const fake: AiRunner = {
     fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, prompt, ...(task.kind === 'review' && task.kinds ? { staged: ws.stagedFiles(p.id) } : {}) });
     // 本物の AI のように道具を 3 回使う（FR-101。1 回ごとに処理数を 1 つ数える）
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
+    await progress.edited('app/server.js');
     if (fakeOptions.fail === task.kind) throw new Error('偽の AI が失敗を返しました');
     if (fakeOptions.omit === task.kind) {
       if (task.kind === 'test' || task.kind === 'fix') setTestScript(p, 'node -e ""'); // test では一覧（docs/テストケース.json）も書かない（B-090）

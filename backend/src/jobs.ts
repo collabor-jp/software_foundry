@@ -6,7 +6,7 @@ import { log, logError } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { requireAiReady, verifyAll } from './ai/provider.js';
-import type { Progress } from './ai/types.js';
+import { EDITING, READ_LINE, type Progress } from './ai/types.js';
 
 export interface JobSpec {
   projectId: number;
@@ -22,17 +22,26 @@ export interface JobSpec {
 export const counted = (text: string): JobLine => ({ text, state: 'todo', counts: true });
 // AI の処理のほとんどの行：AI が作業する（B-031）。最後に「…ができました」の行は置かない（B-042）
 export const aiLines = (aiLine: string): (string | JobLine)[] => [counted(aiLine)];
-// FR-101 AI が書くファイルの行。AI がそのファイルを編集し始めたら進める。処理数には数えない（B-053）
+// FR-101 AI が書くファイルの行。AI がそのファイルを編集し始めたら ▶、編集が終わったら ✓ にする。処理数には数えない（B-053・B-115）
 export const fileLine = (file: string, label: string): JobLine => ({ text: `${file}（${label}）`, state: 'todo', counts: false, file });
+// FR-101 AI がファイルを書く処理の行：資料とコードの読み取り → 主な作業。AI が最初にファイルを編集し始めたら主な作業に進める（B-115）
+// 処理数は読み取りの行に入るときに数え、主な作業の行では数えない
+export const writeLines = (aiLine: string): JobLine[] => [counted(READ_LINE), { text: aiLine, state: 'todo', counts: false }];
 
-const EDITING = '編集しています: ';
-// AI がファイルを編集し始めたら、そのファイルの行を ▶ にし、いまの行を ✓ にする。間の行は飛ばしたまま残す（終わったときに ✓ にする）
+const relFile = (file: string) => file.replace(/^\.\//, '');
+// AI がファイルを編集し始めたら、そのファイルの行を ▶ にし、ファイルでない ▶ の行（読み取り）を ✓ にする。ほかのファイルの ▶ は変えない
+// 飛ばした行はまだのまま残す（書き終えたときか、処理が終わったときに ✓ にする。B-115）
 export function enterFile(lines: JobLine[], activity: string): JobLine[] {
   if (!activity.startsWith(EDITING)) return lines;
-  const file = activity.slice(EDITING.length).replace(/^\.\//, '');
+  const file = relFile(activity.slice(EDITING.length));
   const target = lines.findIndex((l) => l.file === file && l.state === 'todo');
   if (target < 0) return lines;
-  return lines.map((l, k) => (k === target ? { ...l, state: 'now' } : l.state === 'now' ? { ...l, state: 'done' } : { ...l }));
+  return lines.map((l, k) => (k === target ? { ...l, state: 'now' } : l.state === 'now' && !l.file ? { ...l, state: 'done' } : { ...l }));
+}
+// AI がファイルの編集を終えたら（道具の結果が返ったら）、順番によらずそのファイルの行を ✓ にする（B-115）
+export function finishFile(lines: JobLine[], file: string): JobLine[] {
+  const f = relFile(file);
+  return lines.map((l) => (l.file === f && l.state === 'now' ? { ...l, state: 'done' } : { ...l }));
 }
 
 // FR-101 同じ種類の処理がまだ終わっていないときの分母（処理数の目安。B-046）
@@ -107,6 +116,7 @@ export function startJob(spec: JobSpec): number {
       save({ activity: text });
     },
     async add(more) { lines = [...lines, ...more.map((l) => ({ ...l, state: 'todo' as const }))]; save({}); },
+    async edited(file) { lines = finishFile(lines, file); save({}); },
   };
   void (async () => {
     try {

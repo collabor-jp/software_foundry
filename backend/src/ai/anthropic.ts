@@ -3,7 +3,7 @@ import { reviewCommands } from './prompts/index.js';
 import { randomBytes } from 'node:crypto';
 import * as ws from '../workspace.js';
 import { log } from '../log.js';
-import { activityOf, commandHead, lastJson, usesJson, type AiConn, type AiOutput, type AiRunner } from './types.js';
+import { activityOf, commandHead, EDITING, lastJson, usesJson, type AiConn, type AiOutput, type AiRunner } from './types.js';
 import { closeRelay, keyHeaders, openRelay, relayUrl, upstreamOf } from './relay.js';
 
 // ファクトリーが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
@@ -66,7 +66,14 @@ export const anthropic: AiRunner = {
           spawnClaudeCodeProcess: (o) => ws.spawnAiInSandbox(project.id, o.args, sdkEnv(o.env, env)),
         },
       });
+      const editing = new Map<string, string>(); // 編集の道具の ID → ファイル（結果が返ったら、そのファイルの行を ✓ にする。B-115）
       for await (const msg of stream) {
+        if (msg.type === 'user' && Array.isArray(msg.message.content)) {
+          for (const c of msg.message.content) {
+            const file = c.type === 'tool_result' ? editing.get(c.tool_use_id) : undefined;
+            if (file !== undefined) { editing.delete((c as { tool_use_id: string }).tool_use_id); await progress.edited(file); }
+          }
+        }
         if (msg.type === 'assistant') {
           // FR-10 AI が使った道具と対象のファイル名だけを記録する（中身は出さない）。FR-101 処理中のモーダルにも出す
           for (const c of msg.message.content) {
@@ -74,7 +81,9 @@ export const anthropic: AiRunner = {
               const input = c.input as { file_path?: string; path?: string; pattern?: string; command?: string };
               const target = input.file_path ?? input.pattern ?? input.path ?? input.command ?? '';
               log(`AI の道具 ${c.name} ${c.name === 'Bash' ? commandHead(target) : target}`, 'ai');
-              await progress.activity(activityOf(c.name, target, root));
+              const activity = activityOf(c.name, target, root);
+              if (activity.startsWith(EDITING)) editing.set(c.id, activity.slice(EDITING.length));
+              await progress.activity(activity);
             }
           }
         }

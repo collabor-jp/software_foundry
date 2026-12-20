@@ -974,9 +974,10 @@ test('AC-88 初版でプレビューが起動しなければ、直す行が足�
   await done(api, await api.post(`api/projects/${id}/plan`));
   await json(await api.post('api/test/fake', { data: { brokenBuilds: 1 } }));
   const j = await done(api, await api.post(`api/projects/${id}/build`));
-  const expected = ['アプリのコードの作成', 'プレビューの起動', 'プレビューの修正（1 回目）', 'プレビューの再起動（1 回目）'];
+  // B-115 最初は資料とコードの読み取り。処理数は読み取りの行で数え、コードの作成の行では数えない
+  const expected = ['資料とコードの読み取り', 'アプリのコードの作成', 'プレビューの起動', 'プレビューの修正（1 回目）', 'プレビューの再起動（1 回目）'];
   expect(j.lines.map((l) => l.text)).toEqual(expected); // B-042 最後の結果の行は置かない
-  expect(j.lines.filter((l) => l.counts).map((l) => l.text)).toEqual(expected);
+  expect(j.lines.filter((l) => l.counts).map((l) => l.text)).toEqual(expected.filter((t) => t !== 'アプリのコードの作成'));
   expect(j.lines.every((l) => l.state === 'done')).toBe(true);
   expect(j.percent).toBe(100);
 });

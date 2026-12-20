@@ -9,7 +9,7 @@ import * as data from './db.js';
 import { display, hoursBetween, nowIso, today } from './dates.js';
 import { bad, conflict, forbidden, notFound, rule, upstream } from './errors.js';
 import { checkDraft, readSheets, safeName, validate, type Upload } from './files.js';
-import { aiLines, counted, fileLine, startJob } from './jobs.js';
+import { aiLines, counted, fileLine, startJob, writeLines } from './jobs.js';
 import type { FindingDraft, Progress } from './ai/types.js';
 import { log, logError } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
@@ -840,7 +840,7 @@ export function fixPlanItem(user: User, id: number, idx: number, ask: string): n
 const APP_FIX_TRIES = 3;
 // FR-101 処理中のモーダルの行。起動しないときの直し直しは、そのときに行を足す
 const STARTING = 'プレビューの起動';
-const buildLines = (aiLine: string) => [counted(aiLine), counted(STARTING)];
+const buildLines = (aiLine: string) => [...writeLines(aiLine), counted(STARTING)]; // B-115 資料とコードの読み取り → コードの作成
 async function buildApp(p: Project, note: string, progress: Progress, aiLine: string): Promise<boolean> {
   await runAi(aiProject(p), { kind: 'build', note }, progress, aiLine);
   for (let i = 0; ; i++) {
@@ -985,7 +985,7 @@ export function startTests(user: User, id: number, tests: string[], limited: boo
   if (limited || chosen.length !== 2 || !chosen.includes(ACCEPTANCE_TEST) || !chosen.includes(SMOKE_TEST)) throw rule(MSG.E23, ['受け入れテストとスモークテストは外せません。ほかのテストを選べるのは 10→100 で対応します']);
   if (p.testsCreated) throw rule(MSG.E23, ['テストはもう作りました。「テストの実行」で流します']);
   return startJob({ projectId: id, kind: 'test', title: 'テストの作成',
-    lines: aiLines(TEST_MAKE),
+    lines: writeLines(TEST_MAKE),
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'test', tests: chosen }, progress, TEST_MAKE);
       const cases = readTestCases(id, true); // BR-29 一覧が読めなければ処理を失敗にする
@@ -1166,7 +1166,7 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
     chosen.set(f.id, a.action);
   }
   return startJob({ projectId: id, kind: 'fix', title: kind === 'review' ? 'レビューの指摘の修正' : 'テストの結果の修正',
-    lines: [...aiLines('指摘のあったコードの修正'), ...(kind === 'test' ? [counted(TEST_RUN)] : aiLines(RE_REVIEW_LINE))],
+    lines: [...writeLines('指摘のあったコードの修正'), ...(kind === 'test' ? [counted(TEST_RUN)] : aiLines(RE_REVIEW_LINE))],
     run: async (progress) => {
       const fixes = open.filter((f) => chosen.get(f.id) === 'fix');
       await runAi(aiProject(p), { kind: 'fix', scope: kind, findings: fixes.map((f) => ({ code: f.code, text: f.text, isAcceptance: f.isAcceptance })) }, progress, '指摘のあったコードの修正');

@@ -11,7 +11,7 @@ import * as ws from '../workspace.js';
 import { anthropic } from './anthropic.js';
 import { fake } from './fake.js';
 import { normalize } from './normalize.js';
-import type { AiConn, AiOutput, AiProject, AiRunner, AiTask, Progress } from './types.js';
+import { EDITING, READ_LINE, type AiConn, type AiOutput, type AiProject, type AiRunner, type AiTask, type Progress } from './types.js';
 
 // AI サービスの呼び出しはここだけ。テストでは AI_PROVIDER=fake で偽の AI に差し替える
 // B-062 Anthropic も Microsoft Foundry も、同じ Claude Agent SDK で動かす（接続先は anthropic.ts で切り替える）
@@ -31,14 +31,29 @@ const pinned = new WeakMap<Progress, Saved>();
 
 // FR-101 aiLine: この呼び出しの行（予定になければ足す。処理数に数える）
 export async function runAi(project: AiProject, task: AiTask, progress: Progress, aiLine: string): Promise<AiOutput> {
+  const first = !pinned.has(progress);
   const s = pinned.get(progress) ?? settingOf();
   pinned.set(progress, s);
   const key = await getSecret(s.secretRef);
   ws.ensureKit(project.id, project.appName); // FR-111
   const prompt = await buildPrompt(project, task);
-  await progress.enter(aiLine, true);
+  // FR-101 ファイルを書く処理の最初の呼び出しは、読み取りの行から始め、AI が最初にファイルを編集し始めたら主な作業の行に進める（B-115）
+  const tracked = first && WRITES.has(task.kind) ? readThenWrite(progress, aiLine) : progress;
+  if (tracked === progress) await progress.enter(aiLine, true);
+  else await progress.enter(READ_LINE, true);
   log(`AI に頼みます kind=${task.kind} provider=${AI_PROVIDER === 'fake' ? 'fake' : s.provider} model=${s.model} 指示 ${prompt.length} 文字`, 'ai');
-  return normalize(task, await runner().run(s, key, project, task, prompt, progress));
+  return normalize(task, await runner().run(s, key, project, task, prompt, tracked));
+}
+const WRITES = new Set<AiTask['kind']>(['build', 'test', 'fix']);
+function readThenWrite(progress: Progress, aiLine: string): Progress {
+  let writing = false;
+  return {
+    ...progress,
+    async activity(text) {
+      if (!writing && text?.startsWith(EDITING)) { writing = true; await progress.enter(aiLine, false); }
+      await progress.activity(text);
+    },
+  };
 }
 
 // BR-26 使うプロバイダーの設定が、接続できたと記録されているか（B-082・B-109）

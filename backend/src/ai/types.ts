@@ -54,14 +54,18 @@ export interface Progress {
   enter(text: string, counts?: boolean): Promise<void>;
   activity(text: string | null): Promise<void>;
   add(lines: JobLine[]): Promise<void>; // 予定の行を後ろに足す（B-053）
+  edited(file: string): Promise<void>; // AI がファイルの編集を終えた（道具の結果が返った）。そのファイルの行を ✓ にする（B-115）
 }
 
 // 処理中のモーダルに出す、いまの作業（ファイル名は作業場所からの相対パス。中身は出さない）
 // target: 読み書きするファイル、または探している対象（ファイル名の型・検索の語）
+export const EDITING = '編集しています: ';
+// FR-101 AI がファイルを書く処理の、最初の読み取りの行（B-115）
+export const READ_LINE = '資料とコードの読み取り';
 export function activityOf(tool: string, target: string, root: string): string {
   const rel = root && target.startsWith(root) ? path.relative(root, target) || '.' : target;
   if (tool === 'Read' || tool === 'read_file') return `読んでいます: ${rel}`;
-  if (tool === 'Write' || tool === 'Edit' || tool === 'write_file') return `編集しています: ${rel}`;
+  if (tool === 'Write' || tool === 'Edit' || tool === 'write_file') return `${EDITING}${rel}`;
   if (tool === 'Bash') return `コマンドを動かしています: ${commandHead(target)}`;
   return rel ? `探しています: ${rel}` : '探しています';
 }
