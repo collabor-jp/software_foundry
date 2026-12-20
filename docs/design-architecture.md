@@ -127,8 +127,8 @@ flowchart LR
 
 | 層 | ファイル | 責務 | ここでしないこと |
 |---|---|---|---|
-| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・管理画面・設定）、フッターのエラーの知らせ（B-042） | 業務ルールの判定 |
-| 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-17。`admin/` は管理画面と設定） | ID から名称を引く |
+| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・システム管理・設定）、フッターのエラーの知らせ（B-042） | 業務ルールの判定 |
+| 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-17。`admin/` はシステム管理と設定） | ID から名称を引く |
 | 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・確認のダイアログ・処理中のモーダル・全文と Markdown の表示・直す欄（B-072）） | API を呼ぶ |
 | API の呼び出し | `frontend/src/api.ts` | `fetch` を 1 か所にまとめ、失敗を `ApiError`（status・message・details）にして投げる。AI の処理の進み具合を取る | 画面ごとに `fetch` を書く |
 | 型 | `shared/types.ts` | 画面と API でやり取りするデータの型 | 実行するコードを置く（型だけにする） |
@@ -259,14 +259,21 @@ sequenceDiagram
 | 65 | `GET /api/projects/:id/jobs` | 処理の履歴の一覧（新しい順。FR-105。B-047） | — | 200 `JobSummary[]` | 404 |
 | 66 | `GET /api/projects/:id/jobs/:jobId/events` | 処理の細かい内容（起きた順。B-047） | — | 200 `JobEvent[]` | 404 |
 | 71 | `GET /api/projects/:id/app-logs` | 公開中のアプリのログの最後の 500 行（古い順。FR-112。B-060） | — | 200 `AppLogView` | 404 |
+| 92 | `GET /api/projects/:id/repo/files` | プロジェクトのリポジトリ（作業場所の HEAD）のファイルの一覧（パスの順。`git ls-tree`。FR-124。B-130） | — | 200 `RepoFile[]` | 404 |
+| 93 | `GET /api/projects/:id/repo/file?path=…` | そのファイルの中身（`git show HEAD:パス`。パスは一覧にあるものだけ受け付ける）。`download=1` なら添付ファイルとして返す（B-130） | — | 200 ファイルの中身 | 404 |
+| 94 | `GET /api/projects/:id/repo/archive` | リポジトリのファイルをまとめた zip（`git archive --format=zip HEAD`。ファイル名は `プロジェクト名.zip`。B-130） | — | 200 zip | 404 |
 | 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
 | 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
 | 18 | `POST /api/projects/:id/interview/start` | 質問を開始する | — | 200 `InterviewView` | 403・422 |
-| 19 | `POST /api/projects/:id/interview/answers` | 答える（選択肢は複数でもよい。BR-28。すべてに答える前は、答えた質問の答え直しを受け付ける。BR-30。最後なら企画書を作る） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
-| 20 | `POST /api/projects/:id/prototype` | プロトタイプを作る | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
+| 19 | `POST /api/projects/:id/interview/answers` | 答える（選択肢は複数でもよい。BR-28。すべてに答える前は、答えた質問の答え直しを受け付ける。BR-30。最後に答えても企画書は作らない。B-129） | `AnswerInput` | 200 `InterviewView` | 400・403・422 |
+| 88 | `POST /api/projects/:id/interview/finish` | すべての質問に答えた後に、段階「企画書の作成」に進む（B-129） | — | 200 `ProjectView` | 403・422 |
+| 89 | `POST /api/projects/:id/interview/planning-docs` | 段階「企画書の作成」で、企画書の初期版とインタビュー記録を作る。作り終えると作業場所に `.factory/planning-docs.json` を書き、これがあるときだけ 2. を終えられる（BR-06。履歴から戻すと、作業場所と一緒に戻る。作った後は 422。B-129） | — | 202 `JobRef` | 403・409・422 |
+| 90 | `PUT /api/projects/:id/design-system` | 段階「デザインシステムの選択」で選んだものを保存して、段階「プロトタイプの作成」に進む。`designSystem: null` なら、プロトタイプを作る前だけ、段階「デザインシステムの選択」に戻る（B-131） | `DesignSystemInput`（`designSystem` は null でもよい） | 200 `ProjectView` | 400・403・422 |
+| 20 | `POST /api/projects/:id/prototype` | 段階「プロトタイプの作成」で、保存したデザインシステムでプロトタイプを作る（段階は変えない。B-131） | — | 202 `JobRef` | 403・409・422 |
+| 91 | `POST /api/projects/:id/prototype/next` | プロトタイプを作った後に、段階「プロトタイプの修正」に進む（B-131） | — | 200 `ProjectView` | 403・422 |
 | 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 22 | `POST /api/projects/:id/prototype/design-system` | デザインシステムを変える | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
-| 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ）。CSP の `connect-src 'none'`・`form-action 'none'` を付け、AI が作った画面からファクトリーの API を呼ばせない（B-056） | — | 200 HTML | 401・404 |
+| 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ）。画面は、開けるようになるまで `HEAD` で確かめる（まだファイルがなければ 404。B-132）。CSP の `connect-src 'none'`・`form-action 'none'` を付け、AI が作った画面からファクトリーの API を呼ばせない（B-056） | — | 200 HTML | 401・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
 | 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |

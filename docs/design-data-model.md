@@ -651,6 +651,7 @@ export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜4。B-054・B-102）
 export type TestCaseKind = 'acceptance' | 'smoke';
+export interface RepoFile { path: string; size: number; } // プロジェクトのリポジトリ（作業場所の HEAD）のファイル（FR-124。B-130）
 export interface TestCaseView { code: string; kind: TestCaseKind; text: string; } // 作業場所の docs/テストケース.json の 1 件（BR-38。B-090）
 export type TestStatus = 'passed' | 'failed' | 'missing';
 export interface TestResult { id: number; projectId: number; round: number; code: string; kind: TestCaseKind; text: string; status: TestStatus; why: string | null; listed: boolean; } // BR-37（B-103）
@@ -672,7 +673,7 @@ export interface ReviewInput { kinds?: ReviewTarget[]; range?: ReviewRange; } //
 // ===== 共通（エラーの本文） =====
 export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）
 
-// ===== バックエンドの処理の記録（管理画面「コンソール」。FR-10） =====
+// ===== バックエンドの処理の記録（システム管理「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';
 export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; }
 ```
