@@ -15,7 +15,7 @@
 
 | もの | 用途 |
 |---|---|
-| EC2 1 台（Ubuntu 24.04・x86_64・メモリ 16GB・EBS 100GiB） | リバースプロキシ（nginx）とファクトリー（バックエンドと画面）のコンテナ、AI の作業とプレビューの隔離のコンテナ、公開中のアプリのコンテナとそのデータ（`data/apps/`。B-039） |
+| EC2 1 台（Ubuntu 24.04・x86_64・メモリ 16GB・EBS 100GiB。1 人で確かめる検証用の環境は t3.medium（4GB）とスワップ 4GB でよい。AI の作業のコンテナが 2GB を使うので、2GB 以下では動かない） | リバースプロキシ（nginx）とファクトリー（バックエンドと画面）のコンテナ、AI の作業とプレビューの隔離のコンテナ、公開中のアプリのコンテナとそのデータ（`data/apps/`。B-039） |
 | ECR のリポジトリ `factory`・`factory-sandbox`・`factory-proxy`・`factory-app-base`・`factory-apps` | ファクトリー・隔離のコンテナ・リバースプロキシ・公開中のアプリのベース（`node:22-bookworm-slim` を写したもの）のイメージと、ファクトリーがデプロイのときに作る公開中のアプリのイメージ（B-055・B-056・B-039） |
 | ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。社内のほかのアプリと共有の ALB・ホスト名・HTTPS のリスナーに、ルール（パス `/factory` と `/factory/*`）を 1 つだけ IT 部門に申請し、EC2 の 80 番（リバースプロキシ）に送る。ヘルスチェックは `/factory/__proxy/health`（リバースプロキシが自分で 200 を返す。ファクトリーを更新しているあいだも unhealthy にしない。B-059）。ALB のセキュリティグループの送信のルールがアプリごとに絞られている環境では、EC2 の 80 番への送信のルールも申請する（B-056） |
 | S3 のバケット | データベースのバックアップ（`backup/`） |
@@ -49,6 +49,41 @@ docker push $VERIFY/factory-app-base:22-bookworm-slim                      # 出
 サーバーの `.env` には、タグではなく、控えたダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。
 
 ## 3. 検証用の環境を作る（開発者）
+
+### 3.1. コマンド 1 つで作る・消す（B-107）
+
+検証用の環境は、使うときだけ作り、使い終わったら消す。NAT・VPC エンドポイント・ALB は、EC2 を止めても費用がかかり続けるため（目安: t3.medium で 1 時間 0.25 ドルほど、動かし続けると月 190 ドルほど。AWS Pricing Calculator で確かめる）。消すと、ファクトリーのデータ（データベース・公開中のアプリのデータ）は捨てる。
+
+用意するもの（最初の 1 回だけ）:
+
+- aws CLI（検証用のアカウントのプロファイル。`AWS_PROFILE` で選ぶ）・Docker Desktop（`docker buildx`）・Session Manager plugin（`brew install --cask session-manager-plugin`。ブラウザで開くポートフォワードに使う）
+- GitHub の Organization と、その Organization の Fine-grained personal access token（Resource owner は Organization・Repository access は All repositories・Repository permissions は Administration と Contents の Read and write）。値が画面と履歴に残らないように、Secrets Manager に入れる。環境を消しても残すので、入れ直すのは期限が切れたときだけ
+
+```sh
+read -rs T && aws secretsmanager create-secret --name factory/github --secret-string "$T" --query Name; unset T
+# 入れ替えるとき: read -rs T && aws secretsmanager put-secret-value --secret-id factory/github --secret-string "$T" --query Name; unset T
+```
+
+作る（2 回目からは、手元の最新のコミットのイメージへの入れ替えになる）:
+
+```sh
+GITHUB_ORG=（Organization の名前） infra/verify-up.sh
+```
+
+- スタック `factory-verify` を作り（インスタンスは `INSTANCE_TYPE`。既定は t3.medium）、「2. イメージを作る」「4. ファクトリーを置く」「5. 環境変数」「6. 起動」を行う。メモリが足りないときのために、EC2 にスワップを 4GB 足す
+- 初めてのときだけ管理者 `admin` を作り、仮のパスワードを出す
+- 最後に出るポートフォワードのコマンドを流して、`http://localhost:8080/factory/` を開く。管理者でログインして、「設定」の「接続設定（AIプロバイダー）」に API キーを入れる
+
+消す:
+
+```sh
+infra/verify-down.sh
+```
+
+- スタックの名前を打って確かめてから、S3 のバケットを空にしてスタックを消し、スタックの外に残るもの（DLM が作ったスナップショット・ファクトリーが作り直したロググループ）も消す
+- `factory/github` のシークレット、画面で入れた生成 AI の API キー（`factory/ai/*`）、GitHub の Organization に作られたプロジェクトのリポジトリは消さない
+
+### 3.2. 手で作る
 
 ```sh
 aws cloudformation deploy --profile （検証用のプロファイル） --stack-name factory-verify \
