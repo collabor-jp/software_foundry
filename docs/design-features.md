@@ -119,7 +119,7 @@ flowchart LR
 | prototype | 企画書の文字数 | 5 分 |
 | specsQuestions・specs・proposal | 企画書とインタビュー記録の文字数 | 3 分・15 分・2 分 |
 | plan・planFix・build・previewFix | 作業場所の docs/PRD.md の文字数 | 5 分・2 分・20 分・10 分 |
-| review・test・testRun | 差分の行数（`git diff --numstat` の足した行と消した行の合計。起点は、6. ならその改善を始めたとき、5. ならまだ何もない状態） | 5 分・10 分・2 分 |
+| review・testRun | 差分の行数（`git diff --numstat` の足した行と消した行の合計。起点は、6. ならその改善を始めたとき、5. ならまだ何もない状態） | 5 分・2 分 |
 | fix | 対処する指摘の数 | 10 分 |
 | improvePlan・improveBuild | 作業場所の docs/PRD.md の文字数（始めるときにはまだ差分がないため） | 5 分・15 分 |
 | release | 1（時間だけで見る） | 3 分 |
