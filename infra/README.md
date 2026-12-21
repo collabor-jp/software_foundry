@@ -33,7 +33,7 @@ EC2 の IAM ロールには、SSM で入る権限（`AmazonSSMManagedInstanceCor
 - 検証用の環境では、`infra/verify-up.sh` が使う（弊社の Mac。Docker Desktop が要る）
 - 社内の環境では、`.github/workflows/deploy.yml` が利用企業の CodeBuild の上で使う（「7.」）
 
-サーバーの `.env` には、タグではなくダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。サーバーでの入れ替えは `infra/deploy-remote.sh`（`.env` のイメージの 4 行だけを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる）を、`infra/ssm-run.sh` が SSM で流す。
+サーバーの `.env` には、タグではなくダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。サーバーでの入れ替えは `infra/deploy-remote.sh`（`.env` に `GITHUB_ORG`・`RELEASE_BUCKET`・`APP_REPOSITORY` があるかを確かめ、データベースのバックアップ `data/backup/pre-deploy-（日時）.db` を作り、前のイメージの 4 行を `.env.prev` に残してから、`.env` のイメージの 4 行だけを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる。B-143）を、`infra/ssm-run.sh` が SSM で流す。
 
 ## 3. 検証用の環境を作る（開発者）
 
@@ -188,9 +188,11 @@ git remote add upstream https://github.com/collabor-jp/software_foundry.git
    gh variable set FACTORY_CODEBUILD_PROJECT --body factory-deploy
    gh variable set FACTORY_INSTANCE_ID --body （ファクトリーの EC2 のインスタンス ID）
    gh variable set FACTORY_AWS_REGION --body ap-northeast-1     # ap-northeast-1 なら入れなくてよい
+   gh variable set FACTORY_TARGET_GROUP_ARN --body （ファクトリーの ALB のターゲットグループの ARN）
+   gh variable set FACTORY_URL --body https://（社内のホスト名）/factory/   # EC2 から社内の ALB に届くときだけ（B-057）
    ```
 
-- サービスロールの権限は、ECR の `factory`・`factory-sandbox`・`factory-proxy`・`factory-app-base` への push、その EC2 だけへの SSM の `AWS-RunShellScript`、この接続、このプロジェクトのログだけ（`docs/security.md` 7.4.）
+- サービスロールの権限は、ECR の `factory`・`factory-sandbox`・`factory-proxy`・`factory-app-base` への push、その EC2 だけへの SSM の `AWS-RunShellScript`、ALB のターゲットの状態を読む権限、この接続、このプロジェクトのログだけ（`docs/security.md` 7.4.）
 - `.github/workflows/` を書き換えると、このロールの権限を使えるので、リポジトリに書ける人をデプロイしてよい人に絞る
 - 変数 `FACTORY_CODEBUILD_PROJECT` のないリポジトリ（弊社のリポジトリ）では、push してもデプロイのジョブは飛ばされる（AC-201）
 
@@ -202,6 +204,9 @@ git merge upstream/main
 git push origin main
 ```
 
+- デプロイするのは main だけ。docs だけ（`docs/`・`README.md`・`CLAUDE.md`・`infra/README.md`・`e2e/`・`.claude/`・`data/`）の push では動かない（B-143）
+- 入れ替える前に、データベースのバックアップ（`/opt/factory/data/backup/pre-deploy-（日時）.db`）と、前のイメージの控え（`/opt/factory/.env.prev`）を作る。`.env` に `GITHUB_ORG`・`RELEASE_BUCKET`・`APP_REPOSITORY` がなければ、入れ替えずに止まる
+- 入れ替えた後、ALB のターゲットが healthy になるまで最長 5 分待つ。`FACTORY_URL` があれば、EC2 からその URL も確かめる。どちらかが通らなければ `deploy` は失敗になる（自動では前の版に戻さない。「8.」）
 - GitHub のリポジトリの「Actions」で `deploy` の進み具合と結果を見る（ジョブのログに EC2 での出力も出る）。CodeBuild のログは CloudWatch Logs の `/aws/codebuild/factory-deploy` にも 30 日残る
 - 終わったら、ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、「6. 起動」の確かめ方で確かめる（AC-200）
 - 押し直すときは、「Actions」の `deploy` の「Run workflow」で、いまの main をもう一度デプロイする
@@ -220,6 +225,7 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - origin はこの企業の GitHub.com のリポジトリ（<Organization>/<リポジトリ>）、
   upstream は collabor-jp/software_foundry
 - ファクトリーの EC2 のインスタンス ID は <i-…>、リージョンは <ap-northeast-1>
+- ALB のターゲットグループの ARN は <arn:aws:elasticloadbalancing:…>、ファクトリーの URL は <https://…/factory/>（EC2 から届かなければ入れない）
 
 進め方:
 - 最初に、git・aws CLI・gh CLI が使えるか、aws と gh がどのアカウントで認証されているかを確かめて報告する
@@ -243,7 +249,9 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 
 1. `infra/verify-up.sh` で検証用の環境を作る
 2. 「7.2.」を、弊社のリポジトリと検証用の環境の EC2 で行う
-3. main に push して、「Actions」の `deploy` が通り、検証用の環境の `.env` の `FACTORY_IMAGE` がそのコミットのイメージのダイジェストになり、ログインできることを見る（AC-200）
+3. main に push して、「Actions」の `deploy` が通り、検証用の環境の `.env` の `FACTORY_IMAGE` がそのコミットのイメージのダイジェストになり、`.env.prev` と `data/backup/pre-deploy-（日時）.db` ができ、ログインできることを見る（AC-200）。ターゲットグループの ARN はスタック `factory-verify` の出力 `TargetGroupArn`
+   - ターゲットグループから EC2 を外して（`aws elbv2 deregister-targets`）「Run workflow」を流し、`deploy` が失敗することを見てから、登録し直す（AC-204）
+   - main 以外のブランチで「Run workflow」を流して飛ばされること、docs だけを push して動かないことを見る（AC-205）
 4. 変数 `FACTORY_CODEBUILD_PROJECT` を消し（`gh variable delete FACTORY_CODEBUILD_PROJECT`）、もう一度 push して、`deploy` のジョブが飛ばされることを見る（AC-201）
 5. `aws cloudformation delete-stack --stack-name factory-deploy` で仕組みを消し、接続も消す（`aws codeconnections delete-connection --connection-arn …`）
 
@@ -252,7 +260,7 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - 検証用の環境: `infra/verify-up.sh` を流し直す
 - 社内の環境: 「7.3.」
 
-前の版に戻すときは、サーバーの `.env` のイメージの 4 行を前のダイジェストに戻して、「4.」の `compose.yaml` の取り出しと `sudo docker compose --profile pull pull && sudo docker compose up -d` を行う。社内の環境では、戻したコミットを main に push してもよい（そのコミットからイメージを作り直す）。
+前の版に戻すときは、サーバーの `.env` のイメージの 4 行を前のダイジェスト（社内の環境では、デプロイの前に残した `/opt/factory/.env.prev` の 4 行。B-143）に戻して、「4.」の `compose.yaml` の取り出しと `sudo docker compose --profile pull pull && sudo docker compose up -d` を行う。新しい版がデータベースの形を直した後なら、ファクトリーを止め、`data/backup/pre-deploy-（日時）.db` を `data/app.db` に置き換えてから起動する（その間に入った変更は失われる）。社内の環境では、戻したコミットを main に push してもよい（そのコミットからイメージを作り直す）。
 
 ## 9. バックアップと戻し方
 

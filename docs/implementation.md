@@ -178,6 +178,7 @@ software_foundry/
 - GitHub・S3・ECR は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリに代え、ECR には push しない
 - デプロイ（AC-124）は、テストでも本物の Docker で、ベースのイメージ（`node:22-bookworm-slim`）から作ったアプリのイメージを作り、コンテナを `127.0.0.1:{APP_PORT_BASE + プロジェクト ID}` で起動して確かめる。リバースプロキシを通した振り分けと、ファクトリーのクッキーを渡さないこと・ファクトリーを起動し直しても止まらないこと（AC-126）、ファクトリーを止めてもリバースプロキシのヘルスチェックが 200 を返すこと（AC-136。B-059）は `e2e/compose.spec.ts` で確かめる（B-039）
 - ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。dind の Docker のデータは、2 回目からのビルドを速くするために名前付きのボリューム（`factory-linux-docker`）に残すので、始める前に、前の回のコンテナとその匿名ボリューム（レジストリのもの）、使われていないボリューム、デプロイで作ったアプリのイメージ（`factory-apps`）・レジストリから取ったイメージ（ダイジェストで取るのでタグが残らない）・名前のないイメージを消し、ビルドキャッシュを 10 GB までに減らす（溜まって Docker のディスクが満杯になり、push が失敗したため。B-068）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-200）
+- 社内の環境へのデプロイの手順（AC-202・AC-203）は `e2e/deploy-remote.spec.ts` で、`infra/deploy-remote.sh` を一時のフォルダ（環境変数 `FACTORY_DIR`）と、`docker`・`curl` の偽物（呼ばれた引数を記録する）で流して確かめる（B-143。AWS と本物の Docker は使わない）
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
 受け入れ条件とテストの対応は、手で書かずに、テストの名前から作る（B-106）。
@@ -193,3 +194,6 @@ software_foundry/
 - AC-72 `npx tsc --noEmit` と `npm run build`（frontend・backend）
 - AC-200 手で確かめる（`infra/README.md` の「7.」。弊社の AWS に同じ仕組みを作り、弊社のリポジトリに一時的に変数を入れて push する）
 - AC-201 手で確かめる（変数のないリポジトリに push して、Actions のジョブが飛ばされることを見る）
+- AC-204 手で確かめる（`infra/README.md` の「7.5.」。ターゲットグループから EC2 を一時的に外してデプロイし、ジョブが失敗することを見る）
+- AC-205 手で確かめる（main 以外のブランチを「Run workflow」で流してジョブが飛ばされること、docs だけを push してジョブが動かないことを見る）
+- AC-206 手で確かめる（バックエンドに型の誤りを入れたブランチで `infra/build-images.sh` を流し、イメージができないことを見る）
