@@ -1,0 +1,128 @@
+AWSTemplateFormatVersion: '2010-09-09'
+# 社内の環境のデプロイの仕組み（B-141・infra/README.md の「7.」）
+# 利用企業の GitHub のリポジトリの main に push すると、.github/workflows/deploy.yml のジョブを、この CodeBuild のプロジェクトが
+# GitHub Actions のランナーとして受けて動かす。ジョブはイメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替える
+# AWS に外から入る口と、長く使えるアクセスキーは作らない（docs/security.md 7.4.）
+# 使い方（利用企業の PC。PowerShell でも同じ）:
+#   aws cloudformation deploy --stack-name factory-deploy --template-file infra/deploy-pipeline.yaml --capabilities CAPABILITY_NAMED_IAM
+#     --parameter-overrides ConnectionArn=… RepositoryUrl=https://github.com/（Organization）/（リポジトリ） InstanceId=i-…
+Description: factory deploy pipeline (CodeBuild-hosted GitHub Actions runner)
+
+Parameters:
+  ConnectionArn:
+    Type: String
+    Description: CodeConnections の GitHub への接続の ARN（AWS の画面で承認して「利用可能」にしたもの）
+  RepositoryUrl:
+    Type: String
+    Description: 利用企業の GitHub のリポジトリの URL（https://github.com/Organization/リポジトリ）
+    AllowedPattern: '^https://github\.com/[^/]+/[^/]+$'
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+    Description: ファクトリーの EC2 のインスタンス ID
+  ProjectName:
+    Type: String
+    Default: factory-deploy
+    Description: CodeBuild のプロジェクトの名前。GitHub の変数 FACTORY_CODEBUILD_PROJECT にも同じ値を入れる
+
+Resources:
+  # CodeBuild のサービスロール: ECR の 4 つのリポジトリへの push・その EC2 だけへの SSM・この接続・このプロジェクトのログだけ
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${ProjectName}-codebuild
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: codebuild.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { aws:SourceAccount: !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:DescribeImages
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/factory
+                  - !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/factory-sandbox
+                  - !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/factory-proxy
+                  - !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/factory-app-base
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
+              - Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - codeconnections:GetConnection
+                  - codeconnections:GetConnectionToken
+                  - codeconnections:UseConnection
+                  - codestar-connections:GetConnection
+                  - codestar-connections:GetConnectionToken
+                  - codestar-connections:UseConnection
+                Resource: !Ref ConnectionArn
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/codebuild/${ProjectName}*
+
+  Project:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Ref ProjectName
+      ServiceRole: !GetAtt Role.Arn
+      Source:
+        Type: GITHUB
+        Location: !Ref RepositoryUrl
+        Auth:
+          Type: CODECONNECTIONS
+          Resource: !Ref ConnectionArn
+      Artifacts: { Type: NO_ARTIFACTS }
+      Environment:
+        Type: LINUX_CONTAINER
+        # EC2 と同じ x86_64。画面のビルドと隔離のコンテナ（Playwright のブラウザ入り）のイメージを作るので 7GB のもの
+        ComputeType: BUILD_GENERAL1_MEDIUM
+        Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
+        # イメージを作るのに Docker のデーモンを使う
+        PrivilegedMode: true
+      TimeoutInMinutes: 60
+      # このリポジトリの Actions のジョブが待ちに入ったときだけ動く
+      Triggers:
+        Webhook: true
+        FilterGroups:
+          - - Type: EVENT
+              Pattern: WORKFLOW_JOB_QUEUED
+      LogsConfig:
+        CloudWatchLogs:
+          Status: ENABLED
+          GroupName: !Sub /aws/codebuild/${ProjectName}
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/codebuild/${ProjectName}
+      RetentionInDays: 30
+
+Outputs:
+  ProjectName:
+    Value: !Ref Project
+    Description: GitHub の変数 FACTORY_CODEBUILD_PROJECT に入れる

@@ -1,13 +1,13 @@
 # 環境の作り方
 
-ファクトリーは、企業ごとに 1 つの AWS の環境で動かす（質疑の記録 #5）。デプロイ先は次の 2 つで、ECR はアカウントごとに持つ（B-055）。
+ファクトリーは、企業ごとに 1 つの AWS の環境で動かす（質疑の記録 #5）。デプロイ先は次の 2 つで、ECR はアカウントごとに持ち、それぞれの企業の PC からデプロイする（B-055・B-141）。
 
 | デプロイ先 | 作る人 | 中身 |
 |---|---|---|
-| 検証用の環境 | 開発者（別のアカウント。`infra/verify-env.yaml` の CloudFormation で作り、使わないときは消す） | 社内の環境と同じ制約（internal の ALB をパス `/factory` で使う・プライベートのサブネット・外への通信を 80・443 番だけに絞る・SSM だけで入る）で、開発と動作確認に使う |
-| 社内の環境 | IT 部門（社内のアカウント） | 業務担当者が使う。検証用の環境で確かめたイメージだけを動かす |
+| 検証用の環境 | 弊社の開発者（弊社のアカウント。`infra/verify-env.yaml` の CloudFormation で作り、使わないときは消す） | 社内の環境と同じ制約（internal の ALB をパス `/factory` で使う・プライベートのサブネット・外への通信を 80・443 番だけに絞る・SSM だけで入る）で、開発と動作確認に使う。弊社の Mac から `infra/verify-up.sh` でデプロイする（「3.1.」） |
+| 社内の環境 | 利用企業の IT 部門（利用企業のアカウント。利用企業の PC からだけ届く） | 業務担当者が使う。利用企業の GitHub のリポジトリの main に push すると、利用企業の CodeBuild がソースからイメージを作ってデプロイする（「7.」） |
 
-イメージは、開発のパソコンで作って検証用の環境の ECR に置き、検証用の環境で確かめてから、開発者が同じダイジェストのまま社内の ECR に写す。サーバーは ECR から取って起動するだけで、npm・Docker Hub・mcr に届かなくてよい。
+イメージは、サーバーの外（検証用の環境は弊社の Mac、社内の環境は利用企業の CodeBuild）で作って、その環境の ECR に置く。サーバーは ECR から取って起動するだけで、npm・Docker Hub・mcr に届かなくてよい。
 
 > 社内の環境の外への通信の経路（VPC エンドポイント・NAT・プロキシ）は、IT 部門に確かめている（B-057）。下の手順は、ECR・S3・SSM・CloudWatch Logs には VPC エンドポイントで、GitHub・AI サービスの API・npm には 443 番で、Ubuntu のパッケージには 80 番で届く前提で書いている。
 
@@ -26,27 +26,14 @@
 
 EC2 の IAM ロールには、SSM で入る権限（`AmazonSSMManagedInstanceCore`）、上の S3・Secrets Manager を使う権限、CloudWatch Logs に書く権限、ECR の 5 つのリポジトリから取る権限（`ecr:GetAuthorizationToken`・`ecr:BatchGetImage`・`ecr:GetDownloadUrlForLayer`）だけを付ける。push の権限は `factory-apps` にだけ付ける（`ecr:BatchCheckLayerAvailability`・`ecr:InitiateLayerUpload`・`ecr:UploadLayerPart`・`ecr:CompleteLayerUpload`・`ecr:PutImage`。B-039）。SSH（22 番）は開けない。
 
-## 2. イメージを作る（開発のパソコン）
+## 2. イメージを作る
 
-Docker Desktop の `docker buildx` で、EC2 と同じ `linux/amd64` 向けに作り、検証用の環境の ECR に置く。`--provenance=false` で、1 つのイメージだけのマニフェストにする（写したときにダイジェストを変えないため）。
+`infra/build-images.sh` が、ファクトリー・隔離のコンテナ・リバースプロキシのイメージを `docker buildx` で EC2 と同じ `linux/amd64` 向けに作り、いまの AWS のアカウントの ECR に置き、公開中のアプリのベース（`node:22-bookworm-slim`）を写す（B-039）。`--provenance=false` で、1 つのイメージだけのマニフェストにする。最後に、サーバーの `.env` に書くイメージの行（`FACTORY_IMAGE=…/factory@sha256:…` など）を出す。
 
-```sh
-VERIFY=（検証用のアカウント ID）.dkr.ecr.ap-northeast-1.amazonaws.com
-TAG=$(git rev-parse --short HEAD)
-aws ecr get-login-password --profile （検証用のプロファイル） | docker login -u AWS --password-stdin $VERIFY
-docker buildx build --platform linux/amd64 --provenance=false -f infra/factory.Dockerfile -t $VERIFY/factory:$TAG --push .
-docker buildx build --platform linux/amd64 --provenance=false -f infra/sandbox.Dockerfile -t $VERIFY/factory-sandbox:$TAG --push .
-docker buildx build --platform linux/amd64 --provenance=false -f infra/proxy.Dockerfile -t $VERIFY/factory-proxy:$TAG --push .
-docker buildx imagetools inspect $VERIFY/factory:$TAG           # Digest: の sha256:… を控える
-docker buildx imagetools inspect $VERIFY/factory-sandbox:$TAG
-docker buildx imagetools inspect $VERIFY/factory-proxy:$TAG
-# 公開中のアプリのベース（B-039）。作り直さず、公式のイメージをそのまま写す
-docker pull --platform linux/amd64 node:22-bookworm-slim
-docker tag node:22-bookworm-slim $VERIFY/factory-app-base:22-bookworm-slim
-docker push $VERIFY/factory-app-base:22-bookworm-slim                      # 出る digest: を控える
-```
+- 検証用の環境では、`infra/verify-up.sh` が使う（弊社の Mac。Docker Desktop が要る）
+- 社内の環境では、`.github/workflows/deploy.yml` が利用企業の CodeBuild の上で使う（「7.」）
 
-サーバーの `.env` には、タグではなく、控えたダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。
+サーバーの `.env` には、タグではなくダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。サーバーでの入れ替えは `infra/deploy-remote.sh`（`.env` のイメージの 4 行だけを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる）を、`infra/ssm-run.sh` が SSM で流す。
 
 ## 3. 検証用の環境を作る（開発者）
 
@@ -152,29 +139,90 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 - 確かめるとき: ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、プロジェクトの「プレビューを開く ↗」で作ったアプリの画面が出ること（AC-96）。リリースの段階で「デプロイする」を押し、「開く ↗」で `https://（社内のホスト名）/factory/apps/（公開する URL の名前）/` が出ること（AC-124。自動のテストは開発のパソコンで流す。`docs/implementation.md` の「テストの方針」）
 - 公開中のアプリは Compose の外のコンテナ（`factory-app-p番号`）で動き、`docker compose down` や、ファクトリーを新しい版にして起動し直しても止まらない（B-039）
 
-## 7. 社内の環境に出す（開発者）
+## 7. 社内の環境に出す（利用企業）
 
-検証用の環境で「6. 起動」の確かめ方が通ったイメージだけを、社内の ECR に写す。写すのは開発者で、社内のアカウントの ECR に push できる権限を IT 部門からもらっておく。`docker pull` したものをそのまま `docker push` すると、中身を作り直さないので、ダイジェストが変わらない（`docker buildx imagetools create` で写すと、index に包み直してダイジェストが変わるので使わない）。
+利用企業の AWS には利用企業の PC からしか届かないので、利用企業の GitHub のリポジトリへの push で、利用企業の AWS の中の CodeBuild がイメージを作ってデプロイする（B-141）。利用企業の PC（Windows）には Docker は要らない。
 
-```sh
-CORP=（社内のアカウント ID）.dkr.ecr.ap-northeast-1.amazonaws.com
-aws ecr get-login-password --profile （社内のプロファイル） | docker login -u AWS --password-stdin $CORP
-for NAME in factory factory-sandbox factory-proxy factory-app-base; do
-  DIGEST=（2. で控えた $NAME の sha256:…）
-  docker pull --platform linux/amd64 $VERIFY/$NAME@$DIGEST
-  docker tag $VERIFY/$NAME@$DIGEST $CORP/$NAME:$TAG
-  docker push $CORP/$NAME:$TAG                                  # 出る digest: が $DIGEST と同じか確かめる（AC-118）
-done
+```
+利用企業の PC：git fetch upstream → git merge upstream/main → git push origin main
+  → 利用企業の GitHub.com のリポジトリ（origin）
+  → .github/workflows/deploy.yml（実行は利用企業の CodeBuild。GitHub Actions のランナー）
+       ├ infra/build-images.sh：イメージを作って利用企業の ECR に置く
+       └ infra/ssm-run.sh：SSM で EC2 の infra/deploy-remote.sh を流し、ファクトリーを入れ替える
 ```
 
-社内のサーバーでは、`.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE`・`PROXY_IMAGE`・`APP_BASE_IMAGE` を社内の ECR の同じダイジェストに書き、「4. ファクトリーを置く」の `compose.yaml` の取り出しと「6. 起動」を行う。
+### 7.1. 用意するもの（最初の 1 回だけ）
+
+- 利用企業の PC: git・AWS CLI・GitHub CLI（`gh`）。どれも PowerShell から使う
+- 利用企業の GitHub.com の Organization のリポジトリ。弊社のリポジトリを clone して upstream にする
+
+```powershell
+git clone https://github.com/（利用企業の Organization）/（リポジトリ）.git
+cd （リポジトリ）
+git remote add upstream https://github.com/collabor-jp/software_foundry.git
+```
+
+- 「1. 用意するもの」の環境（EC2・ECR の 5 つのリポジトリなど）ができていて、「4.」「5.」のとおり EC2 に Docker と `/opt/factory/.env`（イメージの 4 行は書かなくてよい）がある
+- CodeBuild から GitHub・npm・Docker Hub・ECR・SSM に届くこと（B-057）
+
+### 7.2. 仕組みを作る（最初の 1 回だけ。利用企業の PC）
+
+1. GitHub への接続を作る。出る ARN を控える
+
+   ```powershell
+   aws codeconnections create-connection --provider-type GitHub --connection-name factory-github --query ConnectionArn --output text
+   ```
+
+2. GitHub で、AWS Connector for GitHub（GitHub App）を利用企業の Organization に入れる。https://github.com/apps/aws-connector-for-github/installations/new を開き、入れる先に Organization（個人のアカウントではない）を選び、「Only select repositories」でこのリポジトリだけを選んで Install する（Organization のオーナーの操作）。Organization の「Settings」の「GitHub Apps」に出れば入っている
+3. AWS の画面（デベロッパー用ツールの「設定」の「接続」）で `factory-github` を開き、「保留中の接続を更新」で、「GitHub アプリ」の候補から 2. の Organization のインストールを選んで「接続」を押す。状態が「利用可能」になる。個人のアカウントのインストールを選ぶと、「利用可能」になっても 4. で `Failed to create webhook. Repository not found or permission denied` になる。そのときは接続を消して 1. から作り直す（接続は選んだインストールに紐づき、後から変えられない）
+4. CodeBuild のプロジェクトとサービスロールを作る（`infra/deploy-pipeline.yaml`）
+
+   ```powershell
+   aws cloudformation deploy --stack-name factory-deploy --template-file infra/deploy-pipeline.yaml --capabilities CAPABILITY_NAMED_IAM `
+     --parameter-overrides ConnectionArn=（1. の ARN） RepositoryUrl=https://github.com/（Organization）/（リポジトリ） InstanceId=（ファクトリーの EC2 のインスタンス ID）
+   ```
+
+5. GitHub のリポジトリの変数を入れる（秘密の値ではない）
+
+   ```powershell
+   gh variable set FACTORY_CODEBUILD_PROJECT --body factory-deploy
+   gh variable set FACTORY_INSTANCE_ID --body （ファクトリーの EC2 のインスタンス ID）
+   gh variable set FACTORY_AWS_REGION --body ap-northeast-1     # ap-northeast-1 なら入れなくてよい
+   ```
+
+- サービスロールの権限は、ECR の `factory`・`factory-sandbox`・`factory-proxy`・`factory-app-base` への push、その EC2 だけへの SSM の `AWS-RunShellScript`、この接続、このプロジェクトのログだけ（`docs/security.md` 7.4.）
+- `.github/workflows/` を書き換えると、このロールの権限を使えるので、リポジトリに書ける人をデプロイしてよい人に絞る
+- 変数 `FACTORY_CODEBUILD_PROJECT` のないリポジトリ（弊社のリポジトリ）では、push してもデプロイのジョブは飛ばされる（AC-201）
+
+### 7.3. 新しい版を出す（利用企業の PC）
+
+```powershell
+git fetch upstream
+git merge upstream/main
+git push origin main
+```
+
+- GitHub のリポジトリの「Actions」で `deploy` の進み具合と結果を見る（ジョブのログに EC2 での出力も出る）。CodeBuild のログは CloudWatch Logs の `/aws/codebuild/factory-deploy` にも 30 日残る
+- 終わったら、ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、「6. 起動」の確かめ方で確かめる（AC-200）
+- 押し直すときは、「Actions」の `deploy` の「Run workflow」で、いまの main をもう一度デプロイする
+- 最初の 1 回だけ、「6. 起動」の `create-admin` で管理者を作る
+
+### 7.4. 確かめ方（弊社）
+
+利用企業の環境は弊社から触れないので、弊社の AWS で同じ仕組みを作って確かめる（AC-200・AC-201）。
+
+1. `infra/verify-up.sh` で検証用の環境を作る
+2. 「7.2.」を、弊社のリポジトリと検証用の環境の EC2 で行う
+3. main に push して、「Actions」の `deploy` が通り、検証用の環境の `.env` の `FACTORY_IMAGE` がそのコミットのイメージのダイジェストになり、ログインできることを見る（AC-200）
+4. 変数 `FACTORY_CODEBUILD_PROJECT` を消し（`gh variable delete FACTORY_CODEBUILD_PROJECT`）、もう一度 push して、`deploy` のジョブが飛ばされることを見る（AC-201）
+5. `aws cloudformation delete-stack --stack-name factory-deploy` で仕組みを消し、接続も消す（`aws codeconnections delete-connection --connection-arn …`）
 
 ## 8. 新しい版にする
 
-1. 「2. イメージを作る」で検証用の環境の ECR に置き、検証用の環境の `.env` のダイジェストを書き換えて、`compose.yaml` を取り出し直し、`sudo docker compose --profile pull pull && sudo docker compose up -d` で確かめる
-2. 「7. 社内の環境に出す」で写し、社内のサーバーで同じように書き換えて起動する
+- 検証用の環境: `infra/verify-up.sh` を流し直す
+- 社内の環境: 「7.3.」
 
-前の版に戻すときは、`.env` のダイジェストを前のものに戻して、同じように起動する。
+前の版に戻すときは、サーバーの `.env` のイメージの 4 行を前のダイジェストに戻して、「4.」の `compose.yaml` の取り出しと `sudo docker compose --profile pull pull && sudo docker compose up -d` を行う。社内の環境では、戻したコミットを main に push してもよい（そのコミットからイメージを作り直す）。
 
 ## 9. バックアップと戻し方
 
