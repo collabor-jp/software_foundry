@@ -387,8 +387,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p style="margin:0;font-weight:bold;color:#237B31">すべての質問に答えました（{{qTotal}} 問）。「次へ」で企画書の作成に進みます。</p>
 </sc-if>
 <sc-if value="{{ivPlanStage}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 12px">答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</p>
-<button onClick="{{makePlanDocs}}" disabled="{{ivDone}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;opacity:{{planDocsOpacity}}">プロトタイプ企画書の作成</button>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px 20px">
+<span>答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</span>
+<button onClick="{{makePlanDocs}}" disabled="{{ivDone}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap;opacity:{{planDocsOpacity}}">プロトタイプ企画書の作成</button>
+</div>
 <sc-if value="{{ivDone}}" hint-placeholder-val="{{ false }}"><p style="margin:12px 0 0;font-weight:bold;color:#237B31">企画書の初期版とインタビュー記録を作りました。</p></sc-if>
 </sc-if>
 <sc-if value="{{hasAnswers}}" hint-placeholder-val="{{ false }}">
@@ -427,15 +429,24 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <sc-if value="{{protoSub1}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{protoNotMade}}" hint-placeholder-val="{{ true }}">
-<p style="margin:0">デザインシステム: <b>{{dsAppliedLabel}}</b></p>
-<p style="margin:8px 0 0;font-size:13px;color:#464D53">「プロトタイプの作成」を押すと、AI が企画書からプロトタイプを作ります。</p>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px 20px">
+<div><p style="margin:0">デザインシステム: <b>{{dsAppliedLabel}}</b></p>
+<p style="margin:4px 0 0;font-size:13px;color:#464D53">「プロトタイプの作成」を押すと、AI が企画書からプロトタイプを作ります。</p></div>
+<button onClick="{{protoCreate}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プロトタイプの作成</button>
+</div>
 </sc-if>
 <sc-if value="{{protoMade}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 12px">プロトタイプの版 {{P.protoVer}} ができました。別のタブで開いて触ってみてください。</p>
-<button onClick="{{openProto}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プロトタイプを開く ↗</button>
+<p style="margin:0;font-weight:bold;color:#237B31">プロトタイプの版 {{P.protoVer}} ができました。「次へ」で動作確認に進みます。</p>
 </sc-if>
 </sc-if>
+<!-- B-131 段階「プロトタイプの動作確認」 -->
 <sc-if value="{{protoSub2}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px 20px">
+<span>プロトタイプの版 {{P.protoVer}} を別のタブで開いて、触って確かめてください。</span>
+<button onClick="{{openProto}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プロトタイプを開く ↗</button>
+</div>
+</sc-if>
+<sc-if value="{{protoSub3}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start">
 <textarea rows="5" value="{{P.fixDraft}}" onChange="{{setFixDraft}}" aria-label="直したいこと" placeholder="直したいこと（いくつまとめて書いてもかまいません）&#10;例: 期限を過ぎた貸し出しを、借りる人ごとにまとめて並べてほしい&#10;例: 貸し出す画面で、返却予定日を選べるようにしてほしい" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;line-height:1.6;resize:vertical;box-sizing:border-box"></textarea>
 <div style="display:flex;flex-direction:column;gap:8px">
@@ -769,23 +780,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{ivFinish}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button>
 </div>
 </sc-if></sc-if>
-<!-- B-131 3. は「デザインシステムの選択 → プロトタイプの作成 → プロトタイプの修正」 -->
+<!-- B-131 3. は「デザインシステムの選択 → プロトタイプの作成 → プロトタイプの動作確認 → プロトタイプの修正」 -->
 <sc-if value="{{s3}}" hint-placeholder-val="{{ false }}"><sc-if value="{{protoSub0}}" hint-placeholder-val="{{ false }}">
 <div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-<sc-if value="{{protoMade}}" hint-placeholder-val="{{ false }}"><button onClick="{{protoCancelDs}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← 変えずに戻る</button></sc-if>
 <button onClick="{{protoNext}}" disabled="{{protoNextDisabled}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">{{protoBtnLabel}}</button>
 </div>
 </sc-if></sc-if>
 <sc-if value="{{s3}}" hint-placeholder-val="{{ false }}"><sc-if value="{{protoSub1}}" hint-placeholder-val="{{ false }}">
 <div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-<sc-if value="{{protoNotMade}}" hint-placeholder-val="{{ true }}"><button onClick="{{protoPrev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← デザインシステムを選び直す</button>
-<button onClick="{{protoCreate}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">プロトタイプの作成</button></sc-if>
-<sc-if value="{{protoMade}}" hint-placeholder-val="{{ false }}"><button onClick="{{protoToFix}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
+<sc-if value="{{protoNotMade}}" hint-placeholder-val="{{ true }}"><button onClick="{{protoPrev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← デザインシステムを選び直す</button></sc-if>
+<sc-if value="{{protoMade}}" hint-placeholder-val="{{ false }}"><button onClick="{{protoToCheck}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button></sc-if>
 </div>
 </sc-if></sc-if>
 <sc-if value="{{s3}}" hint-placeholder-val="{{ false }}"><sc-if value="{{protoSub2}}" hint-placeholder-val="{{ false }}">
 <div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-<button onClick="{{protoPrev}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← デザインシステムを選び直す</button>
+<button onClick="{{protoToFix}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">次へ</button>
 </div>
 </sc-if></sc-if>
 <sc-if value="{{s4}}" hint-placeholder-val="{{ false }}">
@@ -1115,7 +1124,7 @@ const STEPS = [
 const INTROS = [
   {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データを置きます。AI は、次のステップで、これを材料に足りない情報を聞きます。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入れます'],['アプリ原案・業務データ','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます'],['実行モード','手動で進めるか自動モードかを選びます（自動モードでは、続けて事前設定で密度を選びます）']], done:'「内容をチェックする ✓」が済み、実行モードを選んだら'},
   {summary:'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。', flow:[['密度を選ぶ','聞く質問の数を「最小」「標準」「しっかり」から選びます'],['質問を確かめて更新する','これから聞く質問の一覧を確かめます'],['質問に答える','選択肢か文で答えます。決められないことは「未決事項にする」にできます'],['企画書の作成','答えから、AI がプロトタイプ企画書とインタビュー記録を作ります']], done:'企画書を作ったら'},
-  {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['デザインシステムの選択','画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）'],['プロトタイプの作成','AI がプロトタイプを作ります。できたら開いて触ってみます'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作って「プロトタイプの修正」に進んだら（進む前に、いまの版を開いて確かめます）'},
+  {summary:'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。', flow:[['デザインシステムの選択','画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）'],['プロトタイプの作成','AI がプロトタイプを作ります'],['プロトタイプの動作確認','できたプロトタイプを別のタブで開いて触ってみます'],['プロトタイプの修正','直したいことを書いて、AI に直してもらいます']], done:'プロトタイプを作って「プロトタイプの修正」に進んだら（進む前に、いまの版を開いて確かめます）'},
   {summary:'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。5 つの内容を順に読み、業務に合わないところを直します。', flow:[['業務ルール','守る決まりを確かめます'],['機能要件','アプリでできることを確かめます'],['受け入れ条件','完成したと言える条件を確かめます'],['テスト項目','スモークテストで確かめることを確かめます'],['未決事項・【推測】','決めていないことと、AI が推測したことを確かめます']], done:'最後の「未決事項・【推測】」まで進んだら'},
   {summary:'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。', flow:[['実装計画','作る機能・作らないもの・未決事項の扱いを確かめます'],['アプリ作成','AI がアプリを作ります'],['動作確認・修正','プレビューを開いて動きを確かめ、直したいことを AI に直させます'],['レビュー','AI がコードとセキュリティを確かめ、指摘を直します'],['テスト','AI がテストを作って流し、通らないところを直します'],['リリース','デプロイして、公開した URL を開いて確かめてからリリースします']], done:'公開した URL を確かめてリリースしたら'},
   {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選びます'],['計画を承認する','AI が出す直し方の計画を確かめます'],['作って確かめる','AI が直したものを、プレビューで確かめます'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選べます'},
@@ -1184,13 +1193,13 @@ const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
 const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務データ','実行モード','事前設定'],
   ['密度を選ぶ','質問を確かめて更新する','質問に答える','企画書の作成'],
-  ['デザインシステムの選択','プロトタイプの作成','プロトタイプの修正'],
+  ['デザインシステムの選択','プロトタイプの作成','プロトタイプの動作確認','プロトタイプの修正'],
   DOCS.map(d => d.title),
   ['実装計画','アプリ作成','動作確認・修正','レビュー','テスト','リリース'],
   ['取り組む 1 件を選ぶ','計画を承認する','作って確かめる','レビュー','テスト','リリース']];
 const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。','アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。','実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。','2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。','これから聞く質問を確かめます。よければ「質問を開始する」を押します。','1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えたら「次へ」を押します。','「プロトタイプ企画書の作成」を押すと、AI が答えから企画書の初期版とインタビュー記録を作ります。できたら、次のステップへ進めます。'],
-  ['作るアプリのデザインシステムを選び、「次へ」を押します。','「プロトタイプの作成」を押すと、AI がプロトタイプを作ります。できたら「プロトタイプを開く ↗」で別のタブで触り、「次へ」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
+  ['作るアプリのデザインシステムを選び、「次へ」を押します。','「プロトタイプの作成」を押すと、AI がプロトタイプを作ります。できたら「次へ」を押します。','「プロトタイプを開く ↗」で別のタブで触って確かめ、「次へ」を押します。','プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < DOCS.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。')),
   ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','AI が初版を作っています。','「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','アプリの作成で作ったテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・リリース・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','アプリの作成で作ったテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','公開する URL を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
@@ -1231,16 +1240,16 @@ class Component extends DCLogic {
       aiTab:'anthropic', aiActive:'anthropic', aiCfg:{foundry:{status:'未確認', ok:false}, anthropic:{status:'接続できました（2026-12-15 10:00）', ok:true}},
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
-        mk({id:'p1', name:'備品管理アプリ', folder:'equipment_inventory', owner:'佐藤 美咲', started:'2026-12-15', cur:2, protoSub:2, hours:[0.3,1.4,null,null,null,null], hasData:true,
+        mk({id:'p1', name:'備品管理アプリ', folder:'equipment_inventory', owner:'佐藤 美咲', started:'2026-12-15', cur:2, protoSub:3, hours:[0.3,1.4,null,null,null,null], hasData:true,
           iv:'done', density:0, questions:QBANK.slice(0,3), qi:3, ds:2, dsApplied:2, protoVer:2, tests:t(), drafts:['備品管理アプリ_原案.docx'],
           answers:[{q:QBANK[0].q, a:'両方'},{q:QBANK[1].q, a:'10→100 のバックログ'},{q:QBANK[2].q, a:'カテゴリごとに決める'}],
           backlog:[{id:'B-001', text:'備品の写真を登録する'},{id:'B-002', text:'備品の廃棄'}],
           history:[{at:'12/15 10:02', step:0, text:'プロジェクトを始めた'},{at:'12/15 11:30', step:1, text:'企画書の初期版ができた'},{at:'12/16 14:10', step:2, text:'プロトタイプ 版 1 を作った（デザインシステム: デジタル庁 Design System）'},{at:'12/16 15:05', step:2, text:'プロトタイプを直した（版 2）: 期限を過ぎた貸し出しを、借りる人ごとにまとめて並べた・画面構成 17 一覧＋詳細'}]}),
         mk({id:'p2', name:'問い合わせ管理アプリ', folder:'inquiry_manager', owner:'佐藤 美咲', started:'2026-12-17', cur:1, hours:[0.2,null,null,null,null,null], tests:t(),
           drafts:['問い合わせ対応_手順書.pdf'], history:[{at:'12/17 09:12', step:0, text:'プロジェクトを始めた'}]}),
-        mk({id:'p3', name:'経費精算アプリ', folder:'expense_report', owner:'田中 健', started:'2026-12-08', cur:4, protoSub:2, protoVer:3, hours:[0.4,1.5,2.8,1.1,null,null], iv:'done', build:'done', stage:'review', buildLog:[{t:'12/12 16:40', text:'プレビューを起動しました'}], tests:t(),
+        mk({id:'p3', name:'経費精算アプリ', folder:'expense_report', owner:'田中 健', started:'2026-12-08', cur:4, protoSub:3, protoVer:3, hours:[0.4,1.5,2.8,1.1,null,null], iv:'done', build:'done', stage:'review', buildLog:[{t:'12/12 16:40', text:'プレビューを起動しました'}], tests:t(),
           history:[{at:'12/08 13:00', step:0, text:'プロジェクトを始めた'},{at:'12/12 16:40', step:4, text:'初版を作った'}]}),
-        mk({id:'p4', name:'勤怠集計アプリ', folder:'attendance_summary', owner:'佐藤 美咲', started:'2026-11-20', cur:5, protoSub:2, protoVer:4, hours:[0.3,1.0,2.2,1.3,3.1,0.8], iv:'done', build:'done', released:true, version:'v1.1.0', loop:true, tests:t(),
+        mk({id:'p4', name:'勤怠集計アプリ', folder:'attendance_summary', owner:'佐藤 美咲', started:'2026-11-20', cur:5, protoSub:3, protoVer:4, hours:[0.3,1.0,2.2,1.3,3.1,0.8], iv:'done', build:'done', released:true, version:'v1.1.0', loop:true, tests:t(),
           backlog:[{id:'B-003', text:'残業時間が上限に近い人を知らせる'},{id:'B-004', text:'月ごとの集計を Excel に書き出す'},{id:'B-005', text:'部署ごとに絞り込む'}],
           history:[{at:'11/20 09:30', step:0, text:'プロジェクトを始めた'},{at:'11/27 17:00', step:4, text:'v1.0.0 をリリースした'},{at:'12/10 11:20', step:5, text:'v1.1.0 をリリースした'}]})
       ]
@@ -1388,7 +1397,7 @@ class Component extends DCLogic {
     const blockMsg = [
       folderErr || nameErr ? '必須項目（プロジェクト名・アプリ名）を正しく入れると進めます' : '',
       P.iv !== 'done' ? 'まだ進めません: 企画書を作っていません' : '',
-      P.protoSub !== 2 ? 'まだ進めません: プロトタイプを作って「プロトタイプの修正」に進んでいません' : '',
+      P.protoSub !== 3 ? 'まだ進めません: プロトタイプを作って「プロトタイプの修正」に進んでいません' : '',
       P.docIdx === DOCS.length - 1 ? '' : 'まだ進めません: 最後の内容まで読んでいません',
       subActive < 6 ? 'まだ進めません: ' + BUILD_MSG[0][subActive] : '',
       subActive < 6 ? 'まだ進めません: ' + BUILD_MSG[1][subActive] : ''
@@ -1741,18 +1750,18 @@ class Component extends DCLogic {
         this.run('「' + STEPS[cur].name + '」の内容のチェック', ['入力した内容を確かめています'].concat(STEPS[cur].work),
           () => { this.upd(p => { p.checked = true; return this.addHist(p, STEPS[cur].name + 'の内容をチェックした'); }, {footErr:false}, true); });
       },
-      protoSub0: P.protoSub === 0, protoSub1: P.protoSub === 1, protoSub2: P.protoSub === 2,
+      protoSub0: P.protoSub === 0, protoSub1: P.protoSub === 1, protoSub2: P.protoSub === 2, protoSub3: P.protoSub === 3,
       protoMade: P.protoVer > 0, protoNotMade: P.protoVer === 0, dsAppliedLabel: DS[P.ds].name + '（' + DS[P.ds].by + '）',
       protoBtnLabel: P.protoVer > 0 ? 'このデザインシステムに変更する' : '次へ',
       protoNextDisabled: P.protoVer > 0 && P.ds === P.dsApplied,
-      protoCancelDs: () => this.upd(p => { p.ds = p.dsApplied; p.protoSub = 2; return p; }),
-      protoNext: () => P.protoVer > 0
+            protoNext: () => P.protoVer > 0
         ? this.run('デザインシステムの変更', ['直した内容はそのまま残します','デザインシステム「' + DS[P.ds].by + ' ' + DS[P.ds].name + '」を当て直しています','画面を作り直さずに見た目を変えています','同じ URL に反映しています'],
-            () => this.upd(p => { p.protoVer = p.protoVer + 1; p.dsApplied = p.ds; p.protoSub = 2; return this.addHist(p, 'デザインシステムを ' + DS[p.ds].by + ' ' + DS[p.ds].name + ' に変更した（版 ' + p.protoVer + '）'); }))
+            () => this.upd(p => { p.protoVer = p.protoVer + 1; p.dsApplied = p.ds; p.protoSub = 3; return this.addHist(p, 'デザインシステムを ' + DS[p.ds].by + ' ' + DS[p.ds].name + ' に変更した（版 ' + p.protoVer + '）'); }))
         : this.upd(p => { p.protoSub = 1; return p; }),
       protoCreate: () => this.run('プロトタイプの作成', ['企画書を読んでいます','デザインシステム「' + DS[P.ds].by + ' ' + DS[P.ds].name + '」を当てています','画面を作っています','同じ URL に反映しています'],
             () => this.upd(p => { p.protoVer = 1; p.dsApplied = p.ds; return this.addHist(p, 'プロトタイプ 版 1 を作った（デザインシステム: ' + DS[p.ds].by + ' ' + DS[p.ds].name + '）'); })),
-      protoToFix: () => this.upd(p => { p.protoSub = 2; return p; }),
+      protoToCheck: () => this.upd(p => { p.protoSub = 2; return p; }),
+      protoToFix: () => this.upd(p => { p.protoSub = 3; return p; }),
       protoPrev: () => this.upd(p => { p.protoSub = 0; return p; }),
       toggleImpChecked: () => { if (!P.impPvOpened) return; this.upd(p => { p.impChecked = !p.impChecked; if (!p.impChecked) p.dest = -1; return p; }); },
       destLocked: !P.impChecked, impChkLocked: !P.impPvOpened,

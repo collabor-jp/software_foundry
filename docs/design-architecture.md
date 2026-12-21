@@ -270,9 +270,9 @@ sequenceDiagram
 | 89 | `POST /api/projects/:id/interview/planning-docs` | 段階「企画書の作成」で、企画書の初期版とインタビュー記録を作る。作り終えると作業場所に `.factory/planning-docs.json` を書き、これがあるときだけ 2. を終えられる（BR-06。履歴から戻すと、作業場所と一緒に戻る。作った後は 422。B-129） | — | 202 `JobRef` | 403・409・422 |
 | 90 | `PUT /api/projects/:id/design-system` | 段階「デザインシステムの選択」で選んだものを保存して、段階「プロトタイプの作成」に進む。`designSystem: null` なら、プロトタイプを作る前だけ、段階「デザインシステムの選択」に戻る（B-131） | `DesignSystemInput`（`designSystem` は null でもよい） | 200 `ProjectView` | 400・403・422 |
 | 20 | `POST /api/projects/:id/prototype` | 段階「プロトタイプの作成」で、保存したデザインシステムでプロトタイプを作る（段階は変えない。B-131） | — | 202 `JobRef` | 403・409・422 |
-| 91 | `POST /api/projects/:id/prototype/next` | プロトタイプを作った後に、段階「プロトタイプの修正」に進む（B-131） | — | 200 `ProjectView` | 403・422 |
+| 91 | `POST /api/projects/:id/prototype/next` | プロトタイプを作った後に、次の段階（「プロトタイプの動作確認」→「プロトタイプの修正」）に進む（B-131） | — | 200 `ProjectView` | 403・422 |
 | 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
-| 22 | `POST /api/projects/:id/prototype/design-system` | デザインシステムを変える | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
+| 22 | `POST /api/projects/:id/prototype/design-system` | 段階「プロトタイプの修正」で、直した内容を残したままデザインシステムを変える（画面のボタンは 10→100 の「その他の修正」に置く。B-134） | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
 | 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ）。画面は、開けるようになるまで `HEAD` で確かめる（まだファイルがなければ 404。B-132）。CSP の `connect-src 'none'`・`form-action 'none'` を付け、AI が作った画面からファクトリーの API を呼ばせない（B-056） | — | 200 HTML | 401・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
