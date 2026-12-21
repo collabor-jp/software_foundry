@@ -12,7 +12,6 @@
 
 ## 機能の拡張
 
-- **B-141** 利用企業の GitHub の main への push で、利用企業の AWS にファクトリーを作ってデプロイする：利用企業の AWS には利用企業の Windows（Docker なし）からしか届かず、弊社の Mac からイメージを写す「7. 社内の環境に出す」（AC-118）が成り立たない。利用企業のリポジトリ（origin。弊社のリポジトリを upstream にして fetch・merge する）の main への push で、GitHub Actions のワークフローを利用企業の AWS の CodeBuild（Actions のランナー）で動かし、ソースからイメージを作って利用企業の ECR に置き、SSM で EC2 を入れ替える。最初の仕組みは Windows から `aws cloudformation deploy`・`gh variable set` で作る。弊社の側は `infra/verify-up.sh` のまま（2026-12-21 の利用者の依頼）（データの形の変更：なし） — 着手中
 - **B-142** clone した直後の backend の `npm install` が better-sqlite3 のビルドで失敗する：npm は `package-lock.json` から入れるとき `gypfile: false` を読まず、`node-gyp rebuild` を走らせる（Visual Studio・Xcode のない PC で失敗する。Mac でも `npm ci` で再現した）。better-sqlite3 13 は同梱の `prebuilds/` を使うのでビルドは要らない。`backend/.npmrc` に `ignore-scripts=true` を書いて直し（`infra/factory.Dockerfile` の `npm ci --ignore-scripts` と同じ）、CLAUDE.md の「環境準備」の「インストールのときにビルド済みのファイルを取得する」を直す（2026-12-21 に Windows で見つけた）（データの形の変更：なし） — 未着手
 - **B-084** 処理の名前をボタン・処理中のモーダルのタイトル・行でそろえる：5. の「テスト」で、ボタンは「選んだテストを始める（2 種）」なのに、モーダルのタイトルは「テスト」、行は「テストの作成」「テストの実行」でずれている。ほかの処理も同じ見方で確かめる（B-077 の確認で利用者が見つけた）（データの形の変更：なし） — 未着手
 - **B-083** B-082 の後に通らなくなった画面のテスト 4 件を直す：`e2e/ui.spec.ts` の AC-04・AC-05/AC-36・AC-107・AC-78 が、1. の段階「生成 AI の接続」をなくす前の段階の数と流れのままで通らない（AC-107 は説明の流れが 3 件なのに 4 件を期待、AC-04・AC-05 は「前へ」を押しすぎる。AC-78 は業務担当者のログインの後に一覧が出ない。B-077 で見つけた）（データの形の変更：なし） — 未着手

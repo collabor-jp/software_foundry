@@ -207,7 +207,37 @@ git push origin main
 - 押し直すときは、「Actions」の `deploy` の「Run workflow」で、いまの main をもう一度デプロイする
 - 最初の 1 回だけ、「6. 起動」の `create-admin` で管理者を作る
 
-### 7.4. 確かめ方（弊社）
+### 7.4. Claude Code で進めるとき（利用企業の PC）
+
+「7.1.」〜「7.3.」は、利用企業の PC の Claude Code に、次のプロンプトで頼める。`<…>` は利用企業の値に置き換える。弊社の変更をまだ取り込んでいなければ、「前提」の前に「`git fetch upstream` と `git merge upstream/main` で弊社の変更を取り込んでから始める。push は確認してから」の 1 行を足す。
+
+```
+infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.〜7.3. に従って、
+この企業の AWS にファクトリーをデプロイする仕組みを作り、最初のデプロイまで進めて。
+
+前提:
+- この PC は Windows で Docker はない。ファクトリーはこの PC では動かさないので、npm install はしない
+- origin はこの企業の GitHub.com のリポジトリ（<Organization>/<リポジトリ>）、
+  upstream は collabor-jp/software_foundry
+- ファクトリーの EC2 のインスタンス ID は <i-…>、リージョンは <ap-northeast-1>
+
+進め方:
+- 最初に、git・aws CLI・gh CLI が使えるか、aws と gh がどのアカウントで認証されているかを確かめて報告する
+- 7.1. の「用意するもの」（EC2・ECR の 4 つのリポジトリ・/opt/factory/.env）がそろっているかを確かめ、足りないものがあれば止まって報告する
+- AWS に何かを作る前、GitHub の変数を入れる前、git push の前に、それぞれ止まって確認を求める
+- AWS の画面での操作（GitHub App のインストールと接続の承認）は、手順を示して私の操作を待つ
+- エラーが出たら、全文を報告して止まる
+```
+
+つまずきやすいところ:
+
+- CodeBuild から npm・Docker Hub・GitHub への接続がタイムアウトする: 利用企業の AWS の外への経路が足りない。IT 部門に確かめる（B-057）
+- GitHub App を入れられない: 入れられるのは利用企業の GitHub の Organization のオーナーだけ。オーナーに頼む
+- `.env` のイメージの 4 行以外（`GITHUB_ORG`・`RELEASE_BUCKET` など）は、IT 部門が「5. 環境変数」のとおり先に書いておく
+
+2 回目からは、「7.3.」のとおり `git fetch upstream`・`git merge upstream/main`・`git push origin main` だけで出る。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push して。push の前に取り込む変更の一覧を見せて確認を求めて」でよい。
+
+### 7.5. 確かめ方（弊社）
 
 利用企業の環境は弊社から触れないので、弊社の AWS で同じ仕組みを作って確かめる（AC-200・AC-201）。
 
