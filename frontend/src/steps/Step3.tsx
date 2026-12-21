@@ -12,21 +12,36 @@ export const SYSTEMS: { key: DesignSystem; name: string; by: string; url: string
 ];
 const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ステップ型', '分岐フロー', 'ガントチャート', 'スイムレーン', '2軸マトリクス', '折れ線グラフ', '横棒ランキング', '階層ツリー', '課題→対策型', 'ダッシュボード', '検索＋テーブル', 'カンバン', 'ステップフォーム', '一覧＋詳細', 'カレンダー', '承認ワークフロー', 'ステータス表示'];
 
-// SC-05 3. プロトタイピング
+// SC-05 3. プロトタイピング（段階は デザインシステムの選択 → プロトタイプの作成 → プロトタイプの修正。B-131）
 export function Step3({ p, reload }: StepProps) {
-  const { run } = useApp();
+  const { run, fail } = useApp();
   const [ds, setDs] = useState<DesignSystem | null>(p.designSystem ?? SYSTEMS[0].key); // FR-41 最初は先頭を選んでおく（B-097）
-  const [choosing, setChoosing] = useState(p.protoVersion === 0);
+  const [choosing, setChoosing] = useState(false); // 段階「プロトタイプの修正」で、デザインシステムを選び直しているとき
   const [text, setText] = useState('');
   const [layouts, setLayouts] = useState<number[] | null>(null);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function make() {
+  async function call(fn: () => Promise<unknown>) {
+    setBusy(true);
+    try { await fn(); } catch (e) { fail(e); }
+    setBusy(false);
+    await reload();
+  }
+  // FR-41・FR-42 段階を移る（B-131）
+  const choose = (d: DesignSystem | null) => call(() => api.put(`/projects/${p.id}/design-system`, { designSystem: d }));
+  const toFix = () => call(() => api.post(`/projects/${p.id}/prototype/next`));
+  async function create() {
+    setBusy(true);
+    await run('プロトタイプの作成', () => api.post(`/projects/${p.id}/prototype`));
+    setBusy(false);
+    await reload();
+  }
+  // FR-46 直した内容を残したまま、デザインシステムだけを変える
+  async function change() {
     if (!ds) return;
     setBusy(true);
-    const changing = p.protoVersion > 0;
-    const r = await run('プロトタイプの作成', () => api.post(`/projects/${p.id}/prototype${changing ? '/design-system' : ''}`, { designSystem: ds }));
+    const r = await run('プロトタイプの作成', () => api.post(`/projects/${p.id}/prototype/design-system`, { designSystem: ds }));
     setBusy(false);
     if (r) setChoosing(false);
     await reload();
@@ -43,7 +58,27 @@ export function Step3({ p, reload }: StepProps) {
     await reload();
   }
 
-  if (choosing) {
+  if (p.stage === 1) {
+    const sys = SYSTEMS.find((x) => x.key === p.designSystem);
+    return p.protoVersion === 0 ? (
+      <div data-testid="proto-create">
+        <p className="mt-0">デザインシステム: <b>{sys ? `${sys.name}（${sys.by}）` : '—'}</b></p>
+        <p className="mb-0 text-[13px] text-sub">「プロトタイプの作成」を押すと、AI が企画書からプロトタイプを作ります。</p>
+        <Foot left={<Button variant="gray" disabled={busy} onClick={() => choose(null)}>← デザインシステムを選び直す</Button>}>
+          <Button ai disabled={busy} onClick={create}>プロトタイプの作成</Button>
+        </Foot>
+      </div>
+    ) : (
+      <div data-testid="proto-create">
+        <p className="mt-0">プロトタイプの版 {p.protoVersion} ができました。別のタブで開いて触ってみてください。</p>
+        <PrototypeLink p={p} reload={reload} />
+        <Foot><Button disabled={busy} onClick={toFix}>次へ</Button></Foot>
+      </div>
+    );
+  }
+
+  if (p.stage === 0 || choosing) {
+    const first = p.stage === 0;
     return (
       <div>
         <h3 className="mb-3 mt-0 text-[15px]">作るアプリのデザインシステム<Req /></h3>
@@ -57,8 +92,10 @@ export function Step3({ p, reload }: StepProps) {
             </div>
           ))}
         </div>
-        <Foot left={p.protoVersion > 0 && <Button variant="gray" onClick={() => setChoosing(false)}>← 変えずに戻る</Button>}>
-          <Button ai disabled={!ds || busy || (p.protoVersion > 0 && ds === p.designSystem)} onClick={make}>{p.protoVersion > 0 ? 'デザインシステムを変える' : 'このデザインシステムでプロトタイプを作る'}</Button>
+        <Foot left={!first && <Button variant="gray" onClick={() => setChoosing(false)}>← 変えずに戻る</Button>}>
+          {first
+            ? <Button disabled={!ds || busy} onClick={() => choose(ds)}>次へ</Button>
+            : <Button ai disabled={!ds || busy || ds === p.designSystem} onClick={change}>デザインシステムを変える</Button>}
         </Foot>
       </div>
     );

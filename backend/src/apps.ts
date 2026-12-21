@@ -103,7 +103,7 @@ async function swap(p: Published, image: string): Promise<void> {
   try {
     if (before) docker(runArgs(p, before));
   } catch (e) { logError(`前の版に戻せませんでした project=${p.id}`, e); }
-  throw new Error('作ったアプリが起動しませんでした（ログは管理画面のコンソールにあります）');
+  throw new Error('作ったアプリが起動しませんでした（ログはシステム管理のコンソールにあります）');
 }
 
 // 応答したら null、止まったか応答しなければコンテナのログの最後

@@ -6,14 +6,14 @@ import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 初期設定・情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
-// SC-13・SC-16 管理画面（タブは 利用状況・コンソール の順。B-028）
+// SC-13・SC-16 システム管理（タブは 利用状況・コンソール の順。B-028）
 export function Admin({ tab }: { tab: string }) {
   const { navigate } = useApp();
   const t = tab === 'console' ? 'console' : 'usage';
   return (
     <section>
-      <h1 className="mb-3 mt-0 text-[24px]">管理画面</h1>
-      <Tabs label="管理画面" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'usage', label: '利用状況' }, { key: 'console', label: 'コンソール' }]} />
+      <h1 className="mb-3 mt-0 text-[24px]">システム管理</h1>
+      <Tabs label="システム管理" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'usage', label: '利用状況' }, { key: 'console', label: 'コンソール' }]} />
       <div className="mt-4">{t === 'usage' ? <Usage /> : <Console />}</div>
     </section>
   );

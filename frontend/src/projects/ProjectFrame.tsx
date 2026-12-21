@@ -93,7 +93,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   else body = [<Step1 {...props} />, <Step2 {...props} />, <Step3 {...props} />, <Step4 {...props} />, <Step5 {...props} />, <Step6 {...props} />][p.step - 1];
 
   // 一番下のボタンの帯：ステップの画面が <Foot> で出す部品と、「次のステップへ進む →」（最後の段階だけ。B-085・B-125）
-  const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 2) || (p.step === 3 && p.stage === 1) || ((p.step === 5 || p.step === 6) && p.stage === 5);
+  const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 3) || (p.step === 3 && p.stage === 2) || ((p.step === 5 || p.step === 6) && p.stage === 5);
   const showAdvance = p.step !== 4 && lastStage;
   // FR-09 1. の段階「プロジェクト名・アプリ名」では、接続の注意を出さない（B-076・B-082）
   const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage === 0);
@@ -348,12 +348,58 @@ function IntroDialog({ intro, phase, ok, busy, onClose }: { intro: StepIntro; ph
   );
 }
 
+const PROTO_WAIT_MS = 60_000;
+const PROTO_NOT_OPENED = 'プロトタイプを開けませんでした。少し待ってから、もう一度「プロトタイプを開く ↗」を押してください'; // MSG-E53（画面で判断する）
+
+// FR-43 押したときに空のタブを開き（後から開くとポップアップとして止められるため）、開けるようになるまで処理中のモーダルで待つ（B-132）
 export function PrototypeLink({ p, reload }: StepProps) {
   const { fail } = useApp();
+  const [waiting, setWaiting] = useState<{ started: number; error: boolean } | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // StrictMode の付け直しでも true に戻す
   if (!p.prototypeUrl) return null;
+  const url = p.prototypeUrl;
+
+  async function open() {
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    const started = Date.now();
+    const ready = () => fetch(url, { method: 'HEAD', credentials: 'same-origin' }).then((r) => r.ok, () => false);
+    let shown = false;
+    while (!(await ready())) {
+      if (!alive.current) { tab?.close(); return; }
+      if (Date.now() - started >= PROTO_WAIT_MS) { tab?.close(); setWaiting({ started, error: true }); return; }
+      if (!shown) { shown = true; setWaiting({ started, error: false }); }
+      setNow(Date.now());
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    if (tab) tab.location.href = url;
+    else window.open(url, '_blank', 'noopener');
+    setWaiting(null);
+    if (!p.readOnly) api.post(`/projects/${p.id}/prototype/opened`).then(reload, fail);
+  }
+
+  const sec = waiting ? Math.floor((now - waiting.started) / 1000) : 0;
   return (
-    <a href={p.prototypeUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center justify-center rounded-full bg-selected px-4 font-bold text-green no-underline"
-      onClick={() => { if (!p.readOnly) api.post(`/projects/${p.id}/prototype/opened`).then(reload, fail); }}>プロトタイプを開く ↗</a>
+    <>
+      <button type="button" onClick={open} disabled={!!waiting && !waiting.error} className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full border-0 bg-selected px-4 font-bold text-green">プロトタイプを開く ↗</button>
+      {waiting && (
+        <Dialog title="プロトタイプを開く" actions={waiting.error ? <Button onClick={() => setWaiting(null)}>閉じる</Button> : undefined}>
+          <div className="flex flex-col items-center gap-3 py-2" data-testid="proto-waiting">
+            {waiting.error
+              ? <p className="m-0 font-bold text-error">{PROTO_NOT_OPENED}</p>
+              : (
+                <>
+                  <span aria-hidden="true" className="h-12 w-12 animate-spin rounded-full border-4 border-selected border-t-primary" />
+                  <span className="text-[14px] text-sub">経過 {Math.floor(sec / 60)} 分 {sec % 60} 秒</span>
+                  <span className="font-bold text-green">プロトタイプを準備しています</span>
+                </>
+              )}
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 

@@ -88,7 +88,8 @@ export interface ProjectNameInput { folder: string; appName: string; auto?: { mo
 export interface StageInput { next: 'review' | 'test' | 'release'; }
 export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
-export interface DesignSystemInput { designSystem: DesignSystem; }
+export interface DesignSystemInput { designSystem: DesignSystem | null; } // PUT /design-system は null で戻る（B-131）
+export interface RepoFile { path: string; size: number; } // プロジェクトのリポジトリ（作業場所の HEAD）のファイル（FR-124。B-130）
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
@@ -118,6 +119,6 @@ export interface ReleaseInput { version?: string; } // version: 6. だけ（BR-1
 // ===== 共通（エラーの本文） =====
 export interface ApiErrorBody { error: string; details?: string[]; field?: 'password'; } // field: 誤りを出す入力欄（BR-33 のパスワードの入れ直し。B-056）
 
-// ===== バックエンドの処理の記録（管理画面「コンソール」。FR-10） =====
+// ===== バックエンドの処理の記録（システム管理「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';
 export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; }

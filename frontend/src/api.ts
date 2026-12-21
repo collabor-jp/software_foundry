@@ -42,7 +42,17 @@ export const api = {
   patch: <T>(url: string, body?: unknown) => request<T>('PATCH', `${API}${url}`, body ?? {}),
   delete: <T>(url: string, body?: unknown) => request<T>('DELETE', `${API}${url}`, body),
   upload: <T>(url: string, form: FormData) => request<T>('POST', `${API}${url}`, form),
+  // ファイルの中身（B-130）。ダウンロードのリンクは href に apiUrl を使う
+  bytes: async (url: string): Promise<ArrayBuffer> => {
+    const res = await fetch(`${API}${url}`, { credentials: 'same-origin' }).catch(() => { throw new ApiError(0, '処理に失敗しました。（サーバーにつながりません）'); });
+    if (!res.ok) {
+      const b = (await res.json().catch(() => ({ error: '処理に失敗しました。' }))) as ApiErrorBody;
+      throw new ApiError(res.status, b.error, b.details ?? [], b.field);
+    }
+    return res.arrayBuffer();
+  },
 };
+export const apiUrl = (url: string) => `${API}${url}`;
 
 export const isJob = (x: unknown): x is JobRef => typeof x === 'object' && x !== null && 'jobId' in x;
 

@@ -1,6 +1,8 @@
+import path from 'node:path';
+import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import type { AiSettingView, ProjectView, UserCreated } from '../shared/types';
-import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target } from './helpers';
+import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
 async function confirmPassword(page: Page): Promise<void> {
@@ -204,7 +206,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await json(await api.post(`api/projects/${id}/advance`));
   await page.reload();
   await expect(intro).toContainText('2. 企画インタビューを始めます');
-  await expect(intro.locator('ol li')).toHaveCount(3);
+  await expect(intro.locator('ol li')).toHaveCount(4); // 企画書の作成を足した（B-129）
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
   // B-125 「説明を見る」は左のメニューの、いまのステップの行にだけある
@@ -218,7 +220,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toHaveCount(0);
 });
 
-test('AC-109 1. でチェックを済ませて「実行モード」に進むと 1 か所から紙吹雪が出て消え、再読み込みでは出ない。2. で最後の質問に答えると 2 か所から出る', async ({ page }) => {
+test('AC-109 1. でチェックを済ませて「実行モード」に進むと 1 か所から紙吹雪が出て消え、再読み込みでは出ない。2. で企画書を作ると 2 か所から出る', async ({ page }) => {
   const confetti = page.getByTestId('confetti');
   await openAt(page, 1);
   await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
@@ -241,12 +243,15 @@ test('AC-109 1. でチェックを済ませて「実行モード」に進むと 
     await q.getByRole('button').first().click();
     await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
   }
+  await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click(); // 段階「企画書の作成」へ（B-129）
+  await expect(confetti).toHaveCount(0);
+  await page.getByRole('button', { name: 'プロトタイプ企画書の作成' }).click();
   await modalGone(page);
   await expect(confetti).toHaveAttribute('data-spots', '2');
   await expect(advanceBtn(page)).toBeEnabled();
 });
 
-test.describe('ログインと管理画面', () => {
+test.describe('ログインとシステム管理', () => {
   test('AC-23 ログアウトの後に戻ると、ログインの画面になる', async ({ page }) => {
     await loginPage(page, 'sato');
     await page.getByRole('button', { name: /佐藤 美咲/ }).click();
@@ -505,8 +510,15 @@ test.describe('2. 企画インタビュー', () => {
       await q.getByRole('button').first().click();
       await next.click();
     }
+    // B-129 最後に答えても企画書は作らず、「次へ」で段階「企画書の作成」に進む
+    await expect(page.getByText('すべての質問に答えました（5 問）。')).toBeVisible();
+    await expect(advanceBtn(page)).toHaveCount(0);
+    await next.click();
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('企画書の作成');
+    await page.getByRole('button', { name: 'プロトタイプ企画書の作成' }).click();
     await modalGone(page);
     await expect(advanceBtn(page)).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'プロトタイプ企画書の作成' })).toBeDisabled();
     await page.goto('./');
     await page.goto(`projects/${id}`);
     await expect(page.getByRole('button', { name: /インタビュー記録（5 件）/ })).toHaveAttribute('aria-expanded', 'true');
@@ -595,28 +607,57 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
 });
 
 test.describe('3. プロトタイピング', () => {
-  test('AC-42・AC-43・AC-44 参照は別のタブ。最初から Human Interface Guidelines を選んでいて押せる。作ると Stepper が進み、履歴に版 1。開くと別のタブ', async ({ page, context }) => {
+  test('AC-42・AC-43・AC-44 参照は別のタブ。最初から Human Interface Guidelines を選んでいて「次へ」が押せる。作ると「開く」と「次へ」が出て、履歴に版 1。「次へ」で修正へ。開くと別のタブ', async ({ page, context }) => {
     const { id } = await openAt(page, 3);
-    const make = page.getByRole('button', { name: 'このデザインシステムでプロトタイプを作る' });
+    const bar = page.getByTestId('action-bar');
+    const current = page.getByTestId('stepper').locator('[aria-current=step]');
+    await expect(current).toContainText('デザインシステムの選択'); // B-131
     await expect(page.getByRole('radio', { name: /Human Interface Guidelines/ })).toBeChecked(); // FR-41 最初は先頭（B-097）
-    await expect(make).toBeEnabled();
     const ref = page.getByTestId('design-systems').getByRole('link', { name: '参照 ↗' }).first();
     await expect(ref).toHaveAttribute('target', '_blank');
     await expect(ref).toHaveAttribute('href', 'https://developer.apple.com/design/human-interface-guidelines');
-    await make.click();
+    await expect(bar.getByRole('button', { name: '次へ', exact: true })).toBeEnabled();
+    await bar.getByRole('button', { name: '次へ', exact: true }).click();
+    await expect(current).toContainText('プロトタイプの作成');
+    await expect(page.getByTestId('proto-create')).toContainText('Human Interface Guidelines（Apple）');
+    await bar.getByRole('button', { name: 'プロトタイプの作成' }).click();
     await modalGone(page);
-    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロトタイプの修正');
-    const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: 'プロトタイプを開く ↗' }).click()]);
-    await tab.waitForLoadState();
-    expect(tab.url()).toContain(`/preview/${id}/prototype/`);
+    await expect(current).toContainText('プロトタイプの作成');
+    const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
+    await expect.poll(() => tab.url()).toContain(`/preview/${id}/prototype/`);
     await expect(tab.locator('h1')).toHaveText('備品管理アプリ');
+    await tab.close();
+    await bar.getByRole('button', { name: '次へ', exact: true }).click();
+    await expect(current).toContainText('プロトタイプの修正');
     await openHistory(page);
     await expect(page.getByTestId('history').locator('tbody tr').first()).toContainText('プロトタイプの版 1');
   });
 
+  test('AC-189 プロトタイプのファイルがまだないときに「プロトタイプを開く ↗」を押すと、処理中のモーダルで待ち、できると閉じて別のタブに出る', async ({ page, context }) => {
+    const { api, id } = await openAt(page, 3);
+    await makePrototype(api, id);
+    const file = path.join(TEST_DIR, 'workspaces', `p${id}`, 'docs/プロトタイプ_画面イメージ/index.html');
+    const html = fs.readFileSync(file, 'utf8');
+    fs.rmSync(file);
+    try {
+      await page.reload();
+      const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
+      const waiting = page.getByRole('dialog', { name: 'プロトタイプを開く' });
+      await expect(waiting).toContainText('プロトタイプを準備しています');
+      await expect(waiting).toContainText(/経過 0 分 \d+ 秒/);
+      fs.writeFileSync(file, html);
+      await expect(waiting).toHaveCount(0, { timeout: 10_000 });
+      await expect.poll(() => tab.url()).toContain(`/preview/${id}/prototype/`);
+      await expect(tab.locator('h1')).toHaveText('備品管理アプリ');
+      await expect.poll(async () => (await project(api, id)).previewOpened).toBe(true); // 開けたときに記録する（FR-47）
+    } finally {
+      if (!fs.existsSync(file)) fs.writeFileSync(file, html);
+    }
+  });
+
   test('AC-45・AC-46・AC-47 空なら押せない。直すと版が上がる。画面構成の候補。デザインシステムを変えても直した内容は残る', async ({ page }) => {
     const { api, id } = await openAt(page, 3);
-    await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+    await makePrototype(api, id);
     await page.reload();
     const fix = page.getByRole('button', { name: 'プロトタイプの修正' });
     await expect(fix).toBeDisabled();
@@ -654,7 +695,7 @@ test.describe('3. プロトタイピング', () => {
 
   test('AC-48 「もう少し直す」で 3. のまま、「確認」で 4.', async ({ page }) => {
     const { api, id } = await openAt(page, 3);
-    await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+    await makePrototype(api, id);
     await page.reload();
     await advanceBtn(page).click();
     await expect(page.getByRole('dialog', { name: 'プロトタイピングの終了確認' })).toBeVisible();
@@ -668,14 +709,15 @@ test.describe('3. プロトタイピング', () => {
 
 test('AC-104 確認のダイアログは、いまの版のプロトタイプを開いたかを示し、新しい版ではまた開くよう促す', async ({ page, context }) => {
   const { api, id } = await openAt(page, 3);
-  await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+  await makePrototype(api, id);
   await page.reload();
   const dialog = page.getByRole('dialog', { name: 'プロトタイピングの終了確認' });
   await advanceBtn(page).click();
   await expect(dialog.getByTestId('proto-not-opened')).toContainText('まだいまの版のプロトタイプを開いていません');
   await expect(dialog).not.toContainText('版の数');
   await expect(dialog).not.toContainText('直した回数');
-  const [tab] = await Promise.all([context.waitForEvent('page'), dialog.getByRole('link', { name: 'プロトタイプを開く ↗' }).click()]);
+  const [tab] = await Promise.all([context.waitForEvent('page'), dialog.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
+  await expect.poll(() => tab.url()).toContain(`/preview/${id}/prototype/`);
   await tab.close();
   await expect(dialog.getByTestId('proto-opened')).toHaveText('いまの版のプロトタイプを開いて確かめました。'); // ✓ を付けず、黒字の本文で示す（B-072）
   await expect(dialog.getByTestId('proto-opened')).toHaveCSS('color', 'rgb(8, 18, 26)');
@@ -1287,13 +1329,13 @@ test('AC-89・AC-97 処理が終わっても失敗しても、「OK」を押す�
   await expect(page.getByTestId('mini-stepper')).toContainText('作る機能');
 });
 
-test('AC-85 一覧と管理画面でもパンくずリストに「› プロジェクト」が出て、管理画面で押すと一覧に戻る。メニューに「プロジェクト」はない', async ({ page }) => {
+test('AC-85 一覧とシステム管理でもパンくずリストに「› プロジェクト」が出て、システム管理で押すと一覧に戻る。メニューに「プロジェクト」はない', async ({ page }) => {
   await loginPage(page, 'yamamoto');
   const crumb = page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' });
   const menu = page.getByRole('navigation', { name: 'メニュー' });
   await expect(crumb).toHaveAttribute('aria-current', 'page');
   await expect(menu.getByRole('button', { name: 'プロジェクト', exact: true })).toHaveCount(0);
-  await menu.getByRole('button', { name: '管理画面' }).click();
+  await menu.getByRole('button', { name: 'システム管理' }).click();
   await expect(page).toHaveURL(/\/admin/);
   await expect(crumb).not.toHaveAttribute('aria-current', 'page');
   await crumb.click();
@@ -1306,7 +1348,7 @@ test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブ�
   const folder = (await (await page.request.get(`api/projects/${id}`)).json()).folder as string;
   await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/manage$`));
-  await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/, '処理の履歴', '公開中のアプリのログ']);
+  await expect(page.getByRole('tab')).toHaveText(['一般', /^履歴（\d+）$/, '処理の履歴', '公開中のアプリのログ', 'ファイル']); // B-130
   await expect(page.getByRole('tab', { name: '一般' })).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('manage').getByRole('button', { name: 'アーカイブ' }).click();
   const dialog = page.getByRole('dialog', { name: 'プロジェクトのアーカイブ' });
@@ -1380,6 +1422,19 @@ test('AC-111 プロトタイプを作った後、処理の履歴に題が出て�
   await expect(box.locator('div.pl-6').filter({ hasText: '読んでいます: docs/PRD.md' }).first()).toBeVisible();
   await row.click();
   await expect(box).toHaveCount(0);
+});
+
+test('AC-190 「ファイル」タブで、リポジトリのファイルの一覧が出て、押すと中身が出る', async ({ page }) => {
+  await openAt(page, 3);
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('button', { name: 'プロジェクトの管理' }).click();
+  await page.getByRole('tab', { name: 'ファイル' }).click();
+  const files = page.getByTestId('repo-files');
+  await expect(files.getByTestId('repo-file-body')).toHaveText('左の一覧からファイルを選んでください');
+  await files.getByRole('cell', { name: 'docs/プロトタイプ_インタビュー記録.md', exact: true }).click();
+  await expect(files.getByTestId('repo-file-body')).toContainText('# プロトタイプ_インタビュー記録');
+  await expect(files.getByRole('link', { name: 'すべてをダウンロード（zip）' })).toHaveAttribute('href', /\/repo\/archive$/);
+  await files.getByRole('cell', { name: 'data/業務データ/貸出記録.xlsx', exact: true }).click();
+  await expect(files.getByTestId('repo-file-body')).toHaveText('ここでは中身を表示できません。ダウンロードして開いてください');
 });
 
 test('AC-137 デプロイする前は「まだデプロイしていません」、デプロイした後は作ったアプリが起動したときの行が時刻とともに出る', async ({ page }) => {
@@ -1476,12 +1531,12 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
   }
 });
 
-test('AC-94 管理者にだけ「管理画面」（利用状況・コンソール）と「設定」（接続設定・利用者リスト）が出て、コンソールに処理が流れる（FR-10）', async ({ page, browser }) => {
+test('AC-94 管理者にだけ「システム管理」（利用状況・コンソール）と「設定」（接続設定・利用者リスト）が出て、コンソールに処理が流れる（FR-10）', async ({ page, browser }) => {
   await loginPage(page, 'yamamoto');
   const menu = page.getByRole('navigation', { name: 'メニュー' });
-  await menu.getByRole('button', { name: '管理画面' }).click();
+  await menu.getByRole('button', { name: 'システム管理' }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.getByRole('heading', { name: '管理画面', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'システム管理', exact: true })).toBeVisible();
   await expect(page.getByRole('tab')).toHaveText(['利用状況', 'コンソール']);
   await expect(page.getByRole('tab', { name: '利用状況' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('usage-table')).toBeVisible();
@@ -1494,14 +1549,14 @@ test('AC-94 管理者にだけ「管理画面」（利用状況・コンソー�
   await expect(page.getByTestId('ai-card-factory')).toBeVisible();
   await page.getByRole('tab', { name: '利用者リスト' }).click();
   await expect(page.getByTestId('users')).toBeVisible();
-  await menu.getByRole('button', { name: '管理画面' }).click();
+  await menu.getByRole('button', { name: 'システム管理' }).click();
   await page.getByRole('tab', { name: 'コンソール' }).click();
   await expect(page.getByTestId('console')).toContainText('GET /factory/api/admin/users → 200');
 
   const other = await browser.newPage();
   await loginPage(other, 'sato');
   const otherMenu = other.getByRole('navigation', { name: 'メニュー' });
-  await expect(otherMenu.getByRole('button', { name: '管理画面' })).toHaveCount(0);
+  await expect(otherMenu.getByRole('button', { name: 'システム管理' })).toHaveCount(0);
   await expect(otherMenu.getByRole('button', { name: '設定' })).toHaveCount(0);
   for (const url of ['admin', 'settings']) {
     await other.goto(url);

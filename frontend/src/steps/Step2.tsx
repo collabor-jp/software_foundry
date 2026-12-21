@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Density, InterviewView, QuestionView } from '../../../shared/types';
-import { api, isJob } from '../api';
+import { api } from '../api';
 import { Foot, Button, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { QaLog, QuestionCard, type Answer } from './Questions';
@@ -36,12 +36,22 @@ export function Step2({ p, reload }: StepProps) {
   }
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    const call = () => api.post(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a });
-    // 自動モードでは、最後の答えの後の処理は自動モードの処理中のモーダルで見せる（B-058）
-    const out = p.autoStatus === 'waiting' ? await call().catch((e: unknown) => { fail(e); return null; }) : await run('企画書の作成', call);
+    // 最後の答えでも企画書は作らない（段階「企画書の作成」で作る。B-129）。自動モードでは、答え終わると自動で続く（B-058）
+    const out = await api.post<InterviewView>(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }).catch((e: unknown) => { fail(e); return null; });
     setBusy(false);
-    if (out && !isJob(out) && 'questions' in (out as object) && (out as InterviewView).left === 0) setOpen(true);
-    if (out && 'status' in (out as object)) setOpen(true);
+    if (out?.left === 0) setOpen(true);
+    await after();
+  }
+  async function finish() {
+    setBusy(true);
+    try { await api.post(`/projects/${p.id}/interview/finish`); } catch (e) { fail(e); }
+    setBusy(false);
+    await after();
+  }
+  async function makeDocs() {
+    setBusy(true);
+    await run('企画書の作成', () => api.post(`/projects/${p.id}/interview/planning-docs`));
+    setBusy(false);
     await after();
   }
 
@@ -73,10 +83,26 @@ export function Step2({ p, reload }: StepProps) {
       </div>
     );
   }
+  if (p.stage === 2) {
+    return (
+      <div>
+        {iv.left > 0 ? <QuestionCard iv={iv} onAnswer={answer} disabled={busy || p.readOnly} /> : (
+          <>
+            <p className="mt-0 font-bold text-green">すべての質問に答えました（{iv.total} 問）。</p>
+            <Foot><Button disabled={busy} onClick={finish}>次へ</Button></Foot>
+          </>
+        )}
+        <QaLog iv={iv} open={open || iv.left === 0} onToggle={() => setOpen(!open)} />
+      </div>
+    );
+  }
+  // 段階「企画書の作成」（FR-35。B-129）。作ったかは canAdvance（バックエンド）で見る
   return (
-    <div>
-      {iv.left > 0 ? <QuestionCard iv={iv} onAnswer={answer} disabled={busy || p.readOnly} /> : <p className="font-bold text-green">すべての質問に答えました（{iv.total} 問）。</p>}
-      <QaLog iv={iv} open={open || iv.left === 0} onToggle={() => setOpen(!open)} />
+    <div data-testid="planning-docs">
+      <p className="mt-0">答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</p>
+      <Button ai disabled={busy || p.canAdvance} onClick={makeDocs}>プロトタイプ企画書の作成</Button>
+      {p.canAdvance && <p className="mb-0 mt-3 font-bold text-green">企画書の初期版とインタビュー記録を作りました。</p>}
+      <QaLog iv={iv} open={!open} onToggle={() => setOpen(!open)} />
     </div>
   );
 }

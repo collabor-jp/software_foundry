@@ -645,7 +645,7 @@ export interface ProjectNameInput { folder: string; appName: string; auto?: { mo
 export interface StageInput { next: 'review' | 'test' | 'release'; }
 export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
-export interface DesignSystemInput { designSystem: DesignSystem; }
+export interface DesignSystemInput { designSystem: DesignSystem | null; } // PUT /design-system は null で戻る（B-131）
 export interface FixInput { text: string; layout?: string; }
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }

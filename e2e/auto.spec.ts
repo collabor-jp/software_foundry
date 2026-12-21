@@ -192,12 +192,12 @@ test.describe('自動モード', () => {
     await answerAll(api, id, 'interview');
     const p = await untilAuto(api, id, 'stopped');
     expect(p.autoReason).toContain('AI の処理が途中で止まりました');
-    expect([p.step, p.stage, p.protoVersion]).toEqual([3, 0, 0]);
+    expect([p.step, p.stage, p.protoVersion]).toEqual([3, 1, 0]); // デザインシステムは選んで、プロトタイプの作成で止まる（B-131）
     await page.goto(`projects/${id}`);
     await expect(page.getByTestId('auto-notice')).toContainText('自動モードを止めました（AI の処理が途中で止まりました');
     await expect(page.getByTestId('auto-modal')).toHaveCount(0);
     await fake(api, { fail: null });
-    await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+    await done(api, await api.post(`api/projects/${id}/prototype`));
     expect((await project(api, id)).protoVersion).toBe(1);
   });
 });

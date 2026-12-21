@@ -36,7 +36,7 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
         <>
           <nav className="flex gap-1" aria-label="メニュー">
             {inProject && projectId && menu('プロジェクトの管理', `/projects/${projectId}/manage`, path.endsWith('/manage'))}
-            {me.role === 'admin' && menu('管理画面', '/admin', path.startsWith('/admin'))}
+            {me.role === 'admin' && menu('システム管理', '/admin', path.startsWith('/admin'))}
             {me.role === 'admin' && menu('設定', '/settings', path.startsWith('/settings'))}
           </nav>
           <div className="relative">

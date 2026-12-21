@@ -5,7 +5,7 @@ import { expect, request, test, type APIRequestContext } from '@playwright/test'
 import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
 import { cleanupTestDocker } from './cleanup';
-import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1 } from './helpers';
+import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1, makePrototype, makePlanningDocs } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -646,15 +646,16 @@ test('AC-17 3. から 2. の時点の履歴に戻すと 2. になり、戻した
 test('AC-18 AI の処理が動いているあいだに別の処理を始めると 409', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 3);
-  const first = await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } });
+  await json(await api.put(`api/projects/${id}/design-system`, { data: { designSystem: 'spindle' } }));
+  const first = await api.post(`api/projects/${id}/prototype`);
   expect(first.status()).toBe(202);
-  const second = await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'material' } });
+  const second = await api.post(`api/projects/${id}/prototype`);
   expect(second.status()).toBe(409);
   expect((await second.json()).error).toBe('AI が別の処理をしています。終わるまでお待ちください');
   await waitJob(api, first);
 });
 
-test('AC-19 業務担当者の管理画面と設定の API は 403。設定の応答に API キーの値は入らない', async () => {
+test('AC-19 業務担当者のシステム管理と設定の API は 403。設定の応答に API キーの値は入らない', async () => {
   const sato = await login('sato');
   for (const url of ['api/admin/usage', 'api/admin/console', 'api/admin/ai-settings', 'api/admin/users']) expect((await sato.get(url)).status()).toBe(403);
   expect((await sato.put('api/admin/ai-settings/anthropic', { data: { model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
@@ -776,7 +777,7 @@ test('AC-28 誤った API キーの接続の確かめは失敗し、設定は保
 test('AC-34 プロトタイプの修正で、履歴とリポジトリの記録が 1 件ずつ増える', async () => {
   const api = await login('sato');
   const id3 = await driveTo(api, 3);
-  await done(api, await api.post(`api/projects/${id3}/prototype`, { data: { designSystem: 'spindle' } }));
+  await makePrototype(api, id3);
   const p = await project(api, id3);
   const histBefore = (await json<HistoryView[]>(await api.get(`api/projects/${id3}/history`))).length;
   const commitsBefore = Number(git(remote(p.folder), ['rev-list', '--count', 'main']).trim());
@@ -816,14 +817,88 @@ test('AC-134 スターターキットがリポジトリに入り、AI の処理�
   expect(fs.existsSync(path.join(wsDir, '.claude/skills/create-prototype/SKILL.md'))).toBe(true);
 });
 
-test('AC-41 最後の質問に答えると、企画書とインタビュー記録ができ、答えがすべて入る', async () => {
+// 2. で密度「最小」を選び、すべての質問に答える（段階「質問に答える」のまま。B-129）
+async function answerInterview(api: APIRequestContext, id: number): Promise<InterviewView> {
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`api/projects/${id}/interview/start`));
+  let iv = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
+  for (const q of iv.questions) iv = await json<InterviewView>(await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } }));
+  return iv;
+}
+
+test('AC-41 最後の質問に答えても企画書は作られず、段階「企画書の作成」で作ると、企画書とインタビュー記録ができ、答えがすべて入る', async () => {
   const api = await login('sato');
-  const id = await driveTo(api, 3);
+  const id = await driveTo(api, 2);
   const p = await project(api, id);
-  const iv = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
+  const iv = await answerInterview(api, id);
+  expect(iv.left).toBe(0);
+  const wsDir = path.join(TEST_DIR, 'workspaces', `p${id}`);
+  expect(fs.existsSync(path.join(wsDir, 'docs/プロトタイプ_インタビュー記録.md'))).toBe(false);
+  expect((await project(api, id)).runningJobId).toBeNull();
+  await makePlanningDocs(api, id);
   const log = git(remote(p.folder), ['show', 'main:docs/プロトタイプ_インタビュー記録.md']);
   for (const q of iv.questions) expect(log).toContain(`| ${q.text} | ${q.answer} |`);
   expect(git(remote(p.folder), ['ls-tree', '-r', '--name-only', 'main'])).toContain(`docs/プロトタイプ_企画書（${p.appName}）.md`);
+});
+
+test('AC-187 答えていない質問があると企画書の作成に進めず、作る前は 2. を終えられない（BR-06）', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`api/projects/${id}/interview/start`));
+  const qs = (await json<InterviewView>(await api.get(`api/projects/${id}/interview`))).questions;
+  await json(await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: qs[0].id, choices: [qs[0].options[0]], free: '' } }));
+  expect((await api.post(`api/projects/${id}/interview/finish`)).status()).toBe(422);
+  expect((await api.post(`api/projects/${id}/interview/planning-docs`)).status()).toBe(422);
+  for (const q of qs.slice(1)) await json(await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } }));
+  expect((await project(api, id)).canAdvance).toBe(false);
+  expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
+  const v = await json<ProjectView>(await api.post(`api/projects/${id}/interview/finish`));
+  expect([v.stage, v.stageNames[3], v.canAdvance]).toEqual([3, '企画書の作成', false]);
+  expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
+  await done(api, await api.post(`api/projects/${id}/interview/planning-docs`));
+  expect((await project(api, id)).canAdvance).toBe(true);
+  expect((await api.post(`api/projects/${id}/interview/planning-docs`)).status()).toBe(422); // 作った後はもう作らない
+  expect((await json<ProjectView>(await api.post(`api/projects/${id}/advance`))).step).toBe(3);
+});
+
+test('AC-188 デザインシステムを選ぶ前はプロトタイプを作れず、作る前は「プロトタイプの修正」に進めない', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 3);
+  expect((await project(api, id)).stageNames).toEqual(['デザインシステムの選択', 'プロトタイプの作成', 'プロトタイプの修正']);
+  expect((await api.post(`api/projects/${id}/prototype`)).status()).toBe(422);
+  expect((await api.put(`api/projects/${id}/design-system`, { data: { designSystem: 'nothing' } })).status()).toBe(400);
+  const v = await json<ProjectView>(await api.put(`api/projects/${id}/design-system`, { data: { designSystem: 'material' } }));
+  expect([v.stage, v.designSystem]).toEqual([1, 'material']);
+  expect((await api.post(`api/projects/${id}/prototype/next`)).status()).toBe(422);
+  expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
+  await done(api, await api.post(`api/projects/${id}/prototype`));
+  const made = await project(api, id);
+  expect([made.stage, made.protoVersion, made.canAdvance]).toEqual([1, 1, false]);
+  expect((await api.put(`api/projects/${id}/design-system`, { data: { designSystem: null } })).status()).toBe(422); // 作った後は 3 段目で選び直す
+  expect((await json<ProjectView>(await api.post(`api/projects/${id}/prototype/next`))).canAdvance).toBe(true);
+});
+
+test('AC-190 リポジトリのファイルの一覧・中身・zip は作った人と管理者だけが読め、一覧にないパスは 404', async () => {
+  const sato = await login('sato');
+  const id = await driveTo(sato, 3);
+  const files = await json<{ path: string; size: number }[]>(await sato.get(`api/projects/${id}/repo/files`));
+  const rec = files.find((f) => f.path === 'docs/プロトタイプ_インタビュー記録.md');
+  expect(rec?.size).toBeGreaterThan(0);
+  const url = `api/projects/${id}/repo/file?path=${encodeURIComponent('docs/プロトタイプ_インタビュー記録.md')}`;
+  const body = await sato.get(url);
+  expect(body.status()).toBe(200);
+  expect(body.headers()['content-type']).toContain('application/octet-stream'); // AI が作った HTML をファクトリーのオリジンで開かせない
+  expect(await body.text()).toContain('# プロトタイプ_インタビュー記録');
+  expect((await sato.get(`${url}&download=1`)).headers()['content-disposition']).toContain('attachment');
+  const zip = await sato.get(`api/projects/${id}/repo/archive`);
+  expect(zip.status()).toBe(200);
+  expect((await zip.body()).subarray(0, 2).toString()).toBe('PK');
+  const admin = await login('yamamoto');
+  expect((await admin.get(url)).status()).toBe(200);
+  const tanaka = await login('tanaka');
+  for (const u of [`api/projects/${id}/repo/files`, url, `api/projects/${id}/repo/archive`]) expect((await tanaka.get(u)).status()).toBe(404);
+  for (const bad of ['../../app.db', 'docs/ない.md', '.git/config']) expect((await sato.get(`api/projects/${id}/repo/file?path=${encodeURIComponent(bad)}`)).status()).toBe(404);
 });
 
 test('AC-49 4. で要件定義書・設計書の 8 つと CLAUDE.md ができる。質問は 10 問まで', async () => {
@@ -878,7 +953,7 @@ test('AC-106 すべての質問に答える前は答え直せ、答えた後は 
   expect(again.questions[0].answer).toBe(qs[0].options[1]);
   expect(again.left).toBe(qs.length - 1);
   for (let i = 1; i < qs.length - 1; i++) await json(await send(i, [qs[i].options[0]]));
-  await done(api, await send(qs.length - 1, [qs[qs.length - 1].options[0]]));
+  await json(await send(qs.length - 1, [qs[qs.length - 1].options[0]]));
   expect((await send(0, [qs[0].options[0]])).status()).toBe(422);
   expect((await json<InterviewView>(await api.get(`api/projects/${id}/interview`))).questions[0].answer).toBe(qs[0].options[1]);
 });
@@ -887,7 +962,7 @@ test('AC-108 管理者には説明が自動で出ず、記録は 403。閉じた
   const api = await login('sato');
   const admin = await login('yamamoto');
   const id = await driveTo(api, 3); // 3. の説明は見せたことになっている
-  await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+  await makePrototype(api, id);
   const p = await json<ProjectView>(await api.post(`api/projects/${id}/advance`));
   expect(p.showIntro).toBe(true);
   expect(p.intro.title).toBe('4. 要件定義・設計を始めます');

@@ -2,7 +2,7 @@ import type {
   AiProvider, AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
-  ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
+  RepoFile, ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
 import { BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -26,15 +26,15 @@ export const STEP_NAMES = ['初期設定・情報入力', '企画インタビュ
 const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', 'テスト項目', '未決事項・【推測】']; // B-102 テスト項目を足した（前のプロジェクトは 4 つのまま）
 const specGuides = (titles: string[]) => titles.map((t, i) => `${t}を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。${i < titles.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`);
 // 1. の「事前設定」は自動モードのときだけ（B-076・B-097）
-const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える'], ['作るアプリのデザインシステム', 'プロトタイプの修正'], SPEC_TITLES,
+const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える', '企画書の作成'], ['デザインシステムの選択', 'プロトタイプの作成', 'プロトタイプの修正'], SPEC_TITLES, // B-129・B-131
   ['実装計画', 'アプリ作成', '動作確認・修正', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
 const TEST_GUIDE = 'アプリの作成で作ったテストケースを種類ごとのタブで確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。テストケースの表で行ごとの結果と対処を確かめ（タブ「トレーサビリティ」で要件とのつながりも見られます）、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
 const RELEASE_GUIDE = '公開する URL を確かめて「デプロイする」を押します。できたら「開く ↗」で公開した URL を開いて確かめ、✓ を付けて「次のステップへ進む →」でリリースします。';
 const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。', '実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。', '2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
-  ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えると、次のステップへ進めます。', 'すべての質問に答えました。企画書の初期版とインタビュー記録ができています。下のインタビュー記録で答えを見直せます。次のステップへ進めます。'],
-  ['作るアプリのデザインシステムを選び、「このデザインシステムでプロトタイプを作る」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
+  ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えたら「次へ」を押します。', '「プロトタイプ企画書の作成」を押すと、AI が答えから企画書の初期版とインタビュー記録を作ります。できたら、次のステップへ進めます。'],
+  ['作るアプリのデザインシステムを選び、「次へ」を押します。', '「プロトタイプの作成」を押すと、AI がプロトタイプを作ります。できたら「プロトタイプを開く ↗」で別のタブで触り、「次へ」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   specGuides(SPEC_TITLES),
   ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', 'AI が初版を作っています。', '「プレビューを開く ↗」で別のタブで開いて触ります。動きに問題があれば、直したいことを書いて「アプリの修正」を押します。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
@@ -46,11 +46,11 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
       { name: 'アプリ原案・業務データ', text: 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」で、入れた内容を確かめます' }, { name: '実行モード', text: '手動で進めるか自動モードかを選びます（自動モードでは、続けて事前設定で密度を選びます）' }],
     done: '「内容をチェックする ✓」が済み、実行モードを選んだら' },
   { summary: 'AI がアプリ原案と業務データを読んで、足りない情報を質問します。答えから、AI がプロトタイプ企画書を作ります。',
-    flow: [{ name: '密度を選ぶ', text: '聞く質問の数を「最小」「標準」「しっかり」から選びます' }, { name: '質問を確かめて更新する', text: 'これから聞く質問の一覧を確かめます' }, { name: '質問に答える', text: '選択肢か文で答えます。決められないことは「未決事項にする」にできます' }],
-    done: 'すべての質問に答えたら' },
+    flow: [{ name: '密度を選ぶ', text: '聞く質問の数を「最小」「標準」「しっかり」から選びます' }, { name: '質問を確かめて更新する', text: 'これから聞く質問の一覧を確かめます' }, { name: '質問に答える', text: '選択肢か文で答えます。決められないことは「未決事項にする」にできます' }, { name: '企画書の作成', text: '答えから、AI がプロトタイプ企画書とインタビュー記録を作ります' }],
+    done: '企画書を作ったら' },
   { summary: 'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。',
-    flow: [{ name: '作るアプリのデザインシステム', text: '画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）' }, { name: 'プロトタイプの修正', text: '直したいことを書いて、AI に直してもらいます' }],
-    done: 'プロトタイプを作ったら（進む前に、いまの版を開いて確かめます）' },
+    flow: [{ name: 'デザインシステムの選択', text: '画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）' }, { name: 'プロトタイプの作成', text: 'AI がプロトタイプを作ります。できたら開いて触ってみます' }, { name: 'プロトタイプの修正', text: '直したいことを書いて、AI に直してもらいます' }],
+    done: 'プロトタイプを作って「プロトタイプの修正」に進んだら（進む前に、いまの版を開いて確かめます）' },
   { summary: 'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。5 つの内容を順に読み、業務に合わないところを直します。',
     flow: [{ name: '業務ルール', text: '守る決まりを確かめます' }, { name: '機能要件', text: 'アプリでできることを確かめます' }, { name: '受け入れ条件', text: '完成したと言える条件を確かめます' }, { name: 'テスト項目', text: 'スモークテストで確かめることを確かめます' }, { name: '未決事項・【推測】', text: '決めていないことと、AI が推測したことを確かめます' }],
     done: '最後の「未決事項・【推測】」まで進んだら' },
@@ -194,8 +194,8 @@ function canAdvance(p: Project): boolean {
   switch (p.step) {
     // BR-05 最後の段階（手動: 実行モード、自動: 事前設定）で、チェックが済んでいるとき。事前設定は advance で確かめる（FR-113。B-076・B-082）
     case 1: return p.stage === lastStep1Stage(p) && p.checked && checkErrors(p).length === 0;
-    case 2: { const q = data.find<Question>('questions', { projectId: p.id, scene: 'interview' }); return q.length > 0 && q.every((x) => x.answer !== null); }
-    case 3: return p.protoVersion >= 1 && p.stage === 1;
+    case 2: return p.stage === 3 && planningDocsMade(p); // BR-06 段階「企画書の作成」で企画書を作った（B-129）
+    case 3: return p.protoVersion >= 1 && p.stage === 2; // BR-06 段階「プロトタイプの修正」に進んだ（B-131）
     case 4: { const n = data.count('review_items', { projectId: p.id, kind: 'specs' }); return n > 0 && p.stage === n - 1; } // BR-06 最後の内容まで進んだ（B-102 より前のプロジェクトは 4 つ、後は 5 つ）
     default: {
       const rel = currentRelease(p);
@@ -235,10 +235,9 @@ export function projectView(user: User, p: Project): ProjectView {
   // 4. の内容は、作った内容の名前で出す（B-102 より前のプロジェクトは「テスト項目」のない 4 つ）
   const specTitles = p.step === 4 ? data.find<ReviewItem>('review_items', { projectId: p.id, kind: 'specs' }, 'idx').map((x) => x.title) : [];
   const guides = specTitles.length ? specGuides(specTitles) : GUIDES[p.step - 1];
-  const guideIdx = p.step === 2 && p.stage === 2 && canAdvance(p) ? 3 : p.stage;
   return {
     ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: p.step === 1 ? STAGES[0].slice(0, lastStep1Stage(p) + 1) : specTitles.length ? specTitles : STAGES[p.step - 1],
-    readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[guideIdx] ?? guides[0] ?? '',
+    readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[p.stage] ?? guides[0] ?? '',
     previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `${BASE_PATH}/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publishUrl: publishUrlOf(p), refs: refsOf(p),
@@ -483,6 +482,22 @@ export function jobEvents(user: User, id: number, jobId: number): JobEvent[] {
   return data.find<JobEvent>('job_events', { jobId }, 'id');
 }
 
+// ===== プロジェクトのリポジトリのファイル（FR-124。B-130）。作った人と管理者だけ（BR-02） =====
+export function repoFileList(user: User, id: number): RepoFile[] {
+  getProject(user, id, false);
+  return ws.repoFiles(id);
+}
+export function repoFileContent(user: User, id: number, rel: unknown): { name: string; body: Buffer } {
+  getProject(user, id, false);
+  // 一覧にあるパスだけを受け付ける（作業場所の外やコミットしていないファイルは読ませない）
+  if (typeof rel !== 'string' || !ws.repoFiles(id).some((f) => f.path === rel)) throw notFound(MSG.E06);
+  return { name: rel.split('/').pop() as string, body: ws.repoFile(id, rel) };
+}
+export function repoArchive(user: User, id: number): { name: string; body: Buffer } {
+  const p = getProject(user, id, false);
+  return { name: `${p.folder || `project-${p.id}`}.zip`, body: ws.repoArchive(id) };
+}
+
 // ===== 公開中のアプリのログ（FR-112。B-060）。作った人と管理者だけ（BR-02） =====
 export function appLogView(user: User, id: number): AppLogView {
   getProject(user, id, false);
@@ -590,15 +605,38 @@ function saveAnswer(p: Project, scene: 'interview' | 'specs', questionId: number
   return data.find<Question>('questions', { projectId: p.id, scene }, 'no');
 }
 
-export function answer(user: User, id: number, questionId: number, ans: Partial<AnswerInput>): number | InterviewView {
+export function answer(user: User, id: number, questionId: number, ans: Partial<AnswerInput>): InterviewView {
   const p = own(user, id);
   at(p, 2, [2]);
-  const qs = saveAnswer(p, 'interview', questionId, ans);
-  if (qs.some((q) => q.answer === null)) return interviewOf(id, 'interview', p.density);
+  saveAnswer(p, 'interview', questionId, ans);
+  return interviewOf(id, 'interview', p.density);
+}
+
+// B-129 企画書を作ったことは作業場所に置く（履歴から戻すと、作業場所と一緒に戻る）
+const PLANNING_MARK = '.factory/planning-docs.json';
+export const planningDocsMade = (p: Project): boolean => ws.exists(p.id, PLANNING_MARK);
+
+// FR-35 すべての質問に答えたら、段階「企画書の作成」へ（B-129）
+export function finishInterview(user: User, id: number): ProjectView {
+  const p = own(user, id);
+  at(p, 2, [2]);
+  const qs = data.find<Question>('questions', { projectId: id, scene: 'interview' });
+  if (!qs.length || qs.some((q) => q.answer === null)) throw rule(MSG.E23, ['すべての質問に答えてください']);
+  patch(p, { stage: 3 });
+  return getProjectView(user, id);
+}
+
+// FR-35 段階「企画書の作成」で、企画書の初期版とインタビュー記録を作る（B-129）
+export function makePlanningDocs(user: User, id: number): number {
+  const p = own(user, id);
+  at(p, 2, [3]);
+  if (planningDocsMade(p)) throw rule(MSG.E23, ['企画書はもう作りました']);
+  const qs = data.find<Question>('questions', { projectId: id, scene: 'interview' }, 'no');
   return startJob({ projectId: id, kind: 'planningDocs', scale: scaleOf(p, 'planningDocs'), title: '企画書の作成',
     lines: [counted('インタビューの答えの読み取り'), ...planningFiles(p)],
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'planningDocs', answers: qs.map((q) => ({ q: q.text, a: q.answer ?? '' })) }, progress, 'インタビューの答えの読み取り');
+      ws.write(id, PLANNING_MARK, JSON.stringify({ at: nowIso() }));
       record(id, `企画インタビューに答えました（${qs.length} 問）。企画書の初期版とインタビュー記録を作りました`);
       return {};
     } });
@@ -616,7 +654,7 @@ function protoJob(p: Project, ds: DesignSystem, text: string, fix?: string, layo
     lines: [counted(read), fileLine('docs/プロトタイプ_画面イメージ/index.html', '画面イメージ'), ...planningFiles(p)],
     run: async (progress) => {
       await runAi(aiProject(p), { kind: 'prototype', designSystem: ds, version, fix, layout }, progress, read);
-      patch(p, { protoVersion: version, designSystem: ds, stage: 1, previewOpened: false }); // FR-47 新しい版は、まだ開いていない
+      patch(p, { protoVersion: version, designSystem: ds, previewOpened: false }); // FR-47 新しい版は、まだ開いていない。段階は変えない（B-131）
       record(p.id, `プロトタイプの版 ${version}（${text}）`);
       return {};
     } });
@@ -625,16 +663,38 @@ function checkDs(ds: string): DesignSystem {
   if (!(ds in DS_NAME)) throw bad(MSG.E10, ['デザインシステムを選んでください']);
   return ds as DesignSystem;
 }
-export function createPrototype(user: User, id: number, ds: string): number {
+// FR-41 段階「デザインシステムの選択」で選んだものを保存して、段階「プロトタイプの作成」へ。null なら、作る前だけ戻る（B-131）
+export function chooseDesignSystem(user: User, id: number, ds: string | null): ProjectView {
   const p = own(user, id);
-  at(p, 3, [0]);
-  if (p.protoVersion > 0) throw rule(MSG.E23);
-  const d = checkDs(ds);
-  return protoJob(p, d, DS_NAME[d]);
+  if (ds === null) {
+    at(p, 3, [1]);
+    if (p.protoVersion > 0) throw rule(MSG.E23, ['プロトタイプを作った後は、「プロトタイプの修正」で選び直してください']);
+    patch(p, { stage: 0 });
+  } else {
+    at(p, 3, [0]);
+    patch(p, { designSystem: checkDs(ds), stage: 1 });
+  }
+  return getProjectView(user, id);
+}
+// FR-42 段階「プロトタイプの作成」で、保存したデザインシステムで作る（B-131）
+export function createPrototype(user: User, id: number): number {
+  const p = own(user, id);
+  at(p, 3, [1]);
+  if (p.protoVersion > 0) throw rule(MSG.E23, ['プロトタイプはもう作りました']);
+  if (!p.designSystem) throw rule(MSG.E23, ['デザインシステムを選んでください']); // BR-29 決まった値で補わない
+  return protoJob(p, p.designSystem, DS_NAME[p.designSystem]);
+}
+// FR-42 プロトタイプを作った後に、段階「プロトタイプの修正」へ（B-131）
+export function toPrototypeFix(user: User, id: number): ProjectView {
+  const p = own(user, id);
+  at(p, 3, [1]);
+  if (p.protoVersion === 0) throw rule(MSG.E23, ['プロトタイプを作ってから進んでください']);
+  patch(p, { stage: 2 });
+  return getProjectView(user, id);
 }
 export function fixPrototype(user: User, id: number, text: string, layout?: string): number | FixNeedsLayout {
   const p = own(user, id);
-  at(p, 3, [1]);
+  at(p, 3, [2]);
   const t = (text ?? '').trim();
   if (!t) throw bad(MSG.E10, ['直したいことを入れてください']);
   if (t.length > 4000) throw bad(MSG.E10, ['4,000 文字までにしてください']);
@@ -665,7 +725,7 @@ export function openPrototype(user: User, id: number): ProjectView {
 
 export function changeDesignSystem(user: User, id: number, ds: string): number {
   const p = own(user, id);
-  at(p, 3);
+  at(p, 3, [2]);
   if (p.protoVersion === 0) throw rule(MSG.E23);
   const d = checkDs(ds);
   return protoJob(p, d, `デザインシステムを ${DS_NAME[d]} に変えました`, `デザインシステムを ${DS_NAME[d]} に変える（直した内容は残す）`);
@@ -1380,7 +1440,7 @@ export function nextImprovement(user: User, id: number, impId: number, next: str
   return getProjectView(user, id);
 }
 
-// ===== 管理画面（FR-03・FR-05〜FR-08） =====
+// ===== システム管理（FR-03・FR-05〜FR-08） =====
 export function usage(): UsageView {
   const projects = data.find<Project>('projects', {}, 'started_at DESC, id DESC');
   const totals = Array(6).fill(0) as number[];

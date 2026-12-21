@@ -102,6 +102,17 @@ api.delete('/projects/:id', h((u, req) => store.deleteProject(u, id(req), req.bo
 api.get('/projects/:id/jobs', h((u, req) => store.jobList(u, id(req))));
 api.get('/projects/:id/jobs/:jobId/events', h((u, req) => store.jobEvents(u, id(req), id(req, 'jobId'))));
 api.get('/projects/:id/app-logs', h((u, req) => store.appLogView(u, id(req))));
+// FR-124 リポジトリのファイル（B-130）。中身はいつも octet-stream で返し、AI が作った HTML をファクトリーのオリジンで開かせない（B-056）
+const sendFile = (res: Response, f: { name: string; body: Buffer }, attachment: boolean, type = 'application/octet-stream') => {
+  res.setHeader('Content-Type', type);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', 'sandbox');
+  res.setHeader('Content-Disposition', `${attachment ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+  res.send(f.body);
+};
+api.get('/projects/:id/repo/files', h((u, req) => store.repoFileList(u, id(req))));
+api.get('/projects/:id/repo/file', h((u, req, res) => { sendFile(res, store.repoFileContent(u, id(req), req.query.path), req.query.download === '1'); }));
+api.get('/projects/:id/repo/archive', h((u, req, res) => { sendFile(res, store.repoArchive(u, id(req)), true, 'application/zip'); }));
 api.get('/projects/:id/history', h((u, req) => store.historyList(u, id(req))));
 api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'), req.body?.password)));
 
@@ -110,9 +121,13 @@ api.get('/projects/:id/interview', h((u, req) => store.interview(u, id(req))));
 api.post('/projects/:id/interview/density', h((u, req) => store.setDensity(u, id(req), (req.body?.density ?? null) as Density | null)));
 api.post('/projects/:id/interview/start', h((u, req) => store.startInterview(u, id(req))));
 api.post('/projects/:id/interview/answers', h((u, req) => auto.answered(id(req), store.answer(u, id(req), Number(req.body?.questionId), req.body ?? {}))));
+api.post('/projects/:id/interview/finish', h((u, req) => store.finishInterview(u, id(req)))); // B-129
+api.post('/projects/:id/interview/planning-docs', h((u, req) => store.makePlanningDocs(u, id(req))));
 
 // ===== 3. プロトタイピング =====
-api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req), req.body?.designSystem)));
+api.put('/projects/:id/design-system', h((u, req) => store.chooseDesignSystem(u, id(req), req.body?.designSystem ?? null))); // B-131
+api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req))));
+api.post('/projects/:id/prototype/next', h((u, req) => store.toPrototypeFix(u, id(req))));
 api.post('/projects/:id/prototype/fixes', h((u, req) => store.fixPrototype(u, id(req), req.body?.text, req.body?.layout)));
 api.post('/projects/:id/prototype/opened', h((u, req) => store.openPrototype(u, id(req))));
 api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesignSystem(u, id(req), req.body?.designSystem)));
@@ -164,7 +179,7 @@ api.post('/projects/:id/improvements/:impId/approve', h((u, req) => store.approv
 api.put('/projects/:id/improvements/:impId/check', h((u, req) => store.checkImprovement(u, id(req), id(req, 'impId'), !!req.body?.checked)));
 api.post('/projects/:id/improvements/:impId/next', h((u, req) => store.nextImprovement(u, id(req), id(req, 'impId'), req.body?.next)));
 
-// ===== 管理画面（BR-20 管理者だけ） =====
+// ===== システム管理（BR-20 管理者だけ） =====
 api.get('/admin/usage', h(() => store.usage(), { admin: true }));
 api.get('/admin/console', h((_u, req) => consoleAfter(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
 api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));

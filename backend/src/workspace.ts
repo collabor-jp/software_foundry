@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Octokit } from '@octokit/rest';
-import type { BacklogItem } from '../../shared/types.js';
+import type { BacklogItem, RepoFile } from '../../shared/types.js';
 import { CONTAINER_PREFIX, GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, STARTER_KIT, WORKSPACES } from './config.js';
 import { getSecret } from './aws.js';
 import { nowIso } from './dates.js';
@@ -100,6 +100,28 @@ export function commit(projectId: number, message: string): string {
   git(projectId, ['add', '-A']);
   git(projectId, ['commit', '-q', '--allow-empty', '-m', message]);
   return git(projectId, ['rev-parse', '--short', 'HEAD']);
+}
+
+// ===== プロジェクトのリポジトリのファイル（FR-124。B-130）。作業場所の HEAD から読み、まだコミットしていない変更は出さない =====
+const REPO_MAX_BUFFER = 512 * 1024 * 1024;
+const gitBuffer = (projectId: number, args: string[]): Buffer =>
+  run('git', args, { cwd: dir(projectId), encoding: 'buffer', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: REPO_MAX_BUFFER });
+
+export function repoFiles(projectId: number): RepoFile[] {
+  // -z: 日本語のパスを引用符で囲ませない。行は「モード 種類 オブジェクト 大きさ<TAB>パス」
+  return gitBuffer(projectId, ['ls-tree', '-r', '-l', '-z', 'HEAD']).toString('utf8').split('\0').filter(Boolean).map((line) => {
+    const tab = line.indexOf('\t');
+    return { path: line.slice(tab + 1), size: Number(line.slice(0, tab).trim().split(/\s+/)[3]) || 0 };
+  }).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+// パスは一覧にあるものだけを受け付ける（呼ぶ側で確かめる）
+export function repoFile(projectId: number, rel: string): Buffer {
+  return gitBuffer(projectId, ['show', `HEAD:${rel}`]);
+}
+
+export function repoArchive(projectId: number): Buffer {
+  return gitBuffer(projectId, ['archive', '--format=zip', 'HEAD']);
 }
 
 export function head(projectId: number): string {

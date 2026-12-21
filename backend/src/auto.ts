@@ -47,9 +47,15 @@ function move(owner: User, id: number): Move {
     case 2:
       if (p.stage === 0) { store.setDensity(owner, id, a.density); return 'job'; }
       if (p.stage === 1) { store.startInterview(owner, id); return 'again'; }
-      return unanswered('interview') ? 'wait' : advance();
+      if (p.stage === 2) { if (unanswered('interview')) return 'wait'; store.finishInterview(owner, id); return 'again'; }
+      if (!store.planningDocsMade(p)) { store.makePlanningDocs(owner, id); return 'job'; } // B-129
+      return advance();
     case 3:
-      if (p.protoVersion === 0) { store.createPrototype(owner, id, DEFAULT_DESIGN_SYSTEM); return 'job'; } // FR-41 既定のデザインシステム（B-097）
+      if (p.stage === 0) { store.chooseDesignSystem(owner, id, DEFAULT_DESIGN_SYSTEM); return 'again'; } // FR-41 既定のデザインシステム（B-097・B-131）
+      if (p.stage === 1) {
+        if (p.protoVersion === 0) { store.createPrototype(owner, id); return 'job'; }
+        store.toPrototypeFix(owner, id); return 'again';
+      }
       return advance(); // FR-47 の確認のダイアログは出さない
     case 4:
       { const n = data.count('review_items', { projectId: id, kind: 'specs' }); if (n) { store.setSpecsPosition(owner, id, n - 1); return advance(); } } // 内容を最後まで進める（B-102 で 5 つ）
@@ -126,9 +132,15 @@ export function advance(user: User, id: number): ProjectView {
   return store.getProjectView(user, id);
 }
 
-// 2.・4. の最後の質問に答えて AI の処理が始まったら、また自動で進める
+// 2.・4. の最後の質問に答えたら、また自動で進める（4. は AI の処理が始まる。2. は答えただけなので、ここで次へ進める。B-129）
 export function answered<T>(id: number, out: T): T {
-  if (typeof out === 'number' && projectOf(id)?.autoStatus === 'waiting') setStatus(id, 'running');
+  const p = projectOf(id);
+  if (p?.autoStatus !== 'waiting') return out;
+  if (typeof out === 'number') setStatus(id, 'running');
+  else if (p.step === 2 && !data.find<Question>('questions', { projectId: id, scene: 'interview' }).some((q) => q.answer === null)) {
+    setStatus(id, 'running');
+    proceed(id);
+  }
   return out;
 }
 

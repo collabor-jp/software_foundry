@@ -54,6 +54,19 @@ export async function done(api: APIRequestContext, res: Awaited<ReturnType<APIRe
   return j;
 }
 
+// 2. ですべての質問に答えた後に、段階「企画書の作成」に進んで企画書を作る（B-129）
+export async function makePlanningDocs(api: APIRequestContext, id: number): Promise<void> {
+  await json(await api.post(`api/projects/${id}/interview/finish`));
+  await done(api, await api.post(`api/projects/${id}/interview/planning-docs`));
+}
+
+// 3. でデザインシステムを選び、プロトタイプを作って、段階「プロトタイプの修正」に進む（B-131）
+export async function makePrototype(api: APIRequestContext, id: number, designSystem = 'spindle'): Promise<void> {
+  await json(await api.put(`api/projects/${id}/design-system`, { data: { designSystem } }));
+  await done(api, await api.post(`api/projects/${id}/prototype`));
+  await json(await api.post(`api/projects/${id}/prototype/next`));
+}
+
 // 生成 AI の設定を保存し、続けて接続を確かめる（保存すると「未確認」に戻るため。BR-26）。use で使うプロバイダーにする（B-109）
 export async function saveAi(admin: APIRequestContext, provider: 'foundry' | 'anthropic', data: Record<string, string>, use = true): Promise<void> {
   await json(await admin.put(`api/admin/ai-settings/${provider}`, { data: { ...data, password: PASSWORD } })); // BR-33
@@ -117,13 +130,12 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
     const iv = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
     const q = iv.questions.find((x) => x.answer === null);
     if (!q) break;
-    const res = await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } });
-    if (res.status() === 202) await done(api, res);
-    else await json(res);
+    await json(await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } }));
   }
+  await makePlanningDocs(api, id);
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 3) return id;
-  await done(api, await api.post(`api/projects/${id}/prototype`, { data: { designSystem: 'spindle' } }));
+  await makePrototype(api, id);
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 4) return id;
   await done(api, await api.post(`api/projects/${id}/specs`));

@@ -82,7 +82,7 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
   improvePlan: '{"planFull":"計画の全文（Markdown）"}',
 };
 
-// 業務データとアプリ原案の中身も、そのまま渡す（BR-24。管理画面で設定した AI サービスにだけ送る）
+// 業務データとアプリ原案の中身も、そのまま渡す（BR-24。システム管理で設定した AI サービスにだけ送る）
 export async function buildPrompt(project: AiProject, task: AiTask): Promise<string> {
   const parts = [FACTORY_RULES, `# 指示\n${task.kind === 'review' && task.kinds ? REVIEW_SUMMARY : INSTRUCTIONS[task.kind]}${task.kind === 'review' && task.previous ? RE_REVIEW : ''}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
   for (const f of ws.list(project.id, 'docs/アプリ原案')) {
