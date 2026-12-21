@@ -252,7 +252,7 @@ sequenceDiagram
 | 73 | `PUT /api/projects/:id/stage/current` | 1. の「前へ」「次へ」で、いまの段階（0〜2。自動モードのときは 0〜3）を記録する。先へ進む条件（BR-05）を満たさなければ断る（B-072・B-076・B-082） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422（MSG-E52） |
 | 10 | `POST /api/projects/:id/check` | 内容をチェックする（1. の段階「アプリ原案・業務データ」でだけ。BR-05。B-076） | — | 202 `JobRef` | 403・422 |
 | 11 | `POST /api/projects/:id/advance` | 次のステップへ進む（5.・6. ではリリース） | — | 200 `ProjectView` | 403・422 |
-| 12 | `POST /api/projects/:id/stage` | 段階を進める（レビュー・テスト・リリースへ） | `StageInput` | 200 `ProjectView` | 403・422 |
+| 12 | `POST /api/projects/:id/stage` | 段階を進める（5. の修正（`fix`。B-135）・レビュー・テスト・リリースへ） | `StageInput` | 200 `ProjectView` | 403・422 |
 | 13 | `GET /api/jobs/:jobId` | AI の処理の進み具合 | — | 200 `JobView` | 404 |
 | 14 | `GET /api/projects/:id/history` | 履歴の一覧 | — | 200 `HistoryView[]` | 404 |
 | 15 | `POST /api/projects/:id/history/:historyId/restore` | この状態に戻す | `ReauthInput`（BR-33） | 200 `ProjectView` | 403・404・409・422（パスワード） |
@@ -285,7 +285,8 @@ sequenceDiagram
 | 30 | `POST /api/projects/:id/reviews/specs/:index/proposals/:proposalId/apply` | OK。反映する | — | 200 `ReviewItemView` | 403・404・422 |
 | 31 | `POST /api/projects/:id/reviews/plan/:index/fixes` | 計画の修正（実装計画） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 32 | `POST /api/projects/:id/plan` | 実装計画を立てる | — | 202 `JobRef` | 403・409・422 |
-| 33 | `POST /api/projects/:id/build` | この実装計画で作る | — | 202 `JobRef` | 403・409・422 |
+| 95 | `POST /api/projects/:id/plan/approve` | この実装計画で作る（承認して段階「アプリ作成」へ。B-135） | — | 200 `ProjectView` | 403・422 |
+| 33 | `POST /api/projects/:id/build` | 段階「アプリ作成」の「アプリの作成」（B-135） | — | 202 `JobRef` | 403・409・422 |
 | 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、開く URL（`/factory/preview/p{id}/`）を返す（B-056） | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
 | 60 | `GET /preview/p{id}/…`（すべてのメソッド） | 作ったアプリのプレビューへの中継（ログインと BR-02 を確かめ、ファクトリーのクッキーと危ない見出しを外す。B-056） | 作ったアプリのもの | 作ったアプリの応答 | 404・503（止まっている。「プレビューを開く ↗」で起動し直す） |
 | 74 | `GET /api/projects/:id/test-cases` | テストケースの一覧（作業場所の `docs/テストケース.json`。B-090） | — | 200 `TestCaseView[]` | 404 |
@@ -302,9 +303,11 @@ sequenceDiagram
 | 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。6. では `version`（`vX.Y.Z`。前にリリースした版より大きい番号。BR-16。B-093）を直せる。デプロイ先は選べない（B-108）。失敗したら前の版のまま。処理の結果に MSG-E50） | `{ version?: string }` | 202 `JobRef` | 400・403・409・422 |
 | 42 | `POST /api/projects/:id/releases/:releaseId/opened` | 公開した URL を開いたことを記録する（BR-15。B-039） | — | 200 `ReleaseView` | 403・404 |
 | 43 | `PUT /api/projects/:id/releases/:releaseId/check` | 確かめた・通らない受け入れ条件を確かめた | `ReleaseCheckInput` | 200 `ReleaseView` | 403・422 |
+| 97 | `PUT /api/projects/:id/release-checks` | レビューの状況を確かめた・テストの状況を確かめた（デプロイする前だけ。BR-42。B-138） | `ReleaseAckInput` | 200 `ProjectView` | 403・422 |
 | 44 | `GET /api/projects/:id/backlog` | バックログとリリース待ちの修正 | — | 200 `BacklogView` | 404 |
 | 45 | `POST /api/projects/:id/backlog` | バックログの追加 | `BacklogInput` | 201 `BacklogView` | 400・403・422 |
 | 46 | `POST /api/projects/:id/improvements` | これに取り組む（計画を立てる） | `ImprovementInput` | 202 `JobRef` | 403・404・409・422 |
+| 96 | `POST /api/projects/:id/improvements/design-system` | その他の修正でデザインシステムを選び直す（記録して、バックログに足し、その項目の計画を立てる。FR-46。B-134） | `DesignSystemInput` | 202 `JobRef` | 400・403・409・422 |
 | 47 | `PUT /api/projects/:id/improvements/:impId/plan` | 計画の全文を保存 | `FullTextInput` | 200 `ImprovementView` | 400・403・422 |
 | 48 | `POST /api/projects/:id/improvements/:impId/plan/fixes` | 計画の修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 49 | `POST /api/projects/:id/improvements/:impId/approve` | この計画で進める（作る） | — | 202 `JobRef` | 403・409・422 |
@@ -318,7 +321,7 @@ sequenceDiagram
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
-| 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10） | — | 200 `ConsoleLine[]` | 403 |
+| 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10）。行にプロジェクトの ID とアプリ名を付ける（B-139） | — | 200 `ConsoleLine[]` | 403 |
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
 
@@ -370,6 +373,7 @@ AI の処理の進み具合（成功）:
 ### バックエンドの処理の記録（FR-10）
 
 - `log.ts` が、ログのファイルへの書き出しと同時に、直近の 2,000 行をメモリに持ち、番号を振る（`ConsoleLine`）。バックエンドを再起動すると消える
+- 行のプロジェクト（B-139）: `/api/projects/:id/...` の API の処理と、そのプロジェクトの時間がかかる処理（`jobs`）の中で記録した行に、そのプロジェクトの ID を付ける。Node の `AsyncLocalStorage`（ライブラリを足さない）で、API と処理の中の非同期の呼び出しにもプロジェクトを引き継ぐ。ログのファイルの行には `[p番号]` を付ける
 - 記録する処理: 受けた API（`http`）、AI の処理の始まり・終わり・失敗と、AI が使った道具の名前と対象のファイル名（`ai`）、`git`・`docker` など実行したコマンドと終了コード（`cmd`）、誤りの文とスタックトレース（`error`）
 - AI の結果は、使う前に形を確かめる（`ai/normalize.ts`）。使えない項目は捨てて、その数を `ai` の行に出す。処理ごとに要る項目（下の表）が欠けているか空なら、既定の値で補わず、「AI の結果に（項目）がありませんでした」を理由に処理を失敗にする（MSG-E31。BR-29）。質問の `category` だけは、表示の分類なので補う
 

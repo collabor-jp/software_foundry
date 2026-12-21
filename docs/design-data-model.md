@@ -104,7 +104,7 @@ erDiagram
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
 | 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
-| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 実行モード・3 事前設定（B-082・B-097。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す） | 1 |
+| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 実行モード・3 事前設定（B-082・B-097。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す）。5. は 0 実装計画・1 アプリ作成・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース、6. は 0〜2 の後に 3 レビュー・4 テスト・5 リリース（B-135。B-135 より前の 5. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 1 より小さいとき）1 つ上げる） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
@@ -116,6 +116,8 @@ erDiagram
 | レビューの対象と範囲 | `reviewChoice` | JSON | 任意 | 6. で「レビューを始める」で選んだ `{ kinds, range }`。もう一度のレビューで同じものを使う。5. は空（BR-41。B-101） | {"kinds":["code"],"range":"release"} |
 | レビューを省いた | `reviewSkipped` | 真偽 | 必須 | 6. でレビューをスキップしたら 1。レビューの段階に入るとき・リリースしたとき・リリースをスキップしたときに 0 に戻す（BR-12。B-095） | 0 |
 | いまのテストの回 | `testRound` | 整数 | 必須 | 0 以上。`reviewRound` と同じ | 0 |
+| レビューの状況を確かめた | `reviewAck` | 真偽 | 必須 | リリースの段階で、デプロイする前に付ける（BR-42）。段階「リリース」に入るとき・リリースしたとき・リリースをスキップしたときに 0 に戻す。履歴の `snapshot` には入れない（B-138） | 0 |
+| テストの状況を確かめた | `testAck` | 真偽 | 必須 | `reviewAck` と同じ（BR-42。B-138） | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
 | 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに、ファクトリーが決めて入れ、その後は変えない（BR-34。B-097）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
 | 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、変わらない（BR-34）。`/factory/apps/{publicName}`（B-097 より前に、管理者が登録したパスでデプロイしたプロジェクトは、そのパスのまま）。末尾の `/` は付けない。空でなければ一意（BR-34）（B-039） | /factory/apps/kintai-shukei |
@@ -244,7 +246,7 @@ erDiagram
 |---|---|---|---|---|---|
 | 指摘 ID | `id` | 整数 | 必須 | 主キー | 1 |
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
-| 回 | `round` | 整数 | 必須 | レビュー・テストをするたびに 1 つ上げる | 1 |
+| 回 | `round` | 整数 | 必須 | レビュー・テストをするたびに 1 つ上げる。いまのレビュー（「レビューを始める」から後）の回は `reviewRound − reviewFixes` から `reviewRound` まで（レビューの表に、この回の指摘を番号ごとに 1 行で出す。B-133） | 1 |
 | 種類 | `kind` | 文字列 | 必須 | `review`・`test` | test |
 | 番号 | `code` | 文字列 | 必須 | SR-1・CR-2・ST-1、作ったアプリの受け入れ条件の番号（AC-NN）など | 作ったアプリの AC-NN |
 | 内容 | `text` | 文字列 | 必須 | — | 返却日が貸出日より前でも登録できてしまう |
@@ -367,6 +369,8 @@ CREATE TABLE projects (
   review_skipped INTEGER NOT NULL DEFAULT 0 CHECK (review_skipped IN (0, 1)),
   review_fixes INTEGER NOT NULL DEFAULT 0 CHECK (review_fixes >= 0),
   review_choice TEXT,
+  review_ack INTEGER NOT NULL DEFAULT 0 CHECK (review_ack IN (0, 1)),
+  test_ack INTEGER NOT NULL DEFAULT 0 CHECK (test_ack IN (0, 1)),
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   intro_seen TEXT NOT NULL DEFAULT '[]',
@@ -576,7 +580,7 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null;
-  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null; updatedAt: string; introSeen: Step[];
+  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null; reviewAck: boolean; testAck: boolean; updatedAt: string; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
 }
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
@@ -611,7 +615,8 @@ export interface ProjectView extends Project {
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
-  reviewPrevious: { total: number; fixed: number; left: number; skipped: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
+  reviewPrevious: { round: number; total: number; fixed: number; left: number; skipped: number; added: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果（round: いまのレビューの何回目か。added: 新しく見つかった指摘。B-133）。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
+  stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（5. と 6. で段階の番号が違うため。B-135）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
 export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02
@@ -626,7 +631,7 @@ export interface JobEvent { id: number; jobId: number; level: 'line' | 'activity
 export type JobSummary = Pick<Job, 'id' | 'kind' | 'title' | 'status' | 'error' | 'startedAt' | 'finishedAt'> & { hasEvents: boolean }; // 処理の履歴の 1 行（B-047）
 export interface PreviewView { url: string; }
 export interface AppLogView { deployed: boolean; lines: { at: string; text: string }[]; } // 公開中のアプリのログ（古い順。B-060）
-export interface FindingView extends Finding { editable: boolean; categoryName: string | null; }
+export interface FindingView extends Finding { editable: boolean; categoryName: string | null; firstRound: number; } // firstRound: いまのレビューで、その番号の指摘が初めて出た回（1 から。テストはいまの回 = 1。B-133）
 export interface BacklogItem { no: string; text: string; }
 export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
 export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }
@@ -642,7 +647,7 @@ export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 export interface LoginInput { loginId: string; password: string; }
 export interface PasswordInput { currentPassword: string; newPassword: string; }
 export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 実行モードと事前設定（B-058・B-097）
-export interface StageInput { next: 'review' | 'test' | 'release'; }
+export interface StageInput { next: 'fix' | 'review' | 'test' | 'release'; } // fix: 5. の段階「動作確認」から「修正」へ（B-135）
 export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
 export interface DesignSystemInput { designSystem: DesignSystem | null; } // PUT /design-system は null で戻る（B-131）
@@ -656,9 +661,10 @@ export interface TestCaseView { code: string; kind: TestCaseKind; text: string; 
 export type TestStatus = 'passed' | 'failed' | 'missing';
 export interface TestResult { id: number; projectId: number; round: number; code: string; kind: TestCaseKind; text: string; status: TestStatus; why: string | null; listed: boolean; } // BR-37（B-103）
 export interface TestResultView extends TestResult { finding: FindingView | null; } // 通らない・テストなしの行の対処（同じ番号の指摘）
-export interface TraceRow { code: string; text: string; requirements: string[]; testCase: string | null; kind: TestCaseKind; status: TestStatus | 'notRun'; } // トレーサビリティマトリクスの 1 行（FR-123。B-103）
+export interface TraceRow { code: string; text: string; requirements: { id: string; text: string }[]; testCase: string | null; kind: TestCaseKind; status: TestStatus | 'notRun'; } // トレーサビリティマトリクスの 1 行（FR-123。B-103）。requirements の text: 要件の行の 2 列目（B-137）
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
+export interface ReleaseAckInput { reviewAck?: boolean; testAck?: boolean; } // BR-42（B-138）
 export interface BacklogInput { text: string; }
 export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
@@ -675,7 +681,7 @@ export interface ApiErrorBody { error: string; details?: string[]; field?: 'pass
 
 // ===== バックエンドの処理の記録（システム管理「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';
-export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; }
+export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; projectId: number | null; appName: string | null; } // projectId: その行を記録したプロジェクトの API・処理（B-139）
 ```
 
 ## 4.4. 取り込みと書き出しの規則
@@ -714,7 +720,10 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 終えたステップ（`stepsDone`） | `step` より小さいステップは完了 | SC-01・SC-02 |
 | 密度ごとの質問の数（`densityCounts`） | 1. のチェックで AI が見積もった、分からない項目の数から求める（最小 ≤ 標準 ≤ しっかり） | SC-04 |
 | 残りの質問の数（`left`） | 質問の数 − 答えた数 | SC-04 |
-| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. は最後の段階（`stage` が 2）でチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階で `checked` のリリースがあり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
+| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. は最後の段階（`stage` が 2）でチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階（5. は `stage` が 6、6. は 5。B-135）で `checked` のリリースがあり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
+| 段階の画面（`stageKey`） | 5. の `stage` 4・5・6、6. の 3・4・5 を `review`・`test`・`release`、ほかは空（B-135） | SC-02 |
+| 見つけた回（`firstRound`） | いまのレビューで、同じ番号（0 の付け方の違いは同じとみなす）の指摘が初めて出た回を、いまのレビューの 1 回目から数えたもの（B-133） | SC-08・SC-10 |
+| 前の回の結果（`reviewPrevious`） | もう一度のレビューの後に、前の回の指摘の数・直ったもの・残ったもの・修正しないものと、新しく見つかった指摘の数・いまの回（いまのレビューの何回目か）（BR-41。B-101・B-133） | SC-08 |
 | 読むだけ（`readOnly`） | 開いた人が作った人でなく、管理者のとき | SC-02 |
 | 次の版の番号（`nextVersion`） | 初めては v1.0.0。それ以降は、最後の版の 2 けた目を 1 つ上げ、3 けた目を 0 にする（BR-16） | SC-10 |
 | ステップの時間（`hours`） | プロジェクト・ステップごとの `endedAt − startedAt` の合計（時間、小数 1 けた）。`endedAt` が空の行があれば進行中 | SC-13 |
