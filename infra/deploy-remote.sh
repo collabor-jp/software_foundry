@@ -1,11 +1,41 @@
-# EC2 で root として流す、ファクトリーを新しいイメージに入れ替える手順（infra/README.md の「4.」「6.」。B-141）
+# EC2 で root として流す、ファクトリーを新しいイメージに入れ替える手順（infra/README.md の「4.」「6.」。B-141・B-143）
 # 単体では流さない。infra/ssm-run.sh が、先頭に build-images.sh の出力（FACTORY_IMAGE=… などの行）を付けて SSM で送る
 # .env はイメージの 4 行だけを書き換え、ほかの値（IT 部門や verify-up.sh が書いたもの）は変えない
+# FACTORY_DIR はテスト（e2e/deploy-remote.spec.ts）で一時のフォルダにするためだけに使う
 set -euo pipefail
 : "${FACTORY_IMAGE:?}" "${SANDBOX_IMAGE:?}" "${PROXY_IMAGE:?}" "${APP_BASE_IMAGE:?}"
-mkdir -p /opt/factory/data && cd /opt/factory
+DIR=${FACTORY_DIR:-/opt/factory}
+mkdir -p "$DIR/data" && cd "$DIR"
 touch .env
-for KEY in FACTORY_IMAGE SANDBOX_IMAGE PROXY_IMAGE APP_BASE_IMAGE; do
+IMAGE_KEYS="FACTORY_IMAGE SANDBOX_IMAGE PROXY_IMAGE APP_BASE_IMAGE"
+health() { curl -fs http://127.0.0.1:3001/factory/api/health >/dev/null; }
+
+# B-143 書き忘れたまま起動すると、バックアップを既定のバケットに送るなど、気づけない動きになるので止める
+MISSING=""
+for KEY in GITHUB_ORG RELEASE_BUCKET APP_REPOSITORY; do grep -q "^$KEY=." .env || MISSING="$MISSING $KEY"; done
+if [ -n "$MISSING" ]; then
+  echo ".env に次の値がありません。infra/README.md の「5. 環境変数」のとおり書いてから流し直してください:$MISSING" >&2
+  exit 1
+fi
+
+# B-143 いま動いているファクトリーが応答するときだけ、前の版の控えとデータベースのバックアップを作る
+# （前のデプロイが失敗したまま流し直したとき、動かなかった版で .env.prev を上書きしないため）
+if [ -n "$(docker compose ps -q factory 2>/dev/null)" ] && health; then
+  grep -E "^(${IMAGE_KEYS// /|})=" .env > .env.prev
+  NAME=pre-deploy-$(date +%Y%m%d-%H%M%S).db
+  DATA=$(sed -n 's/^FACTORY_DATA=//p' .env | tail -n 1)
+  # 動いたまま一貫した写しを作る（毎日のバックアップと同じ backup()。docs/design-data-model.md）
+  docker compose exec -T -e "BACKUP_NAME=$NAME" factory node -e "
+    const p = require('path'), f = p.join(process.env.WORK_DIR, 'backup', process.env.BACKUP_NAME);
+    require('fs').mkdirSync(p.dirname(f), { recursive: true });
+    new (require('better-sqlite3'))(process.env.DB_PATH).backup(f).catch((e) => { console.error(e.message); process.exit(1); });"
+  [ -s "${DATA:-$DIR/data}/backup/$NAME" ] || { echo "データベースのバックアップができませんでした（$NAME）" >&2; exit 1; }
+  echo "入れ替える前のデータベースのバックアップ: ${DATA:-$DIR/data}/backup/$NAME。前のイメージの控え: $DIR/.env.prev"
+else
+  echo "動いているファクトリーがないので、バックアップと前の版の控えは作りません"
+fi
+
+for KEY in $IMAGE_KEYS; do
   sed -i "/^$KEY=/d" .env
   echo "$KEY=${!KEY}" >> .env
 done
@@ -15,11 +45,16 @@ docker pull -q "$FACTORY_IMAGE" >/dev/null
 docker run --rm --entrypoint cat "$FACTORY_IMAGE" /app/compose.yaml > compose.yaml
 docker compose --profile pull pull -q
 docker compose up -d
-for _ in $(seq 60); do curl -fs http://127.0.0.1:3001/factory/api/health >/dev/null && break; sleep 2; done
-if ! curl -fs http://127.0.0.1:3001/factory/api/health >/dev/null; then
-  echo "ファクトリーが 2 分待っても応答しません" >&2
+for _ in $(seq 60); do health && break; sleep "${HEALTH_INTERVAL:-2}"; done
+if ! health; then
+  echo "ファクトリーが 2 分待っても応答しません。前の版に戻すときは infra/README.md の「8.」（.env.prev）" >&2
   docker compose logs --tail 50 factory >&2 || true
   exit 1
 fi
 curl -fs http://127.0.0.1/factory/__proxy/health >/dev/null
+# B-143 社内の ALB を通した応答（リポジトリの変数 FACTORY_URL があるとき。EC2 から届くことを IT 部門に確かめてから入れる。B-057）
+if [ -n "${FACTORY_URL:-}" ]; then
+  curl -fs --max-time 30 "${FACTORY_URL%/}/api/health" >/dev/null || { echo "${FACTORY_URL%/}/api/health が応答しません（社内の ALB を通した確かめ）" >&2; exit 1; }
+  echo "社内の ALB を通して応答しました（$FACTORY_URL）"
+fi
 echo "ファクトリーが応答しました（$FACTORY_IMAGE）"

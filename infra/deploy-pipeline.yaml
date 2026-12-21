@@ -25,7 +25,7 @@ Parameters:
     Description: CodeBuild のプロジェクトの名前。GitHub の変数 FACTORY_CODEBUILD_PROJECT にも同じ値を入れる
 
 Resources:
-  # CodeBuild のサービスロール: ECR の 4 つのリポジトリへの push・その EC2 だけへの SSM・この接続・このプロジェクトのログだけ
+  # CodeBuild のサービスロール: ECR の 4 つのリポジトリへの push・その EC2 だけへの SSM・ALB のターゲットの状態を読む・この接続・このプロジェクトのログだけ
   Role:
     Type: AWS::IAM::Role
     Properties:
@@ -68,6 +68,10 @@ Resources:
                   - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript
               - Effect: Allow
                 Action: ssm:GetCommandInvocation
+                Resource: '*'
+              # B-143 デプロイの後に ALB のターゲットが healthy になるのを確かめる（読むだけ。この操作はリソースを絞れない）
+              - Effect: Allow
+                Action: elasticloadbalancing:DescribeTargetHealth
                 Resource: '*'
               - Effect: Allow
                 Action:

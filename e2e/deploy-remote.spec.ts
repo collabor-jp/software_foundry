@@ -1,0 +1,79 @@
+import { expect, test } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// B-143 社内の環境へのデプロイの手順（infra/deploy-remote.sh）を、一時のフォルダ（FACTORY_DIR）と docker・curl の偽物で流す
+// AWS と本物の Docker は使わない（docs/implementation.md「テストの方針」）
+const IMAGES = { FACTORY_IMAGE: 'r/factory@sha256:new1', SANDBOX_IMAGE: 'r/factory-sandbox@sha256:new2',
+  PROXY_IMAGE: 'r/factory-proxy@sha256:new3', APP_BASE_IMAGE: 'r/factory-app-base@sha256:new4' };
+const OLD = 'FACTORY_IMAGE=r/factory@sha256:old1\nSANDBOX_IMAGE=r/factory-sandbox@sha256:old2\nPROXY_IMAGE=r/factory-proxy@sha256:old3\nAPP_BASE_IMAGE=r/factory-app-base@sha256:old4\n';
+
+// 呼ばれた引数を記録する。compose ps は FAKE_RUNNING=1 のときだけ動いている扱い。compose exec はバックアップのファイルを作る
+const FAKE_DOCKER = `#!/usr/bin/env bash
+echo "$*" >> "$FAKE_LOG"
+case "$1 $2" in
+  "compose ps") [ "\${FAKE_RUNNING:-}" = 1 ] && echo c0ffee ;;
+  "compose exec") for a in "$@"; do case "$a" in BACKUP_NAME=*) mkdir -p "$FAKE_DATA/backup"; echo db > "$FAKE_DATA/backup/\${a#BACKUP_NAME=}" ;; esac; done ;;
+  "run --rm") echo "services: {}" ;;
+esac
+exit 0
+`;
+
+function deploy(envFile: string, running: boolean) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-deploy-'));
+  const bin = path.join(dir, 'bin');
+  const data = path.join(dir, 'data');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'curl'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, '.env'), envFile.replace('{DATA}', data.replace(/\\/g, '/')));
+  // Windows で取り出すと改行が CRLF になるので、bash に渡す前に LF にする
+  const script = path.join(dir, 'deploy-remote.sh');
+  fs.writeFileSync(script, fs.readFileSync('infra/deploy-remote.sh', 'utf8').replace(/\r\n/g, '\n'));
+  const log = path.join(dir, 'docker.log');
+  const r = spawnSync('bash', [script], { encoding: 'utf8', env: { ...process.env, ...IMAGES,
+    FACTORY_DIR: dir, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HEALTH_INTERVAL: '0',
+    FAKE_LOG: log, FAKE_DATA: data, FAKE_RUNNING: running ? '1' : '' } });
+  const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+  return { code: r.status, out: r.stdout + r.stderr, docker: read(log), env: read(path.join(dir, '.env')),
+    prev: read(path.join(dir, '.env.prev')), backups: fs.existsSync(path.join(data, 'backup')) ? fs.readdirSync(path.join(data, 'backup')) : [] };
+}
+
+const BASE = 'FACTORY_DATA={DATA}\nAWS_REGION=ap-northeast-1\nGITHUB_ORG=example-org\nRELEASE_BUCKET=example-bucket\nAPP_REPOSITORY=r/factory-apps\n';
+
+test('AC-202 .env に GITHUB_ORG・RELEASE_BUCKET・APP_REPOSITORY のどれかがないと、ファクトリーを入れ替えずに止まり、足りない名前を出す', () => {
+  const r = deploy('FACTORY_DATA={DATA}\nGITHUB_ORG=example-org\nRELEASE_BUCKET=\n' + OLD, true);
+  expect(r.code).not.toBe(0);
+  expect(r.out).toContain('RELEASE_BUCKET');
+  expect(r.out).toContain('APP_REPOSITORY');
+  expect(r.out).not.toContain('GITHUB_ORG');
+  // 何も入れ替えていない
+  expect(r.docker).toBe('');
+  expect(r.env).toContain('FACTORY_IMAGE=r/factory@sha256:old1');
+  expect(r.prev).toBe('');
+  expect(r.backups).toEqual([]);
+});
+
+test('AC-203 入れ替える前に、データベースのバックアップ pre-deploy-（日時）.db を作り、前のイメージの 4 行を .env.prev に残す', () => {
+  const r = deploy(BASE + OLD, true);
+  expect(r.code, r.out).toBe(0);
+  expect(r.backups).toHaveLength(1);
+  expect(r.backups[0]).toMatch(/^pre-deploy-\d{8}-\d{6}\.db$/);
+  expect(r.prev).toBe(OLD);
+  for (const [k, v] of Object.entries(IMAGES)) expect(r.env).toContain(`${k}=${v}\n`);
+  expect(r.env).not.toContain('sha256:old');
+  expect(r.env).toContain('RELEASE_BUCKET=example-bucket');
+  // バックアップは、入れ替え（compose up -d）より前
+  const lines = r.docker.split('\n');
+  expect(lines.findIndex((l) => l.startsWith('compose exec'))).toBeLessThan(lines.indexOf('compose up -d'));
+
+  // 動いているファクトリーがないとき（初めて置くとき・前のデプロイで止まったとき）は、控えを上書きせず、入れ替えだけ行う
+  const first = deploy(BASE, false);
+  expect(first.code, first.out).toBe(0);
+  expect(first.prev).toBe('');
+  expect(first.backups).toEqual([]);
+  expect(first.docker).toContain('compose up -d');
+  expect(first.env).toContain(`FACTORY_IMAGE=${IMAGES.FACTORY_IMAGE}`);
+});

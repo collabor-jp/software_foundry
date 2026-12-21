@@ -14,6 +14,8 @@ COPY frontend/package.json frontend/package-lock.json frontend/
 RUN cd frontend && npm ci
 COPY shared/ shared/
 COPY backend/ backend/
+# B-143 バックエンドは tsx でそのまま動かすので、型の誤りがあればここでイメージを作らない（画面は npm run build で確かめる）
+RUN cd backend && npx tsc --noEmit
 COPY frontend/ frontend/
 RUN cd frontend && npm run build
 # サーバーはこれを取り出して使い、イメージと compose.yaml の版を揃える（B-055）
