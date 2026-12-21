@@ -227,7 +227,7 @@ software_foundry/
 
 - 依存関係のインストール：プロジェクト直下・backend/・frontend/ でそれぞれ `npm install`
 - 社内ネットワークでは npm のプロキシ設定が必要（設定済みの前提。値をファイルに書かない）
-- `better-sqlite3` はネイティブモジュールで、インストールのときにビルド済みのファイルを取得する。取得に失敗したら、エラーの全文を報告する
+- `better-sqlite3` はネイティブモジュールで、パッケージに同梱のビルド済みのファイル（`prebuilds/`）を使う。npm は `package-lock.json` から入れるときにネイティブのビルド（`node-gyp rebuild`）を走らせ、ビルドの道具（Visual Studio・Xcode）のない PC で失敗するので、`backend/.npmrc` の `ignore-scripts=true` でインストールのスクリプトを止めている（`infra/factory.Dockerfile` の `npm ci --ignore-scripts` と同じ。B-142）。読み込めないときは、エラーの全文を報告する
 - AI の作業の隔離には Docker が要る（開発でも本物の AI を使うため）。偽の AI はテストだけで使う
 
 ## 起動と停止
