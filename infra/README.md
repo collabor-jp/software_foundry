@@ -122,7 +122,7 @@ AI の作業のコンテナは、このネットワークの出入り口（ゲ�
 | `APP_BASE_IMAGE` | 公開中のアプリのベースのイメージ（`（ECR）/factory-app-base@sha256:…`。B-039） |
 | `APP_REPOSITORY` | 公開中のアプリのイメージを置く ECR のリポジトリ（`（ECR）/factory-apps`。タグはファクトリーが付ける。B-039） |
 
-`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。ファクトリーは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パスは `/factory`（`BASE_PATH`）のまま変えない（画面はイメージを作るときのパスで作るため。B-056）。
+`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。`GITHUB_ORG`・`APP_REPOSITORY`（と `compose.yaml` の `PROXY_CONTAINER`）が空だと、ファクトリーは足りない名前を出して起動しない（BR-43。B-099）。ファクトリーは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パスは `/factory`（`BASE_PATH`）のまま変えない（画面はイメージを作るときのパスで作るため。B-056）。
 
 API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「設定」の「接続設定（AIプロバイダー）」から入れる）。
 

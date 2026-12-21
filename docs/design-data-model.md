@@ -47,7 +47,7 @@ erDiagram
 | AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | プロバイダーごとに 1（最大 2。B-109） |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
-- 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容のサマリと ✓ の状態だけを持ち、全文はリポジトリのファイルから読む
+- 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容の名前とファイル（と見出し）だけを持ち、全文はリポジトリのファイルから読む（B-073）
 - サンプルの件数は、動作確認のサンプルデータ（`data/sample/seed.json`。企画書 6. の画面の例のデータ: 備品管理アプリ・問い合わせ管理アプリ・経費精算アプリ・勤怠集計アプリ）
 
 ### プロジェクトのリポジトリの構成
@@ -197,8 +197,8 @@ erDiagram
 | 順番 | `idx` | 整数 | 必須 | 0 から。プロジェクト・種類の中で一意 | 1 |
 | 名前 | `title` | 文字列 | 必須 | 業務ルール・機能要件・受け入れ条件・テスト項目（B-102）・未決事項・【推測】／作る機能・作らないもの・未決事項の扱い | 機能要件 |
 | ファイル | `path` | 文字列 | 必須 | 全文を持つリポジトリのファイル（と見出し） | docs/PRD.md#1.6. |
-| サマリ | `summary` | 文字列 | 必須 | まとめの文（画面には出さない。B-072） | 初版で作る機能は 4 つです… |
-| 確かめる点 | `points` | 文字列 | 必須 | JSON の文字列の配列 | ["備品を貸し出す", "…"] |
+
+サマリ（`summary`）と確かめる点（`points`）は持たない。画面に出さなくなった（B-072）ので、AI にも作らせない。前の版で作ったデータベースは、起動したときに 2 つの列を消す（B-073）
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
@@ -457,8 +457,6 @@ CREATE TABLE review_items (
   idx INTEGER NOT NULL CHECK (idx >= 0),
   title TEXT NOT NULL,
   path TEXT NOT NULL,
-  summary TEXT NOT NULL,
-  points TEXT NOT NULL,
   UNIQUE (project_id, kind, idx)
 );
 
@@ -591,7 +589,7 @@ export interface DataSheet { id: number; fileId: number; sheet: string; columns:
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
 export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
-export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; }
+export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
 export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）

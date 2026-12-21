@@ -144,10 +144,10 @@ software_foundry/
 | `SANDBOX_IMAGE` | AI の作業とプレビュー・テストの隔離のコンテナのイメージ。AWS の環境は ECR のイメージをダイジェストで書く（B-055） | `factory-sandbox` |
 | `FACTORY_IMAGE` | ファクトリーのイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-055） | なし（AWS の環境で必ず書く） |
 | `APP_BASE_IMAGE` | 作ったアプリのイメージのベース（B-039）。AWS の環境は ECR に写したイメージをダイジェストで書く | `node:22-bookworm-slim` |
-| `APP_REPOSITORY` | 作ったアプリのイメージを置く ECR のリポジトリ（`{アカウント}.dkr.ecr.{リージョン}.amazonaws.com/factory-apps`。B-039） | なし（`INFRA_MODE=aws` で必ず書く。`local` では使わない） |
+| `APP_REPOSITORY` | 作ったアプリのイメージを置く ECR のリポジトリ（`{アカウント}.dkr.ecr.{リージョン}.amazonaws.com/factory-apps`。B-039） | なし（`INFRA_MODE=aws` で必ず書く。空なら起動しない。BR-43。`local` では使わない） |
 | `APP_PORT_BASE` | 公開中のアプリのコンテナをホストに出す番号の始まり。番号は `APP_PORT_BASE + プロジェクト ID`（B-039） | 4000（テストは 14000。B-077） |
 | `CONTAINER_PREFIX` | ファクトリーが作るコンテナとイメージの名前の頭（`{CONTAINER_PREFIX}-ai-p{id}`・`{CONTAINER_PREFIX}-preview-p{id}`・`{CONTAINER_PREFIX}-app-p{id}`・`INFRA_MODE=local` の作ったアプリのイメージ `{CONTAINER_PREFIX}-apps`）。起動・サンプルデータの入れ直しのときの片付けも、この頭のコンテナだけにする。テストを開発中のファクトリーと同時に動かしても、互いのコンテナを消さないため（B-077）。テストの初めと終わりの片付け（B-104）も、この頭のコンテナとイメージだけを消す | `factory`（テストは `factory-test`） |
-| `PROXY_CONTAINER` | リバースプロキシのコンテナの名前。あれば、作ったアプリの振り分けを `data/proxy/` に書いて読み直させ、公開した URL をパスだけにする（B-039） | なし（`npm run dev`）。`compose.yaml` で `factory-proxy` |
+| `PROXY_CONTAINER` | リバースプロキシのコンテナの名前。あれば、作ったアプリの振り分けを `data/proxy/` に書いて読み直させ、公開した URL をパスだけにする（B-039） | なし（`npm run dev`）。`compose.yaml` で `factory-proxy`（`INFRA_MODE=aws` で空なら起動しない。BR-43） |
 
 - 秘密の情報（API キー・GitHub のトークン）は、環境変数やファイルに書かず、AWS の環境では Secrets Manager から読む。`INFRA_MODE=local` では使わない
 - ポートが使われているときは、別のポートで起動せず、使っているプロセスを止めてから起動する

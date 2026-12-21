@@ -15,7 +15,7 @@
 
 - `strict: true` とし、`any` は使わない
 - データの型は `shared/types.ts` に定義し、`import type` で共有する。同じ型を別の場所に定義しない
-- JSON の文字列で持つ列（`columns`・`options`・`points`・`lines`・`changes`・`snapshot`）は、`db.ts` で読み書きするときに型に直し、ほかの層に文字列のまま渡さない
+- JSON の文字列で持つ列（`columns`・`options`・`lines`・`changes`・`snapshot`）は、`db.ts` で読み書きするときに型に直し、ほかの層に文字列のまま渡さない
 
 ## 6.3. 責務の分け方
 
