@@ -320,9 +320,8 @@ sequenceDiagram
 | 51 | `POST /api/projects/:id/improvements/:impId/next` | 選んだ段階へ進む | `ImprovementNextInput` | 200 `ProjectView` | 400・403・422 |
 | 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
 | 53 | `GET /api/admin/ai-settings` | 生成 AI の設定（Microsoft Foundry・Anthropic の 2 つ。保存していないプロバイダーは `hasKey: false`。B-109） | — | 200 `AiSettingView[]` | 403 |
-| 54 | `PUT /api/admin/ai-settings/:provider` | 生成 AI の設定を保存（`provider` は `foundry`・`anthropic`。ほかは 404。まだどのプロバイダーも使っていなければ、使うプロバイダーにする。B-028・B-109） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView` | 400・403・404・422（パスワード） |
 | 55 | `POST /api/admin/ai-settings/:provider/test` | 接続を確かめる。接続できたときは、`GET /v1/models` で取ったモデルの ID の一覧を `models` に入れる（取れなければ入れない。Microsoft Foundry も同じ口で試す。保存してある設定と同じ情報なら、結果と一覧を記録する。B-087・B-109） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
-| 85 | `POST /api/admin/ai-settings/:provider/activate` | 使うプロバイダーを切り替える（接続できたと記録されていなければ 422。次に始める AI の処理から使う。BR-26・FR-121。B-109） | `ReauthInput`（BR-33） | 200 `AiSettingView[]` | 403・404・422（パスワード・未確認） |
+| 85 | `POST /api/admin/ai-settings/:provider/activate` | 入れた情報で接続を確かめ、接続できたら保存して結果とモデルの一覧を記録し、使うプロバイダーにする（`provider` は `foundry`・`anthropic`。ほかは 404。接続できなければ何も変えずに 422（MSG-E41）。次に始める AI の処理から使う。設定の保存はこの API だけで行う。BR-26・FR-08・FR-121。B-028・B-109・B-143） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView[]` | 400・403・404・422（パスワード・接続できない） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
