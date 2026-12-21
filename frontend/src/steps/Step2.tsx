@@ -99,8 +99,10 @@ export function Step2({ p, reload }: StepProps) {
   // 段階「企画書の作成」（FR-35。B-129）。作ったかは canAdvance（バックエンド）で見る
   return (
     <div data-testid="planning-docs">
-      <p className="mt-0">答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</p>
-      <Button ai disabled={busy || p.canAdvance} onClick={makeDocs}>プロトタイプ企画書の作成</Button>
+      <div className="flex items-center justify-between gap-4 rounded-xl border border-line p-5">
+        <span>答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</span>
+        <Button ai disabled={busy || p.canAdvance} onClick={makeDocs}>プロトタイプ企画書の作成</Button>
+      </div>
       {p.canAdvance && <p className="mb-0 mt-3 font-bold text-green">企画書の初期版とインタビュー記録を作りました。</p>}
       <QaLog iv={iv} open={!open} onToggle={() => setOpen(!open)} />
     </div>

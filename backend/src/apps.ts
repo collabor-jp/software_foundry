@@ -55,15 +55,22 @@ function buildImage(projectId: number, image: string): void {
   fs.cpSync(app, dir, { recursive: true, filter: (src) => !/^(node_modules|data)([/\\]|$)/.test(path.relative(app, src)) });
   try {
     // 依存関係は、ベースのイメージと同じ OS のコンテナで、隔離のネットワークから入れる（ビルドの中では外に出ない。docs/security.md 7.4.）
-    docker(['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir}:/work`, '-w', '/work', APP_BASE_IMAGE,
+    // 入れるときと動かすときで CPU の種類をそろえる。手元のベースのイメージが別の CPU 向けだと、TypeScript などの CPU ごとの部品が食い違って起動しないため
+    const platform = hostPlatform();
+    docker(['run', '--rm', '--platform', platform, '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir}:/work`, '-w', '/work', APP_BASE_IMAGE,
       'sh', '-c', '(npm ci --no-audit --no-fund || npm install --no-audit --no-fund) >/dev/null']);
     fs.writeFileSync(path.join(dir, 'Dockerfile'), `FROM ${APP_BASE_IMAGE}\nWORKDIR /app\nCOPY --chown=node:node . .\nUSER node\nCMD ["npm", "start"]\n`);
-    docker(['build', '-q', '-t', image, dir]);
+    docker(['build', '-q', '--platform', platform, '-t', image, dir]);
   } catch (e) {
     throw new Error(`アプリのイメージを作れませんでした（${firstLine(e)}）`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// Docker が動いている OS と CPU（linux/arm64 など）
+function hostPlatform(): string {
+  return docker(['version', '-f', '{{.Server.Os}}/{{.Server.Arch}}']);
 }
 
 async function pushImage(image: string): Promise<void> {

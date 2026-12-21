@@ -60,10 +60,11 @@ export async function makePlanningDocs(api: APIRequestContext, id: number): Prom
   await done(api, await api.post(`api/projects/${id}/interview/planning-docs`));
 }
 
-// 3. でデザインシステムを選び、プロトタイプを作って、段階「プロトタイプの修正」に進む（B-131）
+// 3. でデザインシステムを選び、プロトタイプを作って、段階「プロトタイプの動作確認」を経て「プロトタイプの修正」に進む（B-131）
 export async function makePrototype(api: APIRequestContext, id: number, designSystem = 'spindle'): Promise<void> {
   await json(await api.put(`api/projects/${id}/design-system`, { data: { designSystem } }));
   await done(api, await api.post(`api/projects/${id}/prototype`));
+  await json(await api.post(`api/projects/${id}/prototype/next`));
   await json(await api.post(`api/projects/${id}/prototype/next`));
 }
 

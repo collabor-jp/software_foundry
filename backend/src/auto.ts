@@ -52,10 +52,8 @@ function move(owner: User, id: number): Move {
       return advance();
     case 3:
       if (p.stage === 0) { store.chooseDesignSystem(owner, id, DEFAULT_DESIGN_SYSTEM); return 'again'; } // FR-41 既定のデザインシステム（B-097・B-131）
-      if (p.stage === 1) {
-        if (p.protoVersion === 0) { store.createPrototype(owner, id); return 'job'; }
-        store.toPrototypeFix(owner, id); return 'again';
-      }
+      if (p.stage === 1 && p.protoVersion === 0) { store.createPrototype(owner, id); return 'job'; }
+      if (p.stage < 3) { store.toPrototypeFix(owner, id); return 'again'; } // 動作確認の段階も進める（B-131）
       return advance(); // FR-47 の確認のダイアログは出さない
     case 4:
       { const n = data.count('review_items', { projectId: id, kind: 'specs' }); if (n) { store.setSpecsPosition(owner, id, n - 1); return advance(); } } // 内容を最後まで進める（B-102 で 5 つ）

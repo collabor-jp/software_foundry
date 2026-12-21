@@ -862,10 +862,10 @@ test('AC-187 答えていない質問があると企画書の作成に進めず�
   expect((await json<ProjectView>(await api.post(`api/projects/${id}/advance`))).step).toBe(3);
 });
 
-test('AC-188 デザインシステムを選ぶ前はプロトタイプを作れず、作る前は「プロトタイプの修正」に進めない', async () => {
+test('AC-188 デザインシステムを選ぶ前はプロトタイプを作れず、作る前は次の段階に進めない', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 3);
-  expect((await project(api, id)).stageNames).toEqual(['デザインシステムの選択', 'プロトタイプの作成', 'プロトタイプの修正']);
+  expect((await project(api, id)).stageNames).toEqual(['デザインシステムの選択', 'プロトタイプの作成', 'プロトタイプの動作確認', 'プロトタイプの修正']);
   expect((await api.post(`api/projects/${id}/prototype`)).status()).toBe(422);
   expect((await api.put(`api/projects/${id}/design-system`, { data: { designSystem: 'nothing' } })).status()).toBe(400);
   const v = await json<ProjectView>(await api.put(`api/projects/${id}/design-system`, { data: { designSystem: 'material' } }));
@@ -875,8 +875,13 @@ test('AC-188 デザインシステムを選ぶ前はプロトタイプを作れ�
   await done(api, await api.post(`api/projects/${id}/prototype`));
   const made = await project(api, id);
   expect([made.stage, made.protoVersion, made.canAdvance]).toEqual([1, 1, false]);
-  expect((await api.put(`api/projects/${id}/design-system`, { data: { designSystem: null } })).status()).toBe(422); // 作った後は 3 段目で選び直す
-  expect((await json<ProjectView>(await api.post(`api/projects/${id}/prototype/next`))).canAdvance).toBe(true);
+  expect((await api.put(`api/projects/${id}/design-system`, { data: { designSystem: null } })).status()).toBe(422); // 作った後は 1 段目に戻らない
+  const check = await json<ProjectView>(await api.post(`api/projects/${id}/prototype/next`));
+  expect([check.stage, check.canAdvance]).toEqual([2, false]); // 段階「プロトタイプの動作確認」
+  expect((await api.post(`api/projects/${id}/prototype/fixes`, { data: { text: '直す' } })).status()).toBe(422); // 直すのは 4 段目だけ
+  const fix = await json<ProjectView>(await api.post(`api/projects/${id}/prototype/next`));
+  expect([fix.stage, fix.canAdvance]).toEqual([3, true]);
+  expect((await api.post(`api/projects/${id}/prototype/next`)).status()).toBe(422);
 });
 
 test('AC-190 リポジトリのファイルの一覧・中身・zip は作った人と管理者だけが読め、一覧にないパスは 404', async () => {

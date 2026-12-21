@@ -607,7 +607,7 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
 });
 
 test.describe('3. プロトタイピング', () => {
-  test('AC-42・AC-43・AC-44 参照は別のタブ。最初から Human Interface Guidelines を選んでいて「次へ」が押せる。作ると「開く」と「次へ」が出て、履歴に版 1。「次へ」で修正へ。開くと別のタブ', async ({ page, context }) => {
+  test('AC-42・AC-43・AC-44 参照は別のタブ。最初から Human Interface Guidelines を選んでいて「次へ」が押せる。作ると「次へ」が出て、履歴に版 1。「次へ」で動作確認へ進み、開くと別のタブ。「次へ」で修正へ', async ({ page, context }) => {
     const { id } = await openAt(page, 3);
     const bar = page.getByTestId('action-bar');
     const current = page.getByTestId('stepper').locator('[aria-current=step]');
@@ -620,9 +620,13 @@ test.describe('3. プロトタイピング', () => {
     await bar.getByRole('button', { name: '次へ', exact: true }).click();
     await expect(current).toContainText('プロトタイプの作成');
     await expect(page.getByTestId('proto-create')).toContainText('Human Interface Guidelines（Apple）');
-    await bar.getByRole('button', { name: 'プロトタイプの作成' }).click();
+    await expect(bar.getByRole('button', { name: 'プロトタイプの作成' })).toHaveCount(0); // ボタンは説明と同じ行に置く
+    await page.getByTestId('proto-create').getByRole('button', { name: 'プロトタイプの作成' }).click();
     await modalGone(page);
     await expect(current).toContainText('プロトタイプの作成');
+    await expect(page.getByRole('button', { name: 'プロトタイプを開く ↗' })).toHaveCount(0); // 開くのは動作確認の段階（B-131）
+    await bar.getByRole('button', { name: '次へ', exact: true }).click();
+    await expect(current).toContainText('プロトタイプの動作確認');
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
     await expect.poll(() => tab.url()).toContain(`/preview/${id}/prototype/`);
     await expect(tab.locator('h1')).toHaveText('備品管理アプリ');
@@ -678,9 +682,8 @@ test.describe('3. プロトタイピング', () => {
     await fix.click();
     await page.getByTestId('layouts').getByRole('button', { name: /AI のおすすめ/ }).click();
     await expect.poll(async () => (await project(api, id)).protoVersion, { timeout: 20_000 }).toBe(3);
-    await page.getByRole('button', { name: '← デザインシステムを選び直す' }).click();
-    await page.getByRole('radio', { name: /Material Design/ }).click();
-    await page.getByRole('button', { name: 'デザインシステムを変える' }).click();
+    await expect(page.getByRole('button', { name: '← デザインシステムを選び直す' })).toHaveCount(0); // 3. では選び直さない（B-131。画面からは B-134）
+    await done(api, await api.post(`api/projects/${id}/prototype/design-system`, { data: { designSystem: 'material' } }));
     await expect.poll(async () => (await project(api, id)).protoVersion, { timeout: 20_000 }).toBe(4);
     const v4 = await project(api, id);
     expect(v4.protoVersion).toBe(4);

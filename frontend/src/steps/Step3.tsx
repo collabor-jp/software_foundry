@@ -12,11 +12,11 @@ export const SYSTEMS: { key: DesignSystem; name: string; by: string; url: string
 ];
 const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ステップ型', '分岐フロー', 'ガントチャート', 'スイムレーン', '2軸マトリクス', '折れ線グラフ', '横棒ランキング', '階層ツリー', '課題→対策型', 'ダッシュボード', '検索＋テーブル', 'カンバン', 'ステップフォーム', '一覧＋詳細', 'カレンダー', '承認ワークフロー', 'ステータス表示'];
 
-// SC-05 3. プロトタイピング（段階は デザインシステムの選択 → プロトタイプの作成 → プロトタイプの修正。B-131）
+// SC-05 3. プロトタイピング（段階は デザインシステムの選択 → プロトタイプの作成 → プロトタイプの動作確認 → プロトタイプの修正。B-131）
+// デザインシステムを選び直すボタンは置かない（10→100 の「その他の修正」に置く。B-134）
 export function Step3({ p, reload }: StepProps) {
   const { run, fail } = useApp();
   const [ds, setDs] = useState<DesignSystem | null>(p.designSystem ?? SYSTEMS[0].key); // FR-41 最初は先頭を選んでおく（B-097）
-  const [choosing, setChoosing] = useState(false); // 段階「プロトタイプの修正」で、デザインシステムを選び直しているとき
   const [text, setText] = useState('');
   const [layouts, setLayouts] = useState<number[] | null>(null);
   const [all, setAll] = useState(false);
@@ -30,20 +30,11 @@ export function Step3({ p, reload }: StepProps) {
   }
   // FR-41・FR-42 段階を移る（B-131）
   const choose = (d: DesignSystem | null) => call(() => api.put(`/projects/${p.id}/design-system`, { designSystem: d }));
-  const toFix = () => call(() => api.post(`/projects/${p.id}/prototype/next`));
+  const next = () => call(() => api.post(`/projects/${p.id}/prototype/next`));
   async function create() {
     setBusy(true);
     await run('プロトタイプの作成', () => api.post(`/projects/${p.id}/prototype`));
     setBusy(false);
-    await reload();
-  }
-  // FR-46 直した内容を残したまま、デザインシステムだけを変える
-  async function change() {
-    if (!ds) return;
-    setBusy(true);
-    const r = await run('プロトタイプの作成', () => api.post(`/projects/${p.id}/prototype/design-system`, { designSystem: ds }));
-    setBusy(false);
-    if (r) setChoosing(false);
     await reload();
   }
   async function fix(layout?: string) {
@@ -62,23 +53,36 @@ export function Step3({ p, reload }: StepProps) {
     const sys = SYSTEMS.find((x) => x.key === p.designSystem);
     return p.protoVersion === 0 ? (
       <div data-testid="proto-create">
-        <p className="mt-0">デザインシステム: <b>{sys ? `${sys.name}（${sys.by}）` : '—'}</b></p>
-        <p className="mb-0 text-[13px] text-sub">「プロトタイプの作成」を押すと、AI が企画書からプロトタイプを作ります。</p>
-        <Foot left={<Button variant="gray" disabled={busy} onClick={() => choose(null)}>← デザインシステムを選び直す</Button>}>
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-line p-5">
+          <div>
+            <p className="m-0">デザインシステム: <b>{sys ? `${sys.name}（${sys.by}）` : '—'}</b></p>
+            <p className="mb-0 mt-1 text-[13px] text-sub">「プロトタイプの作成」を押すと、AI が企画書からプロトタイプを作ります。</p>
+          </div>
           <Button ai disabled={busy} onClick={create}>プロトタイプの作成</Button>
-        </Foot>
+        </div>
+        <Foot left={<Button variant="gray" disabled={busy} onClick={() => choose(null)}>← デザインシステムを選び直す</Button>} />
       </div>
     ) : (
       <div data-testid="proto-create">
-        <p className="mt-0">プロトタイプの版 {p.protoVersion} ができました。別のタブで開いて触ってみてください。</p>
-        <PrototypeLink p={p} reload={reload} />
-        <Foot><Button disabled={busy} onClick={toFix}>次へ</Button></Foot>
+        <p className="mt-0 font-bold text-green">プロトタイプの版 {p.protoVersion} ができました。「次へ」で動作確認に進みます。</p>
+        <Foot><Button disabled={busy} onClick={next}>次へ</Button></Foot>
       </div>
     );
   }
 
-  if (p.stage === 0 || choosing) {
-    const first = p.stage === 0;
+  if (p.stage === 2) {
+    return (
+      <div data-testid="proto-check">
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-line p-5">
+          <span>プロトタイプの版 {p.protoVersion} を別のタブで開いて、触って確かめてください。</span>
+          <PrototypeLink p={p} reload={reload} />
+        </div>
+        <Foot><Button disabled={busy} onClick={next}>次へ</Button></Foot>
+      </div>
+    );
+  }
+
+  if (p.stage === 0) {
     return (
       <div>
         <h3 className="mb-3 mt-0 text-[15px]">作るアプリのデザインシステム<Req /></h3>
@@ -92,15 +96,10 @@ export function Step3({ p, reload }: StepProps) {
             </div>
           ))}
         </div>
-        <Foot left={!first && <Button variant="gray" onClick={() => setChoosing(false)}>← 変えずに戻る</Button>}>
-          {first
-            ? <Button disabled={!ds || busy} onClick={() => choose(ds)}>次へ</Button>
-            : <Button ai disabled={!ds || busy || ds === p.designSystem} onClick={change}>デザインシステムを変える</Button>}
-        </Foot>
+        <Foot><Button disabled={!ds || busy} onClick={() => choose(ds)}>次へ</Button></Foot>
       </div>
     );
   }
-
   const tooLong = text.length > 4000;
   return (
     <div>
@@ -134,7 +133,6 @@ export function Step3({ p, reload }: StepProps) {
           </div>
         </div>
       )}
-      <Foot left={<Button variant="gray" onClick={() => setChoosing(true)}>← デザインシステムを選び直す</Button>} />
     </div>
   );
 }

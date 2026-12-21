@@ -108,7 +108,7 @@ for (const sp of seed.projects) {
 
   update('projects', { id }, { designSystem: 'spindle' });
   await ai({ kind: 'prototype', designSystem: 'spindle', version: 1 });
-  update('projects', { id }, { protoVersion: 1, stage: 2 }); // B-131 段階「プロトタイプの修正」
+  update('projects', { id }, { protoVersion: 1, stage: 3 }); // B-131 段階「プロトタイプの修正」
   record('プロトタイプの版 1（Spindle）');
   for (const [i, fix] of (sp.fixes ?? []).entries()) {
     await ai({ kind: 'prototype', designSystem: 'spindle', version: i + 2, fix });

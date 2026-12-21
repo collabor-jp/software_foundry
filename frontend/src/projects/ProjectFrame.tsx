@@ -93,7 +93,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   else body = [<Step1 {...props} />, <Step2 {...props} />, <Step3 {...props} />, <Step4 {...props} />, <Step5 {...props} />, <Step6 {...props} />][p.step - 1];
 
   // 一番下のボタンの帯：ステップの画面が <Foot> で出す部品と、「次のステップへ進む →」（最後の段階だけ。B-085・B-125）
-  const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 3) || (p.step === 3 && p.stage === 2) || ((p.step === 5 || p.step === 6) && p.stage === 5);
+  const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 3) || (p.step === 3 && p.stage === 3) || ((p.step === 5 || p.step === 6) && p.stage === 5);
   const showAdvance = p.step !== 4 && lastStage;
   // FR-09 1. の段階「プロジェクト名・アプリ名」では、接続の注意を出さない（B-076・B-082）
   const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage === 0);
