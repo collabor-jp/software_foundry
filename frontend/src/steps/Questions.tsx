@@ -60,8 +60,8 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
           {card(undecided)}
         </div>
       </div>
-      <Foot left={prev && <Button variant="secondary" disabled={off} onClick={() => setBackTo(prev.id)}>← 前の質問</Button>}>
-        <Button ai disabled={off || empty} onClick={next}>次へ</Button>
+      <Foot left={prev && <Button nav variant="secondary" disabled={off} onClick={() => setBackTo(prev.id)}>← 前の質問</Button>}>
+        <Button nav ai disabled={off || empty} onClick={next}>次へ</Button>
       </Foot>
     </div>
   );

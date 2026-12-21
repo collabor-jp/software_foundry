@@ -146,8 +146,9 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 5) return id;
   await done(api, await api.post(`api/projects/${id}/plan`));
-  await done(api, await api.post(`api/projects/${id}/build`));
+  await buildApp(api, id);
   await json(await api.post(`api/projects/${id}/preview/opened`));
+  await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'fix' } })); // B-135 動作確認 → 修正 → レビュー
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } }));
   if (target === 'review') return id;
   await reviewAndTest(api, id, opts.failing ?? 0, 'test');
@@ -158,9 +159,15 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   return id;
 }
 
+// B-135 実装計画を承認して（段階「アプリ作成」）、初版を作る（段階「動作確認」）
+export async function buildApp(api: APIRequestContext, id: number) {
+  await json(await api.post(`api/projects/${id}/plan/approve`));
+  return done(api, await api.post(`api/projects/${id}/build`));
+}
+
 export async function reviewAndTest(api: APIRequestContext, id: number, failing: number, until: 'test' | 'release') {
   const p = await project(api, id);
-  if (p.stage === 3) {
+  if (p.stageKey === 'review') {
     await done(api, await api.post(`api/projects/${id}/review`));
     await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } }));
     await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'test' } }));
@@ -171,6 +178,7 @@ export async function reviewAndTest(api: APIRequestContext, id: number, failing:
   await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }));
   await json(await api.post('api/test/fake', { data: { failingAfterFix: 0 } }));
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));
+  await json(await api.put(`api/projects/${id}/release-checks`, { data: { reviewAck: true, testAck: true } })); // BR-42（B-138）
 }
 
 // B-039 デプロイして、公開した URL を開き、確かめてリリースする。公開する URL の名前は、driveTo のプロジェクト名 app_p{ID} から決まる app-p{ID}（BR-34。B-097）

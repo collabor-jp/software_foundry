@@ -28,7 +28,8 @@ if (envError) {
 }
 export const HOST = process.env.HOST ?? '127.0.0.1';
 export const PORT = Number(process.env.PORT ?? 3001);
-export const FAKE_DELAY_MS = Number(process.env.FAKE_DELAY_MS ?? 300);
+// 待つたびに読む（seed.ts は import より後で 0 にするため。ESM の import は先に評価される）
+export const fakeDelayMs = () => Number(process.env.FAKE_DELAY_MS ?? 300);
 export const GITHUB_ORG = process.env.GITHUB_ORG ?? '';
 // B-056 社内の ALB で割り当てられたパス。画面・API・プレビューをこの下で出す（画面はビルドのときの同じ値で作る）
 export const BASE_PATH = (process.env.BASE_PATH ?? '/factory').replace(/\/$/, '');

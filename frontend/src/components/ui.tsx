@@ -41,14 +41,16 @@ const VARIANT: Record<Variant, string> = {
   danger: 'bg-error text-white',
 };
 
-export function Button({ children, onClick, variant = 'primary', disabled: off, type = 'button', title, className = '', ai = false }: {
-  children: ReactNode; onClick?: () => void; variant?: Variant; disabled?: boolean; type?: 'button' | 'submit'; title?: string; className?: string; ai?: boolean;
+// nav: 段階・ステップを移るボタン。その画面に留まる操作と見分けられるように、二重線の枠を付ける（FR-125。B-136）
+export function Button({ children, onClick, variant = 'primary', disabled: off, type = 'button', title, className = '', ai = false, nav = false }: {
+  children: ReactNode; onClick?: () => void; variant?: Variant; disabled?: boolean; type?: 'button' | 'submit'; title?: string; className?: string; ai?: boolean; nav?: boolean;
 }) {
   const blocked = useContext(AiBlocked);
   const disabled = off || (ai && blocked);
+  const frame = nav ? `border-[3px] border-double ${variant === 'primary' ? 'border-green-hover' : 'border-faint'}` : '';
   return (
-    <button type={type} title={title} onClick={onClick} disabled={disabled}
-      className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-5 text-[14px] font-bold ${VARIANT[variant]} ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'} ${className}`}>
+    <button type={type} title={title} onClick={onClick} disabled={disabled} data-nav={nav || undefined}
+      className={`inline-flex h-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-5 text-[14px] font-bold ${VARIANT[variant]} ${frame} ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'} ${className}`}>
       {children}
     </button>
   );
@@ -202,13 +204,15 @@ export function JobProgress({ job, children }: { job: JobView | null; children?:
 }
 
 // フッターはエラーの専用の場所。成功・お知らせ・注意は出さない（B-042）
-export function Footer({ error }: { error: string | null }) {
+// link: 処理の失敗とバックエンドの誤りのときの、処理の内容を見るリンク（B-139）
+export function Footer({ error, link }: { error: string | null; link?: { label: string; onClick: () => void } | null }) {
   return (
     <footer className="fixed inset-x-0 bottom-0 z-40 flex h-8 items-center justify-center gap-2 border-t border-line bg-white" role="status" data-testid="notice">
       {error && (
         <>
           <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-error text-[12px] font-bold text-white">×</span>
           <span className="text-[13px] font-bold text-error" data-kind="error">{error}</span>
+          {link && <button type="button" onClick={link.onClick} className="cursor-pointer border-0 bg-transparent p-0 text-[13px] text-green underline" data-testid="notice-link">{link.label}</button>}
         </>
       )}
     </footer>

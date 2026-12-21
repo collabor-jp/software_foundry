@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS projects (
   review_skipped INTEGER NOT NULL DEFAULT 0 CHECK (review_skipped IN (0, 1)), -- B-095 6. でレビューをスキップした
   review_fixes INTEGER NOT NULL DEFAULT 0 CHECK (review_fixes >= 0), -- B-101 いまのレビューの段階で、修正ともう一度のレビューを終えた回数
   review_choice TEXT, -- B-101 6. で選んだレビューの対象と範囲（もう一度のレビューで使う）
+  review_ack INTEGER NOT NULL DEFAULT 0 CHECK (review_ack IN (0, 1)), -- B-138 リリースの段階で、レビューの状況を確かめた（BR-42）
+  test_ack INTEGER NOT NULL DEFAULT 0 CHECK (test_ack IN (0, 1)), -- B-138 テストの状況を確かめた（BR-42）
   repo_url TEXT,
   updated_at TEXT NOT NULL,
   archived_at TEXT,
@@ -322,11 +324,27 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
     ALTER TABLE projects ADD COLUMN auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done'));
     ALTER TABLE projects ADD COLUMN auto_reason TEXT`);
 }
+// B-138 リリースの段階の確かめた ✓（BR-42）
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'review_ack')) {
+  db.exec('ALTER TABLE projects ADD COLUMN review_ack INTEGER NOT NULL DEFAULT 0 CHECK (review_ack IN (0, 1)); ALTER TABLE projects ADD COLUMN test_ack INTEGER NOT NULL DEFAULT 0 CHECK (test_ack IN (0, 1))');
+}
+// B-135 5. の段階「動作確認・修正」を「動作確認」「修正」に分けた。前のデータベースの 5. のレビュー・テスト・リリース（3〜5）を 1 つ上げる（履歴の戻す状態も）。1 回だけ
+if ((db.pragma('user_version', { simple: true }) as number) < 1) {
+  db.transaction(() => {
+    db.exec('UPDATE projects SET stage = stage + 1 WHERE step = 5 AND stage >= 3; UPDATE history SET stage = stage + 1 WHERE step = 5 AND stage >= 3');
+    const up = db.prepare('UPDATE history SET snapshot = ? WHERE id = ?');
+    for (const r of db.prepare('SELECT id, snapshot FROM history').all() as { id: number; snapshot: string }[]) {
+      const s = JSON.parse(r.snapshot) as { step?: number; stage?: number };
+      if (s.step === 5 && (s.stage ?? 0) >= 3) up.run(JSON.stringify({ ...s, stage: (s.stage ?? 0) + 1 }), r.id);
+    }
+    db.pragma('user_version = 1');
+  })();
+}
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 

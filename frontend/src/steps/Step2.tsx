@@ -77,8 +77,8 @@ export function Step2({ p, reload }: StepProps) {
             <tr key={q.id}><td className="text-right">{q.no}</td><td><span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-bold text-sub">{q.category}</span></td><td>{q.text}</td></tr>
           ))}</tbody>
         </table>
-        <Foot left={<Button variant="gray" disabled={busy} onClick={() => choose(null)}>← 密度を選び直す</Button>}>
-          <Button ai disabled={busy} onClick={start}>質問を開始する</Button>
+        <Foot left={<Button nav variant="gray" disabled={busy} onClick={() => choose(null)}>← 密度を選び直す</Button>}>
+          <Button nav ai disabled={busy} onClick={start}>質問を開始する</Button>
         </Foot>
       </div>
     );
@@ -89,7 +89,7 @@ export function Step2({ p, reload }: StepProps) {
         {iv.left > 0 ? <QuestionCard iv={iv} onAnswer={answer} disabled={busy || p.readOnly} /> : (
           <>
             <p className="mt-0 font-bold text-green">すべての質問に答えました（{iv.total} 問）。</p>
-            <Foot><Button disabled={busy} onClick={finish}>次へ</Button></Foot>
+            <Foot><Button nav disabled={busy} onClick={finish}>次へ</Button></Foot>
           </>
         )}
         <QaLog iv={iv} open={open || iv.left === 0} onToggle={() => setOpen(!open)} />

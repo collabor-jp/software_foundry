@@ -60,12 +60,12 @@ export function Step3({ p, reload }: StepProps) {
           </div>
           <Button ai disabled={busy} onClick={create}>プロトタイプの作成</Button>
         </div>
-        <Foot left={<Button variant="gray" disabled={busy} onClick={() => choose(null)}>← デザインシステムを選び直す</Button>} />
+        <Foot left={<Button nav variant="gray" disabled={busy} onClick={() => choose(null)}>← デザインシステムを選び直す</Button>} />
       </div>
     ) : (
       <div data-testid="proto-create">
         <p className="mt-0 font-bold text-green">プロトタイプの版 {p.protoVersion} ができました。「次へ」で動作確認に進みます。</p>
-        <Foot><Button disabled={busy} onClick={next}>次へ</Button></Foot>
+        <Foot><Button nav disabled={busy} onClick={next}>次へ</Button></Foot>
       </div>
     );
   }
@@ -77,7 +77,7 @@ export function Step3({ p, reload }: StepProps) {
           <span>プロトタイプの版 {p.protoVersion} を別のタブで開いて、触って確かめてください。</span>
           <PrototypeLink p={p} reload={reload} />
         </div>
-        <Foot><Button disabled={busy} onClick={next}>次へ</Button></Foot>
+        <Foot><Button nav disabled={busy} onClick={next}>次へ</Button></Foot>
       </div>
     );
   }
@@ -96,7 +96,7 @@ export function Step3({ p, reload }: StepProps) {
             </div>
           ))}
         </div>
-        <Foot><Button disabled={!ds || busy} onClick={() => choose(ds)}>次へ</Button></Foot>
+        <Foot><Button nav disabled={!ds || busy} onClick={() => choose(ds)}>次へ</Button></Foot>
       </div>
     );
   }

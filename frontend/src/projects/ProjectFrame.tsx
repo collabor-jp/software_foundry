@@ -19,7 +19,7 @@ const PHASES = [{ phase: '0→1' as const, steps: [1, 2, 3] }, { phase: '1→10'
 export interface StepProps { p: ProjectView; reload: () => Promise<void>; }
 
 // SC-02 プロジェクトの中（共通の枠）
-export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
+export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: boolean; manageTab?: string }) {
   const { fail, navigate, jobOpen } = useApp();
   const [p, setP] = useState<ProjectView | null>(null);
   const [folded, setFolded] = useState(false);
@@ -87,13 +87,14 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
   const stageNames = p.stageNames;
   const props: StepProps = { p, reload };
   let body: ReactNode;
-  if ((p.step === 5 || p.step === 6) && p.stage === 3) body = <ReviewStage {...props} />;
-  else if ((p.step === 5 || p.step === 6) && p.stage === 4) body = <TestStage {...props} />;
-  else if ((p.step === 5 || p.step === 6) && p.stage === 5) body = <ReleaseStage {...props} />;
+  // 段階の画面はバックエンドの stageKey で選ぶ（5. と 6. で段階の番号が違う。B-135）
+  if (p.stageKey === 'review') body = <ReviewStage {...props} />;
+  else if (p.stageKey === 'test') body = <TestStage {...props} />;
+  else if (p.stageKey === 'release') body = <ReleaseStage {...props} />;
   else body = [<Step1 {...props} />, <Step2 {...props} />, <Step3 {...props} />, <Step4 {...props} />, <Step5 {...props} />, <Step6 {...props} />][p.step - 1];
 
   // 一番下のボタンの帯：ステップの画面が <Foot> で出す部品と、「次のステップへ進む →」（最後の段階だけ。B-085・B-125）
-  const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 3) || (p.step === 3 && p.stage === 3) || ((p.step === 5 || p.step === 6) && p.stage === 5);
+  const lastStage = (p.step === 1 && p.stage === stageNames.length - 1) || (p.step === 2 && p.stage === 3) || (p.step === 3 && p.stage === 3) || p.stageKey === 'release';
   const showAdvance = p.step !== 4 && lastStage;
   // FR-09 1. の段階「プロジェクト名・アプリ名」では、接続の注意を出さない（B-076・B-082）
   const showAiNotice = !p.aiReady && !(p.step === 1 && p.stage === 0);
@@ -131,7 +132,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
       <section className="relative flex h-[calc(100vh-137px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white">
         {burst && !manage && <Confetti key={burst.key} spots={burst.spots} onEnd={endBurst} />}
         {manage ? (
-          <Manage p={p} reload={reload} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
+          <Manage key={manageTab} tab={manageTab} p={p} reload={reload} onClose={() => navigate(`/projects/${id}`)} onRestored={async () => { navigate(`/projects/${id}`); await reload(); }} />
         ) : (
           <>
             <div className="pj flex flex-1 flex-col overflow-auto p-6">
@@ -150,7 +151,7 @@ export function ProjectFrame({ id, manage }: { id: number; manage: boolean }) {
             {/* B-125 ボタンの帯。段階を移るボタンを右下に、その段階の操作を左端に置く。置くボタンがないときは出さない */}
             <div className="hidden items-center gap-2 border-t border-line px-6 py-3 has-[button]:flex" data-testid="action-bar">
               <div ref={setSlot} className="contents" />
-              {showAdvance && <Button className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>}
+              {showAdvance && <Button nav className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>}
             </div>
           </>
         )}

@@ -62,12 +62,13 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext, n
       {note && <p className="mb-3 mt-0 text-[13px] text-sub" data-testid="review-previous">{note}</p>}
       {list.length === 0 ? <Empty>指摘はありませんでした。</Empty> : (
         <table data-testid={`findings-${kind}`}>
-          <thead><tr>{kind === 'review' && <th className="w-44">分類</th>}<th className="w-20">番号</th><th>内容</th><th>理由</th><th className="w-64">対処</th></tr></thead>
+          <thead><tr>{kind === 'review' && <th className="w-44">分類</th>}<th className="w-20">番号</th>{kind === 'review' && <th className="w-24">見つけた回</th>}<th>内容</th><th>理由</th><th className="w-64">対処</th></tr></thead>
           <tbody>
             {list.map((f) => (
               <tr key={f.id} data-code={f.code}>
                 {kind === 'review' && <td>{f.categoryName}</td>}
                 <td className="font-bold">{f.code}</td>
+                {kind === 'review' && <td data-testid="first-round">{f.firstRound} 回目</td>}
                 <td>{f.text}</td>
                 <td className="text-sub">{f.why}</td>
                 <td><ActionCell f={f} value={choose(f)} readOnly={p.readOnly} onPick={(a) => setActions({ ...actions, [f.id]: a })} /></td>
@@ -79,9 +80,35 @@ function FindingsTable({ p, kind, list, reload, load, done, nextLabel, onNext, n
       <Foot>
         {/* BR-41 もう一度のレビューで指摘が残れば、もう一度「修正する」か、残したまま「次へ」を選べる（B-101） */}
         {open && <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
-        {done && <Button onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button>}
+        {done && <Button nav onClick={onNext} disabled={p.readOnly}>{nextLabel}</Button>}
       </Foot>
     </div>
+  );
+}
+
+// BR-41 前の回の結果の 1 行。対処していない指摘が残れば、修正のたびに新しい指摘が出ることがあり、残したまま進めることを添える（B-133）
+function previousNote(prev: NonNullable<StepProps['p']['reviewPrevious']>, open: boolean): string {
+  const head = `もう一度レビューしました（${prev.round} 回目）。前の回の指摘 ${prev.total} 件のうち、直ったもの ${prev.fixed} 件・残ったもの ${prev.left} 件・修正しないもの ${prev.skipped} 件で、新しく見つかった指摘が ${prev.added} 件あります。`;
+  return open ? `${head}修正のたびに新しい指摘が出ることがあります。残したまま「次へ」で進めます。` : head;
+}
+
+// B-138 リリースの段階のダイアログ「レビュー状況」。SC-08 と同じ並びで、読むだけ
+export function ReviewStatusTable({ p }: { p: StepProps['p'] }) {
+  const { list } = useFindings(p, 'review');
+  if (p.reviewSkipped) return <p className="my-0 font-bold text-warn-text">この版はレビューを省いています（6. のレビューをスキップしました）</p>;
+  if (!list.length) return <Empty>指摘はありませんでした。</Empty>;
+  return (
+    <table data-testid="review-status">
+      <thead><tr><th className="w-40">分類</th><th className="w-20">番号</th><th className="w-24">見つけた回</th><th>内容</th><th className="w-40">結果</th></tr></thead>
+      <tbody>
+        {list.map((f) => (
+          <tr key={f.id} data-code={f.code}>
+            <td>{f.categoryName}</td><td className="font-bold">{f.code}</td><td>{f.firstRound} 回目</td><td>{f.text}</td>
+            <td>{f.result ? <ResultPill f={f} /> : <span className="text-faint">—</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -143,7 +170,7 @@ export function ReviewStage({ p, reload }: StepProps) {
             )}
           </div>
           <div className="flex items-start gap-2">
-            {canPick && <Button variant="secondary" onClick={() => setSkipping(true)} disabled={busy || p.readOnly}>スキップ（テストへ進む）</Button>}
+            {canPick && <Button nav variant="secondary" onClick={() => setSkipping(true)} disabled={busy || p.readOnly}>スキップ（テストへ進む）</Button>}
             <Button ai onClick={start} disabled={busy || p.readOnly || (canPick && kinds.length === 0)}>レビューを始める</Button>
           </div>
         </div>
@@ -153,7 +180,7 @@ export function ReviewStage({ p, reload }: StepProps) {
           <p className="my-0">コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。</p>
         </Dialog>
       )}
-      {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} note={prev ? `もう一度レビューしました。前の回の指摘 ${prev.total} 件のうち、直ったもの ${prev.fixed} 件・残ったもの ${prev.left} 件・修正しないもの ${prev.skipped} 件です。` : undefined} />}
+      {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} note={prev ? previousNote(prev, list.some((f) => f.result === null)) : undefined} />}
     </div>
   );
 }
@@ -187,15 +214,17 @@ export function TraceTable({ projectId }: { projectId: number }) {
   if (!rows) return null;
   return (
     <table data-testid="traceability">
-      <thead><tr><th className="w-40">要件 ID</th><th>受け入れ条件</th><th className="w-28">テストケース</th><th className="w-36">種類</th><th className="w-28">状態</th></tr></thead>
+      <thead><tr><th className="w-32">要件 ID</th><th>内容</th><th>受け入れ条件</th><th className="w-36">テストの種類</th><th className="w-28">テストケース</th><th className="w-28">状態</th></tr></thead>
       <tbody>
-        {rows.length === 0 && <tr><td colSpan={5} className="text-faint">受け入れ条件はありません</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={6} className="text-faint">受け入れ条件はありません</td></tr>}
         {rows.map((r) => (
           <tr key={r.code} data-code={r.code}>
-            <td>{r.requirements.join('・') || '—'}</td>
+            {/* B-137 要件 ID と内容は、同じ順に 1 つずつ行を分けて並べる */}
+            <td data-testid="trace-req">{r.requirements.length ? r.requirements.map((q) => <div key={q.id}>{q.id}</div>) : '—'}</td>
+            <td data-testid="trace-req-text">{r.requirements.length ? r.requirements.map((q) => <div key={q.id}>{q.text || '—'}</div>) : '—'}</td>
             <td><b>{r.code}</b> {r.text}</td>
-            <td>{r.testCase ?? '—'}</td>
             <td>{r.kind === 'acceptance' ? '受け入れテスト' : 'スモークテスト'}</td>
+            <td>{r.testCase ?? '—'}</td>
             <td><StatusPill s={r.status} /></td>
           </tr>
         ))}
@@ -213,7 +242,7 @@ function TestCases({ p, reload, onNext }: StepProps & { onNext: () => void }) {
   const ran = p.testRound > 0;
   const [cases, setCases] = useState<TestCaseView[]>([]);
   const [results, setResults] = useState<TestResultView[]>([]);
-  const [tab, setTab] = useState<Tab>('acceptance');
+  const [tab, setTab] = useState<Tab>('trace'); // B-137 トレーサビリティを最初のタブにする
   const [actions, setActions] = useState<Record<number, FindingAction>>({});
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState(false); // 流し終わったら、処理中のダイアログを閉じた後にまとめを出す（FR-122）
@@ -227,7 +256,7 @@ function TestCases({ p, reload, onNext }: StepProps & { onNext: () => void }) {
 
   async function execute() {
     setBusy(true);
-    const done = await run('テストの実行', () => api.post(`/projects/${p.id}/tests/run`));
+    const done = await run('テストの実行', () => api.post(`/projects/${p.id}/tests/run`), { modal: true }); // B-137 押したらすぐに処理中のモーダルを出す
     setBusy(false);
     if (done) setSummary(true);
     await reload();
@@ -246,7 +275,7 @@ function TestCases({ p, reload, onNext }: StepProps & { onNext: () => void }) {
   }
 
   const count = (k: TestCaseKind) => (ran ? results : cases).filter((c) => c.kind === k).length;
-  const tabs = [...CASE_TABS.map((t) => ({ key: t.key as Tab, label: `${t.name}（${count(t.key)}）` })), { key: 'trace' as Tab, label: 'トレーサビリティ' }];
+  const tabs = [{ key: 'trace' as Tab, label: 'トレーサビリティ' }, ...CASE_TABS.map((t) => ({ key: t.key as Tab, label: `${t.name}（${count(t.key)}）` }))];
   const open = findings.some((f) => f.result === null);
   return (
     <div>
@@ -285,7 +314,7 @@ function TestCases({ p, reload, onNext }: StepProps & { onNext: () => void }) {
       <Foot>
         {!ran && <Button ai onClick={execute} disabled={busy || p.readOnly}>テストの実行</Button>}
         {ran && open && <Button ai onClick={apply} disabled={busy || p.readOnly}>修正する</Button>}
-        {ran && p.testDone && <Button onClick={onNext} disabled={p.readOnly}>次へ</Button>}
+        {ran && p.testDone && <Button nav onClick={onNext} disabled={p.readOnly}>次へ</Button>}
       </Foot>
       {summary && !jobOpen && ran && results.length > 0 && (
         <Dialog title="テストの結果" actions={<Button onClick={() => setSummary(false)}>閉じる</Button>}>

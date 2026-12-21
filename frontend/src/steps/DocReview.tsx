@@ -70,9 +70,9 @@ export function DocReview({ p, kind, reload, last }: { p: ProjectView; kind: Rev
         askLabel={kind === 'specs' ? '業務に合わないところ' : '実装計画で直したいこと'} askRows={kind === 'specs' ? 2 : 3}
         askPlaceholder={kind === 'specs' ? '業務に合わないところを書きます' : '実装計画で直したいことを書きます'} askButton={kind === 'specs' ? '修正内容を提案' : '計画の修正'} />
       <Foot left={!editing && <EditButtons onPick={setMode} disabled={p.readOnly} />}>
-        <Button variant="gray" disabled={idx === 0 || editing} onClick={() => move(idx - 1)}>前へ</Button>
-        {isLast ? <Button onClick={last.onClick} disabled={last.disabled || editing}>{last.label}</Button>
-          : <Button onClick={() => move(idx + 1)} disabled={editing}>次へ</Button>}
+        <Button nav variant="gray" disabled={idx === 0 || editing} onClick={() => move(idx - 1)}>前へ</Button>
+        {isLast ? <Button nav onClick={last.onClick} disabled={last.disabled || editing}>{last.label}</Button>
+          : <Button nav onClick={() => move(idx + 1)} disabled={editing}>次へ</Button>}
       </Foot>
       {proposal && (
         <Dialog title="修正内容の提案" width={760} actions={<><Button variant="gray" onClick={() => setProposal(null)}>反映しない</Button><Button onClick={apply} disabled={busy}>OK。反映する</Button></>}>

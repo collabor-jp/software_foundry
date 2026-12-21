@@ -10,9 +10,12 @@ import { RepoFiles } from './RepoFiles';
 const WORD = 'アーカイブ';
 
 // SC-17 プロジェクトの管理（「一般」はアーカイブ。B-082。「一般」「履歴」「処理の履歴」「公開中のアプリのログ」「ファイル」のタブ。B-003・B-047・B-060・B-130）
-export function Manage({ p, onClose, onRestored, reload }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void>; reload: () => Promise<void> }) {
+type ManageTab = 'general' | 'history' | 'jobs' | 'logs' | 'files';
+const MANAGE_TABS: ManageTab[] = ['general', 'history', 'jobs', 'logs', 'files'];
+// tab: URL の /projects/:id/manage/タブ で開くタブ（フッターの「処理の履歴を見る」から。B-139）
+export function Manage({ p, onClose, onRestored, reload, tab: first }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void>; reload: () => Promise<void>; tab?: string }) {
   const { fail, navigate } = useApp();
-  const [tab, setTab] = useState<'general' | 'history' | 'jobs' | 'logs' | 'files'>('general');
+  const [tab, setTab] = useState<ManageTab>(MANAGE_TABS.find((t) => t === first) ?? 'general');
   const [confirm, setConfirm] = useState(false);
   const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);

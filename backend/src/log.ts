@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import type { ConsoleKind, ConsoleLine } from '../../shared/types.js';
@@ -9,15 +10,20 @@ import { LOG_FILE } from './config.js';
 fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
 
 const KEEP = 2000;
-const lines: ConsoleLine[] = [];
+type Line = Omit<ConsoleLine, 'appName'>; // アプリ名は見せるときに付ける（store.ts）
+const lines: Line[] = [];
 let seq = 0;
 
-export function log(message: string, kind: ConsoleKind = 'info'): void {
+// B-139 プロジェクトの API と処理の中で記録した行に、そのプロジェクトを付ける（非同期の呼び出しにも引き継ぐ）
+const scope = new AsyncLocalStorage<number>();
+export const withProject = <T>(projectId: number, fn: () => T): T => scope.run(projectId, fn);
+
+export function log(message: string, kind: ConsoleKind = 'info', projectId: number | null = scope.getStore() ?? null): void {
   const at = new Date();
-  const line = `${at.toISOString()} ${kind === 'info' ? '' : `[${kind}] `}${message}`;
+  const line = `${at.toISOString()} ${kind === 'info' ? '' : `[${kind}] `}${projectId ? `[p${projectId}] ` : ''}${message}`;
   console.log(line);
   fs.appendFileSync(LOG_FILE, line + '\n');
-  lines.push({ no: ++seq, at: at.toISOString(), kind, text: message });
+  lines.push({ no: ++seq, at: at.toISOString(), kind, text: message, projectId });
   if (lines.length > KEEP) lines.splice(0, lines.length - KEEP);
 }
 
@@ -27,7 +33,7 @@ export function logError(context: string, e: unknown): void {
   log(`${context}: ${err.name}: ${err.message}\n${(err.stack ?? '').split('\n').slice(1).join('\n')}`, 'error');
 }
 
-export function consoleAfter(no: number): ConsoleLine[] {
+export function consoleAfter(no: number): Line[] {
   return lines.filter((l) => l.no > no);
 }
 

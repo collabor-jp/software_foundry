@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { BacklogView } from '../../../shared/types';
+import type { BacklogView, DesignSystem } from '../../../shared/types';
 import { api } from '../api';
 import { Foot, Button, Check, Dialog, Req, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocPane, EditButtons, type FixMode } from './FixPanel';
 import { openPreview } from './Step5';
+import { SYSTEMS } from './Step3';
 
 // SC-11 6. アプリ改善
 export function Step6({ p, reload }: StepProps) {
@@ -13,6 +14,8 @@ export function Step6({ p, reload }: StepProps) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false); // B-134 デザインシステムの選び直し
+  const [ds, setDs] = useState<DesignSystem | null>(null);
   const imp = p.currentImprovement;
   const load = useCallback(async () => { try { setBl(await api.get<BacklogView>(`/projects/${p.id}/backlog`)); } catch (e) { fail(e); } }, [p.id, fail]);
   useEffect(() => { void load(); }, [load, p]);
@@ -34,6 +37,17 @@ export function Step6({ p, reload }: StepProps) {
     setBusy(false);
     await reload();
   }
+
+  // FR-46 その他の修正: 選んだデザインシステムでアプリの見た目を直す項目をバックログに足し、それに取り組む（B-134）
+  async function redesign() {
+    if (!ds) return;
+    setPicking(false);
+    setBusy(true);
+    await run('改善の計画の作成', () => api.post(`/projects/${p.id}/improvements/design-system`, { designSystem: ds }));
+    setBusy(false);
+    await reload();
+  }
+  const nowSys = SYSTEMS.find((x) => x.key === p.designSystem);
 
   if (!bl) return null;
   if (p.stage === 1 && imp) return <PlanStage p={p} reload={reload} />;
@@ -57,6 +71,34 @@ export function Step6({ p, reload }: StepProps) {
           ))}
         </tbody>
       </table>
+      <h3 className="mb-2 mt-6 text-[15px]">その他の修正</h3>
+      <table data-testid="other-fixes">
+        <thead><tr><th className="w-24" /><th>項目</th><th className="w-36" /></tr></thead>
+        <tbody>
+          <tr>
+            <td className="font-bold">—</td>
+            <td><b>デザインシステムを選び直す</b><div className="text-[13px] text-sub">いま: {nowSys ? `${nowSys.name}（${nowSys.by}）` : '—'}。選び直すと、アプリの見た目を選んだデザインシステムに合わせて直す改善として取り組みます。</div></td>
+            <td className="text-right"><Button variant="secondary" className="h-8 px-3 text-[13px]" disabled={busy || p.readOnly} onClick={() => { setDs(null); setPicking(true); }}>選び直す</Button></td>
+          </tr>
+        </tbody>
+      </table>
+      {picking && (
+        <Dialog title="デザインシステムの選び直し" width={760} actions={<><Button variant="gray" onClick={() => setPicking(false)}>やめる</Button><Button ai onClick={redesign} disabled={!ds || busy}>これで取り組む</Button></>}>
+          <div className="grid grid-cols-2 gap-3" data-testid="design-systems">
+            {SYSTEMS.map((s) => {
+              const current = s.key === p.designSystem;
+              return (
+                <div key={s.key} role="radio" aria-checked={ds === s.key} aria-disabled={current} tabIndex={current ? -1 : 0}
+                  onClick={() => !current && setDs(s.key)} onKeyDown={(e) => e.key === 'Enter' && !current && setDs(s.key)}
+                  className={`rounded-xl border p-4 ${current ? 'cursor-not-allowed bg-bg opacity-60' : 'cursor-pointer'} ${ds === s.key ? 'border-primary bg-selected' : 'border-line'}`}>
+                  <div className="font-bold">{s.name}{current && <span className="ml-2 rounded-full bg-divider px-2 py-0.5 text-[12px] text-sub">いま</span>}</div>
+                  <div className="text-[13px] text-sub">{s.by}</div>
+                </div>
+              );
+            })}
+          </div>
+        </Dialog>
+      )}
       {adding && (
         <Dialog title="バックログの追加" actions={<><Button variant="gray" onClick={() => setAdding(false)}>やめる</Button><Button onClick={add} disabled={busy || !text.trim() || text.length > 1000}>追加する</Button></>}>
           <label className="block">
@@ -152,7 +194,7 @@ function BuiltStage({ p, reload }: StepProps) {
         {option('review', 'レビューとテストへ進む', 'レビューと、受け入れテスト・スモークテストをしてから、リリースします')}
         {option('another', '次の修正に取り組む', 'まだリリースせず、バックログから次の 1 件を選びます。いくつかの修正をまとめてリリースするとき')}
       </div>
-      <Foot><Button onClick={go} disabled={!next || !imp.checked || busy || p.readOnly}>選んだ段階へ進む</Button></Foot>
+      <Foot><Button nav onClick={go} disabled={!next || !imp.checked || busy || p.readOnly}>選んだ段階へ進む</Button></Foot>
     </div>
   );
 }

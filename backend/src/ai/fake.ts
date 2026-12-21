@@ -1,4 +1,4 @@
-import { FAKE_DELAY_MS } from '../config.js';
+import { fakeDelayMs } from '../config.js';
 import * as ws from '../workspace.js';
 import type { AiConn, AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
 
@@ -25,7 +25,7 @@ const QBANK = [
 ];
 
 // delayMs: テストで処理中のモーダルを確かめるため、1 回の待ちを長くする（B-031）
-const wait = () => new Promise((r) => setTimeout(r, fakeOptions.delayMs || FAKE_DELAY_MS));
+const wait = () => new Promise((r) => setTimeout(r, fakeOptions.delayMs || fakeDelayMs()));
 
 function proto(p: AiProject, ds: string, version: number, note: string): string {
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>${p.appName} プロトタイプ</title></head>

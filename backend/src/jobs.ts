@@ -2,7 +2,7 @@ import type { Job, JobLine, JobResult } from '../../shared/types.js';
 import * as data from './db.js';
 import { nowIso } from './dates.js';
 import { conflict } from './errors.js';
-import { log, logError } from './log.js';
+import { log, logError, withProject } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { requireAiReady, settingOf, verifyAll } from './ai/provider.js';
@@ -137,7 +137,7 @@ export function startJob(spec: JobSpec): number {
     async add(more) { lines = [...lines, ...more.map((l) => ({ ...l, state: 'todo' as const }))]; save({}); },
     async edited(file) { lines = finishFile(lines, file); save({}); },
   };
-  void (async () => {
+  void withProject(spec.projectId, async () => { // B-139 処理の中の行に、そのプロジェクトを付ける
     try {
       const result = await spec.run(progress);
       data.update('jobs', { id }, { status: 'done', percent: 100, count, lines: lines.map((l) => ({ ...l, state: 'done' })), activity: null, result, finishedAt: nowIso() });
@@ -152,7 +152,7 @@ export function startJob(spec: JobSpec): number {
       finished(id);
       if (!spec.noAi) void verifyAll().catch(() => undefined); // FR-09 接続できなくなっていないか確かめ直す
     }
-  })();
+  });
   return id;
 }
 

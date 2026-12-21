@@ -7,7 +7,7 @@ import * as auto from './auto.js';
 import { AppError, tooLarge, bad } from './errors.js';
 import { forgetJobRates } from './db.js';
 import { getJob } from './jobs.js';
-import { consoleAfter, logError } from './log.js';
+import { logError } from './log.js';
 import { MSG } from './messages.js';
 import * as store from './store.js';
 import { fakeCalls, fakeOptions } from './ai/fake.js';
@@ -151,6 +151,7 @@ api.post('/projects/:id/reviews/plan/:index/fixes', h((u, req) => store.fixPlanI
 
 // ===== 5. アプリ作成・レビュー・テスト・リリース =====
 api.post('/projects/:id/plan', h((u, req) => store.makePlan(u, id(req))));
+api.post('/projects/:id/plan/approve', h((u, req) => store.approvePlan(u, id(req)))); // B-135
 api.post('/projects/:id/build', h((u, req) => store.build(u, id(req))));
 api.post('/projects/:id/preview/opened', h((u, req) => store.openPreview(u, id(req))));
 api.post('/projects/:id/preview/fixes', h((u, req) => store.fixPreview(u, id(req), req.body?.text)));
@@ -165,6 +166,7 @@ api.get('/projects/:id/findings', h((u, req) => store.findingsOf(u, id(req))));
 api.post('/projects/:id/findings/apply', h((u, req) => store.applyFindings(u, id(req), req.body?.kind, req.body?.actions)));
 api.get('/projects/:id/releases', h((u, req) => store.releasesOf(u, id(req))));
 api.post('/projects/:id/releases', h((u, req) => store.createRelease(u, id(req), req.body ?? {})));
+api.put('/projects/:id/release-checks', h((u, req) => store.setReleaseAcks(u, id(req), req.body ?? {}))); // BR-42（B-138）
 api.post('/projects/:id/releases/skip', h((u, req) => store.skipRelease(u, id(req))));
 api.post('/projects/:id/releases/:releaseId/opened', h((u, req) => store.markOpened(u, id(req), id(req, 'releaseId')))); // BR-15
 api.put('/projects/:id/releases/:releaseId/check', h((u, req) => store.checkRelease(u, id(req), id(req, 'releaseId'), req.body ?? {})));
@@ -173,6 +175,7 @@ api.put('/projects/:id/releases/:releaseId/check', h((u, req) => store.checkRele
 api.get('/projects/:id/backlog', h((u, req) => store.backlogOf(u, id(req))));
 api.post('/projects/:id/backlog', h((u, req) => store.addBacklogItem(u, id(req), req.body?.text), { status: 201 }));
 api.post('/projects/:id/improvements', h((u, req) => store.startImprovement(u, id(req), req.body?.backlogNo)));
+api.post('/projects/:id/improvements/design-system', h((u, req) => store.improveDesignSystem(u, id(req), req.body?.designSystem))); // FR-46（B-134）
 api.put('/projects/:id/improvements/:impId/plan', h((u, req) => store.saveImprovementPlan(u, id(req), id(req, 'impId'), req.body?.full)));
 api.post('/projects/:id/improvements/:impId/plan/fixes', h((u, req) => store.fixImprovementPlan(u, id(req), id(req, 'impId'), req.body?.text)));
 api.post('/projects/:id/improvements/:impId/approve', h((u, req) => store.approveImprovement(u, id(req), id(req, 'impId'))));
@@ -181,7 +184,7 @@ api.post('/projects/:id/improvements/:impId/next', h((u, req) => store.nextImpro
 
 // ===== システム管理（BR-20 管理者だけ） =====
 api.get('/admin/usage', h(() => store.usage(), { admin: true }));
-api.get('/admin/console', h((_u, req) => consoleAfter(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
+api.get('/admin/console', h((_u, req) => store.consoleOf(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
 api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
 api.put('/admin/ai-settings/:provider', h((u, req) => store.saveAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));
 api.post('/admin/ai-settings/:provider/test', h((u, req) => store.testAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));

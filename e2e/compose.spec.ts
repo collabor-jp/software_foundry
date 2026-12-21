@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { done, driveTo, loginPage, publicNameOf, TEST_DIR } from './helpers';
+import { done, driveTo, json, loginPage, publicNameOf, TEST_DIR } from './helpers';
 
 // AC-96・AC-117・AC-126 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
 // イメージのビルドに数分かかるので、COMPOSE_TEST=1 のときだけ流す（docs/implementation.md「テストの方針」）
@@ -85,6 +85,7 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
     const api = page.request;
     const id = await driveTo(api, 5);
     await done(api, await api.post(`api/projects/${id}/plan`));
+    await json(await api.post(`api/projects/${id}/plan/approve`)); // B-135
     await done(api, await api.post(`api/projects/${id}/build`)); // AI の作業とプレビューのコンテナを、ホストの Docker で起動する
     await page.goto(`projects/${id}`);
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);

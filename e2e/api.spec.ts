@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
-import type { AiSettingView, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated } from '../shared/types';
+import type { AiSettingView, ConsoleLine, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
 import { cleanupTestDocker } from './cleanup';
 import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1, makePrototype, makePlanningDocs } from './helpers';
@@ -102,17 +102,20 @@ test('AC-54 実装計画ができる前に「この実装計画で作る」を�
   expect((await api.post(`api/projects/${id}/build`)).status()).toBe(422);
 });
 
-test('AC-08 プレビューを開くまで、直した後もう一度開くまで、動作確認（OK）は 422', async () => {
+test('AC-08 プレビューを開くまで修正へ、直した後もう一度開くまでレビューへは 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));
+  await json(await api.post(`api/projects/${id}/plan/approve`)); // B-135
   await done(api, await api.post(`api/projects/${id}/build`));
-  expect((await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } })).status()).toBe(422);
+  expect((await api.post(`api/projects/${id}/stage`, { data: { next: 'fix' } })).status()).toBe(422);
+  expect((await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } })).status()).toBe(422); // 動作確認から修正を飛ばせない
   await json(await api.post(`api/projects/${id}/preview/opened`));
+  expect((await json<ProjectView>(await api.post(`api/projects/${id}/stage`, { data: { next: 'fix' } }))).stage).toBe(3);
   await done(api, await api.post(`api/projects/${id}/preview/fixes`, { data: { text: '並べ替える' } }));
   expect((await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } })).status()).toBe(422);
   await json(await api.post(`api/projects/${id}/preview/opened`));
-  expect((await json<ProjectView>(await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } }))).stage).toBe(3);
+  expect((await json<ProjectView>(await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } }))).stage).toBe(4);
 });
 
 test('AC-09 レビューを終えずにテストへ進むと 422。テストを選ぶ・作る API はない', async () => {
@@ -171,16 +174,21 @@ test('AC-169 修正の後にもう一度レビューし、前の回の結果は�
   expect(calls.map((c) => c.kind)).toEqual(['fix', 'review']); // 1 つの処理の中で、直してからもう一度レビューする
   expect(calls[1].prompt).toContain('"previous":[{"code":"SR-1"');
   const second = await reviewRows(api, id);
-  expect(second.map((f) => [f.code, f.text, f.result, f.editable])).toEqual([['SR-1', '取り込むファイルの大きさに上限がない', null, true]]);
+  // B-133 前の回の指摘の結果も同じ表に残り、残った SR-1 だけ対処を選べる
+  expect(second.map((f) => [f.code, f.text, f.result, f.editable, f.firstRound])).toEqual([
+    ['SR-1', '取り込むファイルの大きさに上限がない', null, true, 1],
+    ['CR-2', '同じ日付の計算が 2 か所にある', '修正済み', false, 1],
+    ['CR-5', '一覧を担当者で並べ替えたい', '修正しない（B-005）', false, 1],
+  ]);
   expect(second[0].round).toBeGreaterThan(first[0].round);
   const p = await project(api, id);
-  expect(p.reviewPrevious).toEqual({ total: 3, fixed: 1, left: 1, skipped: 1 }); // 修正した AI の申告ではなく、もう一度のレビューで決める
+  expect(p.reviewPrevious).toEqual({ round: 2, total: 3, fixed: 1, left: 1, skipped: 1, added: 0 }); // 修正した AI の申告ではなく、もう一度のレビューで決める
   expect(p.reviewDone).toBe(true); // 残したまま「次へ」も押せる
   // もう一度直すと指摘がなくなり、「次へ」だけになる
   await fixWithLeft(api, id, []);
-  expect(await reviewRows(api, id)).toEqual([]);
+  expect((await reviewRows(api, id)).filter((f) => f.result === null)).toEqual([]); // B-133 結果の行だけが残る
   const p2 = await project(api, id);
-  expect(p2.reviewPrevious).toEqual({ total: 1, fixed: 1, left: 0, skipped: 0 });
+  expect(p2.reviewPrevious).toEqual({ round: 3, total: 1, fixed: 1, left: 0, skipped: 0, added: 0 });
   expect(p2.reviewDone).toBe(true);
   expect((await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } })).status()).toBe(422);
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'test' } }));
@@ -192,8 +200,8 @@ test('AC-170 前の回の CR-2 が、もう一度のレビューで CR-02 とし
   const id = await driveTo(api, 'review');
   await done(api, await api.post(`api/projects/${id}/review`));
   await fixWithLeft(api, id, ['CR-02']);
-  expect((await reviewRows(api, id)).map((f) => [f.code, f.text])).toEqual([['CR-02', '同じ日付の計算が 2 か所にある']]);
-  expect((await project(api, id)).reviewPrevious).toEqual({ total: 3, fixed: 2, left: 1, skipped: 0 });
+  expect((await reviewRows(api, id)).filter((f) => f.result === null).map((f) => [f.code, f.text])).toEqual([['CR-02', '同じ日付の計算が 2 か所にある']]); // B-133 直った行は結果のまま残る
+  expect((await project(api, id)).reviewPrevious).toEqual({ round: 2, total: 3, fixed: 2, left: 1, skipped: 0, added: 0 });
 });
 
 // ===== B-040 テストの結果は、流したテストの JUnit XML で決める（BR-37） =====
@@ -228,6 +236,7 @@ test('AC-145 修正の後に流し直した XML で、まだ通らない受け�
   expect(testRows(f).map(([code, , , result]) => [code, result])).toEqual([['AC-01', '修正できず'], ['ST-1', '修正済み'], ['AC-03', '修正済み']]);
   expect((await project(api, id)).failingAcceptance).toBe(1); // BR-13
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } }));
+  await json(await api.put(`api/projects/${id}/release-checks`, { data: { reviewAck: true, testAck: true } })); // BR-42
   expect((await deploy(api, id)).failingAcceptance.map((x) => x.code)).toEqual(['AC-01']);
 });
 
@@ -251,7 +260,7 @@ test('AC-146 作ったアプリのテストが JUnit XML を出さないと、�
   await failsWith('fix', api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'test', actions: [] } }), NO_XML);
   expect(await json<FindingView[]>(await api.get(`api/projects/${id}/findings`))).toEqual(before);
   const p = await project(api, id);
-  expect([p.stage, p.failingAcceptance]).toEqual([4, 0]);
+  expect([p.stage, p.failingAcceptance]).toEqual([5, 0]); // B-135 5. の段階「テスト」は 5
 });
 
 test('AC-155 テストケースの一覧は直せず、テストの実行は結果の集計だけ', async () => {
@@ -289,7 +298,7 @@ test('AC-173 4. の 4 つ目の内容「テスト項目」は作業場所のス�
 test('AC-176 トレーサビリティは、要件の行に置いた受け入れ条件をその行と「関連」の行に結び、テストケースのない条件は流す前から「テストなし」', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 'test');
-  const pick = (rows: TraceRow[]) => rows.map((r) => [r.code, r.requirements.join('・'), r.testCase, r.kind, r.status]);
+  const pick = (rows: TraceRow[]) => rows.map((r) => [r.code, r.requirements.map((q) => q.id).join('・'), r.testCase, r.kind, r.status]);
   expect(pick(await json<TraceRow[]>(await api.get(`api/projects/${id}/traceability`)))).toEqual([
     ['AC-01', 'FR-01・BR-01', 'AC-01', 'acceptance', 'notRun'],
     ['AC-02', 'FR-03', 'AC-02', 'acceptance', 'notRun'],
@@ -300,6 +309,8 @@ test('AC-176 トレーサビリティは、要件の行に置いた受け入れ�
   const after = await json<TraceRow[]>(await api.get(`api/projects/${id}/traceability`));
   expect(after.map((r) => r.status)).toEqual(['failed', 'passed', 'missing', 'failed']);
   expect(after[0].text).toBe('貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない');
+  // AC-195 内容は要件の行の 2 列目（B-137）
+  expect(after[0].requirements).toEqual([{ id: 'FR-01', text: '備品を貸し出す' }, { id: 'BR-01', text: '貸出中の備品は、ほかの人に貸し出せない' }]);
 });
 
 test('AC-177 一覧にあって XML にないスモークテストは「テストなし」の指摘になり、XML にだけあるテストは「一覧にないテスト」の行になる', async () => {
@@ -330,6 +341,7 @@ test('AC-183 アプリの作成の AI がテストケースの一覧を書かな
   await done(api, await api.post(`api/projects/${ok}/plan`));
   await json(await fake(1));
   try {
+    await json(await api.post(`api/projects/${ok}/plan/approve`)); // B-135
     const j = await done(api, await api.post(`api/projects/${ok}/build`));
     expect(j.lines.map((l) => l.text)).toContain('テストケースの一覧の修正');
   } finally {
@@ -341,6 +353,7 @@ test('AC-183 アプリの作成の AI がテストケースの一覧を書かな
   await done(api, await api.post(`api/projects/${ng}/plan`));
   await json(await fake(2));
   try {
+    await json(await api.post(`api/projects/${ng}/plan/approve`)); // B-135
     const j = await waitJob(api, await api.post(`api/projects/${ng}/build`));
     expect(j.status).toBe('failed');
     expect(j.error).toContain('テストケースの一覧（docs/テストケース.json）が読めませんでした');
@@ -348,7 +361,7 @@ test('AC-183 アプリの作成の AI がテストケースの一覧を書かな
     await json(await fake(0));
   }
   const v = await project(api, ng);
-  expect([v.step, v.stage]).toEqual([5, 0]);
+  expect([v.step, v.stage]).toEqual([5, 1]); // B-135 段階「アプリ作成」のまま
 });
 
 test('AC-184 アプリの作成とレビューの指摘の修正では「テストの実行」をせず、テストの結果の修正ではする', async () => {
@@ -356,8 +369,10 @@ test('AC-184 アプリの作成とレビューの指摘の修正では「テス�
   const id = await driveTo(api, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));
   const texts = (j: JobView) => j.lines.map((l) => l.text);
+  await json(await api.post(`api/projects/${id}/plan/approve`)); // B-135
   expect(texts(await done(api, await api.post(`api/projects/${id}/build`)))).not.toContain('テストの実行');
   await json(await api.post(`api/projects/${id}/preview/opened`));
+  await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'fix' } })); // B-135
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } }));
   await done(api, await api.post(`api/projects/${id}/review`));
   expect(texts(await done(api, await api.post(`api/projects/${id}/findings/apply`, { data: { kind: 'review', actions: [] } })))).not.toContain('テストの実行');
@@ -448,12 +463,41 @@ test('AC-162 6. で「いまの修正だけ」を選ぶと、AI にはいまの�
   expect((await reviewCall(api, id))?.staged).toContain('docs/PRD.md');
 });
 
+test('AC-192 6. の「その他の修正」でデザインシステムを選び直すと、バックログに見た目を直す項目が足され、その計画の段階に進む。いまと同じものは 422', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 6);
+  const now = (await project(api, id)).designSystem;
+  expect((await api.post(`api/projects/${id}/improvements/design-system`, { data: { designSystem: now } })).status()).toBe(422);
+  const other = now === 'material' ? 'spindle' : 'material';
+  const name = other === 'material' ? 'Material Design' : 'Spindle';
+  await done(api, await api.post(`api/projects/${id}/improvements/design-system`, { data: { designSystem: other } }));
+  const p = await project(api, id);
+  expect([p.stage, p.designSystem]).toEqual([1, other]);
+  expect(p.currentImprovement?.text).toBe(`アプリの見た目をデザインシステム「${name}」に合わせて直す`);
+  const bl = await json<BacklogView>(await api.get(`api/projects/${id}/backlog`));
+  expect(bl.items.some((b) => b.no === p.currentImprovement?.backlogNo)).toBe(true);
+});
+
 test('AC-11 6. の作って確かめるで、リリースの段階を指定すると 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 6);
   const impId = await improve(api, id, 'B-001');
   for (const next of ['release', 'skip']) expect((await api.post(`api/projects/${id}/improvements/${impId}/next`, { data: { next } })).status()).toBe(422);
   expect((await project(api, id)).stage).toBe(2);
+});
+
+test('AC-197 レビューとテストの状況の ✓ を 2 つとも付けるまでデプロイは 422。段階「リリース」に入るたびに外れる', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 'release');
+  const acks = (data: object) => api.put(`api/projects/${id}/release-checks`, { data });
+  await json(await acks({ reviewAck: false, testAck: false }));
+  expect((await api.post(`api/projects/${id}/releases`)).status()).toBe(422);
+  expect(await json<ProjectView>(await acks({ reviewAck: true }))).toMatchObject({ reviewAck: true, testAck: false });
+  expect((await api.post(`api/projects/${id}/releases`)).status()).toBe(422);
+  await json(await acks({ testAck: true }));
+  const rel = await deploy(api, id);
+  expect(rel.imageTag).toBeTruthy();
+  expect((await acks({ reviewAck: false })).status()).toBe(422); // デプロイした後は変えられない
 });
 
 test('AC-14 デプロイした版をリリースする前にもう一度デプロイすると 422。URL を開く前の「確かめた」は 422', async () => {
@@ -1094,6 +1138,7 @@ test('AC-88 初版でプレビューが起動しなければ、直す行が足�
   const id = await driveTo(api, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));
   await json(await api.post('api/test/fake', { data: { brokenBuilds: 1 } }));
+  await json(await api.post(`api/projects/${id}/plan/approve`)); // B-135
   const j = await done(api, await api.post(`api/projects/${id}/build`));
   // B-115 最初は資料とコードの読み取り。処理数は読み取りの行で数え、コードの作成の行では数えない
   const expected = ['資料とコードの読み取り', 'アプリのコードの作成', 'プレビューの起動', 'プレビューの修正（1 回目）', 'プレビューの再起動（1 回目）'];
@@ -1181,6 +1226,7 @@ test('AC-84 アーカイブは作った人だけ、AI の処理中は 409、ア�
   expect((await (await login('yamamoto')).post(`api/projects/${id}/archive`)).status()).toBe(403);
   // AI の処理中（初版を作るあいだは、プレビューのコンテナの起動を待つ）
   await done(api, await api.post(`api/projects/${id}/plan`));
+  await json(await api.post(`api/projects/${id}/plan/approve`)); // B-135
   const building = await api.post(`api/projects/${id}/build`);
   expect((await api.post(`api/projects/${id}/archive`)).status()).toBe(409);
   await done(api, building);
@@ -1244,6 +1290,25 @@ test('AC-79 AI の処理が失敗すると、コンソールに失敗とスタ�
   expect(lines.some((l) => l.kind === 'http' && l.text.startsWith(`POST /factory/api/projects/${id}/plan → 202`))).toBe(true);
   expect((await sato403(api)).status()).toBe(403);
 });
+
+test('AC-198 コンソールの行に、プロジェクトの API と処理ではそのプロジェクトとアプリ名が付き、ほかは付かない', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 5);
+  const start = await json<{ no: number }[]>(await admin.get('api/admin/console'));
+  const after = start.length ? start[start.length - 1].no : 0;
+  await done(api, await api.post(`api/projects/${id}/plan`));
+  await json(await api.get('api/projects'));
+  const lines = await json<ConsoleLine[]>(await admin.get(`api/admin/console?after=${after}`));
+  const mine = lines.filter((l) => l.projectId === id);
+  const name = (await project(api, id)).appName;
+  expect(mine.some((l) => l.kind === 'http' && l.text.startsWith(`POST /factory/api/projects/${id}/plan → 202`))).toBe(true);
+  expect(mine.some((l) => l.kind === 'ai' && l.text.includes('kind=plan'))).toBe(true); // 処理の中の行
+  expect(mine.some((l) => l.kind === 'cmd')).toBe(true);
+  expect(mine.every((l) => l.appName === name)).toBe(true);
+  const list = lines.find((l) => l.text.startsWith('GET /factory/api/projects →'));
+  expect(list?.projectId).toBeNull(); // ソフトウェアファクトリーのタブ
+});
 const sato403 = (api: Awaited<ReturnType<typeof login>>) => api.get('api/admin/console');
 
 test('AI が category のない質問を返しても、4. の質問を作れる（本物の AI で起きた誤りの再発を防ぐ）', async () => {
@@ -1296,7 +1361,7 @@ test('AC-99 AI の結果に要る項目がないと、決まった値で補わ�
   const before = await json<FindingView[]>(await api.get(`api/projects/${pr}/findings`));
   await failsWithMissing(api, 'review', api.post(`api/projects/${pr}/findings/apply`, { data: { kind: 'review', actions: [] } }), 'findings');
   expect(await json<FindingView[]>(await api.get(`api/projects/${pr}/findings`))).toEqual(before);
-  expect((await project(api, pr)).stage).toBe(3);
+  expect((await project(api, pr)).stage).toBe(4); // B-135 5. の段階「レビュー」
   // 改善の計画（空の計画にしない）
   const p6 = await driveTo(api, 6);
   await failsWithMissing(api, 'improvePlan', api.post(`api/projects/${p6}/improvements`, { data: { backlogNo: 'B-001' } }), 'planFull');
@@ -1524,6 +1589,7 @@ test('AC-123 プレビューへの中継では、ファクトリーのクッキ�
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));
+  await json(await api.post(`api/projects/${id}/plan/approve`)); // B-135
   await done(api, await api.post(`api/projects/${id}/build`));
   const { url } = await json<{ url: string }>(await api.post(`api/projects/${id}/preview/opened`));
   expect(url).toBe(`/factory/preview/p${id}/`);

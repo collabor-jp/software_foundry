@@ -18,7 +18,9 @@ export interface Project {
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
   publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときにファクトリーが決め、変えない。BR-34。B-039・B-097）
-  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null; updatedAt: string; archivedAt: string | null; introSeen: Step[];
+  reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null;
+  reviewAck: boolean; testAck: boolean; // リリースの段階で、レビュー・テストの状況を確かめた（デプロイする前。BR-42。B-138）
+  updatedAt: string; archivedAt: string | null; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（FR-113・FR-114。B-058）
 }
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
@@ -55,7 +57,8 @@ export interface ProjectView extends Project {
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs; // publishUrl: 公開する URL（BR-34。B-097）
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean; // reviewDone: 「次へ」を押せる（指摘をすべて対処したか、一度でも修正ともう一度のレビューを終えた。BR-41）
-  reviewPrevious: { total: number; fixed: number; left: number; skipped: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
+  reviewPrevious: { round: number; total: number; fixed: number; left: number; skipped: number; added: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果（round: いまのレビューの何回目か。added: 新しく見つかった指摘。B-133）。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
+  stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（5. と 6. で段階の番号が違うため。B-135）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
@@ -69,7 +72,7 @@ export interface JobEvent { id: number; jobId: number; level: 'line' | 'activity
 export type JobSummary = Pick<Job, 'id' | 'kind' | 'title' | 'status' | 'error' | 'startedAt' | 'finishedAt'> & { hasEvents: boolean }; // 処理の履歴の 1 行（B-047）
 export interface PreviewView { url: string; }
 export interface AppLogView { deployed: boolean; lines: { at: string; text: string }[]; } // 公開中のアプリのログ（古い順。B-060）
-export interface FindingView extends Finding { editable: boolean; categoryName: string | null; }
+export interface FindingView extends Finding { editable: boolean; categoryName: string | null; firstRound: number; } // firstRound: いまのレビューで、その番号の指摘が初めて出た回（1 から。テストはいまの回 = 1。B-133）
 export interface BacklogItem { no: string; text: string; }
 export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
 export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }
@@ -85,7 +88,7 @@ export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 export interface LoginInput { loginId: string; password: string; }
 export interface PasswordInput { currentPassword: string; newPassword: string; }
 export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 実行モードと事前設定（B-058・B-097）
-export interface StageInput { next: 'review' | 'test' | 'release'; }
+export interface StageInput { next: 'fix' | 'review' | 'test' | 'release'; } // fix: 5. の段階「動作確認」から「修正」へ（B-135）
 export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
 export interface DesignSystemInput { designSystem: DesignSystem | null; } // PUT /design-system は null で戻る（B-131）
@@ -100,9 +103,10 @@ export interface TestCaseView { code: string; kind: TestCaseKind; text: string; 
 export type TestStatus = 'passed' | 'failed' | 'missing';
 export interface TestResult { id: number; projectId: number; round: number; code: string; kind: TestCaseKind; text: string; status: TestStatus; why: string | null; listed: boolean; } // BR-37（B-103）
 export interface TestResultView extends TestResult { finding: FindingView | null; } // 通らない・テストなしの行の対処（同じ番号の指摘）
-export interface TraceRow { code: string; text: string; requirements: string[]; testCase: string | null; kind: TestCaseKind; status: TestStatus | 'notRun'; } // トレーサビリティマトリクスの 1 行（FR-123。B-103）
+export interface TraceRow { code: string; text: string; requirements: { id: string; text: string }[]; testCase: string | null; kind: TestCaseKind; status: TestStatus | 'notRun'; } // トレーサビリティマトリクスの 1 行（FR-123。B-103）。requirements の text: 要件の行の 2 列目（B-137）
 export interface FindingActionsInput { kind: FindingKind; actions: { id: number; action: FindingAction }[]; }
 export interface ReleaseCheckInput { checked?: boolean; acceptanceAck?: boolean; }
+export interface ReleaseAckInput { reviewAck?: boolean; testAck?: boolean; } // BR-42（B-138）
 export interface BacklogInput { text: string; }
 export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
@@ -121,4 +125,4 @@ export interface ApiErrorBody { error: string; details?: string[]; field?: 'pass
 
 // ===== バックエンドの処理の記録（システム管理「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';
-export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; }
+export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; projectId: number | null; appName: string | null; } // projectId: その行を記録したプロジェクトの API・処理（B-139）

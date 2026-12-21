@@ -98,9 +98,9 @@ export function Step1({ p, reload }: StepProps) {
       {p.stage >= 2 && <AutoMode p={p} reload={reload} part={p.stage === 2 ? 'mode' : 'inputs'} />}
       {/* B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ帯の左端に置く（段階「アプリ原案・業務データ」だけ。B-125） */}
       <Foot left={p.stage === 1 && <CheckButton p={p} reload={reload} />}>
-        {p.stage > 0 && <Button variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
+        {p.stage > 0 && <Button nav variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
         {/* BR-05 チェックが済むまで先へ進めない（判定はバックエンド。B-076・B-082） */}
-        {p.stage < p.stageNames.length - 1 && <Button disabled={busy || p.readOnly || (p.stage === 1 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
+        {p.stage < p.stageNames.length - 1 && <Button nav disabled={busy || p.readOnly || (p.stage === 1 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
       </Foot>
     </div>
   );

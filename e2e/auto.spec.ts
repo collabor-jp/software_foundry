@@ -108,7 +108,7 @@ test.describe('自動モード', () => {
     await expect(page.getByTestId('auto-modal')).toHaveCount(0);
     await expect(page.getByTestId('auto-notice')).toContainText('デプロイしました');
     const v = await project(api, id);
-    expect([v.step, v.stage, v.autoStatus]).toEqual([5, 5, 'done']);
+    expect([v.step, v.stage, v.autoStatus]).toEqual([5, 6, 'done']);
     expect(v.currentRelease?.checked).toBe(false); // BR-15 確かめてリリースするのは人
     // 履歴には、手で進めたときと同じ行が残る
     const texts = (await json<HistoryView[]>(await api.get(`api/projects/${id}/history`))).map((h) => h.text);
@@ -128,10 +128,11 @@ test.describe('自動モード', () => {
     const p = await untilAuto(api, id, 'stopped', 'done');
     expect(p.autoStatus).toBe('stopped');
     expect(p.autoReason).toContain('通らない受け入れ条件が残っています');
-    expect([p.step, p.stage, p.failingAcceptance]).toEqual([5, 5, 1]);
+    expect([p.step, p.stage, p.failingAcceptance]).toEqual([5, 6, 1]); // B-135 5. の段階「リリース」は 6
     expect(p.currentRelease).toBeNull();
     expect(p.publishUrl).toContain(`/factory/apps/${publicNameOf(id)}/`); // BR-34 ファクトリーが決めた URL（B-097）
     // 手で「デプロイする」を押すとデプロイでき、✓ を付けるまでリリースできない（BR-13）
+    await json(await api.put(`api/projects/${id}/release-checks`, { data: { reviewAck: true, testAck: true } })); // BR-42 手でデプロイするときは確かめる
     await done(api, await api.post(`api/projects/${id}/releases`));
     const rel = (await project(api, id)).currentRelease;
     expect(rel?.imageTag).toBeTruthy();
@@ -151,7 +152,7 @@ test.describe('自動モード', () => {
     const p = await untilAuto(api, id, 'stopped', 'done');
     expect(p.autoStatus).toBe('stopped');
     expect(p.autoReason).toBe('レビューの指摘を 3 回直しても残っています。表を確かめて「修正する」か「次へ」を押してください');
-    expect([p.step, p.stage, p.reviewFixes, p.reviewDone]).toEqual([5, 3, 3, true]);
+    expect([p.step, p.stage, p.reviewFixes, p.reviewDone]).toEqual([5, 4, 3, true]);
     // 手で「次へ」を選べる（BR-41）
     await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'test' } }));
     expect((await project(api, id)).reviewLeft.map((f) => f.code)).toEqual(['SR-1']);

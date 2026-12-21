@@ -6,7 +6,7 @@ import { backupTo, deleteExpiredSessions } from './db.js';
 import { nowIso, today } from './dates.js';
 import { failRunningJobs } from './jobs.js';
 import { stopRunningAutos } from './auto.js';
-import { log, logError } from './log.js';
+import { log, logError, withProject } from './log.js';
 import { previewRelay, servePreview, startPreviewSweeper } from './preview.js';
 import { api } from './routes.js';
 import { uploadBackup } from './aws.js';
@@ -26,14 +26,18 @@ app.use((_req, res, next) => {
   next();
 });
 // FR-10 受けた API を記録する（進み具合の取得とコンソール自身は、成功したときは出さない）
+// B-139 プロジェクトの API は、その処理の中で記録した行にプロジェクトを付ける
 app.use((req, res, next) => {
   const started = Date.now();
+  const m = /^\/api\/projects\/(\d+)(\/|$)/.exec(req.originalUrl.slice(BASE_PATH.length));
+  const projectId = m ? Number(m[1]) : null;
   res.on('finish', () => {
     const quiet = req.method === 'GET' && req.originalUrl.startsWith(`${BASE_PATH}/api/`) && /^\/(jobs\/|admin\/console)/.test(req.originalUrl.slice(BASE_PATH.length + 4));
     if (quiet && res.statusCode < 400) return;
-    log(`${req.method} ${req.originalUrl.split('?')[0]} → ${res.statusCode} (${Date.now() - started}ms)`, 'http');
+    log(`${req.method} ${req.originalUrl.split('?')[0]} → ${res.statusCode} (${Date.now() - started}ms)`, 'http', projectId);
   });
-  next();
+  if (projectId) withProject(projectId, next);
+  else next();
 });
 // B-026 プレビューへの接続は、作ったアプリのコンテナへ中継する（本文を読む前に）
 app.use(previewRelay);

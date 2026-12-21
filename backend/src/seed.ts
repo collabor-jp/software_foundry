@@ -130,7 +130,7 @@ for (const sp of seed.projects) {
   const plan = await ai({ kind: 'plan' });
   (plan.items ?? []).forEach((it, idx) => insert('review_items', { projectId: id, kind: 'plan', idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points }));
   await ai({ kind: 'build', note: '初版' });
-  update('projects', { id }, { stage: 3, previewOpened: true, reviewRound: 1 });
+  update('projects', { id }, { stage: 4, previewOpened: true, reviewRound: 1 }); // B-135 5. の段階「レビュー」は 4
   record('初版を作り、プレビューで確かめました');
   const review = await ai({ kind: 'review' });
   for (const f of review.findings ?? []) insert('findings', { projectId: id, round: 1, kind: 'review', code: f.code, text: f.text, why: f.why, isAcceptance: false, action: 'fix' });

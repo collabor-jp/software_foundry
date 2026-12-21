@@ -62,13 +62,18 @@ function move(owner: User, id: number): Move {
       return 'job';
     case 5: {
       const v: ProjectView = store.getProjectView(owner, id);
-      switch (p.stage) {
-        case 0:
-          if (data.count('review_items', { projectId: id, kind: 'plan' })) store.build(owner, id); // 実装計画を承認する
-          else store.makePlan(owner, id);
-          return 'job';
-        case 2: store.stage(owner, id, 'review', true); return 'again';
-        case 3:
+      if (p.stage < 4) {
+        switch (p.stage) {
+          case 0:
+            if (!data.count('review_items', { projectId: id, kind: 'plan' })) { store.makePlan(owner, id); return 'job'; }
+            store.approvePlan(owner, id); return 'again'; // 実装計画を承認する（B-135）
+          case 1: store.build(owner, id); return 'job';
+          case 2: store.stage(owner, id, 'fix', true); return 'again'; // 動作確認と修正は、ファクトリーが起動を確かめている（BR-36。B-135）
+          default: store.stage(owner, id, 'review', true); return 'again';
+        }
+      }
+      switch (v.stageKey) {
+        case 'review':
           if (!p.reviewRound) { store.startReview(owner, id); return 'job'; }
           if (data.find<Finding>('findings', { projectId: id, kind: 'review', round: p.reviewRound }).some((f) => f.result === null)) {
             if (p.reviewFixes >= MAX_REVIEW_FIXES) throw new Error(REASON.reviewLeft); // BR-41 3 回直しても残れば、業務担当者に渡す
@@ -76,14 +81,14 @@ function move(owner: User, id: number): Move {
             return 'job';
           }
           store.stage(owner, id, 'test'); return 'again';
-        case 4:
+        case 'test':
           if (!p.testRound) { store.runTests(owner, id); return 'job'; } // B-090 作ったテストケースはそのまま流す
           if (!v.testDone) { store.applyFindings(owner, id, 'test', []); return 'job'; }
           store.stage(owner, id, 'release'); return 'again';
-        case 5:
+        case 'release':
           if (v.currentRelease?.imageTag) return 'done'; // BR-15 URL を開いて確かめてリリースするのは人
           if (p.failingAcceptance > 0) throw new Error(REASON.failing);
-          store.createRelease(owner, id); // BR-34 公開する URL はファクトリーが決める（B-097）
+          store.createRelease(owner, id, {}, true); // BR-34 公開する URL はファクトリーが決める（B-097）。BR-42 の ✓ は求めない（BR-36）
           return 'job';
       }
     }

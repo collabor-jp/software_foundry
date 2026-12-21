@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ConsoleLine, AiProvider, AiSettingInput, AiSettingView, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api, BASE } from '../api';
 import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
@@ -7,14 +7,15 @@ import { dateTime, hours } from '../format';
 const STEP_COLS = ['1. 初期設定・情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
 // SC-13・SC-16 システム管理（タブは 利用状況・コンソール の順。B-028）
-export function Admin({ tab }: { tab: string }) {
+// projectId: /admin/console/:projectId で開くアプリのタブ（フッターの「コンソールで見る」から。B-139）
+export function Admin({ tab, projectId }: { tab: string; projectId: number | null }) {
   const { navigate } = useApp();
   const t = tab === 'console' ? 'console' : 'usage';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">システム管理</h1>
       <Tabs label="システム管理" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'usage', label: '利用状況' }, { key: 'console', label: 'コンソール' }]} />
-      <div className="mt-4">{t === 'usage' ? <Usage /> : <Console />}</div>
+      <div className="mt-4">{t === 'usage' ? <Usage /> : <Console key={projectId ?? 0} first={projectId} />}</div>
     </section>
   );
 }
@@ -239,9 +240,14 @@ function Users() {
 
 // SC-16 コンソール：バックエンドの処理を tail -f のように流して見る（FR-10）
 const KIND_COLOR: Record<ConsoleLine['kind'], string> = { info: 'text-[#C8C8C8]', http: 'text-[#9A9A9A]', cmd: 'text-[#7FD4FF]', ai: 'text-[#8FE388]', error: 'text-[#FF8A80]' };
-function Console() {
+// B-139 小さなタブ: どのプロジェクトにも結び付かない行（ソフトウェアファクトリー）と、アプリごとの行
+const FACTORY = 0;
+function Console({ first }: { first: number | null }) {
   const { fail } = useApp();
   const [lines, setLines] = useState<ConsoleLine[]>([]);
+  const [tab, setTab] = useState<number>(first ?? FACTORY);
+  const [firstName, setFirstName] = useState<string | null>(null);
+  useEffect(() => { if (first) api.get<ProjectView>(`/projects/${first}`).then((v) => setFirstName(v.appName || `プロジェクト ${first}`), fail); }, [first, fail]);
   const [paused, setPaused] = useState(false);
   const last = useRef(0);
   const box = useRef<HTMLDivElement>(null);
@@ -260,22 +266,30 @@ function Console() {
     const t = window.setInterval(tick, 1000);
     return () => { alive = false; window.clearInterval(t); };
   }, [paused, fail]);
-  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines]);
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines, tab]);
+  // アプリのタブは、行の出たアプリと、URL で開いたアプリ（行がまだなくても出す）
+  const apps = new Map<number, string>();
+  if (first && firstName) apps.set(first, firstName);
+  for (const l of lines) if (l.projectId && l.appName) apps.set(l.projectId, l.appName);
+  const shown = lines.filter((l) => (l.projectId ?? FACTORY) === tab);
   const time = (iso: string) => new Date(iso).toLocaleTimeString('ja-JP', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Tokyo' }) + '.' + iso.slice(20, 23);
   return (
     <div>
-      <div className="mb-2 flex items-center gap-4">
-        <p className="m-0 flex-1 text-sub">バックエンドの処理（受けた API・AI の処理・実行したコマンド・誤りとスタックトレース）を、起きた順に流します。パスワード・API キー・業務データの中身は出しません。</p>
+      <p className="mb-2 mt-0 text-sub">バックエンドの処理（受けた API・AI の処理・実行したコマンド・誤りとスタックトレース）を、起きた順に流します。パスワード・API キー・業務データの中身は出しません。</p>
+      <div className="mb-2 flex items-end gap-4">
+        <div className="min-w-0 flex-1 overflow-x-auto text-[13px] [&_button]:text-[13px]" data-testid="console-tabs">
+          <Tabs label="コンソール" value={String(tab)} onChange={(k) => setTab(Number(k))} tabs={[{ key: String(FACTORY), label: 'ソフトウェアファクトリー' }, ...[...apps].map(([id, name]) => ({ key: String(id), label: name }))]} />
+        </div>
         <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={paused} onChange={(e) => setPaused(e.target.checked)} />一時停止</label>
         <Button variant="gray" onClick={() => setLines([])}>表示を消す</Button>
       </div>
       <div ref={box} data-testid="console" className="h-[calc(100vh-290px)] overflow-auto rounded-lg bg-[#1E1E1E] p-3 font-mono text-[13px] leading-[1.5]">
-        {lines.map((l) => (
+        {shown.map((l) => (
           <div key={l.no} className={`whitespace-pre-wrap break-all ${KIND_COLOR[l.kind]}`} data-kind={l.kind}>
             <span className="text-[#6A6A6A]">{time(l.at)}</span> <span className="inline-block w-[44px]">{l.kind}</span> {l.text}
           </div>
         ))}
-        {!lines.length && <div className="text-[#6A6A6A]">まだ記録がありません</div>}
+        {!shown.length && <div className="text-[#6A6A6A]">まだ記録がありません</div>}
       </div>
     </div>
   );
