@@ -104,7 +104,7 @@ erDiagram
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
 | 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
-| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 実行モード・3 事前設定（B-082・B-097。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す）。5. は 0 実装計画・1 アプリ作成・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース、6. は 0〜2 の後に 3 レビュー・4 テスト・5 リリース（B-135。B-135 より前の 5. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 1 より小さいとき）1 つ上げる） | 1 |
+| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 実行モード・3 事前設定（B-082・B-097。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す）。5. は 0 実装計画・1 アプリ作成・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース、6. は 0 取り組む 1 件を選ぶ・1 計画を承認する・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース（B-135・B-144。B-144 より前の 6. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 2 より小さいとき）1 つ上げる。2「作って確かめる」にいたものは 2 動作確認にする。B-135 より前の 5. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 1 より小さいとき）1 つ上げる） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
@@ -296,7 +296,7 @@ erDiagram
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 4 |
 | B 番号 | `backlogNo` | 文字列 | 必須 | `B-NNN` | B-001 |
 | 項目 | `text` | 文字列 | 必須 | 選んだときのバックログの 1 行 | 打刻の修正を申請できるようにする |
-| 状態 | `status` | 文字列 | 必須 | `plan`（計画を承認する）・`built`（作って確かめる）・`pending`（リリース待ち）・`released` | built |
+| 状態 | `status` | 文字列 | 必須 | `plan`（計画を承認する）・`built`（動作確認・修正。B-144）・`pending`（リリース待ち）・`released` | built |
 | 計画の全文 | `planFull` | 文字列 | 必須 | — | — |
 | 計画を直した回数 | `planFixes` | 整数 | 必須 | 0 以上 | 1 |
 | プレビューで動きを確かめた | `checked` | 真偽 | 必須 | 開いた後だけ 1（BR-14） | 0 |
@@ -616,7 +616,7 @@ export interface ProjectView extends Project {
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs;
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean;
   reviewPrevious: { round: number; total: number; fixed: number; left: number; skipped: number; added: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果（round: いまのレビューの何回目か。added: 新しく見つかった指摘。B-133）。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
-  stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（5. と 6. で段階の番号が違うため。B-135）
+  stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（B-135。B-144 で 5. と 6. の番号はそろったが、1.〜4. と分けるために残す）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
 export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02
@@ -720,8 +720,8 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 終えたステップ（`stepsDone`） | `step` より小さいステップは完了 | SC-01・SC-02 |
 | 密度ごとの質問の数（`densityCounts`） | 1. のチェックで AI が見積もった、分からない項目の数から求める（最小 ≤ 標準 ≤ しっかり） | SC-04 |
 | 残りの質問の数（`left`） | 質問の数 − 答えた数 | SC-04 |
-| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. は最後の段階（`stage` が 2）でチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階（5. は `stage` が 6、6. は 5。B-135）で `checked` のリリースがあり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
-| 段階の画面（`stageKey`） | 5. の `stage` 4・5・6、6. の 3・4・5 を `review`・`test`・`release`、ほかは空（B-135） | SC-02 |
+| 次に押せるか（`canAdvance`） | BR-05・BR-06 の終わりの条件（1. は最後の段階（`stage` が 2）でチェック済み、2. はすべて答えた、3. は版が 1 以上、4. は最後の内容まで進んだ（`stage` が 3）、5.・6. はリリースの段階（`stage` が 6。B-135・B-144）で `checked` のリリースがあり、通らない受け入れ条件があれば `acceptanceAck`） | SC-02 |
+| 段階の画面（`stageKey`） | 5.・6. の `stage` 4・5・6 を `review`・`test`・`release`、ほかは空（B-135・B-144） | SC-02 |
 | 見つけた回（`firstRound`） | いまのレビューで、同じ番号（0 の付け方の違いは同じとみなす）の指摘が初めて出た回を、いまのレビューの 1 回目から数えたもの（B-133） | SC-08・SC-10 |
 | 前の回の結果（`reviewPrevious`） | もう一度のレビューの後に、前の回の指摘の数・直ったもの・残ったもの・修正しないものと、新しく見つかった指摘の数・いまの回（いまのレビューの何回目か）（BR-41。B-101・B-133） | SC-08 |
 | 読むだけ（`readOnly`） | 開いた人が作った人でなく、管理者のとき | SC-02 |
