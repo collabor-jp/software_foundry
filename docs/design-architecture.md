@@ -44,8 +44,10 @@ flowchart LR
 
 - 企業ごとに別の AWS の環境で動かす（質疑の記録 #5）。1 つの環境に、ファクトリーのサーバー（EC2）を 1 台置き、ALB が HTTPS で受けて、リバースプロキシを通してバックエンドに渡す。データが企業の外に混ざらない
 - ファクトリーのコンテナ（B-027）: AWS の環境では、ファクトリー（バックエンドと、ビルドした画面）を、リポジトリの直下の `compose.yaml` で、Docker Compose のコンテナ 1 つとして動かす（イメージは `infra/factory.Dockerfile`）。サーバーに入れるのは Docker（Compose のプラグインを含む）と、ECR にログインする `amazon-ecr-credential-helper` だけ（OS は Ubuntu・x86_64）。開発のパソコンは `npm run dev` のまま
-  - イメージは ECR から取る（B-055）: ファクトリー（`factory`）と隔離のコンテナ（`factory-sandbox`）のイメージは、開発のパソコンで `linux/amd64` 向けに作り、ECR に置く。サーバーは `docker compose pull` と `docker compose up -d` だけで起動し、npm・Docker Hub・mcr に届かなくてよい。`compose.yaml` は、イメージの中のもの（`/app/compose.yaml`）を取り出して使い、イメージと版を揃える。使うイメージは `.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE` に、タグではなくダイジェスト（`@sha256:…`）で書く。隔離のコンテナは常に動かすものではないので、`compose.yaml` には取るだけのサービス（profile `pull`）として書き、バックエンドは `SANDBOX_IMAGE` のイメージで起動する
-  - デプロイ先は 2 つ（B-055）: 社内の AWS の環境と、開発と動作確認のための別のアカウントの検証用の環境。ECR はアカウントごとに持つ。イメージは、まず検証用の環境の ECR に push して確かめ、確かめたダイジェストを、開発者が `docker pull`・`docker tag`・`docker push` で社内の ECR に写す（中身を作り直さないので、ダイジェストが変わらない）。検証用の環境は、社内の環境と同じ制約（internal の ALB・プライベートのサブネット・外への通信の絞り込み・SSM だけで入る）で、`infra/verify-env.yaml`（CloudFormation）から作り、使わないときは消す
+  - イメージは ECR から取る（B-055）: ファクトリー（`factory`）と隔離のコンテナ（`factory-sandbox`）のイメージは、サーバーの外（検証用の環境は弊社の開発のパソコン、社内の環境は利用企業の CodeBuild。下の「デプロイ先は 2 つ」）で `linux/amd64` 向けに作り、ECR に置く。サーバーは `docker compose pull` と `docker compose up -d` だけで起動し、npm・Docker Hub・mcr に届かなくてよい。`compose.yaml` は、イメージの中のもの（`/app/compose.yaml`）を取り出して使い、イメージと版を揃える。使うイメージは `.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE` に、タグではなくダイジェスト（`@sha256:…`）で書く。隔離のコンテナは常に動かすものではないので、`compose.yaml` には取るだけのサービス（profile `pull`）として書き、バックエンドは `SANDBOX_IMAGE` のイメージで起動する
+  - デプロイ先は 2 つで、それぞれの企業の PC からデプロイする（B-055・B-141）: 弊社の AWS のアカウントの検証用の環境（開発と動作確認）と、利用企業の AWS の社内の環境。ECR はアカウントごとに持つ。検証用の環境は、社内の環境と同じ制約（internal の ALB・プライベートのサブネット・外への通信の絞り込み・SSM だけで入る）で、`infra/verify-env.yaml`（CloudFormation）から作り、使わないときは消す。弊社の開発のパソコン（Mac）が `infra/verify-up.sh` でイメージを作って検証用の ECR に置き、SSM で EC2 を入れ替える
+  - 社内の環境へのデプロイ（B-141）: 利用企業の AWS には利用企業の PC（Windows。Docker は無い）からしか届かないので、弊社が確かめたイメージを写すことはできない。利用企業の GitHub.com のリポジトリ（origin。弊社のリポジトリを upstream にして fetch・merge する）の main への push で、`.github/workflows/deploy.yml` が動く。ジョブは利用企業の AWS の CodeBuild のプロジェクトを GitHub Actions のランナーにして（`runs-on: codebuild-（プロジェクト名）-${{ github.run_id }}-${{ github.run_attempt }}`。webhook の `WORKFLOW_JOB_QUEUED`）動き、ソースからイメージを作って利用企業の ECR に置き、SSM の send-command で EC2 の手順（`infra/deploy-remote.sh`。`.env` のイメージのダイジェストを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる）を流す。GitHub と CodeBuild は CodeConnections（GitHub App）でつなぐ。最初の仕組みは、利用企業の PC から `aws cloudformation deploy`（`infra/deploy-pipeline.yaml`）と `gh variable set` で作る。リポジトリの変数 `FACTORY_CODEBUILD_PROJECT` がないリポジトリ（弊社の origin）では、ジョブを飛ばす
+  - 弊社の側と利用企業の側で、EC2 で流す手順は同じ `infra/deploy-remote.sh` を使う。検証用の環境では `infra/verify-up.sh` が `.env` のイメージ以外の値（`GITHUB_ORG` など）も書き、社内の環境ではイメージ以外の値は IT 部門が書いたものを変えない
   - ホストの Docker を使う: ファクトリーは、AI の作業とプレビューのコンテナを、そのつど起動・停止する。そのため、ホストの Docker の操作口（`/var/run/docker.sock`）をファクトリーのコンテナにだけ渡し、隔離とプレビューのコンテナはホストの上に並べて起動する（ファクトリーのコンテナの中には作らない）
   - ネットワークはホストと同じ（`network_mode: host`）。プレビューの中継先（ホストの `127.0.0.1` の番号）と、EC2 の IAM ロールの資格情報（インスタンスメタデータ）に、コードを変えずに届くため
   - データのフォルダ（`/opt/factory/data`）は、ホストと同じパスでマウントする。隔離とプレビューのコンテナに渡す `-v 作業場所:/work` のパスは、ホストの Docker が読むため
@@ -107,7 +109,10 @@ flowchart LR
   - すべてのプロジェクトのプレビューを、Compose で常に動かす 1 つのコンテナで動かす … プロジェクトどうしが互いの作業場所とデータに届き（BR-02）、AI の作業の隔離のコンテナは結局ファクトリーが起動するため（B-027）
   - ファクトリーのイメージをサーバーでビルドする（B-027 で採った案）… 社内の環境の EC2 からは npm・Docker Hub・mcr に届かないことがあり、検証用の環境と社内の環境で同じものが動く保証もないため（B-055）
   - `docker buildx imagetools create` で社内の ECR に写す … 1 つのイメージだけのマニフェストを index に包み直すので、ダイジェストが変わるため（確かめた。B-055）
-  - イメージを検証用のアカウントの CodeBuild で作る … 開発のパソコンで作れば足りるため（B-055）
+  - 検証用の環境のイメージを弊社のアカウントの CodeBuild で作る … 弊社の開発のパソコンで作れば足りるため（B-055）。社内の環境は、利用企業の PC に Docker が無く、弊社の PC から届かないので CodeBuild で作る（B-141）
+  - 弊社で確かめたイメージを、同じダイジェストのまま社内の ECR に写す（B-055 で採った案）… 弊社の PC から利用企業の AWS に届かず、利用企業の PC には Docker が無いため（B-141）
+  - 社内の環境のイメージを GitHub のクラウドのランナーで作り、OIDC のロールで ECR と SSM を使う … 利用企業の AWS にインターネットから入る口を作ることになり、利用企業の AWS が送信元の IP で絞られていると届かないため（B-141）
+  - 利用企業の PC から PowerShell のスクリプトでデプロイする … 利用企業の PC に Docker が無く、イメージを作れないため（B-141）
   - 検証用の環境を AWS CLI の手順で作る … 作り直しと撤去を 1 コマンドでできず、使わない間の費用を止めにくいため（B-055）
   - プレビューをプロジェクトごとに ECS（Fargate）で起動する … 数十件のプロジェクトでは、同じサーバーの Docker のコンテナで足り、構成が簡単なため。足りなくなったら 10→100 で考える
   - プレビューをファクトリーのサーバーのプロセスとして直接動かす … AI が作ったコードがデータベース・秘密の情報・ほかのプロジェクトに届いてしまうため（B-026）

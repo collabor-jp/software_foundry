@@ -21,7 +21,8 @@
 | AWS | `@aws-sdk/client-s3`・`@aws-sdk/client-ecr`・`@aws-sdk/client-secrets-manager` | バックアップ、作ったアプリのイメージを ECR に push するためのログインのトークン（B-039）、API キーを持つ |
 | AI の作業の隔離 | Docker（サーバーに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
 | ファクトリーを動かす（AWS の環境） | Docker Compose（`compose.yaml`・`infra/factory.Dockerfile`） | サーバーに Node.js・依存関係・画面のビルド・systemd の設定を用意せずに、ファクトリーを起動し、止まったら起動し直せる（B-027）。開発は `npm run dev` のまま |
-| イメージを置く（AWS の環境） | Amazon ECR・`docker buildx`（開発のパソコン）・`amazon-ecr-credential-helper`（サーバー） | サーバーが npm・Docker Hub・mcr に届かなくても、IAM ロールで ECR から取って起動できる。検証用の環境で確かめたイメージを、同じダイジェストのまま社内の環境に写せる（B-055） |
+| イメージを置く（AWS の環境） | Amazon ECR・`docker buildx`（弊社の開発のパソコン）・`amazon-ecr-credential-helper`（サーバー） | サーバーが npm・Docker Hub・mcr に届かなくても、IAM ロールで ECR から取って起動できる（B-055） |
+| 社内の環境へのデプロイ | GitHub Actions（`.github/workflows/deploy.yml`）・AWS CodeBuild（Actions のランナー）・AWS CodeConnections・AWS Systems Manager の Run Command（`infra/deploy-pipeline.yaml` の CloudFormation。npm のライブラリではない） | 利用企業の PC に Docker が無くても、利用企業の GitHub への push で、利用企業の AWS の中でイメージを作ってデプロイできる。AWS に外から入る口と、長く使えるアクセスキーを作らない（B-141） |
 | リバースプロキシ（AWS の環境） | nginx（公式のイメージに設定を入れた `infra/proxy.Dockerfile`。npm のライブラリではない） | 社内の ALB から 1 つのパス（`/factory`）で受け、ファクトリーと作ったアプリに振り分ける。ファクトリーを更新しても作ったアプリを止めない。HTTPS は ALB が受けるので、自動の HTTPS を持つ Caddy は要らず、IT 部門になじみがある（B-056） |
 | 検証用の環境を作る | AWS CloudFormation（`infra/verify-env.yaml`。npm のライブラリではない） | 社内と同じ制約の環境を、別のアカウントに 1 コマンドで作り、使わないときは 1 コマンドで消せる（B-055） |
 | 公開中のアプリのベースのイメージ | `node:22-bookworm-slim`（`APP_BASE_IMAGE`。AWS の環境では ECR に写したもの） | 作ったアプリを、Node の小さなイメージにまとめて動かす（B-039） |
@@ -92,7 +93,11 @@ software_foundry/
 │   ├── factory.Dockerfile         # ファクトリーのコンテナ（Node.js・git・docker の CLI・ビルドした画面。B-027）
 │   ├── sandbox.Dockerfile         # AI の作業の隔離のコンテナ（Node.js・git・Playwright のブラウザ・SDK の CLI）
 │   ├── verify-env.yaml            # 検証用の環境（社内と同じ制約。別のアカウント）の CloudFormation のテンプレート（B-055）
+│   ├── verify-up.sh・verify-down.sh # 検証用の環境を作ってデプロイする・消す（弊社の Mac。B-107）
+│   ├── deploy-pipeline.yaml       # 社内の環境のデプロイの仕組み（CodeBuild のプロジェクトとロール）の CloudFormation のテンプレート（B-141）
+│   ├── deploy-remote.sh           # EC2 で流すデプロイの手順（.env のイメージを書き換え、compose pull・up -d）。verify-up.sh と deploy.yml が SSM で流す（B-141）
 │   └── README.md                  # イメージの作り方と写し方、検証用と企業ごとの環境の作り方（Ubuntu の EC2・ECR・Docker Compose・ALB・S3・ECR・EBS のスナップショット・Secrets Manager・GitHub の接続）
+├── .github/workflows/deploy.yml   # main への push で、社内の環境の CodeBuild でイメージを作ってデプロイする。変数 FACTORY_CODEBUILD_PROJECT のないリポジトリでは動かない（B-141）
 ├── shared/
 │   └── types.ts                   # 画面と API の共通の型
 ├── compose.yaml                   # AWS の環境でファクトリーを動かす（ECR のイメージ・docker.sock・host のネットワーク・data/ を同じパスで。B-027・B-055）。イメージの /app/compose.yaml にも入れる
@@ -172,7 +177,7 @@ software_foundry/
 - プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ファクトリーが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
 - GitHub・S3・ECR は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリに代え、ECR には push しない
 - デプロイ（AC-124）は、テストでも本物の Docker で、ベースのイメージ（`node:22-bookworm-slim`）から作ったアプリのイメージを作り、コンテナを `127.0.0.1:{APP_PORT_BASE + プロジェクト ID}` で起動して確かめる。リバースプロキシを通した振り分けと、ファクトリーのクッキーを渡さないこと・ファクトリーを起動し直しても止まらないこと（AC-126）、ファクトリーを止めてもリバースプロキシのヘルスチェックが 200 を返すこと（AC-136。B-059）は `e2e/compose.spec.ts` で確かめる（B-039）
-- ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。dind の Docker のデータは、2 回目からのビルドを速くするために名前付きのボリューム（`factory-linux-docker`）に残すので、始める前に、前の回のコンテナとその匿名ボリューム（レジストリのもの）、使われていないボリューム、デプロイで作ったアプリのイメージ（`factory-apps`）・レジストリから取ったイメージ（ダイジェストで取るのでタグが残らない）・名前のないイメージを消し、ビルドキャッシュを 10 GB までに減らす（溜まって Docker のディスクが満杯になり、push が失敗したため。B-068）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-118）
+- ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。dind の Docker のデータは、2 回目からのビルドを速くするために名前付きのボリューム（`factory-linux-docker`）に残すので、始める前に、前の回のコンテナとその匿名ボリューム（レジストリのもの）、使われていないボリューム、デプロイで作ったアプリのイメージ（`factory-apps`）・レジストリから取ったイメージ（ダイジェストで取るのでタグが残らない）・名前のないイメージを消し、ビルドキャッシュを 10 GB までに減らす（溜まって Docker のディスクが満杯になり、push が失敗したため。B-068）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-200）
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
 受け入れ条件とテストの対応は、手で書かずに、テストの名前から作る（B-106）。
@@ -186,4 +191,5 @@ software_foundry/
 ### 自動テストの外で確かめる受け入れ条件
 
 - AC-72 `npx tsc --noEmit` と `npm run build`（frontend・backend）
-- AC-118 手で確かめる（`infra/README.md`）
+- AC-200 手で確かめる（`infra/README.md` の「7.」。弊社の AWS に同じ仕組みを作り、弊社のリポジトリに一時的に変数を入れて push する）
+- AC-201 手で確かめる（変数のないリポジトリに push して、Actions のジョブが飛ばされることを見る）
