@@ -3,14 +3,14 @@ import * as ws from '../workspace.js';
 import type { AiConn, AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; noCaseLists: number; notInXml: string[]; extraXml: string[]; }
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; noCaseLists: number; notInXml: string[]; extraXml: string[]; connFail: boolean; } // connFail: 接続の確かめを失敗させる（AC-76・AC-77。B-143 で保存だけする口をなくしたため）
 // notInXml: アプリの作成で、一覧には書くが XML には出さない番号（B-121）。extraXml: XML にだけ出すテストの名前（一覧と XML の食い違い。AC-177）
 // reviewLeft: もう一度のレビュー（BR-41）で返す指摘の番号。前の回の指摘と番号の 0 の付け方が違っても、内容は前の回のものを使う（AC-169・AC-170）
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
 // noCaseLists: 次の N 回の build で、テストケースの一覧を書かない（AC-183。B-121）
 // omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], noCaseLists: 0, notInXml: [], extraXml: [] };
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], noCaseLists: 0, notInXml: [], extraXml: [], connFail: false };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -130,7 +130,7 @@ export const FAKE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonne
 
 export const fake: AiRunner = {
   async test(setting: AiConn, apiKey: string) {
-    if (!apiKey || apiKey.startsWith('bad')) return { ok: false, message: 'API キーが正しくありません' };
+    if (!apiKey || apiKey.startsWith('bad') || fakeOptions.connFail) return { ok: false, message: 'API キーが正しくありません' };
     if (setting.provider === 'foundry') return { ok: true, message: 'Microsoft Foundry に接続できました' };
     // B-087 Anthropic は使えるモデルの一覧も返す（本物は Models API から取る）
     return { ok: true, message: 'Anthropic に接続できました', models: FAKE_MODELS };

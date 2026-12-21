@@ -27,7 +27,7 @@ const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', '�
 const specGuides = (titles: string[]) => titles.map((t, i) => `${t}を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。${i < titles.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`);
 // 1. の「事前設定」は自動モードのときだけ（B-076・B-097）
 const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える', '企画書の作成'], ['デザインシステムの選択', 'プロトタイプの作成', 'プロトタイプの動作確認', 'プロトタイプの修正'], SPEC_TITLES, // B-129・B-131
-  ['実装計画', 'アプリ作成', '動作確認', '修正', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '作って確かめる', 'レビュー', 'テスト', 'リリース']];
+  ['実装計画', 'アプリ作成', '動作確認', '修正', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '動作確認', '修正', 'レビュー', 'テスト', 'リリース']]; // B-144 6. も動作確認と修正に分けた
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
 const TEST_GUIDE = 'タブ「トレーサビリティ」で要件と受け入れ条件とテストケースのつながりを、種類ごとのタブでアプリの作成で作ったテストケースを確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。テストケースの表で行ごとの結果と対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は、すべて「修正」に入れます。';
@@ -37,7 +37,7 @@ const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れま�
   ['作るアプリのデザインシステムを選び、「次へ」を押します。', '「プロトタイプの作成」を押すと、AI がプロトタイプを作ります。できたら「次へ」を押します。', '「プロトタイプを開く ↗」で別のタブで触って確かめ、「次へ」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   specGuides(SPEC_TITLES),
   ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', '「アプリの作成」を押すと、AI が承認した実装計画から初版を作ります。', '「プレビューを開く ↗」で別のタブで開いて触ります。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。', '動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめてチェックを付けます。直すことがなければ、そのまま「次へ」を押します。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
-  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて「プレビューで動きを確かめた」に ✓ を付け（開くと付けられます）、「次へ」を押します。', '動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめて ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
 // ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
 const SAME_AS_5 = '5. と同じです';
 const INTROS: Omit<StepIntro, 'title'>[] = [
@@ -59,7 +59,7 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
       { name: 'レビュー', text: 'AI がコードとセキュリティを確かめ、指摘を直します' }, { name: 'テスト', text: 'AI がテストを作って流し、通らないところを直します' }, { name: 'リリース', text: 'デプロイして、公開した URL を開いて確かめてからリリースします' }],
     done: '公開した URL を確かめてリリースしたら' },
   { summary: '使いながら出てきた要望を、バックログから 1 件ずつ選んで直します。直したら、レビューとテストをしてからリリースします。このステップを繰り返して、アプリを育てます。',
-    flow: [{ name: '取り組む 1 件を選ぶ', text: 'バックログから 1 件を選びます' }, { name: '計画を承認する', text: 'AI が出す直し方の計画を確かめます' }, { name: '作って確かめる', text: 'AI が直したものを、プレビューで確かめます' },
+    flow: [{ name: '取り組む 1 件を選ぶ', text: 'バックログから 1 件を選びます' }, { name: '計画を承認する', text: 'AI が出す直し方の計画を確かめます' }, { name: '動作確認', text: 'AI が直したものを、プレビューで確かめます' }, { name: '修正', text: '直したいことを書いて、AI に直させます' },
       { name: 'レビュー', text: SAME_AS_5 }, { name: 'テスト', text: SAME_AS_5 }, { name: 'リリース', text: SAME_AS_5 }],
     done: 'リリースすると、次の 1 件を選べます' },
 ];
@@ -90,11 +90,11 @@ const own = (user: User, id: number) => getProject(user, id, true);
 function at(p: Project, step: Step, stages?: number[]): void {
   if (p.step !== step || (stages && !stages.includes(p.stage))) throw rule(MSG.E23);
 }
-// 5.・6. の段階「レビュー」「テスト」「リリース」の番号（5. は動作確認と修正に分けたので 1 つ後ろ。B-135）
+// 5.・6. の段階「レビュー」「テスト」「リリース」の番号（どちらも動作確認と修正の後。B-135・B-144）
 type StageKey = 'review' | 'test' | 'release';
 const STAGE_KEYS: StageKey[] = ['review', 'test', 'release'];
-function stageNo(p: Project, key: StageKey): number {
-  return (p.step === 5 ? 4 : 3) + STAGE_KEYS.indexOf(key);
+function stageNo(_p: Project, key: StageKey): number {
+  return 4 + STAGE_KEYS.indexOf(key);
 }
 function stageKeyOf(p: Project): StageKey | null {
   return p.step === 5 || p.step === 6 ? STAGE_KEYS.find((k) => stageNo(p, k) === p.stage) ?? null : null;
@@ -465,9 +465,11 @@ export function stage(user: User, id: number, next: string, auto = false): Proje
   if (p.step !== 5 && p.step !== 6) throw rule(MSG.E23);
   let to: number;
   if (next === 'fix' || next === 'review') {
-    // BR-09 動作確認 → 修正 → レビュー。どちらもプレビューを開いてから（B-135。6. のレビューへは nextImprovement）
-    at(p, 5, [next === 'fix' ? 2 : 3]);
+    // BR-09 動作確認 → 修正 → レビュー。どちらもプレビューを開いてから（B-135。6. のレビューへは nextImprovement。B-144）
+    if (p.step === 6 && next === 'review') throw rule(MSG.E23, ['6. は「選んだ段階へ進む」でレビューに進みます']);
+    at(p, p.step, [next === 'fix' ? 2 : 3]);
     if (!p.previewOpened && !auto) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']);
+    if (p.step === 6 && !currentImprovement(p)?.checked) throw rule(MSG.E23, ['「プレビューで動きを確かめた」に ✓ を付けてから進めます']); // BR-14（B-144）
     to = next === 'fix' ? 3 : stageNo(p, 'review');
     patch(p, next === 'fix' ? { stage: to } : { stage: to, ...RESET_REVIEW, testRound: 0 });
   } else if (next === 'test') {
@@ -488,12 +490,16 @@ export function stage(user: User, id: number, next: string, auto = false): Proje
 }
 
 // ===== コンソール（FR-10） =====
-// B-139 行にアプリ名を付ける（タブの名前。画面で ID を名前に置き換えない）
+// B-139 行にアプリ名を付ける（タブの名前。画面で ID を名前に置き換えない）。B-140 同じアプリ名を見分けるプロジェクト名も付ける
 export function consoleOf(after: number): ConsoleLine[] {
-  const names = new Map<number, string>();
+  const names = new Map<number, { appName: string; folder: string | null }>();
   return consoleAfter(after).map((l) => {
-    if (l.projectId && !names.has(l.projectId)) names.set(l.projectId, data.findOne<Project>('projects', { id: l.projectId })?.appName || `プロジェクト ${l.projectId}`);
-    return { ...l, appName: l.projectId ? names.get(l.projectId) ?? null : null };
+    if (!l.projectId) return { ...l, appName: null, folder: null };
+    if (!names.has(l.projectId)) {
+      const p = data.findOne<Project>('projects', { id: l.projectId });
+      names.set(l.projectId, { appName: p?.appName || `プロジェクト ${l.projectId}`, folder: p?.folder || null });
+    }
+    return { ...l, ...names.get(l.projectId)! };
   });
 }
 
@@ -977,8 +983,7 @@ export function build(user: User, id: number): number {
 
 export async function openPreview(user: User, id: number): Promise<{ url: string }> {
   const p = own(user, id);
-  if (p.step === 5) at(p, 5, [2, 3]); // 段階「動作確認」「修正」（B-135）
-  else if (p.step === 6) at(p, 6, [2]);
+  if (p.step === 5 || p.step === 6) at(p, p.step, [2, 3]); // 段階「動作確認」「修正」（B-135・B-144）
   else throw rule(MSG.E23);
   const url = await startPreview(p); // B-026 コンテナで起動し、開く URL（B-056）
   patch(data.findOne<Project>('projects', { id }) as Project, { previewOpened: true });
@@ -987,13 +992,17 @@ export async function openPreview(user: User, id: number): Promise<{ url: string
 
 export function fixPreview(user: User, id: number, text: string): number {
   const p = own(user, id);
-  at(p, 5, [3]); // 段階「修正」（B-135）
+  if (p.step !== 5 && p.step !== 6) throw rule(MSG.E23);
+  at(p, p.step, [3]); // 段階「修正」（B-135・B-144）
   const t = (text ?? '').trim();
   if (!t) throw bad(MSG.E10, ['直したいことを入れてください']);
   return startJob({ projectId: id, kind: 'previewFix', scale: scaleOf(p, 'previewFix'), title: 'アプリの修正', lines: buildLines('アプリを直すコードの修正'),
     run: async (progress) => {
       const started = await buildApp(p, `直したこと: ${t}`, progress, 'アプリを直すコードの修正');
       patch(p, { previewOpened: false }); // BR-09 直した後は、もう一度開くまで押せない
+      // BR-14 6. は ✓ と選んだ段階も外す（B-144）
+      const imp = p.step === 6 ? currentImprovement(p) : undefined;
+      if (imp) data.update('improvements', { id: imp.id }, { checked: false, next: null });
       record(id, `プレビューを直しました（${t}）`);
       return started ? {} : { error: MSG.E45 };
     } });
@@ -1484,7 +1493,7 @@ export function approveImprovement(user: User, id: number, impId: number): numbe
 }
 export function checkImprovement(user: User, id: number, impId: number, checked: boolean): ImprovementView {
   const p = own(user, id);
-  at(p, 6, [2]);
+  at(p, 6, [2, 3]); // 段階「動作確認」「修正」（B-144）
   const i = impOf(p, impId);
   if (checked && !p.previewOpened) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
   data.update('improvements', { id: i.id }, checked ? { checked: true } : { checked: false, next: null });
@@ -1492,7 +1501,7 @@ export function checkImprovement(user: User, id: number, impId: number, checked:
 }
 export function nextImprovement(user: User, id: number, impId: number, next: string): ProjectView {
   const p = own(user, id);
-  at(p, 6, [2]);
+  at(p, 6, [3]); // 段階「修正」で選ぶ（B-144）
   const i = impOf(p, impId);
   if (next !== 'review' && next !== 'another') throw rule(MSG.E23, ['6. アプリ改善でも、レビューとテストは省けません']); // BR-12 リリースへ飛ばせない
   if (!i.checked) throw rule(MSG.E23, ['プレビューを開いてから確かめてください']); // BR-14
@@ -1551,52 +1560,51 @@ function providerOf(name: string): AiProvider {
   if (!(PROVIDERS as string[]).includes(name)) throw notFound(MSG.E06); // B-028 作ったアプリの中で使う AI（app）などは持たない
   return name as AiProvider;
 }
-function checkConnInput(provider: AiProvider, input: { endpoint?: string; apiKey?: string; model?: string }, needKey: boolean): void {
+// B-143 Anthropic のモデルは接続できるまで画面に出さないので、確かめのときはなくてよい（保存してあるモデルか既定で問い合わせる）。保存するときは要る
+function checkConnInput(provider: AiProvider, input: { endpoint?: string; apiKey?: string; model?: string }, needKey: boolean, needModel: boolean): void {
   const d: string[] = [];
   if (provider === 'foundry') {
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
     if (!input.model?.trim()) d.push('モデル（デプロイ名）を入れてください');
-  } else if (!input.model?.trim()) d.push('モデルを選んでください');
+  } else if (needModel && !input.model?.trim()) d.push('モデルを選んでください');
   if (needKey && !input.apiKey) d.push('API キーを入れてください');
   if (d.length) throw bad(MSG.E10, d);
 }
-export async function saveAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiSettingView> {
-  const provider = providerOf(name);
-  const existing = savedAi(provider);
-  checkConnInput(provider, input, !existing);
-  requireReauth(user, input.password); // BR-33
-  const secretRef = existing?.secretRef ?? `factory/ai/${provider}`;
-  if (input.apiKey) await putSecret(secretRef, input.apiKey);
-  // BR-26 まだどのプロバイダーも使っていなければ、初めて保存したプロバイダーを使う（B-109）
-  const active = existing?.active ?? !data.findOne<AiSetting>('ai_settings', { active: true });
-  data.upsertAiSetting({ provider, active, endpoint: provider === 'foundry' ? input.endpoint : null, model: input.model?.trim(),
-    secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）。モデルの一覧は残す
-  return aiSettings().find((s) => s.provider === provider) as AiSettingView;
+// 入れた情報（API キーは入れなければ保存してあるもの）で接続を確かめる
+async function tryConn(provider: AiProvider, input: AiSettingInput, existing: SavedAi | undefined) {
+  const savedKey = existing ? await getSecret(existing.secretRef) : '';
+  const key = input.apiKey || savedKey;
+  const conn = { provider, endpoint: provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() || existing?.model || 'claude-opus-5-5' };
+  const r = await testConnection(conn, key);
+  const same = !!existing && key === savedKey && existing.endpoint === conn.endpoint && existing.model === conn.model;
+  return { r, conn, same };
 }
 export async function testAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiTestResult> {
   const provider = providerOf(name);
   const existing = savedAi(provider);
-  checkConnInput(provider, input, !existing);
+  checkConnInput(provider, input, !existing, false);
   requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない
-  const savedKey = existing ? await getSecret(existing.secretRef) : '';
-  const key = input.apiKey || savedKey;
-  const conn = { provider, endpoint: provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() ?? '' };
-  const r = await testConnection(conn, key);
-  const out = r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
-  // 保存してある設定と同じ情報で確かめたときだけ、結果とモデルの一覧を記録する（BR-26・B-109）
-  const same = existing && key === savedKey && existing.endpoint === conn.endpoint && existing.model === conn.model;
+  const { r, same } = await tryConn(provider, input, existing);
+  // 保存してある設定と同じ情報で確かめたときだけ、結果とモデルの一覧を記録する（BR-26・B-109）。保存前の入力の結果は記録しない（B-143）
   if (same) recordVerify(provider, r);
-  return out;
+  return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
 }
-// FR-121 使うプロバイダーを切り替える。接続できたと記録されているものだけ。動いている処理は前のまま、次に始める処理から使う（BR-26・BR-33。B-109）
-export function activateAiSetting(user: User, name: string, password: unknown): AiSettingView[] {
+// FR-08・FR-121 入れた情報で確かめ直し、接続できたら保存して使うプロバイダーにする。接続できなければ何も変えない（画面で確かめた結果は信じない。BR-26・BR-33。B-109・B-143）
+// 動いている処理は前のまま、次に始める処理から使う
+export async function activateAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiSettingView[]> {
   const provider = providerOf(name);
-  requireReauth(user, password); // BR-33
-  const s = savedAi(provider);
-  if (!s?.verifiedAt) throw rule(MSG.E23, ['接続を確かめて、接続できたプロバイダーだけを使えます']);
+  const existing = savedAi(provider);
+  checkConnInput(provider, input, !existing, true);
+  requireReauth(user, input.password); // BR-33
+  const { r, conn } = await tryConn(provider, input, existing);
+  if (!r.ok) throw rule(`${MSG.E41}（${r.message}）`);
+  const secretRef = existing?.secretRef ?? `factory/ai/${provider}`;
+  if (input.apiKey) await putSecret(secretRef, input.apiKey);
+  const now = nowIso();
   data.tx(() => {
     data.update('ai_settings', { active: true }, { active: false });
-    data.update('ai_settings', { provider }, { active: true });
+    data.upsertAiSetting({ provider, active: true, endpoint: conn.endpoint, model: conn.model, secretRef, updatedBy: user.id, updatedAt: now, verifiedAt: now, verifyError: null,
+      ...(r.models ? { models: r.models } : {}) }); // 取れなければモデルの一覧は前のまま
   });
   log(`使うプロバイダーを切り替えました provider=${provider}`);
   return aiSettings();

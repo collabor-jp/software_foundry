@@ -410,7 +410,7 @@ test('AC-165 6. のレビューは始める前ならスキップでき、テス�
   expect((await api.post(`api/projects/${five}/review/skip`)).status()).toBe(422);
   const id = await toReview6(api);
   const p = await json<ProjectView>(await api.post(`api/projects/${id}/review/skip`));
-  expect(p).toMatchObject({ stage: 4, reviewSkipped: true, reviewRound: 0 });
+  expect(p).toMatchObject({ stage: 5, reviewSkipped: true, reviewRound: 0 }); // 段階「テスト」（B-144 で 6. も 5. と同じ番号）
   // テストは省けない
   expect((await api.post(`api/projects/${id}/stage`, { data: { next: 'release' } })).status()).toBe(422);
   await reviewAndTest(api, id, 0, 'release');
@@ -478,12 +478,41 @@ test('AC-192 6. の「その他の修正」でデザインシステムを選び�
   expect(bl.items.some((b) => b.no === p.currentImprovement?.backlogNo)).toBe(true);
 });
 
-test('AC-11 6. の作って確かめるで、リリースの段階を指定すると 422', async () => {
+test('AC-11 6. の修正の段階で、リリースの段階を指定すると 422', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 6);
   const impId = await improve(api, id, 'B-001');
   for (const next of ['release', 'skip']) expect((await api.post(`api/projects/${id}/improvements/${impId}/next`, { data: { next } })).status()).toBe(422);
+  expect((await project(api, id)).stage).toBe(3);
+});
+
+test('AC-204 6. は動作確認で ✓ を付けてから修正へ進み、修正で直すと ✓ が外れ、開き直して ✓ を付けるまで次に進む段階を選べない', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 6);
+  await done(api, await api.post(`api/projects/${id}/improvements`, { data: { backlogNo: 'B-001' } }));
+  const impId = (await project(api, id)).currentImprovement!.id;
+  await done(api, await api.post(`api/projects/${id}/improvements/${impId}/approve`));
+  expect((await project(api, id)).stageNames.slice(2, 4)).toEqual(['動作確認', '修正']);
   expect((await project(api, id)).stage).toBe(2);
+  const toFix = () => api.post(`api/projects/${id}/stage`, { data: { next: 'fix' } });
+  expect((await toFix()).status()).toBe(422); // プレビューを開いていない
+  await json(await api.post(`api/projects/${id}/preview/opened`));
+  expect((await toFix()).status()).toBe(422); // ✓ を付けていない（BR-14）
+  await json(await api.put(`api/projects/${id}/improvements/${impId}/check`, { data: { checked: true } }));
+  expect((await api.post(`api/projects/${id}/improvements/${impId}/next`, { data: { next: 'review' } })).status()).toBe(422); // 動作確認では選べない
+  expect((await api.post(`api/projects/${id}/stage`, { data: { next: 'review' } })).status()).toBe(422); // 6. のレビューへは「選んだ段階へ進む」
+  expect((await json<ProjectView>(await toFix())).stage).toBe(3);
+  expect((await project(api, id)).currentImprovement?.checked).toBe(true); // ✓ は付けたまま
+  await done(api, await api.post(`api/projects/${id}/preview/fixes`, { data: { text: '並べ替える' } }));
+  const fixed = await project(api, id);
+  expect(fixed).toMatchObject({ stage: 3, previewOpened: false });
+  expect(fixed.currentImprovement?.checked).toBe(false);
+  expect((await api.put(`api/projects/${id}/improvements/${impId}/check`, { data: { checked: true } })).status()).toBe(422); // 開き直すまで付けられない
+  expect((await api.post(`api/projects/${id}/improvements/${impId}/next`, { data: { next: 'review' } })).status()).toBe(422);
+  await json(await api.post(`api/projects/${id}/preview/opened`));
+  await json(await api.put(`api/projects/${id}/improvements/${impId}/check`, { data: { checked: true } }));
+  const p = await json<ProjectView>(await api.post(`api/projects/${id}/improvements/${impId}/next`, { data: { next: 'review' } }));
+  expect(p).toMatchObject({ stage: 4, stageKey: 'review' });
 });
 
 test('AC-197 レビューとテストの状況の ✓ を 2 つとも付けるまでデプロイは 422。段階「リリース」に入るたびに外れる', async () => {
@@ -702,7 +731,7 @@ test('AC-18 AI の処理が動いているあいだに別の処理を始める�
 test('AC-19 業務担当者のシステム管理と設定の API は 403。設定の応答に API キーの値は入らない', async () => {
   const sato = await login('sato');
   for (const url of ['api/admin/usage', 'api/admin/console', 'api/admin/ai-settings', 'api/admin/users']) expect((await sato.get(url)).status()).toBe(403);
-  expect((await sato.put('api/admin/ai-settings/anthropic', { data: { model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
+  expect((await sato.post('api/admin/ai-settings/anthropic/activate', { data: { model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
   const admin = await login('yamamoto');
   try {
     await saveAi(admin, 'anthropic', { model: 'claude-sonnet-5-5', apiKey: 'secret-key-value-123' });
@@ -722,23 +751,25 @@ test('AC-95 生成 AI の設定は Microsoft Foundry と Anthropic の 2 つで�
   expect(list.filter((s) => s.active).map((s) => s.provider)).toEqual(['anthropic']);
   const app = { model: 'claude-opus-5-5', apiKey: 'app-key', password: PASSWORD };
   for (const name of ['app', 'factory']) {
-    expect((await admin.put(`api/admin/ai-settings/${name}`, { data: app })).status()).toBe(404);
     expect((await admin.post(`api/admin/ai-settings/${name}/test`, { data: app })).status()).toBe(404);
-    expect((await admin.post(`api/admin/ai-settings/${name}/activate`, { data: { password: PASSWORD } })).status()).toBe(404);
+    expect((await admin.post(`api/admin/ai-settings/${name}/activate`, { data: app })).status()).toBe(404);
   }
 });
 
-test('AC-167 接続を確かめていないプロバイダーは使えず 422。接続できたプロバイダーにすると、次に始めた AI の処理からそれを使い、もう一方の設定は残る', async () => {
+test('AC-167 接続できない情報で「このプロバイダーを使う」と 422 で何も変わらない。接続できると保存されて、次に始めた AI の処理からそれを使い、もう一方の設定は残る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   const foundry = { endpoint: 'https://contoso-167.services.ai.azure.com/anthropic', model: 'claude-167', apiKey: 'k-167' };
   try {
-    // 保存しただけ（未確認）では切り替えられない
-    await json(await admin.put('api/admin/ai-settings/foundry', { data: { ...foundry, password: PASSWORD } }));
-    expect((await admin.post('api/admin/ai-settings/foundry/activate', { data: { password: PASSWORD } })).status()).toBe(422);
+    // 接続できない情報では、保存も切り替えもしない（B-143）
+    const before = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
+    const bad = await admin.post('api/admin/ai-settings/foundry/activate', { data: { ...foundry, apiKey: 'bad-167', password: PASSWORD } });
+    expect(bad.status()).toBe(422);
+    expect((await bad.json()).error).toContain('接続できませんでした。');
     let list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
+    expect(list).toEqual(before);
     expect(list.find((s) => s.active)?.provider).toBe('anthropic');
-    // 確かめると切り替えられ、次の処理から Microsoft Foundry を使う
+    // 接続できる情報なら保存して切り替え、次の処理から Microsoft Foundry を使う
     await saveAi(admin, 'foundry', foundry);
     list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
     expect(list.find((s) => s.active)?.provider).toBe('foundry');
@@ -1096,21 +1127,23 @@ test('UserCreated の仮のパスワードで登録した人は、変えるま�
   expect((await ctx.get('api/projects')).status()).toBe(200);
 });
 
-test('AC-76 保存し直して接続を確かめる前は AI を使う操作が 409、確かめると通る', async () => {
+test('AC-76 使うプロバイダーが接続できないと記録されているあいだは AI を使う操作が 409、「このプロバイダーを使う」で接続できると通る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   const id = await driveTo(api, 1);
   try {
-    await json(await admin.put('api/admin/ai-settings/anthropic', { data: { ...SAMPLE_AI, password: PASSWORD } }));
+    await json(await api.post('api/test/fake', { data: { connFail: true } }));
+    await json(await api.post('api/test/verify-all'));
+    await json(await api.post('api/test/fake', { data: { connFail: false } }));
     const blocked = await api.post(`api/projects/${id}/check`);
     expect(blocked.status()).toBe(409);
     expect((await blocked.json()).error).toBe('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
     expect((await project(api, id)).aiReady).toBe(false);
-    const r = await json<{ ok: boolean }>(await admin.post('api/admin/ai-settings/anthropic/test', { data: { ...SAMPLE_AI, apiKey: undefined, password: PASSWORD } }));
-    expect(r.ok).toBe(true);
+    await saveAi(admin, 'anthropic', SAMPLE_AI);
     await done(api, await api.post(`api/projects/${id}/check`));
     expect((await project(api, id)).checked).toBe(true);
   } finally {
+    await json(await api.post('api/test/fake', { data: { connFail: false } }));
     await saveAi(admin, 'anthropic', SAMPLE_AI);
   }
 });
@@ -1120,14 +1153,16 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   const admin = await login('yamamoto');
   const id = await driveTo(api, 1);
   try {
-    await json(await admin.put('api/admin/ai-settings/anthropic', { data: { ...SAMPLE_AI, apiKey: 'bad-key-77', password: PASSWORD } }));
+    await json(await api.post('api/test/fake', { data: { connFail: true } })); // 保存してある API キーで接続できなくなった（B-143 で保存だけする口はない）
     await json(await api.post('api/test/verify-all'));
+    await json(await api.post('api/test/fake', { data: { connFail: false } }));
     const factory = (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((s) => s.active);
     expect(factory?.verifiedAt).toBeNull();
     expect(factory?.verifyError).toContain('API キーが正しくありません');
     expect((await api.post(`api/projects/${id}/check`)).status()).toBe(409);
     expect((await project(api, id)).aiReady).toBe(false);
   } finally {
+    await json(await api.post('api/test/fake', { data: { connFail: false } }));
     await saveAi(admin, 'anthropic', SAMPLE_AI);
   }
   expect((await project(api, id)).aiReady).toBe(true);
@@ -1308,6 +1343,21 @@ test('AC-198 コンソールの行に、プロジェクトの API と処理で�
   expect(mine.every((l) => l.appName === name)).toBe(true);
   const list = lines.find((l) => l.text.startsWith('GET /factory/api/projects →'));
   expect(list?.projectId).toBeNull(); // ソフトウェアファクトリーのタブ
+});
+test('AC-202 アプリ名が同じ 2 つのプロジェクトの行は、コンソールでプロジェクト名で見分けられる', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const start = await json<{ no: number }[]>(await admin.get('api/admin/console'));
+  const after = start.length ? start[start.length - 1].no : 0;
+  const a = await driveTo(api, 2);
+  const b = await driveTo(api, 2);
+  const [pa, pb] = [await project(api, a), await project(api, b)];
+  expect(pa.appName).toBe(pb.appName); // テストのプロジェクトは同じアプリ名
+  const lines = await json<ConsoleLine[]>(await admin.get(`api/admin/console?after=${after}`));
+  const folderOf = (id: number) => new Set(lines.filter((l) => l.projectId === id).map((l) => l.folder));
+  expect([...folderOf(a)]).toEqual([pa.folder]);
+  expect([...folderOf(b)]).toEqual([pb.folder]);
+  expect(pa.folder).not.toBe(pb.folder);
 });
 const sato403 = (api: Awaited<ReturnType<typeof login>>) => api.get('api/admin/console');
 
@@ -1555,10 +1605,9 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   // 付けないとき（失敗には数えない）
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`));
   await refused(await admin.post('api/admin/users', { data: newUser }));
-  await refused(await admin.put('api/admin/ai-settings/anthropic', { data: SAMPLE_AI }));
   // 保存した API キーを、入れ替えた接続先に送らせない
   await refused(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://attacker.example.com', model: 'd' } }));
-  await refused(await admin.post('api/admin/ai-settings/anthropic/activate', { data: {} })); // B-109 使うプロバイダーの切り替え
+  await refused(await admin.post('api/admin/ai-settings/anthropic/activate', { data: SAMPLE_AI })); // B-109 使うプロバイダーの切り替え（B-143 設定の保存を兼ねる）
   // 誤ったとき
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: 'wrong-password' } }));
   await refused(await admin.post('api/admin/users', { data: { ...newUser, password: 'wrong-password' } }));
@@ -1570,7 +1619,7 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   // 正しいと通る
   await json(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: PASSWORD } }));
   await json(await admin.post('api/admin/users', { data: { ...newUser, password: PASSWORD } }), 201);
-  await saveAi(admin, 'anthropic', SAMPLE_AI); // 保存と接続の確かめ（パスワードを付ける）
+  await saveAi(admin, 'anthropic', SAMPLE_AI); // 接続を確かめて保存し、使う（パスワードを付ける。B-143）
   expect((await api.post(`api/projects/${id}/archive`)).status()).toBe(204); // アーカイブは BR-33 の対象にしない（B-075）
   await refused(await api.delete(`api/projects/${id}`));
   expect((await api.delete(`api/projects/${id}`, { data: { password: PASSWORD } })).status()).toBe(204);

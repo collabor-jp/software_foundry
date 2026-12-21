@@ -58,7 +58,7 @@ export interface ProjectView extends Project {
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs; // publishUrl: 公開する URL（BR-34。B-097）
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean; // reviewDone: 「次へ」を押せる（指摘をすべて対処したか、一度でも修正ともう一度のレビューを終えた。BR-41）
   reviewPrevious: { round: number; total: number; fixed: number; left: number; skipped: number; added: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果（round: いまのレビューの何回目か。added: 新しく見つかった指摘。B-133）。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
-  stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（5. と 6. で段階の番号が違うため。B-135）
+  stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（B-135。B-144 で 5. と 6. の番号はそろったが、1.〜4. と分けるために残す）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
 }
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
@@ -125,4 +125,4 @@ export interface ApiErrorBody { error: string; details?: string[]; field?: 'pass
 
 // ===== バックエンドの処理の記録（システム管理「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';
-export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; projectId: number | null; appName: string | null; } // projectId: その行を記録したプロジェクトの API・処理（B-139）
+export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; projectId: number | null; appName: string | null; folder: string | null; } // projectId: その行を記録したプロジェクトの API・処理（B-139）。folder: プロジェクト名（タブで同じアプリ名を見分ける。B-140）

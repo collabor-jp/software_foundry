@@ -51,7 +51,7 @@ export function Step6({ p, reload }: StepProps) {
 
   if (!bl) return null;
   if (p.stage === 1 && imp) return <PlanStage p={p} reload={reload} />;
-  if (p.stage === 2 && imp) return <BuiltStage p={p} reload={reload} />;
+  if ((p.stage === 2 || p.stage === 3) && imp) return <BuiltStage p={p} reload={reload} />; // B-144 段階「動作確認」「修正」
   return (
     <div>
       {bl.pending.length > 0 && <div className="mb-3 rounded-lg bg-row-selected px-4 py-2 text-[13px]" data-testid="pending">まだリリースしていない修正: {bl.pending.map((i) => `${i.backlogNo} ${i.text}`).join('・')}</div>}
@@ -155,16 +155,32 @@ function PlanStage({ p, reload }: StepProps) {
   );
 }
 
+// B-144 段階「動作確認」「修正」（5. と同じ形。✓ は記録し、次に進む段階は修正の段階で選ぶ。BR-14）
 function BuiltStage({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const imp = p.currentImprovement;
   const [next, setNext] = useState<'review' | 'another' | null>(null);
+  const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   if (!imp) return null;
+  const fixing = p.stage === 3;
 
   async function check(v: boolean) {
     try { await api.put(`/projects/${p.id}/improvements/${imp?.id}/check`, { checked: v }); } catch (e) { fail(e); }
     if (!v) setNext(null);
+    await reload();
+  }
+  async function toFix() {
+    setBusy(true);
+    try { await api.post(`/projects/${p.id}/stage`, { next: 'fix' }); } catch (e) { fail(e); }
+    setBusy(false);
+    await reload();
+  }
+  async function fixPreview() {
+    setBusy(true);
+    const r = await run('アプリの修正', () => api.post(`/projects/${p.id}/preview/fixes`, { text: text.trim() }));
+    setBusy(false);
+    if (r) { setText(''); setNext(null); } // 直すと ✓ と選んだ段階が外れる（BR-14）
     await reload();
   }
   async function go() {
@@ -182,19 +198,43 @@ function BuiltStage({ p, reload }: StepProps) {
       <span><b>{label}</b><br /><span className="text-[13px] text-sub">{note}</span></span>
     </label>
   );
+  const preview = <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, run, reload)}>プレビューを開く ↗</Button>;
   return (
-    <div className="rounded-xl border border-line p-5">
+    <div data-testid={fixing ? 'imp-fix' : 'imp-check'}>
       <h3 className="mb-3 mt-0 text-[17px]">{imp.backlogNo} {imp.text}</h3>
-      <div className="mb-4 flex items-center gap-4">
-        <Button variant="secondary" disabled={p.readOnly} onClick={() => openPreview(p, run, reload)}>プレビューを開く ↗</Button>
+      {fixing ? (
+        <div className="flex gap-4">
+          <label className="flex-1">
+            <span className="mb-1 block font-bold">アプリで直したいこと<Req /></span>
+            <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="例: 申請の一覧に差し戻しの理由を出す" />
+          </label>
+          <div className="flex w-56 flex-col gap-2 pt-7">
+            <Button ai disabled={!text.trim() || busy || p.readOnly} onClick={fixPreview}>アプリの修正</Button>
+            {preview}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-line p-5">
+          <span>改善をプレビューで開いて、触って確かめてください。</span>
+          {preview}
+        </div>
+      )}
+      <div className="mt-4">
         <Check label={<>プレビューで動きを確かめた<Req /></>} checked={imp.checked} onChange={check} disabled={!p.previewOpened || p.readOnly} />
+        {!p.previewOpened && <div className="mt-1 text-[13px] text-sub">プレビューを開いて動作確認をしてください</div>}
       </div>
-      <div className="mb-2 font-bold">次に進む段階<Req /></div>
-      <div className="grid grid-cols-2 gap-3">
-        {option('review', 'レビューとテストへ進む', 'レビューと、受け入れテスト・スモークテストをしてから、リリースします')}
-        {option('another', '次の修正に取り組む', 'まだリリースせず、バックログから次の 1 件を選びます。いくつかの修正をまとめてリリースするとき')}
-      </div>
-      <Foot><Button nav onClick={go} disabled={!next || !imp.checked || busy || p.readOnly}>選んだ段階へ進む</Button></Foot>
+      {fixing ? (
+        <>
+          <div className="mb-2 mt-4 font-bold">次に進む段階<Req /></div>
+          <div className="grid grid-cols-2 gap-3">
+            {option('review', 'レビューとテストへ進む', 'レビューと、受け入れテスト・スモークテストをしてから、リリースします')}
+            {option('another', '次の修正に取り組む', 'まだリリースせず、バックログから次の 1 件を選びます。いくつかの修正をまとめてリリースするとき')}
+          </div>
+          <Foot><Button nav onClick={go} disabled={!next || !imp.checked || busy || p.readOnly}>選んだ段階へ進む</Button></Foot>
+        </>
+      ) : (
+        <Foot><Button nav onClick={toFix} disabled={!imp.checked || !p.previewOpened || busy || p.readOnly}>次へ</Button></Foot>
+      )}
     </div>
   );
 }

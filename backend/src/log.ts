@@ -10,7 +10,7 @@ import { LOG_FILE } from './config.js';
 fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
 
 const KEEP = 2000;
-type Line = Omit<ConsoleLine, 'appName'>; // アプリ名は見せるときに付ける（store.ts）
+type Line = Omit<ConsoleLine, 'appName' | 'folder'>; // アプリ名とプロジェクト名は見せるときに付ける（store.ts）
 const lines: Line[] = [];
 let seq = 0;
 

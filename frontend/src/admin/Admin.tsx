@@ -102,44 +102,49 @@ function AiSettings() {
   );
 }
 
-// Anthropic で選べるモデル（接続を確かめて一覧を取るまで）
+// Anthropic で選べるモデル（接続できたと記録されていて、一覧を取れていないとき）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+// B-143 「保存する」は置かず、「このプロバイダーを使う」で保存と切り替えを兼ねる。「モデル」は接続できるまで出さない（Microsoft Foundry のデプロイ名は確かめの問い合わせ先なので出す）
 function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void> }) {
   const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
-  const [status, setStatus] = useState<AiTestResult | null>(null);
+  const [status, setStatus] = useState<AiTestResult | null>(null); // いまの入れた情報で確かめた結果（入れた情報を変えると捨てる）
   const [loaded, setLoaded] = useState<string[] | null>(null); // 保存していない情報で確かめて取った一覧（保存したものは s.models）
   const [tried, setTried] = useState(false);
-  const [asking, setAsking] = useState<'test' | 'save' | 'use' | null>(null); // BR-33 パスワードを入れ直してから送る
-  const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
+  const [asking, setAsking] = useState<'test' | 'use' | null>(null); // BR-33 パスワードを入れ直してから送る
   const foundry = s.provider === 'foundry';
+  // 接続の情報の文字を変えると、確かめた結果を捨てる。一覧からモデルを選び直したときは捨てない（同じ接続の情報で取った一覧のため）
+  const set = (k: keyof typeof f, v: string, keep = false) => { setF({ ...f, [k]: v }); if (!keep) setStatus(null); };
   const models = loaded ?? s.models;
+  // Microsoft Foundry のデプロイ名は、一覧にないものを入れたら接続の情報を変えたことになる
+  const connEdited = !!f.apiKey || (foundry && (f.endpoint !== (s.endpoint ?? '') || (f.model !== s.model && !(models ?? []).includes(f.model ?? ''))));
+  const connected = status ? status.ok : !connEdited && !!s.verifiedAt;
+  const edited = connEdited || f.model !== s.model;
   const errs: Record<string, string> = foundry
     ? { endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください', model: f.model?.trim() ? '' : 'モデル（デプロイ名）を入れてください' }
     : {};
   errs.apiKey = s.hasKey || f.apiKey ? '' : 'API キーを入れてください';
   const ok = Object.values(errs).every((e) => !e);
+  // FR-121 いまの入れた情報で接続できたときだけ押せる。使用中のタブは、入れた情報を変えたときだけ（B-143）
+  const canUse = connected && ok && !(s.active && !edited);
   const base = `/admin/ai-settings/${s.provider}`;
 
-  function ask(kind: 'test' | 'save' | 'use') {
-    setTried(kind !== 'use');
-    if (kind === 'use' || ok) setAsking(kind);
+  function ask(kind: 'test' | 'use') {
+    setTried(true);
+    if (ok) setAsking(kind);
   }
-  async function send(kind: 'test' | 'save' | 'use', password: string) {
+  async function send(kind: 'test' | 'use', password: string) {
     const body: AiSettingInput = { ...f, apiKey: f.apiKey || undefined, password };
-    let r: AiTestResult | null = null;
-    if (kind === 'use') {
-      await api.post(`${base}/activate`, { password }); // FR-121 次に始める AI の処理から使う
-    } else if (kind === 'test') {
-      r = await api.post<AiTestResult>(`${base}/test`, body);
+    if (kind === 'test') {
+      // Anthropic のモデルは接続できるまで出さないので、出す前は送らない（保存してあるモデルか既定で確かめる）
+      const r = await api.post<AiTestResult>(`${base}/test`, foundry || connected ? body : { ...body, model: undefined });
+      await onSaved();
+      if (r.models) setLoaded(r.models); // B-087 接続できたら、取ってきた一覧を選択肢にする
+      setStatus(r);
     } else {
-      // 保存すると「未確認」に戻るので、保存した設定のまま続けて接続を確かめる（パスワードは 1 回。BR-26・B-087）
-      await api.put(base, body);
-      await api.post<AiTestResult>(`${base}/test`, { ...body, apiKey: undefined }).catch(() => undefined);
+      await api.post(`${base}/activate`, body); // FR-08・FR-121 確かめ直して、保存して使う。次に始める AI の処理から使う（B-143）
+      await onSaved();
+      setF((x) => ({ ...x, apiKey: '' })); setStatus(null); setLoaded(null); setTried(false); // 保存した API キーは伏せ字に戻す
     }
-    await onSaved();
-    if (r?.models) setLoaded(r.models); // B-087 接続できたら、取ってきた一覧を選択肢にする
-    setStatus(r); // 保存したとき・切り替えたときは、読み直した記録の状態を出す
-    if (kind === 'save') { setF((x) => ({ ...x, apiKey: '' })); setTried(false); } // 保存した API キーは伏せ字に戻す
     setAsking(null);
   }
   const field = (label: string, k: keyof typeof f, control: ReactNode) => (
@@ -153,23 +158,21 @@ function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void>
     <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.provider}-${k}`} />);
   // B-087・B-109 一覧を取れていれば選ぶ（いま選んでいるモデルが一覧になくても残す）。Microsoft Foundry で取れていなければデプロイ名を入れる
   const select = (label: string) => field(label, 'model',
-    <select aria-label={label} className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.provider}-model`}>
+    <select aria-label={label} className="w-full" value={f.model} onChange={(e) => set('model', e.target.value, true)} name={`${s.provider}-model`}>
       {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
     </select>);
-  const verified = status ? status.ok : !!s.verifiedAt;
   return (
     <>
       {foundry && input('ベース URL', 'endpoint', 'text', 'https://（リソース名）.services.ai.azure.com/anthropic')}
       {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
-      {foundry ? (models ? select('モデル（デプロイ名）') : input('モデル（デプロイ名）', 'model')) : select('モデル')}
+      {foundry ? (models && connected ? select('モデル（デプロイ名）') : input('モデル（デプロイ名）', 'model')) : connected && select('モデル')}
       <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
-        <span className={`whitespace-nowrap text-[13px] font-bold ${verified ? 'text-green' : (status || s.verifyError) ? 'text-error' : 'text-sub'}`} data-testid="ai-status-factory">{status ? (status.ok ? (s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : '接続できました（保存すると使えるようになります）') : status.message)
-          : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
-        <div className="flex gap-2">
+        <span className={`whitespace-nowrap text-[13px] font-bold ${connected ? 'text-green' : (status || (!connEdited && s.verifyError)) ? 'text-error' : 'text-sub'}`} data-testid="ai-status-factory">{status ? (status.ok ? (edited || !s.verifiedAt ? '接続できました（「このプロバイダーを使う」で保存して使います）' : `接続できました（${dateTime(s.verifiedAt)}）`) : status.message)
+          : connEdited ? '未確認' : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
+        <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => ask('test')} disabled={!!asking}>接続を確かめる</Button>
-          <Button onClick={() => ask('save')} disabled={!!asking}>保存する</Button>
-          {/* FR-121 接続できたと記録されていて、まだ使っていないときだけ押せる（BR-26） */}
-          <Button variant="secondary" onClick={() => ask('use')} disabled={!!asking || s.active || !s.verifiedAt}>このプロバイダーを使う</Button>
+          <span aria-hidden="true" className="text-[#B5B8BA]">|</span>
+          <Button onClick={() => ask('use')} disabled={!!asking || !canUse}>このプロバイダーを使う</Button>
         </div>
       </div>
       {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
@@ -242,12 +245,14 @@ function Users() {
 const KIND_COLOR: Record<ConsoleLine['kind'], string> = { info: 'text-[#C8C8C8]', http: 'text-[#9A9A9A]', cmd: 'text-[#7FD4FF]', ai: 'text-[#8FE388]', error: 'text-[#FF8A80]' };
 // B-139 小さなタブ: どのプロジェクトにも結び付かない行（ソフトウェアファクトリー）と、アプリごとの行
 const FACTORY = 0;
+// B-140 アプリ名はほかの業務担当者のプロジェクトと同じになることがあるので、環境の中で一意なプロジェクト名を添える（BR-03）
+const tabName = (appName: string, folder: string | null) => (folder ? `${appName}（${folder}）` : appName);
 function Console({ first }: { first: number | null }) {
   const { fail } = useApp();
   const [lines, setLines] = useState<ConsoleLine[]>([]);
   const [tab, setTab] = useState<number>(first ?? FACTORY);
   const [firstName, setFirstName] = useState<string | null>(null);
-  useEffect(() => { if (first) api.get<ProjectView>(`/projects/${first}`).then((v) => setFirstName(v.appName || `プロジェクト ${first}`), fail); }, [first, fail]);
+  useEffect(() => { if (first) api.get<ProjectView>(`/projects/${first}`).then((v) => setFirstName(tabName(v.appName || `プロジェクト ${first}`, v.folder)), fail); }, [first, fail]);
   const [paused, setPaused] = useState(false);
   const last = useRef(0);
   const box = useRef<HTMLDivElement>(null);
@@ -270,7 +275,7 @@ function Console({ first }: { first: number | null }) {
   // アプリのタブは、行の出たアプリと、URL で開いたアプリ（行がまだなくても出す）
   const apps = new Map<number, string>();
   if (first && firstName) apps.set(first, firstName);
-  for (const l of lines) if (l.projectId && l.appName) apps.set(l.projectId, l.appName);
+  for (const l of lines) if (l.projectId && l.appName) apps.set(l.projectId, tabName(l.appName, l.folder));
   const shown = lines.filter((l) => (l.projectId ?? FACTORY) === tab);
   const time = (iso: string) => new Date(iso).toLocaleTimeString('ja-JP', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Asia/Tokyo' }) + '.' + iso.slice(20, 23);
   return (

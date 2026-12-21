@@ -68,12 +68,9 @@ export async function makePrototype(api: APIRequestContext, id: number, designSy
   await json(await api.post(`api/projects/${id}/prototype/next`));
 }
 
-// 生成 AI の設定を保存し、続けて接続を確かめる（保存すると「未確認」に戻るため。BR-26）。use で使うプロバイダーにする（B-109）
-export async function saveAi(admin: APIRequestContext, provider: 'foundry' | 'anthropic', data: Record<string, string>, use = true): Promise<void> {
-  await json(await admin.put(`api/admin/ai-settings/${provider}`, { data: { ...data, password: PASSWORD } })); // BR-33
-  const r = await json<{ ok: boolean }>(await admin.post(`api/admin/ai-settings/${provider}/test`, { data: { ...data, apiKey: undefined, password: PASSWORD } }));
-  if (!r.ok) throw new Error('接続を確かめられませんでした');
-  if (use) await json(await admin.post(`api/admin/ai-settings/${provider}/activate`, { data: { password: PASSWORD } }));
+// 生成 AI の設定を「このプロバイダーを使う」で保存して使うプロバイダーにする（接続を確かめ直し、接続できたときだけ保存する。BR-26・BR-33。B-143）
+export async function saveAi(admin: APIRequestContext, provider: 'foundry' | 'anthropic', data: Record<string, string>): Promise<void> {
+  await json(await admin.post(`api/admin/ai-settings/${provider}/activate`, { data: { ...data, password: PASSWORD } }));
 }
 // テストのはじめの設定（e2e/seed-ai.json と同じ。Anthropic を使う）
 export const SAMPLE_AI = { model: 'claude-opus-5-5', apiKey: 'sample-key' };
@@ -194,7 +191,7 @@ export async function release(api: APIRequestContext, id: number): Promise<Proje
   return json<ProjectView>(await api.post(`api/projects/${id}/advance`));
 }
 
-// 6. で、バックログの 1 件を選んで作り、確かめるところまで進める
+// 6. で、バックログの 1 件を選んで作り、確かめて、段階「修正」（次に進む段階を選ぶところ）まで進める（B-144）
 export async function improve(api: APIRequestContext, id: number, no: string) {
   await done(api, await api.post(`api/projects/${id}/improvements`, { data: { backlogNo: no } }));
   const imp = (await project(api, id)).currentImprovement;
@@ -202,6 +199,7 @@ export async function improve(api: APIRequestContext, id: number, no: string) {
   await done(api, await api.post(`api/projects/${id}/improvements/${imp.id}/approve`));
   await json(await api.post(`api/projects/${id}/preview/opened`));
   await json(await api.put(`api/projects/${id}/improvements/${imp.id}/check`, { data: { checked: true } }));
+  await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'fix' } }));
   return imp.id;
 }
 
