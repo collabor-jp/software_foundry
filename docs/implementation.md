@@ -25,6 +25,7 @@
 | 社内の環境へのデプロイ | GitHub Actions（`.github/workflows/deploy.yml`）・AWS CodeBuild（Actions のランナー）・AWS CodeConnections・AWS Systems Manager の Run Command（`infra/deploy-pipeline.yaml` の CloudFormation。npm のライブラリではない） | 利用企業の PC に Docker が無くても、利用企業の GitHub への push で、利用企業の AWS の中でイメージを作ってデプロイできる。AWS に外から入る口と、長く使えるアクセスキーを作らない（B-141） |
 | リバースプロキシ（AWS の環境） | nginx（公式のイメージに設定を入れた `infra/proxy.Dockerfile`。npm のライブラリではない） | 社内の ALB から 1 つのパス（`/factory`）で受け、ファクトリーと作ったアプリに振り分ける。ファクトリーを更新しても作ったアプリを止めない。HTTPS は ALB が受けるので、自動の HTTPS を持つ Caddy は要らず、IT 部門になじみがある（B-056） |
 | 検証用の環境を作る | AWS CloudFormation（`infra/verify-env.yaml`。npm のライブラリではない） | 社内と同じ制約の環境を、別のアカウントに 1 コマンドで作り、使わないときは 1 コマンドで消せる（B-055） |
+| 社内の環境の土台を作る | AWS CloudFormation（`infra/company-env.yaml`。npm のライブラリではない） | 共有のサブネットと ALB の下に、ファクトリーの分だけを作り、流し直しても二重にならず、スタックを消せば共有の ALB に足したルールも外れる（B-144） |
 | 公開中のアプリのベースのイメージ | `node:22-bookworm-slim`（`APP_BASE_IMAGE`。AWS の環境では ECR に写したもの） | 作ったアプリを、Node の小さなイメージにまとめて動かす（B-039） |
 
 - ライブラリのバージョンは、作成時点の最新の安定版を `package.json` と `package-lock.json` に固定する。独自の判断で上げない
@@ -94,6 +95,7 @@ software_foundry/
 │   ├── sandbox.Dockerfile         # AI の作業の隔離のコンテナ（Node.js・git・Playwright のブラウザ・SDK の CLI）
 │   ├── verify-env.yaml            # 検証用の環境（社内と同じ制約。別のアカウント）の CloudFormation のテンプレート（B-055）
 │   ├── verify-up.sh・verify-down.sh # 検証用の環境を作ってデプロイする・消す（弊社の Mac。B-107）
+│   ├── company-env.yaml           # 社内の環境の土台（共有のサブネットと ALB の下の EC2・ECR・S3 など）の CloudFormation のテンプレート（B-144）
 │   ├── deploy-pipeline.yaml       # 社内の環境のデプロイの仕組み（CodeBuild のプロジェクトとロール）の CloudFormation のテンプレート（B-141）
 │   ├── deploy-remote.sh           # EC2 で流すデプロイの手順（.env のイメージを書き換え、compose pull・up -d）。verify-up.sh と deploy.yml が SSM で流す（B-141）
 │   └── README.md                  # イメージの作り方と写し方、検証用と企業ごとの環境の作り方（Ubuntu の EC2・ECR・Docker Compose・ALB・S3・ECR・EBS のスナップショット・Secrets Manager・GitHub の接続）
@@ -196,4 +198,6 @@ software_foundry/
 - AC-201 手で確かめる（変数のないリポジトリに push して、Actions のジョブが飛ばされることを見る）
 - AC-204 手で確かめる（`infra/README.md` の「7.5.」。ターゲットグループから EC2 を一時的に外してデプロイし、ジョブが失敗することを見る）
 - AC-205 手で確かめる（main 以外のブランチを「Run workflow」で流してジョブが飛ばされること、docs だけを push してジョブが動かないことを見る）
+- AC-207 手で確かめる（`infra/README.md` の「7.0.」で社内の環境のスタックを作り、出力の値で「7.2.」に進めること、流し直して何も増えないことを見る）
+- AC-208 手で確かめる（そのスタックを消し、共有の ALB のルールと ALB のセキュリティグループの送信のルールが、ファクトリーの分だけ外れたことを見る）
 - AC-206 手で確かめる（バックエンドに型の誤りを入れたブランチで `infra/build-images.sh` を流し、イメージができないことを見る）

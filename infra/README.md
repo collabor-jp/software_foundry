@@ -151,6 +151,35 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
        └ infra/ssm-run.sh：SSM で EC2 の infra/deploy-remote.sh を流し、ファクトリーを入れ替える
 ```
 
+### 7.0. 社内の環境の土台を作る（最初の 1 回だけ。利用企業の PC。B-144）
+
+社内の環境は、共有のサブネットと、社内のほかのアプリと共有の internal の ALB の下に置く。`infra/company-env.yaml` が、ファクトリーの分だけ（専用のセキュリティグループ・IAM ロール・EC2・ECR の 5 つのリポジトリ・S3 のバケット・EBS のスナップショット・ロググループ・ターゲットグループ）を作る。VPC・サブネット・ALB は作らない。
+
+1. 値を確かめる。どれも推測せず、`describe-*` で読んで確かめてから入れる
+
+   | パラメーター | 中身 |
+   |---|---|
+   | `AppName` | タグ・IAM のロール・ターゲットグループの名前の元（例 `software-foundry`） |
+   | `VpcId`・`SubnetId` | 共有の VPC と、ほかのアプリの EC2 と同じサブネット |
+   | `BasePath` | IT 部門に申請した入口のパス（例 `/software_foundry`）。ファクトリーをそのパスで動かすのは B-146 |
+   | `InstanceType`・`VolumeSize` | 既定は `r5.large`（メモリ 16GB）・100GiB |
+   | `ListenerArn`・`AlbSecurityGroupId`・`RulePriority` | 共有の ALB の HTTPS のリスナー・ALB のセキュリティグループ・空いている優先度。IT 部門の承認が出るまでは空にする（ALB を変えない） |
+
+2. ALB を変えずに作る（EC2 の費用がかかり始める）
+
+   ```powershell
+   aws cloudformation deploy --stack-name software-foundry --template-file infra/company-env.yaml --capabilities CAPABILITY_NAMED_IAM `
+     --parameter-overrides AppName=software-foundry VpcId=vpc-… SubnetId=subnet-… BasePath=/software_foundry
+   aws cloudformation describe-stacks --stack-name software-foundry --query 'Stacks[0].Outputs'
+   ```
+
+3. GitHub のトークンを Secrets Manager に入れる（「3.1.」と同じ。値は画面と履歴に残さない）
+4. IT 部門の承認が出たら、`ListenerArn`・`AlbSecurityGroupId`・`RulePriority` を足して流し直す。共有の ALB にルール（`BasePath` と `BasePath/*`）と、ALB のセキュリティグループに EC2 の 80 番への送信のルールが足される
+5. 出力の値で、EC2 の `/opt/factory/.env`（「5.」）と、GitHub の変数（「7.2.」の 5.）を入れる
+
+- 流し直しても二重には作らない。消すときは `aws cloudformation delete-stack --stack-name software-foundry`（ECR のイメージ・S3 のバックアップ・EC2 のデータも消える。共有の ALB に足したルールと送信のルールも外れ、ほかのアプリのルールは変わらない）
+- SSH は開けず、公開の IP も付けない。EC2 には SSM（`aws ssm start-session`）で入る
+
 ### 7.1. 用意するもの（最初の 1 回だけ）
 
 - 利用企業の PC: git・AWS CLI・GitHub CLI（`gh`）。どれも PowerShell から使う
@@ -162,7 +191,7 @@ cd （リポジトリ）
 git remote add upstream https://github.com/collabor-jp/software_foundry.git
 ```
 
-- 「1. 用意するもの」の環境（EC2・ECR の 5 つのリポジトリなど）ができていて、「4.」「5.」のとおり EC2 に Docker と `/opt/factory/.env`（イメージの 4 行は書かなくてよい）がある
+- 「1. 用意するもの」の環境（EC2・ECR の 5 つのリポジトリなど。「7.0.」で作る）ができていて、「4.」「5.」のとおり EC2 に Docker と `/opt/factory/.env`（イメージの 4 行は書かなくてよい）がある
 - CodeBuild から GitHub・npm・Docker Hub・ECR・SSM に届くこと（B-057）
 
 ### 7.2. 仕組みを作る（最初の 1 回だけ。利用企業の PC）
