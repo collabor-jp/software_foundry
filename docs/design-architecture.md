@@ -326,7 +326,7 @@ sequenceDiagram
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
-| 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10）。行にプロジェクトの ID とアプリ名を付ける（B-139） | — | 200 `ConsoleLine[]` | 403 |
+| 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10）。行にプロジェクトの ID・アプリ名・プロジェクト名を付ける（B-139・B-140） | — | 200 `ConsoleLine[]` | 403 |
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
 

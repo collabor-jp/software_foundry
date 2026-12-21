@@ -681,7 +681,7 @@ export interface ApiErrorBody { error: string; details?: string[]; field?: 'pass
 
 // ===== バックエンドの処理の記録（システム管理「コンソール」。FR-10） =====
 export type ConsoleKind = 'info' | 'cmd' | 'ai' | 'http' | 'error';
-export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; projectId: number | null; appName: string | null; } // projectId: その行を記録したプロジェクトの API・処理（B-139）
+export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: string; projectId: number | null; appName: string | null; folder: string | null; } // projectId: その行を記録したプロジェクトの API・処理（B-139）。folder: プロジェクト名（タブで同じアプリ名を見分ける。B-140）
 ```
 
 ## 4.4. 取り込みと書き出しの規則
