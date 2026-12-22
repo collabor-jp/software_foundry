@@ -21,23 +21,24 @@ esac
 exit 0
 `;
 
-function deploy(envFile: string, running: boolean) {
+function deploy(envFile: string, running: boolean, extra: Record<string, string> = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-deploy-'));
   const bin = path.join(dir, 'bin');
   const data = path.join(dir, 'data');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'docker'), FAKE_DOCKER, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'curl'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'curl'), '#!/usr/bin/env bash\necho "$*" >> "$CURL_LOG"\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(dir, '.env'), envFile.replace('{DATA}', data.replace(/\\/g, '/')));
   // Windows で取り出すと改行が CRLF になるので、bash に渡す前に LF にする
   const script = path.join(dir, 'deploy-remote.sh');
   fs.writeFileSync(script, fs.readFileSync('infra/deploy-remote.sh', 'utf8').replace(/\r\n/g, '\n'));
   const log = path.join(dir, 'docker.log');
+  const curlLog = path.join(dir, 'curl.log');
   const r = spawnSync('bash', [script], { encoding: 'utf8', env: { ...process.env, ...IMAGES,
     FACTORY_DIR: dir, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HEALTH_INTERVAL: '0',
-    FAKE_LOG: log, FAKE_DATA: data, FAKE_RUNNING: running ? '1' : '' } });
+    FAKE_LOG: log, CURL_LOG: curlLog, FAKE_DATA: data, FAKE_RUNNING: running ? '1' : '', ...extra } });
   const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
-  return { code: r.status, out: r.stdout + r.stderr, docker: read(log), env: read(path.join(dir, '.env')),
+  return { code: r.status, out: r.stdout + r.stderr, docker: read(log), curl: read(curlLog), env: read(path.join(dir, '.env')),
     prev: read(path.join(dir, '.env.prev')), backups: fs.existsSync(path.join(data, 'backup')) ? fs.readdirSync(path.join(data, 'backup')) : [] };
 }
 
@@ -76,4 +77,18 @@ test('AC-203 入れ替える前に、データベースのバックアップ pre
   expect(first.backups).toEqual([]);
   expect(first.docker).toContain('compose up -d');
   expect(first.env).toContain(`FACTORY_IMAGE=${IMAGES.FACTORY_IMAGE}`);
+});
+
+test('AC-210 渡した入口のパス（BASE_PATH）の api/health と __proxy/health で応答を確かめ、.env にはパスを書き足さない。渡さなければ /factory で確かめる', () => {
+  const r = deploy(BASE + OLD, true, { BASE_PATH: '/software_foundry' });
+  expect(r.code, r.out).toBe(0);
+  expect(r.curl).toContain('http://127.0.0.1:3001/software_foundry/api/health');
+  expect(r.curl).toContain('http://127.0.0.1/software_foundry/__proxy/health');
+  expect(r.curl).not.toContain('/factory/');
+  expect(r.env).not.toContain('BASE_PATH');
+
+  const plain = deploy(BASE, false);
+  expect(plain.code, plain.out).toBe(0);
+  expect(plain.curl).toContain('http://127.0.0.1:3001/factory/api/health');
+  expect(plain.curl).toContain('http://127.0.0.1/factory/__proxy/health');
 });

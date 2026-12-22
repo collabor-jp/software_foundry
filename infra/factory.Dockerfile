@@ -17,6 +17,9 @@ COPY backend/ backend/
 # B-143 バックエンドは tsx でそのまま動かすので、型の誤りがあればここでイメージを作らない（画面は npm run build で確かめる）
 RUN cd backend && npx tsc --noEmit
 COPY frontend/ frontend/
+# B-146 入口のパス（infra/build-images.sh が GitHub の変数 FACTORY_BASE_PATH から渡す）。画面のビルド（vite）とバックエンドが同じ値を読む
+ARG BASE_PATH=/factory
+ENV BASE_PATH=$BASE_PATH
 RUN cd frontend && npm run build
 # サーバーはこれを取り出して使い、イメージと compose.yaml の版を揃える（B-055）
 COPY compose.yaml /app/compose.yaml

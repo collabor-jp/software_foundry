@@ -38,6 +38,8 @@ jobs:
       INSTANCE_ID: ${{ vars.FACTORY_INSTANCE_ID }}
       TARGET_GROUP_ARN: ${{ vars.FACTORY_TARGET_GROUP_ARN }}
       FACTORY_URL: ${{ vars.FACTORY_URL }}
+      # B-146 入口のパス（IT 部門が ALB に申請したもの。infra/company-env.yaml の BasePath と同じ値）。build-images.sh がイメージに入れる
+      BASE_PATH: ${{ vars.FACTORY_BASE_PATH || '/factory' }}
     steps:
       - uses: actions/checkout@v4
       - name: 変数を確かめる

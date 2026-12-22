@@ -23,8 +23,8 @@ Parameters:
   BasePath:
     Type: String
     Default: /factory
-    AllowedPattern: '^/[A-Za-z0-9_-]+$'
-    Description: IT 部門に申請した入口のパス（例 /software_foundry）。ファクトリーをそのパスで動かすのは B-146
+    AllowedPattern: '^(/[A-Za-z0-9_-]+)+$'
+    Description: IT 部門に申請した入口のパス（例 /software_foundry）。GitHub の変数 FACTORY_BASE_PATH にも同じ値を入れる（B-146）
   InstanceType:
     Type: String
     Default: r5.large # x86_64・メモリ 16GB（infra/README.md の「1.」）
@@ -287,7 +287,7 @@ Outputs:
     Description: .env の APP_REPOSITORY に書く（B-039）
     Value: !GetAtt AppsRepository.RepositoryUri
   BasePath:
-    Description: 入口のパス（ファクトリーをこのパスで動かすのは B-146）
+    Description: 入口のパス（GitHub の変数 FACTORY_BASE_PATH に入れる。B-146）
     Value: !Ref BasePath
   AlbRule:
     Description: 共有の ALB のルール（空なら、まだ作っていない）

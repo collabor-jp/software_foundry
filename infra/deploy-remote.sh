@@ -8,7 +8,9 @@ DIR=${FACTORY_DIR:-/opt/factory}
 mkdir -p "$DIR/data" && cd "$DIR"
 touch .env
 IMAGE_KEYS="FACTORY_IMAGE SANDBOX_IMAGE PROXY_IMAGE APP_BASE_IMAGE"
-health() { curl -fs http://127.0.0.1:3001/factory/api/health >/dev/null; }
+# B-146 入口のパス。build-images.sh の出力の BASE_PATH=… の行で渡る（イメージに入っているので .env には書かない）
+BASE=${BASE_PATH:-/factory}
+health() { curl -fs "http://127.0.0.1:3001$BASE/api/health" >/dev/null; }
 
 # B-143 書き忘れたまま起動すると、バックアップを既定のバケットに送るなど、気づけない動きになるので止める
 MISSING=""
@@ -51,7 +53,7 @@ if ! health; then
   docker compose logs --tail 50 factory >&2 || true
   exit 1
 fi
-curl -fs http://127.0.0.1/factory/__proxy/health >/dev/null
+curl -fs "http://127.0.0.1$BASE/__proxy/health" >/dev/null
 # B-143 社内の ALB を通した応答（リポジトリの変数 FACTORY_URL があるとき。EC2 から届くことを IT 部門に確かめてから入れる。B-057）
 if [ -n "${FACTORY_URL:-}" ]; then
   curl -fs --max-time 30 "${FACTORY_URL%/}/api/health" >/dev/null || { echo "${FACTORY_URL%/}/api/health が応答しません（社内の ALB を通した確かめ）" >&2; exit 1; }

@@ -3,8 +3,15 @@
 # 公開中のアプリのベース（node:22-bookworm-slim）を写す（infra/README.md の「2.」。B-055・B-141）
 # 標準出力に、EC2 の .env に書くイメージの行（FACTORY_IMAGE=…@sha256:… など）を出す。進み具合は標準エラーに出す
 # 使い方: infra/build-images.sh > images.env   （弊社の Mac の verify-up.sh と、利用企業の CodeBuild の .github/workflows/deploy.yml から使う）
+# 環境変数 BASE_PATH（入口のパス。既定は /factory）を、ファクトリーとリバースプロキシのイメージに入れ、出力にも BASE_PATH=… の行を出す（B-146）
 set -euo pipefail
 cd "$(dirname "$0")/.."
+BASE_PATH=${BASE_PATH:-/factory}
+# リバースプロキシの設定にそのまま入るので、AWS に触る前に形を確かめる（AC-211）
+if ! [[ "$BASE_PATH" =~ ^(/[A-Za-z0-9_-]+)+$ ]]; then
+  echo "入口のパス（GitHub の変数 FACTORY_BASE_PATH）の形が誤っています: '$BASE_PATH'。/ で始め、英数字・_・- の区切りを / でつなぎ、末尾に / を付けないでください（例 /software_foundry）" >&2
+  exit 1
+fi
 export AWS_REGION=${AWS_REGION:-ap-northeast-1}
 
 REGISTRY=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com
@@ -14,7 +21,8 @@ aws ecr get-login-password | docker login -u AWS --password-stdin "$REGISTRY" >&
 for NAME in factory sandbox proxy; do
   REPO=factory-$NAME; [ "$NAME" = factory ] && REPO=factory
   # --provenance=false: 1 つのイメージだけのマニフェストにする（「2.」）
-  docker buildx build --platform linux/amd64 --provenance=false -f "infra/$NAME.Dockerfile" -t "$REGISTRY/$REPO:$TAG" --push . >&2
+  ARGS=(); [ "$NAME" = sandbox ] || ARGS=(--build-arg "BASE_PATH=$BASE_PATH")
+  docker buildx build --platform linux/amd64 --provenance=false "${ARGS[@]}" -f "infra/$NAME.Dockerfile" -t "$REGISTRY/$REPO:$TAG" --push . >&2
 done
 docker pull --platform linux/amd64 node:22-bookworm-slim >&2
 docker tag node:22-bookworm-slim "$REGISTRY/factory-app-base:22-bookworm-slim"
@@ -25,3 +33,5 @@ echo "FACTORY_IMAGE=$REGISTRY/factory@$(digest factory "$TAG")"
 echo "SANDBOX_IMAGE=$REGISTRY/factory-sandbox@$(digest factory-sandbox "$TAG")"
 echo "PROXY_IMAGE=$REGISTRY/factory-proxy@$(digest factory-proxy "$TAG")"
 echo "APP_BASE_IMAGE=$REGISTRY/factory-app-base@$(digest factory-app-base 22-bookworm-slim)"
+# deploy-remote.sh が応答を確かめるパス（.env には書かない。B-146）
+echo "BASE_PATH=$BASE_PATH"

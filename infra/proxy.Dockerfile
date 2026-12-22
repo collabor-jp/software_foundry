@@ -4,4 +4,6 @@ FROM nginx:1.27-alpine
 COPY infra/nginx.conf.template /etc/nginx/templates/default.conf.template
 # 公開中のアプリの振り分けは、ファクトリーが書くフォルダ（data/proxy/）をここにマウントする（B-039）
 RUN mkdir -p /etc/nginx/apps
-ENV PROXY_PORT=80 FACTORY_PORT=3001 BASE_PATH=/factory
+# B-146 入口のパス（infra/build-images.sh が渡す。ファクトリーのイメージと同じ値）
+ARG BASE_PATH=/factory
+ENV PROXY_PORT=80 FACTORY_PORT=3001 BASE_PATH=$BASE_PATH
