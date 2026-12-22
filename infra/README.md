@@ -168,6 +168,7 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 2. ALB を変えずに作る（EC2 の費用がかかり始める）
 
    ```powershell
+   $env:AWS_CLI_FILE_ENCODING = 'UTF-8'   # テンプレートの日本語のコメントを読むため（Windows。「7.2.」の 4. でも要る）
    aws cloudformation deploy --stack-name software-foundry --template-file infra/company-env.yaml --capabilities CAPABILITY_NAMED_IAM `
      --parameter-overrides AppName=software-foundry VpcId=vpc-… SubnetId=subnet-… BasePath=/software_foundry
    aws cloudformation describe-stacks --stack-name software-foundry --query 'Stacks[0].Outputs'
@@ -177,7 +178,7 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 4. IT 部門の承認が出たら、`ListenerArn`・`AlbSecurityGroupId`・`RulePriority` を足して流し直す。共有の ALB にルール（`BasePath` と `BasePath/*`）と、ALB のセキュリティグループに EC2 の 80 番への送信のルールが足される
 5. 出力の値で、EC2 の `/opt/factory/.env`（「5.」）と、GitHub の変数（「7.2.」の 5.）を入れる
 
-- 流し直しても二重には作らない。消すときは `aws cloudformation delete-stack --stack-name software-foundry`（ECR のイメージ・S3 のバックアップ・EC2 のデータも消える。共有の ALB に足したルールと送信のルールも外れ、ほかのアプリのルールは変わらない）
+- 流し直しても二重には作らない。消すときは `aws cloudformation delete-stack --stack-name software-foundry`（ECR のイメージと EC2 のデータ（データベース・公開中のアプリのデータ）も消える。S3 のバケット（データベースのバックアップ）は残す。共有の ALB に足したルールと送信のルールも外れ、ほかのアプリのルールは変わらない）。消す前に、データベースのバックアップが S3 にあることを確かめる
 - SSH は開けず、公開の IP も付けない。EC2 には SSM（`aws ssm start-session`）で入る
 
 ### 7.1. 用意するもの（最初の 1 回だけ）
