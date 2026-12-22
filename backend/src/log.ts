@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
-import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
+import { execFileSync, spawn, type ExecFileSyncOptions } from 'node:child_process';
 import type { ConsoleKind, ConsoleLine } from '../../shared/types.js';
 import { LOG_FILE } from './config.js';
 
@@ -37,12 +37,16 @@ export function consoleAfter(no: number): Line[] {
   return lines.filter((l) => l.no > no);
 }
 
+const shownOf = (args: string[], cwd: unknown) => ({
+  cwd: cwd ? ` (${path.basename(String(cwd))})` : '',
+  shown: args.map((a) => (/[\s"]/.test(a) ? JSON.stringify(a.length > 120 ? `${a.slice(0, 120)}…` : a) : a)).join(' '),
+});
+
 // コマンドを実行し、コマンドと終了コードを記録する。出力は記録しない（業務データの中身を含みうるため）
 export function run(cmd: string, args: string[], opts: ExecFileSyncOptions & { encoding: 'utf8' }): string;
 export function run(cmd: string, args: string[], opts: ExecFileSyncOptions & { encoding: 'buffer' }): Buffer; // 中身をそのまま返す（B-130 のファイルと zip）
 export function run(cmd: string, args: string[], opts: ExecFileSyncOptions & { encoding: 'utf8' | 'buffer' }): string | Buffer {
-  const cwd = opts.cwd ? ` (${path.basename(String(opts.cwd))})` : '';
-  const shown = args.map((a) => (/[\s"]/.test(a) ? JSON.stringify(a.length > 120 ? `${a.slice(0, 120)}…` : a) : a)).join(' ');
+  const { cwd, shown } = shownOf(args, opts.cwd);
   const started = Date.now();
   try {
     const out = execFileSync(cmd, args, opts) as string | Buffer;
@@ -53,4 +57,34 @@ export function run(cmd: string, args: string[], opts: ExecFileSyncOptions & { e
     log(`$ ${cmd} ${shown}${cwd} → ${x.status ?? 'error'} (${Date.now() - started}ms)\n${String(x.stderr ?? '').trim().slice(0, 2000)}`, 'cmd'); // 失敗を呼び出し側で扱うこともあるので cmd のまま
     throw e;
   }
+}
+
+// B-119 時間のかかるコマンド（隔離のコンテナでのテスト・イメージの作成・push）は、待つあいだもほかの要求に答えるように非同期で流す
+// 記録の仕方と、失敗したときの誤り（status・stderr）の形は run と同じにする。input は標準入力に書く（docker login のパスワード）
+export function runAsync(cmd: string, args: string[], opts: { input?: string; timeout?: number } = {}): Promise<string> {
+  const { shown } = shownOf(args, null);
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], timeout: opts.timeout });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); });
+    child.stderr.on('data', (d: Buffer) => { stderr += d.toString('utf8'); });
+    child.stdin.end(opts.input ?? '');
+    let settled = false; // error と close の両方が来ても 1 回だけ記録する
+    const fail = (status: number | null, message: string) => {
+      if (settled) return;
+      settled = true;
+      log(`$ ${cmd} ${shown} → ${status ?? 'error'} (${Date.now() - started}ms)\n${stderr.trim().slice(0, 2000)}`, 'cmd');
+      reject(Object.assign(new Error(message), { status, stderr }));
+    };
+    child.on('error', (e) => fail(null, e.message));
+    child.on('close', (code, signal) => {
+      if (code === 0 && !settled) {
+        settled = true;
+        log(`$ ${cmd} ${shown} → 0 (${Date.now() - started}ms)`, 'cmd');
+        resolve(stdout);
+      } else fail(code, `Command failed: ${cmd} ${shown}${signal ? `（${signal}）` : ''}\n${stderr}`);
+    });
+  });
 }

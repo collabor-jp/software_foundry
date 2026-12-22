@@ -5,7 +5,7 @@ import type { AppLogView, Project } from '../../shared/types.js';
 import { APP_BASE_IMAGE, APP_PORT_BASE, APP_REPOSITORY, APPS_DIR, AWS_REGION, BUILDS_DIR, CONTAINER_PREFIX, INFRA_MODE, PROXY_CONTAINER, PROXY_DIR } from './config.js';
 import { ecrLogin } from './aws.js';
 import { nowIso } from './dates.js';
-import { log, logError, run } from './log.js';
+import { log, logError, run, runAsync } from './log.js';
 import { answers } from './preview.js';
 import * as ws from './workspace.js';
 
@@ -20,6 +20,8 @@ export const portOf = (projectId: number) => APP_PORT_BASE + projectId;
 const dataDir = (publicName: string) => path.join(APPS_DIR, publicName);
 const confFile = (projectId: number) => path.join(PROXY_DIR, `p${projectId}.conf`);
 const docker = (args: string[], input?: string) => run('docker', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], input }).trim();
+// B-119 時間のかかるもの（イメージの作成・push）は、待つあいだもほかの要求に答えるように非同期で流す
+const dockerAsync = async (args: string[], input?: string) => (await runAsync('docker', args, { input })).trim();
 type Published = Project & { publicName: string; publicPath: string };
 
 // 公開した URL。リバースプロキシがあれば（AWS の環境・Compose のテスト）パスだけ、なければ（npm run dev）コンテナの番号に直接
@@ -36,7 +38,7 @@ export async function deploy(p: Published, version: string, enter: (line: string
   if (INFRA_MODE === 'aws' && !APP_REPOSITORY) throw new Error('APP_REPOSITORY（作ったアプリの ECR のリポジトリ）が設定されていません');
 
   await enter(DEPLOY_LINES[0]);
-  buildImage(p.id, image);
+  await buildImage(p.id, image);
   await enter(DEPLOY_LINES[1]);
   if (INFRA_MODE === 'aws') await pushImage(image);
   await enter(DEPLOY_LINES[2]);
@@ -46,7 +48,7 @@ export async function deploy(p: Published, version: string, enter: (line: string
   return tag;
 }
 
-function buildImage(projectId: number, image: string): void {
+async function buildImage(projectId: number, image: string): Promise<void> {
   if (!ws.exists(projectId, 'app/package.json')) throw new Error('作ったアプリに app/package.json がありません');
   const dir = path.join(BUILDS_DIR, `p${projectId}`);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -57,10 +59,10 @@ function buildImage(projectId: number, image: string): void {
     // 依存関係は、ベースのイメージと同じ OS のコンテナで、隔離のネットワークから入れる（ビルドの中では外に出ない。docs/security.md 7.4.）
     // 入れるときと動かすときで CPU の種類をそろえる。手元のベースのイメージが別の CPU 向けだと、TypeScript などの CPU ごとの部品が食い違って起動しないため
     const platform = hostPlatform();
-    docker(['run', '--rm', '--platform', platform, '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir}:/work`, '-w', '/work', APP_BASE_IMAGE,
+    await dockerAsync(['run', '--rm', '--platform', platform, '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir}:/work`, '-w', '/work', APP_BASE_IMAGE,
       'sh', '-c', '(npm ci --no-audit --no-fund || npm install --no-audit --no-fund) >/dev/null']);
     fs.writeFileSync(path.join(dir, 'Dockerfile'), `FROM ${APP_BASE_IMAGE}\nWORKDIR /app\nCOPY --chown=node:node . .\nUSER node\nCMD ["npm", "start"]\n`);
-    docker(['build', '-q', '--platform', platform, '-t', image, dir]);
+    await dockerAsync(['build', '-q', '--platform', platform, '-t', image, dir]);
   } catch (e) {
     throw new Error(`アプリのイメージを作れませんでした（${firstLine(e)}）`);
   } finally {
@@ -76,8 +78,8 @@ function hostPlatform(): string {
 async function pushImage(image: string): Promise<void> {
   try {
     const { username, password } = await ecrLogin();
-    docker(['login', '--username', username, '--password-stdin', image.split('/')[0]], password);
-    docker(['push', '-q', image]);
+    await dockerAsync(['login', '--username', username, '--password-stdin', image.split('/')[0]], password);
+    await dockerAsync(['push', '-q', image]);
   } catch (e) {
     throw new Error(`ECR に置けませんでした（${firstLine(e)}）`);
   }

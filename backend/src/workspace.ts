@@ -1,4 +1,4 @@
-import { log, run } from './log.js';
+import { log, run, runAsync } from './log.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -283,10 +283,11 @@ export function writeSection(projectId: number, file: string, heading: string, b
 }
 
 // AI が動かすコマンドは、作業場所だけを入れた隔離のコンテナの中で動かす（docs/security.md 7.4.）
-export function runInSandbox(projectId: number, command: string[]): string {
+// 最長 15 分かかるので、待つあいだもほかの要求に答えるように非同期で流す（B-119）
+export function runInSandbox(projectId: number, command: string[]): Promise<string> {
   ensureIgnore(projectId);
-  return run('docker', ['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', SANDBOX_IMAGE, ...command], {
-    encoding: 'utf8', timeout: 15 * 60_000, stdio: ['ignore', 'pipe', 'pipe'],
+  return runAsync('docker', ['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', SANDBOX_IMAGE, ...command], {
+    timeout: 15 * 60_000,
   });
 }
 
@@ -332,10 +333,10 @@ const APP_TEST = 'cd app && (npm ci --no-audit --no-fund || npm install --no-aud
 // 前の結果を使わないように、コンテナの中で消してから流す（作業場所のファイルはコンテナの利用者が書くため）
 export interface TestCaseResult { name: string; failure: string | null; }
 const RESULTS = 'app/test-results';
-export function runAppTests(projectId: number): TestCaseResult[] {
+export async function runAppTests(projectId: number): Promise<TestCaseResult[]> {
   let status = 0;
   try {
-    runInSandbox(projectId, ['sh', '-c', `rm -rf ${RESULTS} && ${APP_TEST}`]);
+    await runInSandbox(projectId, ['sh', '-c', `rm -rf ${RESULTS} && ${APP_TEST}`]);
   } catch (e) {
     status = (e as { status?: number }).status ?? -1; // テストが通らなくても 0 以外で終わるので、XML があれば読む
   }

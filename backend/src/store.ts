@@ -1178,7 +1178,7 @@ const NO_RESULT = 'テストの結果にありません';
 // BR-37 流した結果を、テストケースの一覧の行ごとに決める。一覧にない XML のテストと、一覧にない受け入れ条件も行にする（B-103）
 async function testOutcome(p: Project, progress: Progress, line = TEST_RUN): Promise<{ findings: TestFinding[]; results: ResultDraft[] }> {
   await progress.enter(line, true);
-  const xml = ws.runAppTests(p.id);
+  const xml = await ws.runAppTests(p.id);
   const prd = prdAcceptance(p.id);
   const list = readTestCases(p.id);
   // 番号ごとにまとめる（同じ番号のケースが複数あれば、1 つでも通らなければ通らない）

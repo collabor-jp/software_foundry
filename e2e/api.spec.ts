@@ -240,6 +240,28 @@ test('AC-145 修正の後に流し直した XML で、まだ通らない受け�
   expect((await deploy(api, id)).failingAcceptance.map((x) => x.code)).toEqual(['AC-01']);
 });
 
+test('AC-208 作ったアプリのテストを流しているあいだに、プロジェクトの一覧の API が 1 秒以内に答える', async () => {
+  test.setTimeout(120_000);
+  const api = await login('sato');
+  const other = await login('tanaka');
+  // 作ったアプリのテストが 8 秒かかるようにして作る（テストはアプリの作成で書かれる。B-121）
+  await json(await api.post('api/test/fake', { data: { appTestDelayMs: 8000 } }));
+  let id: number;
+  try {
+    id = await driveTo(api, 'test');
+  } finally {
+    await json(await api.post('api/test/fake', { data: { appTestDelayMs: 0 } }));
+  }
+  const res = await api.post(`api/projects/${id}/tests/run`);
+  const { jobId } = await json<{ jobId: number }>(res, 202);
+  await new Promise((r) => setTimeout(r, 3000)); // 隔離のコンテナでテストが流れ出すのを待つ
+  const t = Date.now();
+  expect((await other.get('api/projects')).status()).toBe(200);
+  expect(Date.now() - t).toBeLessThan(1000);
+  expect((await json<JobView>(await api.get(`api/jobs/${jobId}`))).status).toBe('running'); // テストを流しているあいだに答えた
+  for (let j = await json<JobView>(await api.get(`api/jobs/${jobId}`)); j.status === 'running'; j = await json<JobView>(await api.get(`api/jobs/${jobId}`))) await new Promise((r) => setTimeout(r, 200));
+});
+
 test('AC-146 作ったアプリのテストが JUnit XML を出さないと、修正の処理が失敗し、何も変わらない', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 'test');
