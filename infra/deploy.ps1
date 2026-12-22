@@ -15,6 +15,8 @@ $ErrorActionPreference = 'Stop'
 # aws と git の出力（日本語のログを含む）を UTF-8 で読む
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
+# AWS CLI（Python）は、これがないと Windows の既定の文字コード（Shift_JIS）で書き、ログの日本語が化ける
+$env:PYTHONUTF8 = '1'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
 function Stop-Deploy([string]$Reason) {
@@ -81,8 +83,10 @@ try {
   $group, $stream = ($log -join ' ') -split '\s+'
   if ($stream -and $stream -ne 'None') {
     Write-Host "== ログの終わり（全体は CloudWatch Logs の $group / $stream）"
-    Invoke-Aws @('logs', 'get-log-events', '--log-group-name', $group, '--log-stream-name', $stream, '--limit', '200',
-      '--query', 'events[].message', '--output', 'json') | Out-String | ConvertFrom-Json | ForEach-Object { Write-Host $_.TrimEnd() }
+    # PowerShell 5.1 の ConvertFrom-Json は配列を 1 つのまとまりで渡すので、foreach で 1 行ずつ出す
+    $events = Invoke-Aws @('logs', 'get-log-events', '--log-group-name', $group, '--log-stream-name', $stream, '--limit', '200',
+      '--query', 'events[].message', '--output', 'json') | Out-String | ConvertFrom-Json
+    foreach ($m in $events) { Write-Host $m.TrimEnd() }
   }
 }
 finally {
