@@ -1304,7 +1304,14 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
           data.update('findings', { id: f.id }, { action: 'skip', result: `修正しない（${no}）`, backlogNo: no });
         } else data.update('findings', { id: f.id }, { action: 'fix', result: failing.has(codeKey(f.code)) ? '修正できず' : '修正済み' });
       }
-      if (kind === 'test') patch(p, { failingAcceptance: open.filter((f) => f.isAcceptance && failing.has(codeKey(f.code))).length }); // BR-13
+      if (tested) {
+        // B-070 修正の前の指摘になかった受け入れ条件が通らなくなったら、「修正できず」の指摘として足す
+        const had = new Set(open.map((f) => codeKey(f.code)));
+        for (const f of tested.findings.filter((x) => x.isAcceptance && !had.has(codeKey(x.code)))) {
+          data.insert('findings', { projectId: id, round: p.testRound, kind: 'test', code: f.code, text: f.text, why: f.why, isAcceptance: true, action: 'fix', result: '修正できず' });
+        }
+        patch(p, { failingAcceptance: roundFindings(p, 'test').filter((f) => f.isAcceptance && f.result === '修正できず').length }); // BR-13
+      }
       if (kind === 'review') {
         // BR-41 もう一度のレビューの指摘を新しい回にする。「修正しない」にした指摘はバックログに記録したので、表に出し直さない
         const left = again.filter((f) => !skipped.has(codeKey(f.code)));
