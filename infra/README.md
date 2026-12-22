@@ -192,6 +192,7 @@ infra/deploy-build.sh
 ### 7.1. 用意するもの（最初の 1 回だけ）
 
 - 利用企業の PC: git・AWS CLI（A は GitHub CLI（`gh`）も）。どれも PowerShell から使う
+- AWS CLI のプロファイル（デプロイしてよい人の、利用企業の AWS のアカウントのもの）。社内の SSO（IAM Identity Center）なら `aws configure sso` で作る。名前は `aws configure list-profiles` で確かめる。どのプロファイルで出すかは、利用企業のリポジトリの `CLAUDE.md`「9. 実行・動作確認」に書いておく（値は利用企業ごとに違うので、このファイルには書かない）
 - 利用企業の GitHub.com の Organization のリポジトリ。弊社のリポジトリを clone して upstream にする
 
 ```powershell
@@ -269,12 +270,32 @@ git push origin main
 
 ### 7.3.B. 新しい版を出す（PC から。利用企業の PC。B-148）
 
-```powershell
-git fetch upstream
-git merge upstream/main
-git push origin main
-powershell -ExecutionPolicy Bypass -File infra\deploy.ps1   # CodeBuild のプロジェクトの名前が factory-deploy でなければ -Project （名前）
-```
+1. 出す版を origin の main にそろえる（コミットしていない変更があると、3. の `infra/deploy.ps1` は何もしない）
+
+   ```powershell
+   git fetch upstream
+   git merge upstream/main
+   git push origin main
+   ```
+
+2. AWS にログインし、出す先のアカウントかを確かめる（SSO のログインは数時間で切れるので、デプロイのたびに確かめる）
+
+   ```powershell
+   aws sso login --profile （プロファイル）          # ブラウザが開くので承認する。切れていなければ飛ばしてよい
+   $env:AWS_PROFILE = '（プロファイル）'               # この PowerShell の窓の中だけ効く。窓を開き直したら入れ直す
+   aws sts get-caller-identity --query Account --output text                          # 出す先のアカウント ID か
+   aws codebuild batch-get-projects --names factory-deploy --query 'projects[0].name' --output text   # factory-deploy と出るか
+   ```
+
+   `Unable to locate credentials`（`NoCredentials`）・`Token has expired`・`The SSO session associated with this profile has expired` が出たら、ログインが切れているか `AWS_PROFILE` が入っていない。`aws sso login` からやり直す
+
+3. デプロイする（20〜40 分）
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File infra\deploy.ps1   # CodeBuild のプロジェクトの名前が factory-deploy でなければ -Project （名前）
+   ```
+
+4. 終わったら、ALB の URL でログインし、「6. 起動」の確かめ方で確かめる（AC-200）。AI の接続の設定の形を変えた版（例 B-149）では、管理者が「設定」の「接続設定（AIプロバイダー）」で入れ直して「接続できました」になるまで、AI を使えない（BR-26）
 
 - `infra/deploy.ps1` は、main にいないとき・コミットしていない変更があるとき・HEAD が origin の main と違うとき（push していない、または pull していない）・デプロイのビルドがもう動いているときは、理由を出して何もしない（AC-213）。動いている版が、いつも利用企業の GitHub に残るようにするため
 - HEAD を zip にして「7.0.」のバケットの `deploy/` に置き、zip の SHA-256 を渡してビルドを始める。CodeBuild は、読んだ zip のハッシュが違えば入れ替えずに失敗にする（バケットには EC2 のロールも書けるため。`docs/security.md` 7.4.）
@@ -324,7 +345,9 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - ALB のターゲットグループの ARN は <arn:aws:elasticloadbalancing:…>、ファクトリーの URL は <https://…/software_foundry/>（EC2 から届かなければ入れない）
 
 進め方:
-- 最初に、git・aws CLI が使えるか、aws がどのアカウントで認証されているかを確かめて報告する
+- 最初に、git・aws CLI が使えるか、aws がどのアカウントで認証されているかを確かめて報告する。
+  認証されていなければ（NoCredentials・Token has expired）、aws configure list-profiles のプロファイルで
+  aws sso login を流し、ブラウザでの承認を待つ
 - 7.1. の「用意するもの」（EC2・ECR の 4 つのリポジトリ・S3 のバケット・/opt/factory/.env）がそろっているかを確かめ、足りないものがあれば止まって報告する
 - AWS に何かを作る前、git push の前、infra/deploy.ps1 を流す前に、それぞれ止まって確認を求める
 - エラーが出たら、全文を報告して止まる
@@ -336,9 +359,10 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - GitHub App を入れられない（A）: 入れられるのは利用企業の GitHub の Organization のオーナーだけ。オーナーに頼む
 - GitHub への接続を作れない（A の「7.2.A」の 1. が `explicit deny in a service control policy` になる）: B にする
 - `infra/deploy.ps1` が「実行スクリプトが無効」で動かない（B）: `powershell -ExecutionPolicy Bypass -File infra\deploy.ps1` で流す
+- `infra/deploy.ps1` が `aws codebuild batch-get-projects が失敗しました（253）` で止まり、その上に `Unable to locate credentials` が出る（B）: AWS にログインしていない。「7.3.B」の 2. からやり直す（コミットと push は済んでいれば、やり直すのは 2. と 3. だけ）
 - `.env` のイメージの 4 行以外（`GITHUB_ORG`・`RELEASE_BUCKET` など）は、IT 部門が「5. 環境変数」のとおり先に書いておく
 
-2 回目からは、A は「7.3.A」のとおり `git fetch upstream`・`git merge upstream/main`・`git push origin main` だけで出る。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push して。push の前に取り込む変更の一覧を見せて確認を求めて」でよい。B は「7.3.B」のとおり、push の後に `infra/deploy.ps1` を流す。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push し、infra/deploy.ps1 でデプロイして。push の前とデプロイの前に確認を求めて」でよい。
+2 回目からは、A は「7.3.A」のとおり `git fetch upstream`・`git merge upstream/main`・`git push origin main` だけで出る。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push して。push の前に取り込む変更の一覧を見せて確認を求めて」でよい。B は「7.3.B」のとおり、push の後に AWS にログインしてから `infra/deploy.ps1` を流す。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push し、AWS にログインして infra/deploy.ps1 でデプロイして。push の前とデプロイの前に確認を求めて」でよい。
 
 ### 7.5. 確かめ方（弊社）
 

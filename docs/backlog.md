@@ -51,6 +51,7 @@
 - **B-140** システム管理の「コンソール」のアプリのタブは、アプリ名だけなので、ほかの業務担当者のプロジェクトとアプリ名が同じだと見分けられない。タブに作った人かプロジェクト名を添える（B-139 の作業中に見つけた）（データの形の変更：なし） — 未着手
 - **B-145** Windows で clone すると、`infra/*.sh` の改行が CRLF になり、bash で流せない：リポジトリに `.gitattributes` がなく、Windows の git の既定（`core.autocrlf=true`）で取り出すと CRLF になる（`$'\r'` で止まる）。`.gitattributes` に `*.sh text eol=lf` を書く。CodeBuild（Linux）で取り出す分は LF のままなのでデプロイには効かない（B-143 の作業中に Windows で見つけた。`e2e/deploy-remote.spec.ts` は LF に直してから流している）（データの形の変更：なし） — 未着手
 - **B-150** Windows の社内の PC で `npx playwright test` が流せない：(1) `e2e/global-setup.ts` などの `execFileSync('npx', …)` が `spawnSync npx ENOENT` になる（Windows は `npx.cmd`）、(2) `HTTP_PROXY` があり `NO_PROXY` がないと、webServer の起動の確認がプロキシに行って 503 で待ちきれない、(3) 画面の `index.html` が Google Fonts を読むので、プロキシを通さないブラウザではページの読み込みが終わらない、(4) Chrome が入っていないと `channel: 'chrome'` で起動できない。Docker も要る（B-149 の作業中に見つけた）（データの形の変更：なし） — 未着手
+- **B-151** `infra/deploy.ps1` が、AWS にログインしていないと `aws codebuild batch-get-projects が失敗しました（253）` とだけ出して止まる：最初に `aws sts get-caller-identity` で認証を確かめ、切れていれば「`aws sso login --profile …` でログインし、`$env:AWS_PROFILE` を入れてから流してください」と出して止まる（B-149 のデプロイで見つけた。`infra/upstream-feedback.md` の F-1）（データの形の変更：なし） — 未着手
 
 ## 要件の確認
 
