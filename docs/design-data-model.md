@@ -310,9 +310,10 @@ erDiagram
 |---|---|---|---|---|---|
 | 生成 AI | `provider` | 文字列 | 必須 | 主キー。`foundry`（Microsoft Foundry）・`anthropic`。プロバイダーごとに 1 行持つ（B-109）。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
 | 使うプロバイダー | `active` | 真偽 | 必須 | 1 つの行だけが真（BR-26。B-109） | true |
-| ベース URL | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる | https://contoso.services.ai.azure.com/anthropic |
-| モデル | `model` | 文字列 | 必須 | Anthropic: モデルの ID。Microsoft Foundry: デプロイ名 | claude-opus-5-5 |
-| モデルの一覧 | `models` | 文字列の配列（JSON） | 任意 | 保存してある情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま。保存し直しても残す（FR-07。B-109） | ["claude-opus-5-5","claude-sonnet-5-5"] |
+| エンドポイント | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる。末尾の `/` は外して持つ（B-149） | https://gateway.example.com |
+| モデル | `model` | 文字列 | 必須 | Anthropic: モデルの ID。Microsoft Foundry: 使うデプロイ（デプロイ名の一覧のどれか。B-149） | claude-opus-5-5 |
+| モデルの一覧 | `models` | 文字列の配列（JSON） | Microsoft Foundry のとき必須 | Anthropic: 保存してある情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま。保存し直しても残す（FR-07。B-109）。Microsoft Foundry: 入れたデプロイ名の一覧（コンマ区切りを分け、前後の空白を除き、重なりを除く。1 つ以上。B-149） | ["claude-opus-5-5","claude-sonnet-5-5"] |
+| API バージョン | `apiVersion` | 文字列 | 任意 | Microsoft Foundry だけ。`YYYY-MM-DD` か `YYYY-MM-DD-preview`。空は 2024-10-21 で問い合わせる。B-149 より前の Microsoft Foundry の行は、列を足したときに「未確認」に戻す（エンドポイントの形が変わったため。B-149） | 2024-02-01 |
 | API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前（`factory/ai/{provider}`。B-109 より前に保存した行は `factory/ai/factory` のまま）。API キーの値はデータベースに持たない | factory/ai/anthropic |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users | 2・2026-12-01T09:00:00+09:00 |
 | 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存し直す・確かめて失敗すると空に戻す（空は「未確認」か「接続できませんでした」。BR-26） | 2026-12-01T09:05:00+09:00 |
@@ -543,6 +544,7 @@ CREATE TABLE ai_settings (
   endpoint TEXT,
   model TEXT NOT NULL,
   models TEXT,
+  api_version TEXT,
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
@@ -600,7 +602,7 @@ export interface Job { id: number; projectId: number; kind: string; title: strin
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
-export interface AiSetting { provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+export interface AiSetting { provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; apiVersion: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
@@ -670,7 +672,7 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; } // プロバイダーは URL の :provider（B-109）
+export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; deployments?: string; } // プロバイダーは URL の :provider（B-109）。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 export type ReviewTarget = 'code' | 'security'; // B-092
 export type ReviewRange = 'release' | 'improvement' | 'all';

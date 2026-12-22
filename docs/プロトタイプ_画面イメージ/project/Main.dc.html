@@ -978,9 +978,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-for>
 </div>
 <sc-if value="{{g.isFoundry}}" hint-placeholder-val="{{ false }}">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ベース URL <input defaultValue="{{g.foundryUrl}}" placeholder="https://（リソース名）.services.ai.azure.com/anthropic" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<!-- B-149 社内のゲートウェイ（Azure OpenAI の形）の接続の情報 -->
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">エンドポイント <input defaultValue="{{g.foundryUrl}}" placeholder="https://（ゲートウェイ）" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル（デプロイ名） <input defaultValue="claude-opus-5-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API バージョン <input defaultValue="2024-02-01" placeholder="空なら 2024-10-21" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">デプロイ名の一覧（コンマ区切り） <input defaultValue="claude-opus-5,claude-sonnet-5,claude-haiku-4-5" placeholder="claude-opus-5,claude-sonnet-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">使うデプロイ <select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5</option><option>claude-sonnet-5</option><option>claude-haiku-4-5</option></select></label>
 </sc-if>
 <sc-if value="{{g.isAnthropic}}" hint-placeholder-val="{{ true }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
@@ -1990,7 +1993,7 @@ class Component extends DCLogic {
         const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[tab] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
         const cantUse = !c.ok || st.aiActive === tab;
         return {key:'ai-' + t[0], title:t[1], desc:t[2], isFoundry: tab === 'foundry', isAnthropic: tab === 'anthropic',
-          foundryUrl:'https://example-corp.services.ai.azure.com/anthropic', secret:'••••••••••••',
+          foundryUrl:'https://gateway.example-corp.com', secret:'••••••••••••',
           status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
           modelsLoaded: !!c.ok, modelsDefault: !c.ok, cantUse, useOpacity: cantUse ? '0.4' : '1',
           provs: [['foundry','Microsoft Foundry（Azure 上の Claude）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], active: st.aiActive === p[0],

@@ -68,6 +68,7 @@ software_foundry/
 │       │   ├── provider.ts        # AI サービスの選択（AI_PROVIDER=fake でテスト用に差し替え）
 │       │   ├── anthropic.ts       # Claude Agent SDK（Anthropic と Microsoft Foundry）。CLI を隔離のコンテナで動かす
 │       │   ├── relay.ts           # AI のコンテナから AI サービスへの中継（API キーを付ける。B-063）
+│       │   ├── aoai.ts            # Microsoft Foundry（社内のゲートウェイ）の chat.completions と Messages API の形の変換（B-149）
 │       │   ├── fake.ts            # テスト用の偽の AI（決まった応答・届いた問い合わせの記録）
 │       │   └── prompts/           # 工程ごとに、どのスキルのどの手順をするか・結果の JSON の形・作ったアプリの決まり（B-064）
 │       ├── errors.ts              # エラーの種類
