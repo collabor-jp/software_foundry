@@ -122,7 +122,7 @@ AI の作業のコンテナは、このネットワークの出入り口（ゲ�
 | `APP_BASE_IMAGE` | 公開中のアプリのベースのイメージ（`（ECR）/factory-app-base@sha256:…`。B-039） |
 | `APP_REPOSITORY` | 公開中のアプリのイメージを置く ECR のリポジトリ（`（ECR）/factory-apps`。タグはファクトリーが付ける。B-039） |
 
-`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。ファクトリーは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パスは `/factory`（`BASE_PATH`）のまま変えない（画面はイメージを作るときのパスで作るため。B-056）。
+`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。ファクトリーは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パス（`BASE_PATH`）は `.env` に書かない。イメージを作るときに入る（既定は `/factory`。社内の環境では GitHub の変数 `FACTORY_BASE_PATH`。「7.2.」の 5.）。画面はイメージを作るときのパスで作るので、置き場所を 1 つにして食い違わせないため（B-056・B-146）。使い始めた後はパスを変えない（公開中のアプリの URL が、初めてデプロイしたときのパスで残るため）。
 
 API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「設定」の「接続設定（AIプロバイダー）」から入れる）。
 
@@ -161,7 +161,7 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
    |---|---|
    | `AppName` | タグ・IAM のロール・ターゲットグループの名前の元（例 `software-foundry`） |
    | `VpcId`・`SubnetId` | 共有の VPC と、ほかのアプリの EC2 と同じサブネット |
-   | `BasePath` | IT 部門に申請した入口のパス（例 `/software_foundry`）。ファクトリーをそのパスで動かすのは B-146 |
+   | `BasePath` | IT 部門に申請した入口のパス（例 `/software_foundry`）。英数字・`_`・`-` の区切りを `/` でつなぎ、末尾に `/` を付けない。「7.2.」の 5. の `FACTORY_BASE_PATH` にも同じ値を入れる（B-146） |
    | `InstanceType`・`VolumeSize` | 既定は `r5.large`（メモリ 16GB）・100GiB |
    | `ListenerArn`・`AlbSecurityGroupId`・`RulePriority` | 共有の ALB の HTTPS のリスナー・ALB のセキュリティグループ・空いている優先度。IT 部門の承認が出るまでは空にする（ALB を変えない） |
 
@@ -219,7 +219,8 @@ git remote add upstream https://github.com/collabor-jp/software_foundry.git
    gh variable set FACTORY_INSTANCE_ID --body （ファクトリーの EC2 のインスタンス ID）
    gh variable set FACTORY_AWS_REGION --body ap-northeast-1     # ap-northeast-1 なら入れなくてよい
    gh variable set FACTORY_TARGET_GROUP_ARN --body （ファクトリーの ALB のターゲットグループの ARN）
-   gh variable set FACTORY_URL --body https://（社内のホスト名）/factory/   # EC2 から社内の ALB に届くときだけ（B-057）
+   gh variable set FACTORY_BASE_PATH --body /software_foundry   # 「7.0.」の BasePath と同じ値。/factory なら入れなくてよい（B-146）
+   gh variable set FACTORY_URL --body https://（社内のホスト名）/software_foundry/   # EC2 から社内の ALB に届くときだけ（B-057）
    ```
 
 - サービスロールの権限は、ECR の `factory`・`factory-sandbox`・`factory-proxy`・`factory-app-base` への push、その EC2 だけへの SSM の `AWS-RunShellScript`、ALB のターゲットの状態を読む権限、この接続、このプロジェクトのログだけ（`docs/security.md` 7.4.）
@@ -255,7 +256,8 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - origin はこの企業の GitHub.com のリポジトリ（<Organization>/<リポジトリ>）、
   upstream は collabor-jp/software_foundry
 - ファクトリーの EC2 のインスタンス ID は <i-…>、リージョンは <ap-northeast-1>
-- ALB のターゲットグループの ARN は <arn:aws:elasticloadbalancing:…>、ファクトリーの URL は <https://…/factory/>（EC2 から届かなければ入れない）
+- 入口のパスは </software_foundry>（GitHub の変数 FACTORY_BASE_PATH に入れる）
+- ALB のターゲットグループの ARN は <arn:aws:elasticloadbalancing:…>、ファクトリーの URL は <https://…/software_foundry/>（EC2 から届かなければ入れない）
 
 進め方:
 - 最初に、git・aws CLI・gh CLI が使えるか、aws と gh がどのアカウントで認証されているかを確かめて報告する
