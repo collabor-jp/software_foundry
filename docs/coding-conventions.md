@@ -25,7 +25,7 @@
 - SQL とトランザクション・バックアップは `backend/src/db.ts` に集約する。SQL の値は必ずプレースホルダ（`?`）で渡し、文字列をつないで SQL を作らない
 - ファイルの取り込み・形式の検査は `backend/src/files.ts` に集約する
 - AI サービスの呼び出しは `backend/src/ai/` だけで行い、ほかの層は `ai/provider.ts` の関数だけを呼ぶ（テストで偽の AI に差し替えるため）
-- git・GitHub・作業場所のファイル・隔離のコンテナのコマンドは `backend/src/workspace.ts` に集約する。コマンドの引数は配列で渡し（`execFile`）、文字列をつないでシェルに渡さない
+- git・GitHub・作業場所のファイル・隔離のコンテナのコマンドは `backend/src/workspace.ts` に集約する。コマンドの引数は配列で渡し（`execFile`）、文字列をつないでシェルに渡さない。時間のかかるコマンド（隔離のコンテナでのテスト・イメージの作成・push）は `log.ts` の `runAsync` で非同期に流す（同期の `run` はコマンドが終わるまでファクトリー全体を止めるため。B-119）
 - AWS の呼び出しは `backend/src/aws.ts` に集約する
 - `routes.ts` は URL と業務ロジックの対応、入力の形の検査、ステータスコードへの変換だけを行う
 - 画面は `frontend/src/api.ts` を通して API を呼ぶ。画面側で ID から名称を引かない。押せる・押せないの判断に使う値（`canAdvance`・`readOnly`・`locked`・`editable` など）は API の応答を使い、画面で業務ルールを書かない
