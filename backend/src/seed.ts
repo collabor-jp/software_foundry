@@ -122,13 +122,13 @@ for (const sp of seed.projects) {
   nextStep(4);
 
   const specs = await ai({ kind: 'specs', answers: [] });
-  (specs.items ?? []).forEach((it, idx) => insert('review_items', { projectId: id, kind: 'specs', idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points }));
+  (specs.items ?? []).forEach((it, idx) => insert('review_items', { projectId: id, kind: 'specs', idx, title: it.title, path: `${it.path}#${it.heading}` }));
   update('projects', { id }, { stage: (specs.items ?? []).length - 1 });
   record('要件定義書・設計書を作り、5 つの内容を確かめました');
   nextStep(5);
 
   const plan = await ai({ kind: 'plan' });
-  (plan.items ?? []).forEach((it, idx) => insert('review_items', { projectId: id, kind: 'plan', idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points }));
+  (plan.items ?? []).forEach((it, idx) => insert('review_items', { projectId: id, kind: 'plan', idx, title: it.title, path: `${it.path}#${it.heading}` }));
   await ai({ kind: 'build', note: '初版' });
   update('projects', { id }, { stage: 4, previewOpened: true, reviewRound: 1 }); // B-135 5. の段階「レビュー」は 4
   record('初版を作り、プレビューで確かめました');

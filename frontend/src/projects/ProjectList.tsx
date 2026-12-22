@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ProjectCard, ProjectView } from '../../../shared/types';
+import type { Me, ProjectCard, ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, ConfirmTable, Dialog, PhaseLabel, useApp, usePassword } from '../components/ui';
 import { dateTime } from '../format';
@@ -14,6 +14,9 @@ export function ProjectList() {
   const pw = usePassword(); // BR-33
   const load = useCallback(() => { api.get<ProjectCard[]>(`/projects${archived ? '?archived=1' : ''}`).then(setCards, fail); }, [fail, archived]);
   useEffect(load, [load]);
+  const [me, setMe] = useState<Me | null>(null); // BR-43 設定が済むまでプロジェクトを作らせない。ログインの後に接続を確かめても分かるよう、開くたびに取る（B-099）
+  useEffect(() => { api.get<Me>('/auth/me').then(setMe, fail); }, [fail]);
+  const notReady = me !== null && !me.aiReady;
 
   async function restore(c: ProjectCard) {
     try {
@@ -56,9 +59,17 @@ export function ProjectList() {
         </div>
         <div className="flex items-center gap-4">
           <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="h-5 w-5 accent-primary" />アーカイブしたプロジェクトを表示</label>
-          <Button onClick={create} disabled={busy}>＋ 新しいプロジェクト</Button>
+          <Button onClick={create} disabled={busy || !me || notReady}>＋ 新しいプロジェクト</Button>
         </div>
       </div>
+      {notReady && (
+        <div className="mb-4 flex items-center gap-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="setup-needed">
+          {me?.role === 'admin' ? <>
+            <span className="flex-1">設定の「接続設定（AIプロバイダー）」で生成 AI の接続を確かめると、プロジェクトを作れます。</span>
+            <Button variant="secondary" onClick={() => navigate('/settings/ai')}>設定を開く</Button>
+          </> : <span>ファクトリーの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください</span>} {/* MSG-E53（BR-43。B-099） */}
+        </div>
+      )}
       {cards && cards.length === 0 && <p className="text-faint">まだプロジェクトがありません。「＋ 新しいプロジェクト」から始めます。</p>}
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
         {cards?.map((c) => (

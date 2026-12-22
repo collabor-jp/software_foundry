@@ -84,11 +84,11 @@ export function Step1({ p, reload }: StepProps) {
         {files.length === 0 ? <p className="text-faint">ファイルはありません</p> : (
           <table data-testid="files-table">
             <thead><tr><th className="w-28">種別</th><th>ファイル</th><th>シート</th><th>列の名前</th><th className="w-24 text-right">行の数</th></tr></thead>
-            <tbody>
+            <tbody>{/* B-048 ファイルとシートの ID が同じ一覧のキーで重ならないよう、頭に f・s を付ける */}
               {files.flatMap((f) => f.kind === 'draft'
-                ? [<tr key={f.id}><td>アプリ原案</td><td>{f.fileName}</td><td>—</td><td>—</td><td className="text-right">—</td></tr>]
+                ? [<tr key={`f${f.id}`}><td>アプリ原案</td><td>{f.fileName}</td><td>—</td><td>—</td><td className="text-right">—</td></tr>]
                 : f.sheets.map((s) => (
-                  <tr key={s.id}><td>業務データ</td><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td></tr>
+                  <tr key={`s${s.id}`}><td>業務データ</td><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td></tr>
                 )))}
             </tbody>
           </table>

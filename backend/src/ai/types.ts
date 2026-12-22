@@ -22,7 +22,7 @@ export type AiTask =
   | { kind: 'improvePlan'; backlogNo: string; text: string; fix?: string };
 
 export interface QuestionDraft { category: string; text: string; options: string[]; }
-export interface ReviewItemDraft { title: string; path: string; heading: string; summary: string; points: string[]; }
+export interface ReviewItemDraft { title: string; path: string; heading: string; } // summary・points は作らせない（B-073）
 export interface FindingDraft { code: string; text: string; why: string; isAcceptance: boolean; }
 
 export interface AiOutput {

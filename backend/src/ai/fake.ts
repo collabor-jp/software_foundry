@@ -170,11 +170,11 @@ export const fake: AiRunner = {
       case 'specs': {
         await specsDocs(p, progress);
         return { items: [
-          { title: '業務ルール', path: 'docs/PRD.md', heading: '## 1.5. 業務ルール（ガードレール）', summary: '備品の貸し出しと在庫について、守る決まりは 3 つです。貸出中のものは重ねて貸さず、日付と在庫の数がおかしくならないようにします。', points: ['貸出中の備品は、ほかの人に貸し出せない', '返却日は、貸出日より前にできない', '在庫の数は 0 より少なくならない'] },
-          { title: '機能要件', path: 'docs/PRD.md', heading: '## 1.6. 機能要件', summary: '初版で作る機能は 4 つです。貸し出しと返却の記録、期限を過ぎた貸し出しの一覧、いまの Excel の取り込みです。', points: ['備品を貸し出す', '返却を受ける', '期限を過ぎた貸し出しを一覧する', 'Excel を取り込む'] },
-          { title: '受け入れ条件', path: 'docs/PRD.md', heading: '## 1.8. 受け入れ条件（完成の条件）', summary: '初版ができたと言える条件は 3 つです。', points: ['貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない', '返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る', 'Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない'] },
-          { title: 'テスト項目', path: 'docs/implementation.md', heading: '### スモークテスト', summary: 'スモークテストで確かめることは 1 つです。', points: ['ST-1 画面が開く'] },
-          { title: '未決事項・【推測】', path: 'docs/PRD.md', heading: '## 1.10. 未決事項', summary: 'まだ決めていないことが 2 つあります。', points: ['返却予定日の初期値は、貸出日の 14 日後【推測】', '備品の廃棄は 10→100 のバックログ'] },
+          { title: '業務ルール', path: 'docs/PRD.md', heading: '## 1.5. 業務ルール（ガードレール）' },
+          { title: '機能要件', path: 'docs/PRD.md', heading: '## 1.6. 機能要件' },
+          { title: '受け入れ条件', path: 'docs/PRD.md', heading: '## 1.8. 受け入れ条件（完成の条件）' },
+          { title: 'テスト項目', path: 'docs/implementation.md', heading: '### スモークテスト' },
+          { title: '未決事項・【推測】', path: 'docs/PRD.md', heading: '## 1.10. 未決事項' },
         ] };
       }
       case 'proposal': {
@@ -186,9 +186,9 @@ export const fake: AiRunner = {
       case 'plan': {
         ws.write(p.id, 'docs/実装計画.md', '# 実装計画\n\n## 作る機能\n\n1. 作るファイルと順番: データの取り込み → 一覧の画面 → 貸し出し・返却 → 期限を過ぎた貸し出し\n2. 機能要件ごとの画面・API・テスト\n\n## 作らないもの\n\n- B-001 備品の写真を登録する\n- B-002 備品の廃棄\n\n## 未決事項の扱い\n\n1. 【推測】と未決事項は、書いてあるとおりに作る\n');
         return { items: [
-          { title: '作る機能', path: 'docs/実装計画.md', heading: '## 作る機能', summary: '初版では、要件定義書の機能要件をすべて作ります。作る順番と、機能ごとの画面・テストを決めました。', points: ['貸し出す・返却を受ける', '期限を過ぎた貸し出しを一覧する', 'Excel を取り込む'] },
-          { title: '作らないもの', path: 'docs/実装計画.md', heading: '## 作らないもの', summary: 'バックログの項目は、初版では作りません。リリースした後、6. アプリ改善 で 1 件ずつ足します。', points: ['備品の写真を登録する（B-001）', '備品の廃棄（B-002）'] },
-          { title: '未決事項の扱い', path: 'docs/実装計画.md', heading: '## 未決事項の扱い', summary: 'まだ決めていないことは、【推測】のとおりに作り、後で直せるようにします。', points: ['返却予定日の初期値は、【推測】のとおり 14 日後で作る'] },
+          { title: '作る機能', path: 'docs/実装計画.md', heading: '## 作る機能' },
+          { title: '作らないもの', path: 'docs/実装計画.md', heading: '## 作らないもの' },
+          { title: '未決事項の扱い', path: 'docs/実装計画.md', heading: '## 未決事項の扱い' },
         ] };
       }
       case 'build': {

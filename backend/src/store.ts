@@ -10,7 +10,7 @@ import { display, hoursBetween, nowIso, today } from './dates.js';
 import { bad, conflict, forbidden, notFound, rule, upstream } from './errors.js';
 import { checkDraft, readSheets, safeName, validate, type Upload } from './files.js';
 import { aiLines, counted, fileLine, startJob, writeLines } from './jobs.js';
-import type { FindingDraft, Progress } from './ai/types.js';
+import type { FindingDraft, Progress, ReviewItemDraft } from './ai/types.js';
 import { consoleAfter, log, logError } from './log.js';
 import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
@@ -333,6 +333,7 @@ export async function deleteProject(user: User, id: number, password: unknown): 
 }
 
 export function createProject(user: User): ProjectView {
+  if (!aiReady()) throw conflict(MSG.E53); // BR-43 設定が済むまで作らせない（B-099）
   const id = data.tx(() => {
     const pid = data.insert('projects', { ownerId: user.id, startedAt: nowIso(), updatedAt: nowIso() });
     startTime(pid, 1);
@@ -765,9 +766,9 @@ export function changeDesignSystem(user: User, id: number, ds: string): number {
 }
 
 // ===== 4. 要件定義・設計と、5. の実装計画（FR-51〜FR-54・FR-61・FR-62） =====
-function writeItems(p: Project, kind: ReviewKind, items: { title: string; path: string; heading: string; summary: string; points: string[] }[]): void {
+function writeItems(p: Project, kind: ReviewKind, items: ReviewItemDraft[]): void {
   data.remove('review_items', { projectId: p.id, kind });
-  items.forEach((it, idx) => data.insert('review_items', { projectId: p.id, kind, idx, title: it.title, path: `${it.path}#${it.heading}`, summary: it.summary, points: it.points }));
+  items.forEach((it, idx) => data.insert('review_items', { projectId: p.id, kind, idx, title: it.title, path: `${it.path}#${it.heading}` }));
 }
 // B-053 要件定義書・設計書の作成で、AI が書くファイルごとの行
 const SPECS_READ = '企画書・プロトタイプ・業務データ・インタビュー記録の読み取り';

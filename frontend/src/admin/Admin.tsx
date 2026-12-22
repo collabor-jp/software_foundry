@@ -49,7 +49,7 @@ function Usage() {
         {stat('リリースまでの時間（平均）', u.avgReleaseHours === null ? '—' : `${u.avgReleaseHours.toFixed(1)} 時間`)}
         {stat('いちばん時間がかかっているステップ', u.slowestStep ?? '—')}
       </div>
-      <div className="overflow-auto rounded-xl border border-line bg-white">
+      <div className="under-header overflow-clip rounded-xl border border-line bg-white"> {/* B-098 スクロールの枠にすると見出しが止まらない */}
         <table data-testid="usage-table">
           <thead><tr><th>プロジェクト</th><th>業務担当者</th>{STEP_COLS.map((c) => <th key={c} className="text-right">{c}</th>)}</tr></thead>
           <tbody>
@@ -206,7 +206,7 @@ function Users() {
 
   return (
     <div>
-      <div className="mb-4 overflow-auto rounded-xl border border-line bg-white">
+      <div className="mb-4 under-header overflow-clip rounded-xl border border-line bg-white"> {/* B-098 */}
         <table data-testid="users">
           <thead><tr><th>ログイン ID</th><th>氏名</th><th>役割</th><th>登録した日</th><th>状態</th></tr></thead>
           <tbody>{list.map((u) => <tr key={u.id}><td>{u.loginId}</td><td>{u.name}</td><td>{u.role === 'admin' ? '管理者' : '業務担当者'}</td><td>{u.createdOn}</td><td>{u.status}</td></tr>)}</tbody>
@@ -259,13 +259,16 @@ function Console({ first }: { first: number | null }) {
   useEffect(() => {
     if (paused) return;
     let alive = true;
+    let busy = false; // B-048 前の取得が終わる前に次を始めると、同じ行を二重に足してキーが重なる
     const tick = async () => {
+      if (busy) return;
+      busy = true;
       try {
-        const add = await api.get<ConsoleLine[]>(`/admin/console?after=${last.current}`);
+        const add = (await api.get<ConsoleLine[]>(`/admin/console?after=${last.current}`)).filter((l) => l.no > last.current);
         if (!alive || !add.length) return;
         last.current = add[add.length - 1].no;
         setLines((prev) => [...prev, ...add].slice(-2000));
-      } catch (e) { if (alive) fail(e); }
+      } catch (e) { if (alive) fail(e); } finally { busy = false; }
     };
     void tick();
     const t = window.setInterval(tick, 1000);

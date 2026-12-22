@@ -1623,7 +1623,7 @@ test('読むだけで開いたときは、操作のボタンを押せない（FR
   void created;
 });
 
-test('AC-78 ファクトリーの設定の接続が確認できていないとき、管理者はログインすると接続設定が開き、業務担当者はプロジェクトの一覧が出てプロジェクトの中に知らせが出る', async ({ page, browser }) => {
+test('AC-78・AC-205 ファクトリーの設定の接続が確認できていないとき、管理者はログインすると接続設定が開き、業務担当者はプロジェクトの一覧が出て「＋ 新しいプロジェクト」を押せず、プロジェクトの中に知らせが出る', async ({ page, browser }) => {
   const admin = await login('yamamoto');
   const sato = await login('sato');
   const id = await driveTo(sato, 2);
@@ -1638,11 +1638,19 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
     await expect(page.getByTestId('ai-status-factory')).toContainText('接続できませんでした（');
     await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
 
-    // 業務担当者は一覧と「＋ 新しいプロジェクト」が出て、プロジェクトの中に知らせが出る
+    // 管理者は一覧で「＋ 新しいプロジェクト」を押せず、設定を開くボタンが出る（BR-43。B-099）
+    await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' }).click();
+    await expect(page.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeDisabled();
+    await expect(page.getByTestId('setup-needed')).toContainText('設定の「接続設定（AIプロバイダー）」で生成 AI の接続を確かめると、プロジェクトを作れます。');
+    await page.getByTestId('setup-needed').getByRole('button', { name: '設定を開く' }).click();
+    await expect(page).toHaveURL(/\/settings\/ai$/);
+
+    // 業務担当者は一覧が出て「＋ 新しいプロジェクト」を押せず、MSG-E53 が出る。プロジェクトの中に知らせが出る
     const other = await browser.newPage();
     await loginPage(other, 'sato');
     await expect(other).not.toHaveURL(/\/settings\/ai$/);
-    await expect(other.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeVisible();
+    await expect(other.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeDisabled();
+    await expect(other.getByTestId('setup-needed')).toHaveText('ファクトリーの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください');
     await other.goto(`projects/${id}`);
     await expect(other.getByTestId('ai-not-ready')).toHaveText('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
     await other.close();
@@ -1651,6 +1659,9 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
     await confirmPassword(page); // BR-33
     await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
     await expect(page.getByTestId('ai-setup')).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' }).click();
+    await expect(page.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeEnabled();
+    await expect(page.getByTestId('setup-needed')).toHaveCount(0);
   } finally {
     await saveAi(admin, 'anthropic', SAMPLE_AI);
   }

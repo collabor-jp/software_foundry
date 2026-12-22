@@ -26,6 +26,7 @@ const APP_RULES = [
   TEST_CASES,
   '- 動かしているあいだに書くデータは app/data/ に置く。初めに入れる業務データは、app/ の下に写して使う（app/ の外は読めない）',
   '- node_modules と app/data/ は履歴に入れない（.gitignore に書いてある）',
+  '- ログ（console.log など）に、業務データの中身（行の値・氏名・社員番号など）とパスワードを出さない。出すのは件数・操作の名前・誤りの種類だけにする（公開中のアプリのログは CloudWatch Logs に残り、画面でも見られるため。BR-24。B-067）',
 ].join('\n');
 
 // FR-111 手順書のスターターキット（作業場所の CLAUDE.md・.claude/skills/・docs/requirements-design-template.md）の手順で作業させる（B-064）
@@ -68,7 +69,7 @@ const RE_REVIEW = '\nこれは指摘を直した後の、もう一度のレビ�
 
 // 結果の JSON の形。AI にはこの形のとおりに返すよう指示する（ai/normalize.ts で確かめる）
 const Q = '{"questions":[{"category":"業務の流れ|業務ルール|初版の範囲|使う人と場面","text":"質問の文","options":["選択肢1","選択肢2","選択肢3"]}]}';
-const ITEMS = '{"items":[{"title":"見出し","path":"docs/PRD.md","heading":"## 1.5. 業務ルール（ガードレール）","summary":"平易な言葉で短くまとめた文","points":["確かめる点"]}]}';
+const ITEMS = '{"items":[{"title":"見出し","path":"docs/PRD.md","heading":"## 1.5. 業務ルール（ガードレール）"}]}';
 const FINDINGS = '{"findings":[{"code":"CR-1","text":"指摘","why":"理由","isAcceptance":false}]}';
 const SHAPE: Partial<Record<AiTask['kind'], string>> = {
   estimate: '{"unknowns":7}',

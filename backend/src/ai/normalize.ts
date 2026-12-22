@@ -30,7 +30,7 @@ export function normalize(task: AiTask, raw: unknown): AiOutput {
     out.items = src.map((it): ReviewItemDraft | null => {
       const title = str(it.title);
       if (!title) return null;
-      return { title, path: str(it.path) || 'docs/PRD.md', heading: str(it.heading) || `## ${title}`, summary: str(it.summary), points: strs(it.points) };
+      return { title, path: str(it.path) || 'docs/PRD.md', heading: str(it.heading) || `## ${title}` };
     }).filter((x): x is ReviewItemDraft => !!x);
     notes.push(`items ${out.items.length} 件（捨てた ${src.length - out.items.length}）`);
   }

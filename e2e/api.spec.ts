@@ -1168,6 +1168,38 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   expect((await project(api, id)).aiReady).toBe(true);
 });
 
+test('AC-205 生成 AI の接続が確かめられていないあいだは、プロジェクトの作成が 409（MSG-E53）で断られ、接続できると作れる', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  try {
+    await json(await api.post('api/test/fake', { data: { connFail: true } }));
+    await json(await api.post('api/test/verify-all'));
+    await json(await api.post('api/test/fake', { data: { connFail: false } }));
+    for (const who of [api, admin]) { // 管理者も同じ（BR-43）
+      const r = await who.post('api/projects');
+      expect(r.status()).toBe(409);
+      expect((await r.json()).error).toBe('ファクトリーの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください');
+    }
+    await saveAi(admin, 'anthropic', SAMPLE_AI);
+    await json(await api.post('api/projects'), 201);
+  } finally {
+    await json(await api.post('api/test/fake', { data: { connFail: false } }));
+    await saveAi(admin, 'anthropic', SAMPLE_AI);
+  }
+});
+
+test('AC-207 アプリの作成の AI への指示に、作ったアプリのログに業務データの中身とパスワードを出さない決まりが入る', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 5);
+  await done(api, await api.post(`api/projects/${id}/plan`));
+  await json(await api.post(`api/projects/${id}/plan/approve`));
+  await api.delete('api/test/fake/calls');
+  await done(api, await api.post(`api/projects/${id}/build`));
+  const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; prompt: string }[];
+  const build = calls.find((c) => c.kind === 'build');
+  expect(build?.prompt).toContain('ログ（console.log など）に、業務データの中身（行の値・氏名・社員番号など）とパスワードを出さない');
+});
+
 test('AC-88 初版でプレビューが起動しなければ、直す行が足され、処理数に数える', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);
@@ -1420,6 +1452,8 @@ test('AC-99 AI の結果に要る項目がないと、決まった値で補わ�
   expect([v6.stage, v6.currentImprovement?.planFull]).toEqual([0, '']);
 });
 
+// BR-43 AWS の環境で要る設定（B-099）
+const AWS_SET = { GITHUB_ORG: 'example-org', APP_REPOSITORY: '123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/factory-apps', PROXY_CONTAINER: 'factory-proxy' };
 // バックエンドのスクリプトを、テストのサーバーとは別のデータベースで動かす
 const B038 = path.join(TEST_DIR, 'b038');
 const tsx = path.resolve('backend/node_modules/.bin/tsx');
@@ -1445,10 +1479,17 @@ test('AC-100 決まった値でない環境変数と、偽の AI と AWS の組�
     expect(r.status, r.out).toBe(1);
     expect(r.out).toContain(`起動できません: ${msg}`);
   }
-  const s = runBackend('src/seed.ts', { AI_PROVIDER: 'real', INFRA_MODE: 'aws' });
+  const s = runBackend('src/seed.ts', { AI_PROVIDER: 'real', INFRA_MODE: 'aws', ...AWS_SET }); // B-099 AWS の設定は入れたうえで
   expect(s.status, s.out).toBe(1);
   expect(s.out).toContain('AWS の環境（INFRA_MODE=aws）には、サンプルデータを入れません');
   expect(fs.existsSync(path.join(B038, 'workspaces'))).toBe(false);
+});
+
+test('AC-206 AWS の環境で GITHUB_ORG・APP_REPOSITORY・PROXY_CONTAINER のどれかが空だと、足りない名前を出して起動しない', () => {
+  fs.rmSync(B038, { recursive: true, force: true });
+  const r = runBackend('src/index.ts', { AI_PROVIDER: 'real', INFRA_MODE: 'aws', ...AWS_SET, APP_REPOSITORY: '', PROXY_CONTAINER: '' });
+  expect(r.status, r.out).toBe(1);
+  expect(r.out).toContain('起動できません: AWS の環境（INFRA_MODE=aws）では APP_REPOSITORY・PROXY_CONTAINER を入れてください');
 });
 
 test('AC-101 作業場所とリポジトリの場所にフォルダが残っていても、新しいプロジェクトは使い回さずに退避する', async () => {

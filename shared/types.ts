@@ -31,7 +31,7 @@ export interface DataSheet { id: number; fileId: number; sheet: string; columns:
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
 export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
-export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; summary: string; points: string[]; }
+export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; }
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
 export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; file?: string; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）。file: AI がこのファイルを編集し始めたら進める行（B-053）

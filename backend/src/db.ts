@@ -142,8 +142,6 @@ CREATE TABLE IF NOT EXISTS review_items (
   idx INTEGER NOT NULL CHECK (idx >= 0),
   title TEXT NOT NULL,
   path TEXT NOT NULL,
-  summary TEXT NOT NULL,
-  points TEXT NOT NULL,
   UNIQUE (project_id, kind, idx)
 );
 CREATE TABLE IF NOT EXISTS proposals (
@@ -270,6 +268,8 @@ if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).
 if ((db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'tests_changed')) db.exec('ALTER TABLE projects DROP COLUMN tests_changed');
 // テストをアプリの作成で作るようにし、テストの段階の「テストの作成」をなくした（B-121）。前のデータベースからも列を消す
 if ((db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'tests_created')) db.exec('ALTER TABLE projects DROP COLUMN tests_created');
+// サマリを AI に作らせなくした（B-073）。前のデータベースからも列を消す
+if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).some((x) => x.name === 'summary')) db.exec('ALTER TABLE review_items DROP COLUMN summary; ALTER TABLE review_items DROP COLUMN points');
 
 // 配布版をやめ、リリースはデプロイだけにした（B-039）。前のデータベースの releases から配布版の列を消し、公開する URL の名前とパスの列を足す
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'public_name')) db.exec('ALTER TABLE projects ADD COLUMN public_name TEXT; ALTER TABLE projects ADD COLUMN public_path TEXT');
@@ -356,7 +356,7 @@ if ((db.pragma('user_version', { simple: true }) as number) < 2) {
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
-const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice']);
+const JSON_KEYS = new Set(['columns', 'options', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice']);
 const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());

@@ -17,11 +17,14 @@ export const LOG_FILE = path.join(WORK_DIR, 'backend.log');
 export const AI_PROVIDER = process.env.AI_PROVIDER ?? 'real';
 export const INFRA_MODE = process.env.INFRA_MODE ?? 'local';
 export const AWS_REGION = process.env.AWS_REGION ?? 'ap-northeast-1';
+// BR-43 AWS の環境で、プロジェクトのリポジトリ・公開中のアプリに要る設定。空なら起動しない（B-099）
+const AWS_REQUIRED = ['GITHUB_ORG', 'APP_REPOSITORY', 'PROXY_CONTAINER'];
 // BR-29 書き間違いで開発やテストの動き（偽の AI・ローカルの代わり）にならないよう、決まった値でなければ起動しない
 const envError = !['real', 'fake'].includes(AI_PROVIDER) ? `AI_PROVIDER は real か fake にしてください（いまは ${AI_PROVIDER}）`
   : !['local', 'aws'].includes(INFRA_MODE) ? `INFRA_MODE は local か aws にしてください（いまは ${INFRA_MODE}）`
   : AI_PROVIDER === 'fake' && INFRA_MODE === 'aws' ? '偽の AI（AI_PROVIDER=fake）は AWS の環境（INFRA_MODE=aws）では使えません'
-  : process.env.AI_UPSTREAM_URL && INFRA_MODE === 'aws' ? 'AI_UPSTREAM_URL（テストのモック）は AWS の環境（INFRA_MODE=aws）では使えません' : '';
+  : process.env.AI_UPSTREAM_URL && INFRA_MODE === 'aws' ? 'AI_UPSTREAM_URL（テストのモック）は AWS の環境（INFRA_MODE=aws）では使えません'
+  : INFRA_MODE === 'aws' && AWS_REQUIRED.some((k) => !process.env[k]) ? `AWS の環境（INFRA_MODE=aws）では ${AWS_REQUIRED.filter((k) => !process.env[k]).join('・')} を入れてください（BR-43）` : '';
 if (envError) {
   console.error(`起動できません: ${envError}`);
   process.exit(1);
