@@ -1,21 +1,50 @@
 AWSTemplateFormatVersion: '2010-09-09'
-# 社内の環境のデプロイの仕組み（B-141・infra/README.md の「7.」）
-# 利用企業の GitHub のリポジトリの main に push すると、.github/workflows/deploy.yml のジョブを、この CodeBuild のプロジェクトが
-# GitHub Actions のランナーとして受けて動かす。ジョブはイメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替える
+# 社内の環境のデプロイの仕組み（B-141・B-148・infra/README.md の「7.」）
+# Source=github: 利用企業の GitHub のリポジトリの main に push すると、.github/workflows/deploy.yml のジョブを、この CodeBuild のプロジェクトが
+#   GitHub Actions のランナーとして受けて動かす
+# Source=s3: GitHub への接続を作れないとき。利用企業の PC の infra/deploy.ps1 が、ソースの zip を SourceBucket の deploy/ に置いてビルドを始める
+#   ソースは持たず（NO_SOURCE）、下の buildspec が zip を取り、PC が渡したハッシュと合うときだけ展開して流す
+#   （そのバケットには EC2 のロールも書けるので、置いてから読むまでに差し替えられても流さないため。docs/security.md 7.4.）
+# どちらも infra/deploy-build.sh で、イメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
 # AWS に外から入る口と、長く使えるアクセスキーは作らない（docs/security.md 7.4.）
 # 使い方（利用企業の PC。PowerShell でも同じ）:
 #   aws cloudformation deploy --stack-name factory-deploy --template-file infra/deploy-pipeline.yaml --capabilities CAPABILITY_NAMED_IAM
 #     --parameter-overrides ConnectionArn=… RepositoryUrl=https://github.com/（Organization）/（リポジトリ） InstanceId=i-…
-Description: factory deploy pipeline (CodeBuild-hosted GitHub Actions runner)
+#   Source=s3 のとき: --parameter-overrides Source=s3 SourceBucket=… InstanceId=i-… TargetGroupArn=… BasePath=/software_foundry [FactoryUrl=https://…/]
+Description: factory deploy pipeline (CodeBuild; GitHub Actions runner or started from the PC)
 
 Parameters:
+  Source:
+    Type: String
+    Default: github
+    AllowedValues: [github, s3]
+    Description: github は GitHub の push で出す。s3 は利用企業の PC から infra/deploy.ps1 で出す（GitHub への接続を作れないとき。B-148）
   ConnectionArn:
     Type: String
-    Description: CodeConnections の GitHub への接続の ARN（AWS の画面で承認して「利用可能」にしたもの）
+    Default: ''
+    Description: Source=github のとき。CodeConnections の GitHub への接続の ARN（AWS の画面で承認して「利用可能」にしたもの）
   RepositoryUrl:
     Type: String
-    Description: 利用企業の GitHub のリポジトリの URL（https://github.com/Organization/リポジトリ）
-    AllowedPattern: '^https://github\.com/[^/]+/[^/]+$'
+    Default: ''
+    Description: Source=github のとき。利用企業の GitHub のリポジトリの URL（https://github.com/Organization/リポジトリ）
+    AllowedPattern: '^(https://github\.com/[^/]+/[^/]+)?$'
+  SourceBucket:
+    Type: String
+    Default: ''
+    Description: Source=s3 のとき。ソースの zip を置くバケット（infra/company-env.yaml の出力 ReleaseBucket。deploy/ の下だけを使う）
+  TargetGroupArn:
+    Type: String
+    Default: ''
+    Description: Source=s3 のとき。ファクトリーの ALB のターゲットグループの ARN（Source=github は GitHub の変数 FACTORY_TARGET_GROUP_ARN）
+  BasePath:
+    Type: String
+    Default: /factory
+    AllowedPattern: '^(/[A-Za-z0-9_-]+)+$'
+    Description: Source=s3 のとき。入口のパス（infra/company-env.yaml の BasePath と同じ値。Source=github は GitHub の変数 FACTORY_BASE_PATH）
+  FactoryUrl:
+    Type: String
+    Default: ''
+    Description: Source=s3 のとき。EC2 から社内の ALB に届くときだけ、ファクトリーの URL（Source=github は GitHub の変数 FACTORY_URL）
   InstanceId:
     Type: AWS::EC2::Instance::Id
     Description: ファクトリーの EC2 のインスタンス ID
@@ -24,8 +53,24 @@ Parameters:
     Default: factory-deploy
     Description: CodeBuild のプロジェクトの名前。GitHub の変数 FACTORY_CODEBUILD_PROJECT にも同じ値を入れる
 
+Rules:
+  GitHubNeedsConnection:
+    RuleCondition: !Equals [!Ref Source, github]
+    Assertions:
+      - Assert: !And [!Not [!Equals [!Ref ConnectionArn, '']], !Not [!Equals [!Ref RepositoryUrl, '']]]
+        AssertDescription: Source=github では ConnectionArn と RepositoryUrl を入れてください
+  S3NeedsBucket:
+    RuleCondition: !Equals [!Ref Source, s3]
+    Assertions:
+      - Assert: !And [!Not [!Equals [!Ref SourceBucket, '']], !Not [!Equals [!Ref TargetGroupArn, '']]]
+        AssertDescription: Source=s3 では SourceBucket と TargetGroupArn を入れてください
+
+Conditions:
+  FromGitHub: !Equals [!Ref Source, github]
+
 Resources:
-  # CodeBuild のサービスロール: ECR の 4 つのリポジトリへの push・その EC2 だけへの SSM・ALB のターゲットの状態を読む・この接続・このプロジェクトのログだけ
+  # CodeBuild のサービスロール: ECR の 4 つのリポジトリへの push・その EC2 だけへの SSM・ALB のターゲットの状態を読む・このプロジェクトのログ、
+  # と、Source=github はこの接続、Source=s3 はそのバケットの deploy/ の下を読むことだけ
   Role:
     Type: AWS::IAM::Role
     Properties:
@@ -73,15 +118,20 @@ Resources:
               - Effect: Allow
                 Action: elasticloadbalancing:DescribeTargetHealth
                 Resource: '*'
-              - Effect: Allow
-                Action:
-                  - codeconnections:GetConnection
-                  - codeconnections:GetConnectionToken
-                  - codeconnections:UseConnection
-                  - codestar-connections:GetConnection
-                  - codestar-connections:GetConnectionToken
-                  - codestar-connections:UseConnection
-                Resource: !Ref ConnectionArn
+              - !If
+                - FromGitHub
+                - Effect: Allow
+                  Action:
+                    - codeconnections:GetConnection
+                    - codeconnections:GetConnectionToken
+                    - codeconnections:UseConnection
+                    - codestar-connections:GetConnection
+                    - codestar-connections:GetConnectionToken
+                    - codestar-connections:UseConnection
+                  Resource: !Ref ConnectionArn
+                - Effect: Allow
+                  Action: s3:GetObject
+                  Resource: !Sub arn:${AWS::Partition}:s3:::${SourceBucket}/deploy/*
               - Effect: Allow
                 Action:
                   - logs:CreateLogGroup
@@ -94,12 +144,25 @@ Resources:
     Properties:
       Name: !Ref ProjectName
       ServiceRole: !GetAtt Role.Arn
-      Source:
-        Type: GITHUB
-        Location: !Ref RepositoryUrl
-        Auth:
-          Type: CODECONNECTIONS
-          Resource: !Ref ConnectionArn
+      Source: !If
+        - FromGitHub
+        - Type: GITHUB
+          Location: !Ref RepositoryUrl
+          Auth:
+            Type: CODECONNECTIONS
+            Resource: !Ref ConnectionArn
+        # B-148 infra/deploy.ps1 が、SOURCE_KEY（zip の置き場）・SOURCE_SHA256・SOURCE_COMMIT を環境変数で渡してビルドを始める
+        - Type: NO_SOURCE
+          BuildSpec: |
+            version: 0.2
+            phases:
+              build:
+                commands:
+                  - 'test -n "$SOURCE_KEY" && test -n "$SOURCE_SHA256" && test -n "$SOURCE_COMMIT" || { echo "infra/deploy.ps1 から始めてください（SOURCE_KEY・SOURCE_SHA256・SOURCE_COMMIT がありません）" >&2; exit 1; }'
+                  - 'case "$SOURCE_KEY" in deploy/*.zip) ;; *) echo "ソースの置き場が deploy/ の下の zip ではありません: $SOURCE_KEY" >&2; exit 1 ;; esac'
+                  - aws s3 cp --no-progress "s3://$SOURCE_BUCKET/$SOURCE_KEY" /tmp/source.zip
+                  - 'echo "$SOURCE_SHA256  /tmp/source.zip" | sha256sum -c - || { echo "ソースの zip のハッシュが、PC が渡したものと違います。入れ替えずに止めます" >&2; exit 1; }'
+                  - mkdir -p /tmp/src && cd /tmp/src && unzip -q /tmp/source.zip && chmod +x infra/*.sh && infra/deploy-build.sh
       Artifacts: { Type: NO_ARTIFACTS }
       Environment:
         Type: LINUX_CONTAINER
@@ -108,13 +171,24 @@ Resources:
         Image: aws/codebuild/amazonlinux-x86_64-standard:5.0
         # イメージを作るのに Docker のデーモンを使う
         PrivilegedMode: true
+        # Source=github は GitHub の変数から .github/workflows/deploy.yml が渡すので、ここには書かない
+        EnvironmentVariables: !If
+          - FromGitHub
+          - !Ref AWS::NoValue
+          - - { Name: SOURCE_BUCKET, Value: !Ref SourceBucket }
+            - { Name: INSTANCE_ID, Value: !Ref InstanceId }
+            - { Name: TARGET_GROUP_ARN, Value: !Ref TargetGroupArn }
+            - { Name: BASE_PATH, Value: !Ref BasePath }
+            - { Name: FACTORY_URL, Value: !Ref FactoryUrl }
       TimeoutInMinutes: 60
-      # このリポジトリの Actions のジョブが待ちに入ったときだけ動く
-      Triggers:
-        Webhook: true
-        FilterGroups:
-          - - Type: EVENT
-              Pattern: WORKFLOW_JOB_QUEUED
+      # Source=github: このリポジトリの Actions のジョブが待ちに入ったときだけ動く。Source=s3: PC から始めたときだけ動く
+      Triggers: !If
+        - FromGitHub
+        - Webhook: true
+          FilterGroups:
+            - - Type: EVENT
+                Pattern: WORKFLOW_JOB_QUEUED
+        - !Ref AWS::NoValue
       LogsConfig:
         CloudWatchLogs:
           Status: ENABLED
@@ -129,4 +203,4 @@ Resources:
 Outputs:
   ProjectName:
     Value: !Ref Project
-    Description: GitHub の変数 FACTORY_CODEBUILD_PROJECT に入れる
+    Description: Source=github は GitHub の変数 FACTORY_CODEBUILD_PROJECT に、Source=s3 は infra/deploy.ps1 の -Project に入れる（既定と同じなら要らない）

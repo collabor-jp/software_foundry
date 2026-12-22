@@ -1,6 +1,7 @@
 # 社内の環境へのデプロイ（B-141・B-143・infra/README.md の「7.」）
-# main に push すると、利用企業の AWS の CodeBuild（infra/deploy-pipeline.yaml）をランナーにして、
-# イメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
+# main に push すると、利用企業の AWS の CodeBuild（infra/deploy-pipeline.yaml の Source=github）をランナーにして、
+# infra/deploy-build.sh で、イメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
+# GitHub への接続を作れない企業は、PC から infra/deploy.ps1 で出す（B-148）
 # リポジトリの変数 FACTORY_CODEBUILD_PROJECT がないリポジトリ（弊社のリポジトリ）では、ジョブを飛ばす
 name: deploy
 
@@ -42,24 +43,6 @@ jobs:
       BASE_PATH: ${{ vars.FACTORY_BASE_PATH || '/factory' }}
     steps:
       - uses: actions/checkout@v4
-      - name: 変数を確かめる
-        run: |
-          : "${INSTANCE_ID:?リポジトリの変数 FACTORY_INSTANCE_ID にファクトリーの EC2 のインスタンス ID を入れてください}"
-          : "${TARGET_GROUP_ARN:?リポジトリの変数 FACTORY_TARGET_GROUP_ARN にファクトリーの ALB のターゲットグループの ARN を入れてください}"
-      - name: イメージを作って ECR に置く
-        run: infra/build-images.sh > "$RUNNER_TEMP/images.env"
-      - name: EC2 のファクトリーを入れ替える
-        run: |
-          { cat "$RUNNER_TEMP/images.env"; printf 'FACTORY_URL=%q\n' "$FACTORY_URL"; cat infra/deploy-remote.sh; } > "$RUNNER_TEMP/remote.sh"
-          infra/ssm-run.sh "$INSTANCE_ID" "$RUNNER_TEMP/remote.sh"
-      - name: ALB のターゲットが healthy になるのを確かめる
-        # ヘルスチェックはリバースプロキシが答える（B-059）ので、ALB から EC2 の 80 番に届くかを見る。最長 5 分
-        run: |
-          for _ in $(seq 30); do
-            STATE=$(aws elbv2 describe-target-health --target-group-arn "$TARGET_GROUP_ARN" \
-              --query "TargetHealthDescriptions[?Target.Id=='$INSTANCE_ID'] | [0].TargetHealth.[State,Reason]" --output text)
-            [ "${STATE%%[[:space:]]*}" = healthy ] && { echo "ALB のターゲットが healthy になりました"; exit 0; }
-            sleep 10
-          done
-          echo "ALB のターゲットが 5 分待っても healthy になりません（${STATE}）。前の版に戻すときは infra/README.md の「8.」" >&2
-          exit 1
+      # B-148 手順は、PC から出すとき（infra/deploy.ps1）と同じ infra/deploy-build.sh にまとめる
+      - name: イメージを作って EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
+        run: infra/deploy-build.sh

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# 社内の環境へのデプロイを、利用企業の AWS の CodeBuild の中で流す手順（infra/README.md の「7.」。B-141・B-143・B-148）
+# イメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
+# GitHub の push で出すとき（.github/workflows/deploy.yml）と、PC から出すとき（infra/deploy.ps1 → infra/deploy-pipeline.yaml の buildspec）の両方から流す
+# 環境変数: INSTANCE_ID・TARGET_GROUP_ARN（必ず）、AWS_REGION・BASE_PATH・FACTORY_URL・SOURCE_COMMIT（あれば）
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${INSTANCE_ID:?ファクトリーの EC2 のインスタンス ID（GitHub の変数 FACTORY_INSTANCE_ID か、スタックのパラメーター InstanceId）がありません}"
+: "${TARGET_GROUP_ARN:?ファクトリーの ALB のターゲットグループの ARN（GitHub の変数 FACTORY_TARGET_GROUP_ARN か、スタックのパラメーター TargetGroupArn）がありません}"
+export AWS_REGION=${AWS_REGION:-ap-northeast-1}
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+echo "== イメージを作って ECR に置く"
+infra/build-images.sh > "$TMP/images.env"
+
+echo "== EC2 のファクトリーを入れ替える"
+{ cat "$TMP/images.env"; printf 'FACTORY_URL=%q\n' "${FACTORY_URL:-}"; cat infra/deploy-remote.sh; } > "$TMP/remote.sh"
+infra/ssm-run.sh "$INSTANCE_ID" "$TMP/remote.sh"
+
+echo "== ALB のターゲットが healthy になるのを確かめる"
+# ヘルスチェックはリバースプロキシが答える（B-059）ので、ALB から EC2 の 80 番に届くかを見る。最長 5 分
+for _ in $(seq 30); do
+  STATE=$(aws elbv2 describe-target-health --target-group-arn "$TARGET_GROUP_ARN" \
+    --query "TargetHealthDescriptions[?Target.Id=='$INSTANCE_ID'] | [0].TargetHealth.[State,Reason]" --output text)
+  [ "${STATE%%[[:space:]]*}" = healthy ] && { echo "ALB のターゲットが healthy になりました"; exit 0; }
+  sleep 10
+done
+echo "ALB のターゲットが 5 分待っても healthy になりません（${STATE}）。前の版に戻すときは infra/README.md の「8.」" >&2
+exit 1

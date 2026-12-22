@@ -122,7 +122,7 @@ AI の作業のコンテナは、このネットワークの出入り口（ゲ�
 | `APP_BASE_IMAGE` | 公開中のアプリのベースのイメージ（`（ECR）/factory-app-base@sha256:…`。B-039） |
 | `APP_REPOSITORY` | 公開中のアプリのイメージを置く ECR のリポジトリ（`（ECR）/factory-apps`。タグはファクトリーが付ける。B-039） |
 
-`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。ファクトリーは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パス（`BASE_PATH`）は `.env` に書かない。イメージを作るときに入る（既定は `/factory`。社内の環境では GitHub の変数 `FACTORY_BASE_PATH`。「7.2.」の 5.）。画面はイメージを作るときのパスで作るので、置き場所を 1 つにして食い違わせないため（B-056・B-146）。使い始めた後はパスを変えない（公開中のアプリの URL が、初めてデプロイしたときのパスで残るため）。
+`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。ファクトリーは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パス（`BASE_PATH`）は `.env` に書かない。イメージを作るときに入る（既定は `/factory`。社内の環境では、A は GitHub の変数 `FACTORY_BASE_PATH`（「7.2.A」の 5.）、B はスタックのパラメーター `BasePath`（「7.2.B」））。画面はイメージを作るときのパスで作るので、置き場所を 1 つにして食い違わせないため（B-056・B-146）。使い始めた後はパスを変えない（公開中のアプリの URL が、初めてデプロイしたときのパスで残るため）。
 
 API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「設定」の「接続設定（AIプロバイダー）」から入れる）。
 
@@ -141,14 +141,22 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 
 ## 7. 社内の環境に出す（利用企業）
 
-利用企業の AWS には利用企業の PC からしか届かないので、利用企業の GitHub のリポジトリへの push で、利用企業の AWS の中の CodeBuild がイメージを作ってデプロイする（B-141）。利用企業の PC（Windows）には Docker は要らない。
+利用企業の AWS には利用企業の PC からしか届かないので、利用企業の AWS の中の CodeBuild がイメージを作ってデプロイする。利用企業の PC（Windows）には Docker は要らない。やり方は 2 つあり、どちらも同じ手順（`infra/deploy-build.sh`）で入れ替える。
+
+- **A. GitHub の push で出す（B-141）**: 利用企業の GitHub のリポジトリの main に push すると動く。利用企業の AWS で GitHub への接続（CodeConnections）を作れるときに使う
+- **B. PC から出す（B-148）**: 利用企業の PC で `infra/deploy.ps1` を流す。SCP などで GitHub への接続を作れないとき（`codeconnections:CreateConnection` が `explicit deny in a service control policy` になる）に使う
 
 ```
-利用企業の PC：git fetch upstream → git merge upstream/main → git push origin main
-  → 利用企業の GitHub.com のリポジトリ（origin）
-  → .github/workflows/deploy.yml（実行は利用企業の CodeBuild。GitHub Actions のランナー）
-       ├ infra/build-images.sh：イメージを作って利用企業の ECR に置く
-       └ infra/ssm-run.sh：SSM で EC2 の infra/deploy-remote.sh を流し、ファクトリーを入れ替える
+A. 利用企業の PC：git fetch upstream → git merge upstream/main → git push origin main
+     → 利用企業の GitHub.com のリポジトリ（origin）
+     → .github/workflows/deploy.yml（実行は利用企業の CodeBuild。GitHub Actions のランナー）→ infra/deploy-build.sh
+B. 利用企業の PC：git fetch upstream → git merge upstream/main → git push origin main → infra/deploy.ps1
+     → HEAD の zip を S3（「7.0.」のバケットの deploy/）に置いて、CodeBuild のビルドを始める
+     → CodeBuild：zip のハッシュを確かめて展開 → infra/deploy-build.sh
+infra/deploy-build.sh
+  ├ infra/build-images.sh：イメージを作って利用企業の ECR に置く
+  ├ infra/ssm-run.sh：SSM で EC2 の infra/deploy-remote.sh を流し、ファクトリーを入れ替える
+  └ ALB のターゲットが healthy になるまで最長 5 分待つ
 ```
 
 ### 7.0. 社内の環境の土台を作る（最初の 1 回だけ。利用企業の PC。B-144）
@@ -161,14 +169,14 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
    |---|---|
    | `AppName` | タグ・IAM のロール・ターゲットグループの名前の元（例 `software-foundry`） |
    | `VpcId`・`SubnetId` | 共有の VPC と、ほかのアプリの EC2 と同じサブネット |
-   | `BasePath` | IT 部門に申請した入口のパス（例 `/software_foundry`）。英数字・`_`・`-` の区切りを `/` でつなぎ、末尾に `/` を付けない。「7.2.」の 5. の `FACTORY_BASE_PATH` にも同じ値を入れる（B-146） |
+   | `BasePath` | IT 部門に申請した入口のパス（例 `/software_foundry`）。英数字・`_`・`-` の区切りを `/` でつなぎ、末尾に `/` を付けない。A は「7.2.A」の 5. の `FACTORY_BASE_PATH`、B は「7.2.B」の `BasePath` にも同じ値を入れる（B-146） |
    | `InstanceType`・`VolumeSize` | 既定は `r5.large`（メモリ 16GB）・100GiB |
    | `ListenerArn`・`AlbSecurityGroupId`・`RulePriority` | 共有の ALB の HTTPS のリスナー・ALB のセキュリティグループ・空いている優先度。IT 部門の承認が出るまでは空にする（ALB を変えない） |
 
 2. ALB を変えずに作る（EC2 の費用がかかり始める）
 
    ```powershell
-   $env:AWS_CLI_FILE_ENCODING = 'UTF-8'   # テンプレートの日本語のコメントを読むため（Windows。「7.2.」の 4. でも要る）
+   $env:AWS_CLI_FILE_ENCODING = 'UTF-8'   # テンプレートの日本語のコメントを読むため（Windows。「7.2.A」の 4.・「7.2.B」でも要る）
    aws cloudformation deploy --stack-name software-foundry --template-file infra/company-env.yaml --capabilities CAPABILITY_NAMED_IAM `
      --parameter-overrides AppName=software-foundry VpcId=vpc-… SubnetId=subnet-… BasePath=/software_foundry
    aws cloudformation describe-stacks --stack-name software-foundry --query 'Stacks[0].Outputs'
@@ -176,14 +184,14 @@ sudo docker compose exec factory npm run create-admin -- admin 管理者の氏�
 
 3. GitHub のトークンを Secrets Manager に入れる（「3.1.」と同じ。値は画面と履歴に残さない）
 4. IT 部門の承認が出たら、`ListenerArn`・`AlbSecurityGroupId`・`RulePriority` を足して流し直す。共有の ALB にルール（`BasePath` と `BasePath/*`）と、ALB のセキュリティグループに EC2 の 80 番への送信のルールが足される
-5. 出力の値で、EC2 の `/opt/factory/.env`（「5.」）と、GitHub の変数（「7.2.」の 5.）を入れる
+5. 出力の値で、EC2 の `/opt/factory/.env`（「5.」）と、A は GitHub の変数（「7.2.A」の 5.）、B はスタックのパラメーター（「7.2.B」）を入れる
 
 - 流し直しても二重には作らない。消すときは `aws cloudformation delete-stack --stack-name software-foundry`（ECR のイメージと EC2 のデータ（データベース・公開中のアプリのデータ）も消える。S3 のバケット（データベースのバックアップ）は残す。共有の ALB に足したルールと送信のルールも外れ、ほかのアプリのルールは変わらない）。消す前に、データベースのバックアップが S3 にあることを確かめる
 - SSH は開けず、公開の IP も付けない。EC2 には SSM（`aws ssm start-session`）で入る
 
 ### 7.1. 用意するもの（最初の 1 回だけ）
 
-- 利用企業の PC: git・AWS CLI・GitHub CLI（`gh`）。どれも PowerShell から使う
+- 利用企業の PC: git・AWS CLI（A は GitHub CLI（`gh`）も）。どれも PowerShell から使う
 - 利用企業の GitHub.com の Organization のリポジトリ。弊社のリポジトリを clone して upstream にする
 
 ```powershell
@@ -193,9 +201,9 @@ git remote add upstream https://github.com/collabor-jp/software_foundry.git
 ```
 
 - 「1. 用意するもの」の環境（EC2・ECR の 5 つのリポジトリなど。「7.0.」で作る）ができていて、「4.」「5.」のとおり EC2 に Docker と `/opt/factory/.env`（イメージの 4 行は書かなくてよい）がある
-- CodeBuild から GitHub・npm・Docker Hub・ECR・SSM に届くこと（B-057）
+- CodeBuild から npm・Docker Hub・ECR・SSM（A は GitHub、B は S3 も）に届くこと（B-057）
 
-### 7.2. 仕組みを作る（最初の 1 回だけ。利用企業の PC）
+### 7.2.A. GitHub の push で出す仕組みを作る（最初の 1 回だけ。利用企業の PC）
 
 1. GitHub への接続を作る。出る ARN を控える
 
@@ -227,7 +235,23 @@ git remote add upstream https://github.com/collabor-jp/software_foundry.git
 - `.github/workflows/` を書き換えると、このロールの権限を使えるので、リポジトリに書ける人をデプロイしてよい人に絞る
 - 変数 `FACTORY_CODEBUILD_PROJECT` のないリポジトリ（弊社のリポジトリ）では、push してもデプロイのジョブは飛ばされる（AC-201）
 
-### 7.3. 新しい版を出す（利用企業の PC）
+### 7.2.B. PC から出す仕組みを作る（最初の 1 回だけ。利用企業の PC。B-148）
+
+CodeBuild のプロジェクトとサービスロールを、`Source=s3` で作る（`infra/deploy-pipeline.yaml`）。GitHub への接続・GitHub App・GitHub の変数は要らない。値は「7.0.」のスタックの出力（`ReleaseBucket`・`InstanceId`・ターゲットグループ）と、IT 部門に申請した入口のパスを入れる
+
+```powershell
+$env:AWS_CLI_FILE_ENCODING = 'UTF-8'
+aws cloudformation deploy --stack-name factory-deploy --template-file infra/deploy-pipeline.yaml --capabilities CAPABILITY_NAMED_IAM `
+  --parameter-overrides Source=s3 SourceBucket=（ReleaseBucket） InstanceId=（ファクトリーの EC2 のインスタンス ID） `
+  TargetGroupArn=（ファクトリーの ALB のターゲットグループの ARN） BasePath=/software_foundry `
+  FactoryUrl=https://（社内のホスト名）/software_foundry/   # EC2 から社内の ALB に届くときだけ（B-057）
+```
+
+- サービスロールの権限は、ECR の 4 つのリポジトリへの push、その EC2 だけへの SSM の `AWS-RunShellScript`、ALB のターゲットの状態を読む権限、このプロジェクトのログ、`SourceBucket` の `deploy/` の下を読むことだけ（`docs/security.md` 7.4.）
+- このプロジェクトのビルドを始める権限（`codebuild:StartBuild`）があれば、環境変数や buildspec を差し替えてロールの権限を使えるので、この権限を持つ IAM の利用者を、デプロイしてよい人に絞る
+- 値を変えるときは、同じコマンドを流し直す（二重には作らない）
+
+### 7.3.A. 新しい版を出す（GitHub の push。利用企業の PC）
 
 ```powershell
 git fetch upstream
@@ -243,12 +267,30 @@ git push origin main
 - 押し直すときは、「Actions」の `deploy` の「Run workflow」で、いまの main をもう一度デプロイする
 - 最初の 1 回だけ、「6. 起動」の `create-admin` で管理者を作る
 
+### 7.3.B. 新しい版を出す（PC から。利用企業の PC。B-148）
+
+```powershell
+git fetch upstream
+git merge upstream/main
+git push origin main
+powershell -ExecutionPolicy Bypass -File infra\deploy.ps1   # CodeBuild のプロジェクトの名前が factory-deploy でなければ -Project （名前）
+```
+
+- `infra/deploy.ps1` は、main にいないとき・コミットしていない変更があるとき・HEAD が origin の main と違うとき（push していない、または pull していない）・デプロイのビルドがもう動いているときは、理由を出して何もしない（AC-213）。動いている版が、いつも利用企業の GitHub に残るようにするため
+- HEAD を zip にして「7.0.」のバケットの `deploy/` に置き、zip の SHA-256 を渡してビルドを始める。CodeBuild は、読んだ zip のハッシュが違えば入れ替えずに失敗にする（バケットには EC2 のロールも書けるため。`docs/security.md` 7.4.）
+- 10 秒ごとにビルドの段階を出し、終わったらログの最後の 200 行と結果を出して、zip を消す。イメージを作って入れ替えるまで 20〜40 分ほどかかる。ログの全体は CloudWatch Logs の `/aws/codebuild/factory-deploy` に 30 日残る
+- 入れ替える前のバックアップと前の版の控え、`.env` の確かめ、入れ替えた後の ALB の確かめは「7.3.A」と同じ。どれかが通らなければ失敗で終わる（自動では前の版に戻さない。「8.」）
+- docs だけの変更でも、流せば入れ替える（入れ替えのあいだ使えなくなるので、ファクトリーを直していないときは流さない）
+- 最初の 1 回だけ、「6. 起動」の `create-admin` で管理者を作る
+
 ### 7.4. Claude Code で進めるとき（利用企業の PC）
 
 「7.1.」〜「7.3.」は、利用企業の PC の Claude Code に、次のプロンプトで頼める。`<…>` は利用企業の値に置き換える。弊社の変更をまだ取り込んでいなければ、「前提」の前に「`git fetch upstream` と `git merge upstream/main` で弊社の変更を取り込んでから始める。push は確認してから」の 1 行を足す。
 
+A（GitHub の push）のとき:
+
 ```
-infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.〜7.3. に従って、
+infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.・7.2.A・7.3.A に従って、
 この企業の AWS にファクトリーをデプロイする仕組みを作り、最初のデプロイまで進めて。
 
 前提:
@@ -267,32 +309,59 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - エラーが出たら、全文を報告して止まる
 ```
 
+B（PC から）のとき:
+
+```
+infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.・7.2.B・7.3.B に従って、
+この企業の AWS にファクトリーを PC からデプロイする仕組みを作り、最初のデプロイまで進めて。
+
+前提:
+- この PC は Windows で Docker はない。ファクトリーはこの PC では動かさないので、npm install はしない
+- origin はこの企業の GitHub.com のリポジトリ（<Organization>/<リポジトリ>）、
+  upstream は collabor-jp/software_foundry
+- 「7.0.」のスタックは <software-foundry>（出力の ReleaseBucket・InstanceId を使う）、リージョンは <ap-northeast-1>
+- 入口のパスは </software_foundry>
+- ALB のターゲットグループの ARN は <arn:aws:elasticloadbalancing:…>、ファクトリーの URL は <https://…/software_foundry/>（EC2 から届かなければ入れない）
+
+進め方:
+- 最初に、git・aws CLI が使えるか、aws がどのアカウントで認証されているかを確かめて報告する
+- 7.1. の「用意するもの」（EC2・ECR の 4 つのリポジトリ・S3 のバケット・/opt/factory/.env）がそろっているかを確かめ、足りないものがあれば止まって報告する
+- AWS に何かを作る前、git push の前、infra/deploy.ps1 を流す前に、それぞれ止まって確認を求める
+- エラーが出たら、全文を報告して止まる
+```
+
 つまずきやすいところ:
 
 - CodeBuild から npm・Docker Hub・GitHub への接続がタイムアウトする: 利用企業の AWS の外への経路が足りない。IT 部門に確かめる（B-057）
-- GitHub App を入れられない: 入れられるのは利用企業の GitHub の Organization のオーナーだけ。オーナーに頼む
+- GitHub App を入れられない（A）: 入れられるのは利用企業の GitHub の Organization のオーナーだけ。オーナーに頼む
+- GitHub への接続を作れない（A の「7.2.A」の 1. が `explicit deny in a service control policy` になる）: B にする
+- `infra/deploy.ps1` が「実行スクリプトが無効」で動かない（B）: `powershell -ExecutionPolicy Bypass -File infra\deploy.ps1` で流す
 - `.env` のイメージの 4 行以外（`GITHUB_ORG`・`RELEASE_BUCKET` など）は、IT 部門が「5. 環境変数」のとおり先に書いておく
 
-2 回目からは、「7.3.」のとおり `git fetch upstream`・`git merge upstream/main`・`git push origin main` だけで出る。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push して。push の前に取り込む変更の一覧を見せて確認を求めて」でよい。
+2 回目からは、A は「7.3.A」のとおり `git fetch upstream`・`git merge upstream/main`・`git push origin main` だけで出る。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push して。push の前に取り込む変更の一覧を見せて確認を求めて」でよい。B は「7.3.B」のとおり、push の後に `infra/deploy.ps1` を流す。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push し、infra/deploy.ps1 でデプロイして。push の前とデプロイの前に確認を求めて」でよい。
 
 ### 7.5. 確かめ方（弊社）
 
-利用企業の環境は弊社から触れないので、弊社の AWS で同じ仕組みを作って確かめる（AC-200・AC-201）。
+利用企業の環境は弊社から触れないので、弊社の AWS で同じ仕組みを作って確かめる（AC-200・AC-201・AC-204・AC-205・AC-212・AC-213）。
 
 1. `infra/verify-up.sh` で検証用の環境を作る
-2. 「7.2.」を、弊社のリポジトリと検証用の環境の EC2 で行う
+2. 「7.2.A」を、弊社のリポジトリと検証用の環境の EC2 で行う
 3. main に push して、「Actions」の `deploy` が通り、検証用の環境の `.env` の `FACTORY_IMAGE` がそのコミットのイメージのダイジェストになり、`.env.prev` と `data/backup/pre-deploy-（日時）.db` ができ、ログインできることを見る（AC-200）。ターゲットグループの ARN はスタック `factory-verify` の出力 `TargetGroupArn`
    - ターゲットグループから EC2 を外して（`aws elbv2 deregister-targets`）「Run workflow」を流し、`deploy` が失敗することを見てから、登録し直す（AC-204）
    - main 以外のブランチで「Run workflow」を流して飛ばされること、docs だけを push して動かないことを見る（AC-205）
 4. 変数 `FACTORY_CODEBUILD_PROJECT` を消し（`gh variable delete FACTORY_CODEBUILD_PROJECT`）、もう一度 push して、`deploy` のジョブが飛ばされることを見る（AC-201）
 5. `aws cloudformation delete-stack --stack-name factory-deploy` で仕組みを消し、接続も消す（`aws codeconnections delete-connection --connection-arn …`）
+6. B（B-148）: 「7.2.B」を、検証用の環境の値で行う（`SourceBucket` は検証用の環境のバケット）
+   - main を origin に push してから `infra/deploy.ps1` を流し、PC に段階と結果が出て、`.env` の `FACTORY_IMAGE` がそのコミットのイメージのダイジェストになり、ログインでき、バケットの `deploy/` に zip が残っていないことを見る（AC-212）。ターゲットグループから EC2 を外して流し、失敗で終わることも見る（AC-204）
+   - main 以外のブランチ・コミットしていない変更・push していないコミットで流して、何もせずに断られることを見る。ビルドの最中にもう 1 つ流して断られることを見る。`aws codebuild start-build --project-name factory-deploy --environment-variables-override name=SOURCE_KEY,value=deploy/x.zip,type=PLAINTEXT name=SOURCE_SHA256,value=0,type=PLAINTEXT name=SOURCE_COMMIT,value=0,type=PLAINTEXT` で、ハッシュが違うと入れ替えずに失敗することを見る（その前に、適当な zip を `deploy/x.zip` に置く。AC-213）
+   - `aws cloudformation delete-stack --stack-name factory-deploy` で消す
 
 ## 8. 新しい版にする
 
 - 検証用の環境: `infra/verify-up.sh` を流し直す
-- 社内の環境: 「7.3.」
+- 社内の環境: 「7.3.A」か「7.3.B」
 
-前の版に戻すときは、サーバーの `.env` のイメージの 4 行を前のダイジェスト（社内の環境では、デプロイの前に残した `/opt/factory/.env.prev` の 4 行。B-143）に戻して、「4.」の `compose.yaml` の取り出しと `sudo docker compose --profile pull pull && sudo docker compose up -d` を行う。新しい版がデータベースの形を直した後なら、ファクトリーを止め、`data/backup/pre-deploy-（日時）.db` を `data/app.db` に置き換えてから起動する（その間に入った変更は失われる）。社内の環境では、戻したコミットを main に push してもよい（そのコミットからイメージを作り直す）。
+前の版に戻すときは、サーバーの `.env` のイメージの 4 行を前のダイジェスト（社内の環境では、デプロイの前に残した `/opt/factory/.env.prev` の 4 行。B-143）に戻して、「4.」の `compose.yaml` の取り出しと `sudo docker compose --profile pull pull && sudo docker compose up -d` を行う。新しい版がデータベースの形を直した後なら、ファクトリーを止め、`data/backup/pre-deploy-（日時）.db` を `data/app.db` に置き換えてから起動する（その間に入った変更は失われる）。社内の環境では、戻したコミットを main に push してもよい（そのコミットからイメージを作り直す。B は push の後に `infra/deploy.ps1` を流す）。
 
 ## 9. バックアップと戻し方
 
