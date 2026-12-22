@@ -330,7 +330,7 @@ test.describe('ログインとシステム管理', () => {
     await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
-  test('AC-27・AC-29・AC-121 「Microsoft Foundry」のタブは 3 項目・「Anthropic」のタブは 2 項目で、使うプロバイダーに「使用中」。保存はパスワードを入れ直してから。保存後に開き直すと伏せ字', async ({ page }) => {
+  test('AC-27・AC-29・AC-121 「Microsoft Foundry」のタブは 5 項目・「Anthropic」のタブは 2 項目で、使うプロバイダーに「使用中」。保存はパスワードを入れ直してから。保存後に開き直すと伏せ字', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
@@ -339,14 +339,25 @@ test.describe('ログインとシステム管理', () => {
       await expect(tab('Anthropic')).toHaveAttribute('aria-selected', 'true'); // はじめは使うプロバイダーのタブ（B-109）
       await expect(tab('Anthropic')).toContainText('使用中');
       await expect(tab('Microsoft Foundry')).not.toContainText('使用中');
-      await expect(card.getByLabel('ベース URL', { exact: true })).toHaveCount(0);
+      await expect(card.getByLabel('エンドポイント', { exact: true })).toHaveCount(0);
       await expect(card.getByLabel('API キー', { exact: true })).toBeVisible();
       await expect(card.getByLabel('モデル', { exact: true })).toBeVisible();
       await tab('Microsoft Foundry').click();
-      for (const l of ['ベース URL', 'API キー', 'モデル（デプロイ名）']) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
-      await card.locator('input[name=foundry-endpoint]').fill('https://ui-test.services.ai.azure.com/anthropic');
-      await card.locator('input[name=foundry-model]').fill('claude-ui');
+      const foundryLabels = ['エンドポイント', 'API キー', 'API バージョン', 'デプロイ名の一覧（コンマ区切り）', '使うデプロイ'];
+      for (const l of foundryLabels) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
+      await expect(card.locator('input, select')).toHaveCount(foundryLabels.length);
+      await card.locator('input[name=foundry-endpoint]').fill('https://ui-test.example.com');
       await card.locator('input[name=foundry-apiKey]').fill('ui-secret-key');
+      // B-149 一覧を入れないと保存できない。入れると「使うデプロイ」の選択肢になり、先頭が選ばれる
+      await card.getByRole('button', { name: '保存する' }).click();
+      await expect(card).toContainText('デプロイ名を 1 つ以上入れてください');
+      await card.locator('input[name=foundry-apiVersion]').fill('2024/02/01');
+      await card.locator('input[name=foundry-deployments]').fill('claude-ui-a, claude-ui-b');
+      await expect(card).toContainText('2024-10-21 の形で入れてください');
+      await card.locator('input[name=foundry-apiVersion]').fill('2024-02-01');
+      await expect(card.locator('select[name=foundry-model] option')).toHaveText(['claude-ui-a', 'claude-ui-b']);
+      await expect(card.locator('select[name=foundry-model]')).toHaveValue('claude-ui-a');
+      await card.locator('select[name=foundry-model]').selectOption('claude-ui-b');
       await card.getByRole('button', { name: '保存する' }).click();
       // AC-121 パスワードを入れるまで「続ける」を押せず、誤ったパスワードではダイアログの中に出る（BR-33・FR-108）
       const pwDialog = page.getByRole('dialog', { name: 'パスワードの確認' });
@@ -362,8 +373,10 @@ test.describe('ログインとシステム管理', () => {
       await page.reload();
       await expect(tab('Anthropic')).toContainText('使用中'); // 保存しても使うプロバイダーは変わらない（B-109）
       await tab('Microsoft Foundry').click();
-      await expect(card.locator('input[name=foundry-endpoint]')).toHaveValue('https://ui-test.services.ai.azure.com/anthropic');
-      await expect(card.locator('input[name=foundry-model]')).toHaveValue('claude-ui');
+      await expect(card.locator('input[name=foundry-endpoint]')).toHaveValue('https://ui-test.example.com');
+      await expect(card.locator('input[name=foundry-apiVersion]')).toHaveValue('2024-02-01');
+      await expect(card.locator('input[name=foundry-deployments]')).toHaveValue('claude-ui-a,claude-ui-b');
+      await expect(card.locator('select[name=foundry-model]')).toHaveValue('claude-ui-b');
       await expect(card.locator('input[name=foundry-apiKey]')).toHaveValue('');
       await expect(card.locator('input[name=foundry-apiKey]')).toHaveAttribute('placeholder', /●/);
       await expect(page.locator('body')).not.toContainText('ui-secret-key');
@@ -374,7 +387,7 @@ test.describe('ログインとシステム管理', () => {
 
   test('AC-168 接続を確かめていないタブでは「このプロバイダーを使う」を押せず、確かめたあとに押してパスワードを入れると「使用中」が移る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
-    const foundry = { endpoint: 'https://ui-168.services.ai.azure.com/anthropic', model: 'claude-168', apiKey: 'k-168' };
+    const foundry = { endpoint: 'https://ui-168.example.com', deployments: 'claude-168', model: 'claude-168', apiKey: 'k-168' };
     try {
       await json(await admin.put('api/admin/ai-settings/foundry', { data: { ...foundry, password: PASSWORD } })); // 保存しただけ（未確認）
       await page.goto('settings/ai');

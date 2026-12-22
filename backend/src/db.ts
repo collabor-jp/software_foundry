@@ -210,9 +210,10 @@ CREATE INDEX IF NOT EXISTS test_results_round ON test_results(project_id, round)
 CREATE TABLE IF NOT EXISTS ai_settings (
   provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす。B-109 プロバイダーごとに 1 行
   active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使うプロバイダー（1 行だけ。BR-26）
-  endpoint TEXT, -- Microsoft Foundry のベース URL
-  model TEXT NOT NULL, -- Microsoft Foundry ではデプロイ名
-  models TEXT, -- B-109 接続を確かめたときに Models API で取ったモデルの ID（JSON の配列）
+  endpoint TEXT, -- Microsoft Foundry のエンドポイント（B-149）
+  model TEXT NOT NULL, -- Microsoft Foundry では使うデプロイ
+  models TEXT, -- B-109 接続を確かめたときに Models API で取ったモデルの ID（JSON の配列）。Microsoft Foundry は入れたデプロイ名の一覧（B-149）
+  api_version TEXT, -- B-149 Microsoft Foundry の api-version（空なら 2024-10-21）
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
@@ -317,6 +318,10 @@ if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).s
   })();
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ai_settings_active ON ai_settings(active) WHERE active = 1');
+// B-149 Microsoft Foundry を社内のゲートウェイ（Azure OpenAI の形）でつなぐ。前の行はエンドポイントの形が違うので「未確認」に戻す（BR-26）
+if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'api_version')) {
+  db.exec("ALTER TABLE ai_settings ADD COLUMN api_version TEXT; UPDATE ai_settings SET verified_at = NULL WHERE provider = 'foundry'");
+}
 // 自動モードの列を足す（B-058）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'auto_mode')) {
   db.exec(`ALTER TABLE projects ADD COLUMN auto_mode INTEGER NOT NULL DEFAULT 0 CHECK (auto_mode IN (0, 1));

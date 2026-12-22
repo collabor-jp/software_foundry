@@ -1543,7 +1543,7 @@ const savedAi = (provider: AiProvider) => data.findOne<SavedAi>('ai_settings', {
 export function aiSettings(): AiSettingView[] {
   return PROVIDERS.map((provider) => {
     const s = savedAi(provider);
-    const { secretRef: _ref, ...rest } = s ?? { provider, active: false, endpoint: null, model: 'claude-opus-5-5', models: null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
+    const { secretRef: _ref, ...rest } = s ?? { provider, active: false, endpoint: null, model: 'claude-opus-5-5', models: null, apiVersion: null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
     return { ...rest, hasKey: !!s };
   });
 }
@@ -1551,11 +1551,27 @@ function providerOf(name: string): AiProvider {
   if (!(PROVIDERS as string[]).includes(name)) throw notFound(MSG.E06); // B-028 作ったアプリの中で使う AI（app）などは持たない
   return name as AiProvider;
 }
-function checkConnInput(provider: AiProvider, input: { endpoint?: string; apiKey?: string; model?: string }, needKey: boolean): void {
+// B-149 入れたデプロイ名の一覧（コンマ区切り）を分ける。前後の空白と重なりは除く
+const deploymentsOf = (text: unknown) => [...new Set((typeof text === 'string' ? text : '').split(',').map((x) => x.trim()).filter(Boolean))];
+// 入れた接続の情報を、保存・問い合わせに使う形にする（Microsoft Foundry のエンドポイントは末尾の / を外す。B-149）
+function connOf(provider: AiProvider, input: AiSettingInput) {
+  const foundry = provider === 'foundry';
+  return {
+    provider,
+    endpoint: foundry ? (input.endpoint ?? '').trim().replace(/\/+$/, '') : null,
+    model: input.model?.trim() ?? '',
+    apiVersion: foundry ? input.apiVersion?.trim() || null : null,
+    models: foundry ? deploymentsOf(input.deployments) : undefined,
+  };
+}
+function checkConnInput(provider: AiProvider, input: AiSettingInput, needKey: boolean): void {
   const d: string[] = [];
   if (provider === 'foundry') {
+    const list = deploymentsOf(input.deployments);
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
-    if (!input.model?.trim()) d.push('モデル（デプロイ名）を入れてください');
+    if (input.apiVersion?.trim() && !/^\d{4}-\d{2}-\d{2}(-preview)?$/.test(input.apiVersion.trim())) d.push('2024-10-21 の形で入れてください');
+    if (!list.length) d.push('デプロイ名を 1 つ以上入れてください');
+    else if (!list.includes(input.model?.trim() ?? '')) d.push('使うデプロイを選んでください');
   } else if (!input.model?.trim()) d.push('モデルを選んでください');
   if (needKey && !input.apiKey) d.push('API キーを入れてください');
   if (d.length) throw bad(MSG.E10, d);
@@ -1569,8 +1585,9 @@ export async function saveAiSetting(user: User, name: string, input: AiSettingIn
   if (input.apiKey) await putSecret(secretRef, input.apiKey);
   // BR-26 まだどのプロバイダーも使っていなければ、初めて保存したプロバイダーを使う（B-109）
   const active = existing?.active ?? !data.findOne<AiSetting>('ai_settings', { active: true });
-  data.upsertAiSetting({ provider, active, endpoint: provider === 'foundry' ? input.endpoint : null, model: input.model?.trim(),
-    secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null }); // 保存し直すと「未確認」に戻る（BR-26）。モデルの一覧は残す
+  // 保存し直すと「未確認」に戻る（BR-26）。Anthropic の取ったモデルの一覧は残し、Microsoft Foundry は入れたデプロイ名の一覧にする（B-149）
+  const { models, ...conn } = connOf(provider, input);
+  data.upsertAiSetting({ ...conn, active, ...(models ? { models } : {}), secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null });
   return aiSettings().find((s) => s.provider === provider) as AiSettingView;
 }
 export async function testAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiTestResult> {
@@ -1580,11 +1597,12 @@ export async function testAiSetting(user: User, name: string, input: AiSettingIn
   requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない
   const savedKey = existing ? await getSecret(existing.secretRef) : '';
   const key = input.apiKey || savedKey;
-  const conn = { provider, endpoint: provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() ?? '' };
+  const { models, ...conn } = connOf(provider, input);
   const r = await testConnection(conn, key);
   const out = r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
   // 保存してある設定と同じ情報で確かめたときだけ、結果とモデルの一覧を記録する（BR-26・B-109）
-  const same = existing && key === savedKey && existing.endpoint === conn.endpoint && existing.model === conn.model;
+  const same = existing && key === savedKey && existing.endpoint === conn.endpoint && existing.model === conn.model
+    && (existing.apiVersion ?? null) === conn.apiVersion && (!models || JSON.stringify(existing.models ?? []) === JSON.stringify(models));
   if (same) recordVerify(provider, r);
   return out;
 }

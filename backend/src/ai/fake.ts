@@ -11,7 +11,7 @@ export interface FakeOptions { unknowns: number; specsQuestions: number; failing
 // noCaseLists: 次の N 回の build で、テストケースの一覧を書かない（AC-183。B-121）
 // omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
 export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], noCaseLists: 0, notInXml: [], extraXml: [] };
-export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
+export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; apiVersion: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 const QBANK = [
@@ -137,7 +137,7 @@ export const fake: AiRunner = {
   },
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {
-    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, prompt, ...(task.kind === 'review' && task.kinds ? { staged: ws.stagedFiles(p.id) } : {}) });
+    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, apiVersion: setting.apiVersion ?? '', prompt, ...(task.kind === 'review' && task.kinds ? { staged: ws.stagedFiles(p.id) } : {}) });
     // 本物の AI のように道具を 3 回使う（FR-101。1 回ごとに処理数を 1 つ数える）
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     await progress.edited('app/server.js');

@@ -4,6 +4,7 @@ import { AI_RELAY_PORT, AI_UPSTREAM_URL } from '../config.js';
 import { log, logError } from '../log.js';
 import * as ws from '../workspace.js';
 import type { AiConn } from './types.js';
+import { forwardChat } from './aoai.js';
 
 // B-063 AI のコンテナから AI サービスへの中継。API キーはコンテナに渡さず、ここで付ける（BR-29・docs/security.md 7.4.）
 // コンテナには AI の処理ごとの使い捨てのトークンだけを渡し、処理が動いているあいだだけ受け付ける
@@ -13,8 +14,8 @@ let containerUrl = '';
 export const foundryBase = (s: AiConn) => (s.endpoint ?? '').replace(/\/+$/, '');
 // 送り先。テストでは Messages API のモック（AI_UPSTREAM_URL。aws では起動しない）
 export const upstreamOf = (s: AiConn) => AI_UPSTREAM_URL || (s.provider === 'foundry' ? foundryBase(s) : 'https://api.anthropic.com');
-// Microsoft Foundry は API キーを api-key か x-api-key の見出しで受ける
-export const keyHeaders = (s: AiConn, apiKey: string): Record<string, string> => ({ 'x-api-key': apiKey, ...(s.provider === 'foundry' ? { 'api-key': apiKey } : {}) });
+// Anthropic の API キーの見出し（Microsoft Foundry は aoai.ts の chatHeaders。B-149）
+export const keyHeaders = (apiKey: string): Record<string, string> => ({ 'x-api-key': apiKey });
 
 export function startRelay(): void {
   const addr = ws.relayAddress();
@@ -51,7 +52,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
-  const headers: Record<string, string> = { 'content-type': 'application/json', ...keyHeaders(job.setting, job.apiKey) };
+  // B-149 Microsoft Foundry は chat.completions の形に変えて送る
+  if (job.setting.provider === 'foundry') { await forwardChat(job.setting, job.apiKey, upstreamOf(job.setting), url.pathname, Buffer.concat(chunks), res); return; }
+  const headers: Record<string, string> = { 'content-type': 'application/json', ...keyHeaders(job.apiKey) };
   for (const h of ['anthropic-version', 'anthropic-beta', 'accept']) if (req.headers[h]) headers[h] = String(req.headers[h]);
   const abort = new AbortController();
   res.on('close', () => abort.abort());

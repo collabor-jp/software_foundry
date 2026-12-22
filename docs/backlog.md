@@ -12,7 +12,6 @@
 
 ## 機能の拡張
 
-- **B-149** Microsoft Foundry を社内のゲートウェイ（Azure OpenAI の形）でつなぐ：社内のゲートウェイの Claude は Azure OpenAI の形（`{エンドポイント}/openai/deployments/{デプロイ名}/chat/completions?api-version=…`、見出し `api-key`）でだけ呼べる（別のアプリで確かめ済み。2026-12-22 の利用者の依頼）。いまの Microsoft Foundry の接続（ベース URL の `/v1/messages`）と置き換え、入力欄をエンドポイント・API キー・API バージョン・デプロイ名の一覧・使うデプロイにする。SDK はそのまま使い、中継で Messages API と chat.completions の形を変換する（データの形の変更：あり。`ai_settings` に `api_version`） — 着手中
 - **B-147** GitHub のトークンを隔離のコンテナの AI に読ませない：AWS の環境（`INFRA_MODE=aws`）では、プロジェクトのリポジトリの push の宛先に、トークンを入れた URL（`https://x-access-token:（トークン）@github.com/…`）を `git remote add` で書くので（`backend/src/workspace.ts` の `createRemote`）、作業場所の `.git/config` にトークンが残る。AI の作業とコマンドの隔離のコンテナには、作業場所が `.git/` ごと入るので（`spawnAiInSandbox`・`runInSandbox`）、コンテナの中の AI がトークンを読める。トークンは `GITHUB_ORG` のすべてのリポジトリに Administration と Contents の書き込みができ、`GITHUB_ORG` がファクトリー自身のリポジトリと同じ Organization だと、業務データやアプリ原案に紛れた指示で、ファクトリーの main に書き込まれて自動のデプロイが動きうる（BR-29・`docs/security.md`「データの保全」の「API キーはコンテナに渡さない」と同じ扱いにする）。宛先の URL にはトークンを書かず、push のときだけファクトリーの側で渡す（例 `git -c http.extraHeader=…` を環境変数から）。すでに `.git/config` にトークンを書いた作業場所は、起動のときに宛先を書き直す。直すまでは、`factory/github` を入れないか、プロジェクト用に別の Organization を `GITHUB_ORG` にする（2026-12-22。社内の環境の準備中に見つけた）（データの形の変更：なし） — 未着手
 - **B-142** clone した直後の backend の `npm install` が better-sqlite3 のビルドで失敗する：npm は `package-lock.json` から入れるとき `gypfile: false` を読まず、`node-gyp rebuild` を走らせる（Visual Studio・Xcode のない PC で失敗する。Mac でも `npm ci` で再現した）。better-sqlite3 13 は同梱の `prebuilds/` を使うのでビルドは要らない。`backend/.npmrc` に `ignore-scripts=true` を書いて直し（`infra/factory.Dockerfile` の `npm ci --ignore-scripts` と同じ）、CLAUDE.md の「環境準備」の「インストールのときにビルド済みのファイルを取得する」を直す（2026-12-21 に Windows で見つけた）（データの形の変更：なし） — 未着手
 - **B-084** 処理の名前をボタン・処理中のモーダルのタイトル・行でそろえる：5. の「テスト」で、ボタンは「選んだテストを始める（2 種）」なのに、モーダルのタイトルは「テスト」、行は「テストの作成」「テストの実行」でずれている。ほかの処理も同じ見方で確かめる（B-077 の確認で利用者が見つけた）（データの形の変更：なし） — 未着手
@@ -51,6 +50,7 @@
 - **B-127** AC-150 のテストが、ほかのテストとまとめて流すと失敗する：サンプルデータの入れ直し（`src/seed.ts`）が、テストの中の 30 秒の制限（`runBackend` の `timeout`）を負荷で超えて止められる（終了コード 143）。1 件だけ流すと通る。対処：制限を延ばすか、入れ直しを速くする（2026-12-20 の B-121〜B-124 のテストで見つけた）（データの形の変更：なし） — 未着手
 - **B-140** システム管理の「コンソール」のアプリのタブは、アプリ名だけなので、ほかの業務担当者のプロジェクトとアプリ名が同じだと見分けられない。タブに作った人かプロジェクト名を添える（B-139 の作業中に見つけた）（データの形の変更：なし） — 未着手
 - **B-145** Windows で clone すると、`infra/*.sh` の改行が CRLF になり、bash で流せない：リポジトリに `.gitattributes` がなく、Windows の git の既定（`core.autocrlf=true`）で取り出すと CRLF になる（`$'\r'` で止まる）。`.gitattributes` に `*.sh text eol=lf` を書く。CodeBuild（Linux）で取り出す分は LF のままなのでデプロイには効かない（B-143 の作業中に Windows で見つけた。`e2e/deploy-remote.spec.ts` は LF に直してから流している）（データの形の変更：なし） — 未着手
+- **B-150** Windows の社内の PC で `npx playwright test` が流せない：(1) `e2e/global-setup.ts` などの `execFileSync('npx', …)` が `spawnSync npx ENOENT` になる（Windows は `npx.cmd`）、(2) `HTTP_PROXY` があり `NO_PROXY` がないと、webServer の起動の確認がプロキシに行って 503 で待ちきれない、(3) 画面の `index.html` が Google Fonts を読むので、プロキシを通さないブラウザではページの読み込みが終わらない、(4) Chrome が入っていないと `channel: 'chrome'` で起動できない。Docker も要る（B-149 の作業中に見つけた）（データの形の変更：なし） — 未着手
 
 ## 要件の確認
 

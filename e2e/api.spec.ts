@@ -731,7 +731,7 @@ test('AC-95 生成 AI の設定は Microsoft Foundry と Anthropic の 2 つで�
 test('AC-167 接続を確かめていないプロバイダーは使えず 422。接続できたプロバイダーにすると、次に始めた AI の処理からそれを使い、もう一方の設定は残る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
-  const foundry = { endpoint: 'https://contoso-167.services.ai.azure.com/anthropic', model: 'claude-167', apiKey: 'k-167' };
+  const foundry = { endpoint: 'https://gateway-167.example.com', deployments: 'claude-167', model: 'claude-167', apiKey: 'k-167' };
   try {
     // 保存しただけ（未確認）では切り替えられない
     await json(await admin.put('api/admin/ai-settings/foundry', { data: { ...foundry, password: PASSWORD } }));
@@ -775,20 +775,21 @@ test('AC-21 1. に入って 30 分後に 2. へ進むと、利用状況の 1. �
   expect(row?.cells[1].inProgress).toBe(true);
 });
 
-test('AC-74・AC-130 AI への問い合わせは設定した接続先（Microsoft Foundry のベース URL とデプロイ名）にだけ送られ、業務データの中身が入る', async () => {
+test('AC-74・AC-130 AI への問い合わせは設定した接続先（Microsoft Foundry のエンドポイントと使うデプロイと API バージョン）にだけ送られ、業務データの中身が入る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
-  await saveAi(admin, 'foundry', { endpoint: 'https://contoso-ai.services.ai.azure.com/anthropic', model: 'claude-factory', apiKey: 'k-74' });
+  await saveAi(admin, 'foundry', { endpoint: 'https://gateway-74.example.com/', apiVersion: '2024-02-01', deployments: 'claude-other, claude-factory', model: 'claude-factory', apiKey: 'k-74' });
   try {
     await api.delete('api/test/fake/calls');
     const id = await driveTo(api, 2);
     await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
-    const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; provider: string; endpoint: string; model: string; prompt: string }[];
+    const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; provider: string; endpoint: string; model: string; apiVersion: string; prompt: string }[];
     expect(calls.length).toBeGreaterThan(0);
     for (const c of calls) {
       expect(c.provider).toBe('foundry');
-      expect(c.endpoint).toBe('https://contoso-ai.services.ai.azure.com/anthropic');
+      expect(c.endpoint).toBe('https://gateway-74.example.com'); // 末尾の / は外して持つ（B-149）
       expect(c.model).toBe('claude-factory');
+      expect(c.apiVersion).toBe('2024-02-01');
     }
     const q = calls.find((c) => c.kind === 'questions');
     expect(q?.prompt).toContain('プロジェクター 01,AV 機器,会議室 3,在庫');
@@ -812,7 +813,7 @@ test('AC-22 ログインしないと 401。正しい ID とパスワードで一
 test('AC-28 誤った API キーの接続の確かめは失敗し、設定は保存されない', async () => {
   const admin = await login('yamamoto');
   const before = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
-  const r = await json<{ ok: boolean; message: string }>(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://x.services.ai.azure.com/anthropic', model: 'd', apiKey: 'bad-key', password: PASSWORD } }));
+  const r = await json<{ ok: boolean; message: string }>(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://x.example.com', deployments: 'd', model: 'd', apiKey: 'bad-key', password: PASSWORD } }));
   expect(r.ok).toBe(false);
   expect(r.message).toContain('接続できませんでした。');
   expect(await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).toEqual(before);
@@ -1557,7 +1558,7 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   await refused(await admin.post('api/admin/users', { data: newUser }));
   await refused(await admin.put('api/admin/ai-settings/anthropic', { data: SAMPLE_AI }));
   // 保存した API キーを、入れ替えた接続先に送らせない
-  await refused(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://attacker.example.com', model: 'd' } }));
+  await refused(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://attacker.example.com', deployments: 'd', model: 'd' } }));
   await refused(await admin.post('api/admin/ai-settings/anthropic/activate', { data: {} })); // B-109 使うプロバイダーの切り替え
   // 誤ったとき
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: 'wrong-password' } }));

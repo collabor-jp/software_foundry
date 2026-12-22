@@ -19,9 +19,10 @@ const DIR = path.resolve('data/test-ai');
 
 const MOCK_MODELS = ['claude-mock-a', 'claude-mock-b'];
 
-interface Seen { path: string; apiKey: string; body: { stream?: boolean; tools?: { name: string }[]; messages?: { role: string; content: unknown }[] } }
+interface Seen { path: string; apiKey: string; azureKey: string; body: { stream?: boolean; tools?: { name?: string; function?: { name: string } }[]; messages?: { role: string; content: unknown }[] } }
 
 // 決まった応答を返す Messages API のモック。道具に Bash があり、まだ道具の結果がなければ Bash を使わせ、あれば結果の JSON を返す
+// B-149 /openai/deployments/…/chat/completions は、同じ決まりで答える chat.completions（Azure OpenAI の形）のモック
 function startMock(command: string): Promise<{ url: string; seen: Seen[]; close: () => void }> {
   const seen: Seen[] = [];
   const server = http.createServer((req, res) => {
@@ -29,7 +30,17 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
     req.on('data', (d) => { raw += d; });
     req.on('end', () => {
       const body = raw ? JSON.parse(raw) as Seen['body'] : {};
-      seen.push({ path: req.url ?? '', apiKey: String(req.headers['x-api-key'] ?? ''), body });
+      seen.push({ path: req.url ?? '', apiKey: String(req.headers['x-api-key'] ?? ''), azureKey: String(req.headers['api-key'] ?? ''), body });
+      if ((req.url ?? '').startsWith('/openai/deployments/')) {
+        const answered = (body.messages ?? []).some((m) => m.role === 'tool');
+        const useBash = !answered && (body.tools ?? []).some((t) => t.function?.name === 'Bash');
+        const message = useBash
+          ? { role: 'assistant', content: null, tool_calls: [{ id: 'call_01', type: 'function', function: { name: 'Bash', arguments: JSON.stringify({ command }) } }] }
+          : { role: 'assistant', content: '```json\n{"unknowns":3}\n```' };
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: 'chatcmpl-01', object: 'chat.completion', model: 'mock',
+          choices: [{ index: 0, message, finish_reason: useBash ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+        return;
+      }
       // B-087 Models API（接続できたときにモデルの一覧を取る）
       if (req.method === 'GET' && (req.url ?? '').startsWith('/v1/models')) {
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: MOCK_MODELS.map((id) => ({ type: 'model', id, display_name: id, created_at: '2026-01-01T00:00:00Z' })), has_more: false, first_id: MOCK_MODELS[0], last_id: MOCK_MODELS.at(-1) }));
@@ -167,6 +178,51 @@ test.describe('Messages API のモック', () => {
     expect(r.ok).toBe(true);
     expect(r.models).toEqual(MOCK_MODELS);
     expect(mock.seen.some((x) => x.path.startsWith('/v1/models') && x.apiKey === KEY)).toBe(true);
+  });
+
+  test('AC-214 Microsoft Foundry では、中継が chat.completions の形に変えて使うデプロイと API バージョンで送り、道具の呼び出しが隔離のコンテナで動いて結果が届く', async () => {
+    const admin = await loginAt('yamamoto');
+    const foundryKey = 'foundry-key-214';
+    try {
+      await saveAi(admin, 'foundry', { endpoint: 'https://gateway.example.com', apiVersion: '2024-02-01', deployments: 'claude-dep-a,claude-dep-b', model: 'claude-dep-b', apiKey: foundryKey });
+      const before = mock.seen.length;
+      const api = await loginAt('sato');
+      const id = await driveTo(api, 1);
+      const job = waitJob(api, await api.post(`api/projects/${id}/check`));
+      const env = await containerEnv(id, job);
+      const j = await job;
+      expect(j.status, j.error ?? '').toBe('done');
+      expect(env).not.toContain(foundryKey);
+      const sent = mock.seen.slice(before);
+      // Messages API の口には送らず、chat.completions の口に、設定の API キーを api-key の見出しで付けて送った
+      expect(sent.filter((s) => s.path.startsWith('/v1/'))).toEqual([]);
+      const chats = sent.filter((s) => (s.body.tools ?? []).some((t) => t.function?.name === 'Bash'));
+      expect(chats.length).toBeGreaterThan(1);
+      for (const s of chats) {
+        expect(s.path).toBe('/openai/deployments/claude-dep-b/chat/completions?api-version=2024-02-01');
+        expect(s.azureKey).toBe(foundryKey);
+        expect(s.body.stream).toBeUndefined();
+      }
+      // Bash の結果が tool のメッセージで返り、結果の JSON がファクトリーに届いた
+      const toolOut = chats.flatMap((s) => (s.body.messages ?? []).filter((m) => m.role === 'tool').map((m) => String(m.content))).join('\n');
+      expect(toolOut).toContain('/work');
+      expect(toolOut).toContain('備品台帳.csv');
+      expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
+    } finally {
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
+    }
+  });
+
+  test('AC-215 Microsoft Foundry の API バージョンが空なら、api-version=2024-10-21 で接続を確かめる', async () => {
+    const admin = await loginAt('yamamoto');
+    const before = mock.seen.length;
+    const r = await json<{ ok: boolean; models?: string[] }>(await admin.post('api/admin/ai-settings/foundry/test', {
+      data: { endpoint: 'https://gateway.example.com', apiVersion: '', deployments: 'claude-dep-a', model: 'claude-dep-a', apiKey: 'k-215', password: PASSWORD } }));
+    expect(r.ok).toBe(true);
+    expect(r.models).toBeUndefined(); // デプロイの一覧は取らない
+    const sent = mock.seen.slice(before);
+    expect(sent.map((s) => s.path)).toEqual(['/openai/deployments/claude-dep-a/chat/completions?api-version=2024-10-21']);
+    expect(sent[0].azureKey).toBe('k-215');
   });
 });
 

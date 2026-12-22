@@ -105,16 +105,30 @@ function AiSettings() {
 // Anthropic で選べるモデル（接続を確かめて一覧を取るまで）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void> }) {
-  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
+  const foundry = s.provider === 'foundry';
+  // B-149 Microsoft Foundry は、デプロイ名の一覧（保存したものは s.models）と API バージョンも入れる
+  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '',
+    ...(foundry ? { apiVersion: s.apiVersion ?? '', deployments: (s.models ?? []).join(',') } : {}) });
   const [status, setStatus] = useState<AiTestResult | null>(null);
   const [loaded, setLoaded] = useState<string[] | null>(null); // 保存していない情報で確かめて取った一覧（保存したものは s.models）
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState<'test' | 'save' | 'use' | null>(null); // BR-33 パスワードを入れ直してから送る
-  const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
-  const foundry = s.provider === 'foundry';
-  const models = loaded ?? s.models;
+  const deployments = [...new Set((f.deployments ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
+  // 一覧を直して、選んでいたデプロイが一覧になくなったら先頭にする（B-149）
+  const set = (k: keyof typeof f, v: string) => setF((x) => {
+    const n = { ...x, [k]: v };
+    if (k !== 'deployments') return n;
+    const list = v.split(',').map((d) => d.trim()).filter(Boolean);
+    return list.includes(n.model ?? '') ? n : { ...n, model: list[0] ?? '' };
+  });
+  const models = foundry ? deployments : loaded ?? s.models;
   const errs: Record<string, string> = foundry
-    ? { endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください', model: f.model?.trim() ? '' : 'モデル（デプロイ名）を入れてください' }
+    ? {
+        endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください',
+        apiVersion: !f.apiVersion?.trim() || /^\d{4}-\d{2}-\d{2}(-preview)?$/.test(f.apiVersion.trim()) ? '' : '2024-10-21 の形で入れてください',
+        deployments: deployments.length ? '' : 'デプロイ名を 1 つ以上入れてください',
+        model: !deployments.length || deployments.includes(f.model ?? '') ? '' : '使うデプロイを選んでください',
+      }
     : {};
   errs.apiKey = s.hasKey || f.apiKey ? '' : 'API キーを入れてください';
   const ok = Object.values(errs).every((e) => !e);
@@ -142,26 +156,32 @@ function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void>
     if (kind === 'save') { setF((x) => ({ ...x, apiKey: '' })); setTried(false); } // 保存した API キーは伏せ字に戻す
     setAsking(null);
   }
-  const field = (label: string, k: keyof typeof f, control: ReactNode) => (
+  const field = (label: string, k: keyof typeof f, control: ReactNode, required = true) => (
     <label className="block">
-      <span className="mb-1 block font-bold">{label}<Req /></span>
+      <span className="mb-1 block font-bold">{label}{required && <Req />}</span>
       {control}
       {tried && errs[k] && <span className="text-[13px] text-error">{errs[k]}</span>}
     </label>
   );
-  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => field(label, k,
-    <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.provider}-${k}`} />);
-  // B-087・B-109 一覧を取れていれば選ぶ（いま選んでいるモデルが一覧になくても残す）。Microsoft Foundry で取れていなければデプロイ名を入れる
+  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '', required = true) => field(label, k,
+    <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.provider}-${k}`} />, required);
+  // B-087・B-109 一覧を取れていれば選ぶ（いま選んでいるモデルが一覧になくても残す）。Microsoft Foundry は入れたデプロイ名の一覧から選ぶ（B-149）
   const select = (label: string) => field(label, 'model',
     <select aria-label={label} className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${s.provider}-model`}>
-      {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
+      {[...new Set([...(models ?? MODELS), ...(f.model && !foundry ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
     </select>);
   const verified = status ? status.ok : !!s.verifiedAt;
   return (
     <>
-      {foundry && input('ベース URL', 'endpoint', 'text', 'https://（リソース名）.services.ai.azure.com/anthropic')}
+      {foundry && input('エンドポイント', 'endpoint', 'text', 'https://（ゲートウェイ）')}
       {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
-      {foundry ? (models ? select('モデル（デプロイ名）') : input('モデル（デプロイ名）', 'model')) : select('モデル')}
+      {foundry ? (
+        <>
+          {input('API バージョン', 'apiVersion', 'text', '空なら 2024-10-21', false)}
+          {input('デプロイ名の一覧（コンマ区切り）', 'deployments', 'text', 'claude-opus-5,claude-sonnet-5')}
+          {select('使うデプロイ')}
+        </>
+      ) : select('モデル')}
       <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
         <span className={`whitespace-nowrap text-[13px] font-bold ${verified ? 'text-green' : (status || s.verifyError) ? 'text-error' : 'text-sub'}`} data-testid="ai-status-factory">{status ? (status.ok ? (s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : '接続できました（保存すると使えるようになります）') : status.message)
           : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
