@@ -374,6 +374,21 @@ test('AC-177 一覧にあって XML にないスモークテストは「テス�
   expect(rows.filter((r) => r.listed).map((r) => r.code)).toEqual(['AC-01', 'AC-02', 'ST-1', 'ST-2']);
 });
 
+test('AC-210 JUnit XML で飛ばした受け入れ条件のテストは「通らない」になり、通らない受け入れ条件の指摘になる', async () => {
+  const api = await login('sato');
+  // B-121 テストはアプリの作成で作るので、作る前に仕込む
+  await json(await api.post('api/test/fake', { data: { skippedInXml: ['AC-02'] } }));
+  let id: number;
+  try {
+    id = await driveTo(api, 'test');
+  } finally {
+    await json(await api.post('api/test/fake', { data: { skippedInXml: [] } }));
+  }
+  await done(api, await api.post(`api/projects/${id}/tests/run`));
+  const ac2 = (await json<TestResultView[]>(await api.get(`api/projects/${id}/test-results`))).find((r) => r.code === 'AC-02')!;
+  expect([ac2.status, ac2.why, ac2.finding?.isAcceptance, ac2.finding?.why, ac2.finding?.editable]).toEqual(['failed', 'テストが飛ばされました', true, 'テストが飛ばされました', false]); // BR-11
+});
+
 test('AC-183 アプリの作成の AI がテストケースの一覧を書かないと、「テストケースの一覧の修正」で AI に直させ、それでも読めなければ失敗する', async () => {
   const api = await login('sato');
   const fake = (noCaseLists: number) => api.post('api/test/fake', { data: { noCaseLists } });

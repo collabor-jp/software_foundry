@@ -346,7 +346,8 @@ export async function runAppTests(projectId: number): Promise<TestCaseResult[]> 
   return files.flatMap((f) => parseJunit(read(projectId, `${RESULTS}/${f}`)));
 }
 
-// JUnit XML の <testcase> を読む。<failure>・<error> があれば通らなかったものとし、メッセージの 1 行目を理由にする（ライブラリは足さない）
+// JUnit XML の <testcase> を読む。<failure>・<error> があれば通らなかったものとし、メッセージの 1 行目を理由にする。<skipped> も通らなかったものとする（B-071。ライブラリは足さない）
+const SKIPPED = 'テストが飛ばされました';
 const unescapeXml = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 const attr = (attrs: string, name: string) => new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`).exec(attrs);
 export function parseJunit(xml: string): TestCaseResult[] {
@@ -361,6 +362,7 @@ export function parseJunit(xml: string): TestCaseResult[] {
       const text = unescapeXml(msg?.[2] ?? msg?.[3] ?? (f[3] ?? '').replace(/<!\[CDATA\[|\]\]>/g, ''));
       failure = text.split('\n').map((l) => l.trim()).find(Boolean)?.slice(0, 200) ?? '通りませんでした';
     }
+    else if (/<skipped\b/.test(m[2] ?? '')) failure = SKIPPED; // B-071 飛ばしたテストは確かめていないので通らない
     out.push({ name, failure });
   }
   return out;

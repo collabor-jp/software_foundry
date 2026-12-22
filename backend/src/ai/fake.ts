@@ -3,14 +3,14 @@ import * as ws from '../workspace.js';
 import type { AiConn, AiOutput, AiProject, AiRunner, AiTask, Progress, QuestionDraft } from './types.js';
 
 // テスト用の偽の AI。決まった応答を返し、届いた問い合わせを記録する（docs/implementation.md 5.5.）
-export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; noCaseLists: number; notInXml: string[]; extraXml: string[]; connFail: boolean; appTestDelayMs: number; brokenByFix: string[]; } // brokenByFix: テストの結果の修正で、前は通っていたのに通らなくなる番号（AC-209。B-070）。connFail: 接続の確かめを失敗させる（AC-76・AC-77。B-143 で保存だけする口をなくしたため）。appTestDelayMs: 作ったアプリのテストを遅くする（AC-208。B-119）
+export interface FakeOptions { unknowns: number; specsQuestions: number; failingAfterFix: number; fail: string | null; omit: string | null; dropCategory: boolean; brokenBuilds: number; delayMs: number; reviewLeft: string[]; noCaseLists: number; notInXml: string[]; extraXml: string[]; connFail: boolean; appTestDelayMs: number; brokenByFix: string[]; skippedInXml: string[]; } // skippedInXml: 作ったアプリのテストで飛ばす番号（AC-210。B-071）。brokenByFix: テストの結果の修正で、前は通っていたのに通らなくなる番号（AC-209。B-070）。connFail: 接続の確かめを失敗させる（AC-76・AC-77。B-143 で保存だけする口をなくしたため）。appTestDelayMs: 作ったアプリのテストを遅くする（AC-208。B-119）
 // notInXml: アプリの作成で、一覧には書くが XML には出さない番号（B-121）。extraXml: XML にだけ出すテストの名前（一覧と XML の食い違い。AC-177）
 // reviewLeft: もう一度のレビュー（BR-41）で返す指摘の番号。前の回の指摘と番号の 0 の付け方が違っても、内容は前の回のものを使う（AC-169・AC-170）
 // dropCategory: 本物の AI のように category のない質問を返す（AI の結果の確かめのテスト）
 // brokenBuilds: 次の N 回の build で、起動しないアプリを作る（AC-82）
 // noCaseLists: 次の N 回の build で、テストケースの一覧を書かない（AC-183。B-121）
 // omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
-export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], noCaseLists: 0, notInXml: [], extraXml: [], connFail: false, appTestDelayMs: 0, brokenByFix: [] };
+export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], noCaseLists: 0, notInXml: [], extraXml: [], connFail: false, appTestDelayMs: 0, brokenByFix: [], skippedInXml: [] };
 export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
@@ -82,7 +82,7 @@ function writeApp(p: AiProject, note: string, broken: boolean): void {
 // BR-37 作ったアプリの npm test が、JUnit XML を app/test-results/ に書く。failing の番号のケースは通らない。cases にない受け入れ条件はテストがない
 function writeTests(p: AiProject, cases: string[], failing: string[]): void {
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const body = cases.map((c) => `<testcase name="${esc(c)}">${failing.some((f) => c.startsWith(f)) ? `<failure message="${esc(`${c.split(' ')[0]} が通りませんでした`)}">expected true</failure>` : ''}</testcase>`).join('');
+  const body = cases.map((c) => `<testcase name="${esc(c)}">${failing.some((f) => c.startsWith(f)) ? `<failure message="${esc(`${c.split(' ')[0]} が通りませんでした`)}">expected true</failure>` : fakeOptions.skippedInXml.includes(c.split(' ')[0]) ? '<skipped/>' : ''}</testcase>`).join('');
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites><testsuite name="app" tests="${cases.length}">${body}</testsuite></testsuites>\n`;
   const sleep = fakeOptions.appTestDelayMs ? `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${fakeOptions.appTestDelayMs});\n` : '';
   ws.write(p.id, 'app/test.js', `${sleep}const fs = require('node:fs');\nfs.mkdirSync('test-results', { recursive: true });\nfs.writeFileSync('test-results/junit.xml', ${JSON.stringify(xml)});\nprocess.exit(${failing.length ? 1 : 0});\n`);
