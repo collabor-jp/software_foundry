@@ -691,7 +691,7 @@ test.describe('3. プロトタイピング', () => {
     await expect(page.getByTestId('history').locator('tbody tr').first()).toContainText('プロトタイプの版 1');
   });
 
-  test('AC-189 プロトタイプのファイルがまだないときに「プロトタイプを開く ↗」を押すと、処理中のモーダルで待ち、できると閉じて別のタブに出る', async ({ page, context }) => {
+  test('AC-189 プロトタイプのファイルがないときに「プロトタイプを開く ↗」を押すと、待たずに理由が出てタブは開かず、ファイルがあれば別のタブに出る', async ({ page, context }) => {
     const { api, id } = await openAt(page, 3);
     await makePrototype(api, id);
     const file = path.join(TEST_DIR, 'workspaces', `p${id}`, 'docs/プロトタイプ_画面イメージ/index.html');
@@ -699,12 +699,14 @@ test.describe('3. プロトタイピング', () => {
     fs.rmSync(file);
     try {
       await page.reload();
-      const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
-      const waiting = page.getByRole('dialog', { name: 'プロトタイプを開く' });
-      await expect(waiting).toContainText('プロトタイプを準備しています');
-      await expect(waiting).toContainText(/経過 0 分 \d+ 秒/);
+      const pages = context.pages().length;
+      await page.getByRole('button', { name: 'プロトタイプを開く ↗' }).click();
+      const dialog = page.getByRole('dialog', { name: 'プロトタイプを開く' });
+      await expect(dialog).toContainText('プロトタイプを開けませんでした。（プロトタイプの画面のファイル（docs/プロトタイプ_画面イメージ/index.html）がありません。', { timeout: 3_000 }); // 待たない（B-159）
+      expect(context.pages().length).toBe(pages); // 空のタブを開かない
+      await dialog.getByRole('button', { name: '閉じる' }).click();
       fs.writeFileSync(file, html);
-      await expect(waiting).toHaveCount(0, { timeout: 10_000 });
+      const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
       await expect.poll(() => tab.url()).toContain(`/preview/${id}/prototype/`);
       await expect(tab.locator('h1')).toHaveText('備品管理アプリ');
       await expect.poll(async () => (await project(api, id)).previewOpened).toBe(true); // 開けたときに記録する（FR-47）

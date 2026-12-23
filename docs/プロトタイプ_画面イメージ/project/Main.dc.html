@@ -1769,8 +1769,8 @@ class Component extends DCLogic {
       answerNext: () => { if (qAnswerText) answer(qAnswerText); },
       designSystems: DS.map((d, i) => ({name:d.name, by:d.by, url:d.url, on: P.ds === i ? 'true' : 'false', bg: P.ds === i ? '#E7F5E9' : '#FFFFFF', border: P.ds === i ? '#298737' : '#D8D9DA',
         pick: () => this.upd(p => { p.ds = i; return p; })})),
-      // B-132 開けるようになるまで、処理中のモーダルで待つ（画面イメージでは、少し待ってから開いたことにする）
-      openProto: () => this.run('プロトタイプを開く', ['プロトタイプを準備しています'], () => this.say('プロトタイプを別のタブで開きました（画面イメージでは開きません）'), false),
+      // B-159 押したらすぐ確かめ、開ければ新しいタブで開く（待たない。開けなければ理由をダイアログに出す。画面イメージでは開けたことにする）
+      openProto: () => this.say('プロトタイプを別のタブで開きました（画面イメージでは開きません）'),
       setFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.fixDraft = v; return p; }); },
       fixEmpty: !P.fixDraft.trim(),
       sendFix: () => { if (LAYOUT_RE.test(P.fixDraft)) this.setState({pickLayout:true, allLayouts:false}); else applyFix(null); },

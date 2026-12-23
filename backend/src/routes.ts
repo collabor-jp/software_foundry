@@ -129,6 +129,7 @@ api.put('/projects/:id/design-system', h((u, req) => store.chooseDesignSystem(u,
 api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req))));
 api.post('/projects/:id/prototype/next', h((u, req) => store.toPrototypeFix(u, id(req))));
 api.post('/projects/:id/prototype/fixes', h((u, req) => store.fixPrototype(u, id(req), req.body?.text, req.body?.layout)));
+api.get('/projects/:id/prototype/check', h((u, req) => store.checkPrototype(u, id(req)))); // FR-43（B-159）
 api.post('/projects/:id/prototype/opened', h((u, req) => store.openPrototype(u, id(req))));
 api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesignSystem(u, id(req), req.body?.designSystem)));
 

@@ -901,6 +901,71 @@ test('AC-220 リポジトリの宛先と .git/config にトークンが入らな
   }
 });
 
+test('AC-222 AI が作るはずのファイルを作らずに終わると、企画書の作成・プロトタイプの作成と修正は失敗し、段階・版・履歴は変わらない', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`api/projects/${id}/interview/start`));
+  for (;;) {
+    const iv = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
+    const q = iv.questions.find((x) => x.answer === null);
+    if (!q) break;
+    await json(await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } }));
+  }
+  await json(await api.post(`api/projects/${id}/interview/finish`));
+  const count = async () => (await json<HistoryView[]>(await api.get(`api/projects/${id}/history`))).length;
+  const h0 = await count();
+  const fails = async (kind: string, res: ReturnType<typeof api.post>, file: string) => {
+    await omit(api, kind); // 偽の AI が何も書かずに成功で終わる（B-158 の本物の AI と同じ）
+    try {
+      const j = await waitJob(api, await res);
+      expect(j.status).toBe('failed');
+      expect(j.error).toContain(`AI が ${file}`);
+      expect(j.error).toContain('を作りませんでした');
+    } finally {
+      await omit(api, null);
+    }
+  };
+  await fails('planningDocs', api.post(`api/projects/${id}/interview/planning-docs`), 'docs/プロトタイプ_企画書（備品管理アプリ）.md・docs/プロトタイプ_インタビュー記録.md');
+  expect(await count()).toBe(h0);
+  await done(api, await api.post(`api/projects/${id}/interview/planning-docs`));
+  await json(await api.post(`api/projects/${id}/advance`));
+  await json(await api.post(`api/projects/${id}/intro`));
+  await json(await api.put(`api/projects/${id}/design-system`, { data: { designSystem: 'spindle' } }));
+  const h1 = await count();
+  await fails('prototype', api.post(`api/projects/${id}/prototype`), 'docs/プロトタイプ_画面イメージ/index.html');
+  expect((await project(api, id)).protoVersion).toBe(0);
+  expect(await count()).toBe(h1);
+  await done(api, await api.post(`api/projects/${id}/prototype`));
+  await json(await api.post(`api/projects/${id}/prototype/next`));
+  await json(await api.post(`api/projects/${id}/prototype/next`));
+  // 直すときは、画面のファイルを変えずに終わると失敗にする
+  await fails('prototype', api.post(`api/projects/${id}/prototype/fixes`, { data: { text: '返却予定日を過ぎた行を赤くする' } }), 'docs/プロトタイプ_画面イメージ/index.html');
+  expect((await project(api, id)).protoVersion).toBe(1);
+});
+
+test('AC-189 プロトタイプのファイルがないと、開けるかの確かめが理由を返し、コンソールにエラーの行が残る。あれば開ける', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 3);
+  await makePrototype(api, id);
+  expect(await json(await api.get(`api/projects/${id}/prototype/check`))).toEqual({ ok: true });
+  expect(await json(await admin.get(`api/projects/${id}/prototype/check`))).toEqual({ ok: true }); // 管理者は読むだけで開ける（BR-02）
+  expect((await (await login('tanaka')).get(`api/projects/${id}/prototype/check`)).status()).toBe(404); // ほかの人には見せない
+  const file = path.join(TEST_DIR, 'workspaces', `p${id}`, 'docs/プロトタイプ_画面イメージ/index.html');
+  const html = fs.readFileSync(file, 'utf8');
+  fs.rmSync(file);
+  try {
+    const r = await json<{ ok: boolean; reason: string }>(await api.get(`api/projects/${id}/prototype/check`));
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('プロトタイプの画面のファイル（docs/プロトタイプ_画面イメージ/index.html）がありません');
+    const lines = JSON.stringify(await json(await admin.get('api/admin/console')));
+    expect(lines).toContain(`プロトタイプを開けません project=${id}`);
+  } finally {
+    fs.writeFileSync(file, html);
+  }
+});
+
 test('AC-22 ログインしないと 401。正しい ID とパスワードで一覧。誤りなら文言', async () => {
   const anon = await request.newContext({ baseURL: BASE });
   expect((await anon.get('api/projects')).status()).toBe(401);

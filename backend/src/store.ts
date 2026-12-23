@@ -682,7 +682,10 @@ export function makePlanningDocs(user: User, id: number): number {
   return startJob({ projectId: id, kind: 'planningDocs', scale: scaleOf(p, 'planningDocs'), title: '企画書の作成',
     lines: [counted('インタビューの答えの読み取り'), ...planningFiles(p)],
     run: async (progress) => {
+      const files = [`docs/プロトタイプ_企画書（${p.appName}）.md`, 'docs/プロトタイプ_インタビュー記録.md'];
+      const before = snapshot(id, files);
       await runAi(aiProject(p), { kind: 'planningDocs', answers: qs.map((q) => ({ q: q.text, a: q.answer ?? '' })) }, progress, 'インタビューの答えの読み取り');
+      mustHaveWritten(id, files, before); // B-159
       ws.write(id, PLANNING_MARK, JSON.stringify({ at: nowIso() }));
       record(id, `企画インタビューに答えました（${qs.length} 問）。企画書の初期版とインタビュー記録を作りました`);
       return {};
@@ -690,6 +693,13 @@ export function makePlanningDocs(user: User, id: number): number {
 }
 
 // ===== 3. プロトタイピング（FR-41〜FR-47） =====
+const PROTO_FILE = 'docs/プロトタイプ_画面イメージ/index.html';
+// B-159 AI が作るはずのファイルを作らずに（直すときは変えずに）終わったら、処理を失敗にする（書けないまま成功で終わっていたため。B-158）
+const snapshot = (id: number, files: string[]) => files.map((f) => (ws.exists(id, f) ? ws.read(id, f) : null));
+function mustHaveWritten(id: number, files: string[], before: (string | null)[]): void {
+  const missing = files.filter((f, i) => !ws.exists(id, f) || ws.read(id, f) === before[i]);
+  if (missing.length) throw new Error(`AI が ${missing.join('・')} を作りませんでした`);
+}
 // B-053 企画書とインタビュー記録のファイルの行（企画書の作成・プロトタイプの作成で AI が書く）
 function planningFiles(p: Project): JobLine[] {
   return [fileLine(`docs/プロトタイプ_企画書（${p.appName}）.md`, '企画書'), fileLine('docs/プロトタイプ_インタビュー記録.md', 'インタビュー記録')];
@@ -700,7 +710,9 @@ function protoJob(p: Project, ds: DesignSystem, text: string, fix?: string, layo
   return startJob({ projectId: p.id, kind: 'prototype', scale: scaleOf(p, 'prototype'), title: p.protoVersion ? 'プロトタイプの修正' : 'プロトタイプの作成',
     lines: [counted(read), fileLine('docs/プロトタイプ_画面イメージ/index.html', '画面イメージ'), ...planningFiles(p)],
     run: async (progress) => {
+      const before = snapshot(p.id, [PROTO_FILE]);
       await runAi(aiProject(p), { kind: 'prototype', designSystem: ds, version, fix, layout }, progress, read);
+      mustHaveWritten(p.id, [PROTO_FILE], before); // B-159
       patch(p, { protoVersion: version, designSystem: ds, previewOpened: false }); // FR-47 新しい版は、まだ開いていない。段階は変えない（B-131）
       record(p.id, `プロトタイプの版 ${version}（${text}）`);
       return {};
@@ -762,6 +774,15 @@ export function markIntro(user: User, id: number): ProjectView {
   return getProjectView(user, id);
 }
 
+// FR-43 プロトタイプを開けるか。開けなければ理由を返し、コンソールにエラーを残す（待たない。B-159）
+export function checkPrototype(user: User, id: number): { ok: boolean; reason?: string } {
+  const p = getProject(user, id, false);
+  const reason = !p.protoVersion ? 'まだプロトタイプを作っていません'
+    : !ws.exists(id, PROTO_FILE) ? `プロトタイプの画面のファイル（${PROTO_FILE}）がありません。「プロトタイプの修正」で作り直すか、履歴から戻してください` : '';
+  if (!reason) return { ok: true };
+  log(`プロトタイプを開けません project=${id} 理由=${reason}`, 'error');
+  return { ok: false, reason };
+}
 export function openPrototype(user: User, id: number): ProjectView {
   const p = own(user, id);
   at(p, 3);

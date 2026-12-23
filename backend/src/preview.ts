@@ -12,6 +12,14 @@ import * as ws from './workspace.js';
 
 // ===== プロトタイプ（/factory/preview/:id/prototype/）。作った人と管理者だけが開ける =====
 export function servePreview(req: Request, res: Response): void {
+  try {
+    sendPrototype(req, res);
+  } catch (e) {
+    logError(`プロトタイプを出せませんでした project=${req.params.id}`, e); // B-159 スタックトレースをコンソールに残す
+    if (!res.headersSent) res.status(500).send('プロトタイプを出せませんでした');
+  }
+}
+function sendPrototype(req: Request, res: Response): void {
   const user = currentUser(req) as User | undefined;
   const id = Number(req.params.id);
   const p = data.findOne<Project>('projects', { id });
