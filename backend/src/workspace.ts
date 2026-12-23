@@ -343,8 +343,32 @@ export function writeSection(projectId: number, file: string, heading: string, b
 }
 
 // AI が動かすコマンドは、作業場所だけを入れた隔離のコンテナの中で動かす（docs/security.md 7.4.）
+// B-158 Linux の Docker は -v で入れたフォルダの持ち主をそのまま見せるので、root のファクトリーが作ったファイルに worker（10001）が書けない。
+// コンテナを動かす前に、中身を worker の持ち物にする。.git/ は root のまま（AI が置いたフックをファクトリーの git が root で動かさないように。BR-29）。
+// いちばん上のフォルダは root のまま、グループを worker にして書けるようにし、sticky で .git/ の名前を変えさせない。root でないとき（開発のパソコン）は何もしない
+export const SANDBOX_UID = 10001;
+export function shareWithSandbox(target: string): void {
+  if (process.getuid?.() !== 0 || !fs.existsSync(target)) return;
+  const walk = (p: string): void => {
+    for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+      const child = path.join(p, e.name);
+      fs.lchownSync(child, SANDBOX_UID, SANDBOX_UID);
+      if (e.isDirectory()) walk(child);
+    }
+  };
+  for (const e of fs.readdirSync(target, { withFileTypes: true })) {
+    if (e.name === '.git') continue;
+    const child = path.join(target, e.name);
+    fs.lchownSync(child, SANDBOX_UID, SANDBOX_UID);
+    if (e.isDirectory()) walk(child);
+  }
+  fs.chownSync(target, 0, SANDBOX_UID);
+  fs.chmodSync(target, 0o1775);
+}
+
 export function runInSandbox(projectId: number, command: string[]): string {
   ensureIgnore(projectId);
+  shareWithSandbox(dir(projectId));
   return run('docker', ['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', SANDBOX_IMAGE, ...command], {
     encoding: 'utf8', timeout: 15 * 60_000, stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -355,6 +379,7 @@ export function runInSandbox(projectId: number, command: string[]): string {
 const aiName = (projectId: number) => `${CONTAINER_PREFIX}-ai-p${projectId}`;
 export function spawnAiInSandbox(projectId: number, args: string[], env: Record<string, string>): ChildProcessWithoutNullStreams {
   ensureIgnore(projectId);
+  shareWithSandbox(dir(projectId));
   stopAiInSandbox(projectId);
   const names = Object.keys(env);
   const dockerArgs = ['run', '-i', '--rm', '--init', '--name', aiName(projectId), '--memory', '2g', '--cpus', '1', '--network', 'factory-sandbox',

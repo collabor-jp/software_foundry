@@ -146,7 +146,8 @@ test.describe('Messages API のモック', () => {
   const dbPath = path.join(DIR, 'app.db');
 
   test.beforeAll(async () => {
-    mock = await startMock(`pwd; ls -R /work/data; env; ls ${dbPath} 2>&1; ls /work/.. 2>&1`);
+    // B-158 作業場所に書けるか・.git/ に書けないか・git が読めるかも調べる（AC-221）
+    mock = await startMock(`pwd; ls -R /work/data; env; ls ${dbPath} 2>&1; ls /work/.. 2>&1; mkdir -p /work/docs/w221 && echo x > /work/docs/w221/a.txt && echo W221_WROTE; touch /work/.git/g221 2>/dev/null && echo G221_WROTE; git -C /work log --oneline -1 >/dev/null 2>&1 && echo GIT221_READ`);
     backend = await startBackend({ AI_UPSTREAM_URL: mock.url });
   });
   test.afterAll(() => { backend?.kill(); mock?.close(); });
@@ -174,6 +175,18 @@ test.describe('Messages API のモック', () => {
     for (const s of viaRelay) expect(s.apiKey).toBe(KEY);
     // 結果の JSON がファクトリーに届いた
     expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
+  });
+
+  test('AC-221 ファクトリーを root で動かす Linux の Docker でも、AI が作業場所に書け、.git/ には書けず、git は読める', async () => {
+    // Docker Desktop はファイルの持ち主を見ないので、AWS の環境と同じ Linux の Docker で root のときだけ確かめられる（docs/implementation.md「テストの方針」）
+    test.skip(!(process.platform === 'linux' && process.getuid?.() === 0), 'Linux の Docker でファクトリーを root で動かすときだけ');
+    const out = toolResults(mock.seen); // AC-131 の「内容をチェックする」で AI が流した Bash の結果
+    expect(out).toContain('W221_WROTE');
+    expect(out).not.toContain('G221_WROTE');
+    expect(out).toContain('GIT221_READ');
+    const ws = fs.readdirSync(path.join(DIR, 'workspaces')).map((d) => path.join(DIR, 'workspaces', d)).find((d) => fs.existsSync(path.join(d, 'docs/w221/a.txt')));
+    expect(ws).toBeTruthy();
+    expect(fs.existsSync(path.join(ws as string, '.git/g221'))).toBe(false);
   });
 
   test('AC-135 AI は作業場所の CLAUDE.md とスターターキットのスキルを読む', async () => {

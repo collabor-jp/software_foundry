@@ -13,6 +13,8 @@ RUN V=$(node -p "require('/tmp/backend-lock.json').packages['node_modules/@anthr
  && npm install -g --no-audit --no-fund @anthropic-ai/claude-agent-sdk-linux-$A@$V \
  && ln -s $(npm root -g)/@anthropic-ai/claude-agent-sdk-linux-$A/claude /usr/local/bin/claude \
  && rm /tmp/backend-lock.json && claude --version
-RUN useradd -m worker && mkdir -p /work && chown worker /work
+# B-158 番号を固定する。ファクトリーは、コンテナを動かす前に作業場所をこの番号の持ち物にする（backend/src/workspace.ts の SANDBOX_UID）
+# 作業場所のいちばん上は root の持ち物なので、worker の git が読めるようにする（書くのはファクトリーだけ）
+RUN useradd -m -u 10001 worker && mkdir -p /work && chown worker /work && git config --system --add safe.directory /work
 USER worker
 WORKDIR /work

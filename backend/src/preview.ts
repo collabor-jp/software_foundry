@@ -50,6 +50,7 @@ const runner = {
   async start(projectId: number): Promise<number> {
     if (!ws.exists(projectId, 'app/package.json')) throw failed('作ったアプリに app/package.json がありません', 'app/package.json がありません');
     ws.ensureIgnore(projectId);
+    ws.shareWithSandbox(path.join(ws.dir(projectId), 'app')); // B-158
     const name = nameOf(projectId);
     try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
     // 作業場所の app/ だけを入れる。メモリ 512MB・CPU 1 つまで。ホストの 127.0.0.1 の空いた番号にだけ公開する（docs/security.md 7.4.）
