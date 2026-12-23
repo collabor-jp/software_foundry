@@ -77,6 +77,7 @@ flowchart LR
   - 中継: バックエンドは、`/api` とは別のポート（`AI_RELAY_PORT`。3002）で中継を待ち受ける。待ち受けるアドレスは、Linux の Docker（AWS の環境）では隔離のネットワーク `factory-sandbox` の出入り口（ゲートウェイ）のアドレス、Docker Desktop（開発のパソコン）では `127.0.0.1`（コンテナからは `host.docker.internal`）。AI の処理を始めるときに使い捨てのトークンを作り、コンテナには `ANTHROPIC_BASE_URL`（中継の URL）と `ANTHROPIC_API_KEY`（トークン）と `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` だけを渡す。中継は、動いている処理のトークンが `x-api-key` に付いた `/v1/messages`（`/v1/messages/` の下を含む）だけを、ファクトリーの設定の API キーを付けて、Anthropic（`https://api.anthropic.com`）に送って応答（ストリーミングを含む）をそのまま返すか、Microsoft Foundry（「エンドポイント」）に形を変えて送る（上の「Microsoft Foundry の形の変換」。B-149）。トークンが違うか処理が終わっていれば 401、ほかのパスは 404（AC-132）。処理が終わったら（成功でも失敗でも）トークンを消し、コンテナを止める。中継のポートで待ち受けられなければ（番号をほかのプロセスが使っているなど）、理由をログに出してバックエンドを終える（`/api` のポートが使われているときと同じ。AC-149・B-074）
   - テストのモック（AC-131）: 環境変数 `AI_UPSTREAM_URL` があれば、中継はそこへ送る（Messages API のモック。Microsoft Foundry は同じ URL の下の chat.completions のモック。B-149）。`INFRA_MODE=aws` では起動しない（BR-29）
   - プロキシ（B-152。`ai/proxy.ts`）: 設定のタブ「プロキシ」で保存したプロキシがあり、その接続（Microsoft Foundry・Anthropic）にチェックが付いていれば、「接続を確かめる」・Models API・中継の AI サービスへの問い合わせを、プロキシへの HTTP の CONNECT で開いた通り道の上で送る（宛先が `https://` なら、その上で TLS をつなぐので、プロキシは中身を読めない）。認証を使うとき（ユーザー ID があるとき。B-155）は、CONNECT に見出し `Proxy-Authorization`（Basic）を付ける。CONNECT が 200 でなければ「プロキシが（状態コード）を返しました」で失敗にする。Node.js の `fetch` はライブラリ（undici）を足さないとプロキシを使えないので、`node:http` と `node:tls` で送り、答えは `fetch` と同じ `Response` の形で返す（呼ぶ側を変えない）。パスワードは保存した日時が変わったときだけ Secrets Manager から読み直す。チェックしていない接続と、GitHub・AWS（B-153）は直接つなぐ
+  - GitHub（B-157。`workspace.ts`）: 設定のタブ「GitHub」で使うにしたときだけ、リポジトリを作り、push し、削除のときに名前を変える。使わないときは、作業場所の git にコミットするだけにする（履歴・ファイル・履歴から戻すは作業場所の git で動く）。使うに切り替えた後は、リポジトリのないプロジェクトに、次に履歴を残すときにリポジトリを作って、すべての履歴を push する（同じプロジェクトで 2 つ作らないように、作っている間は待たせる）。トークンは push の宛先にも `.git/config` にも書かず、push のときだけ、git の環境変数（`GIT_CONFIG_COUNT`・`GIT_CONFIG_KEY_0=http.extraHeader`・`GIT_CONFIG_VALUE_0`）で見出し `Authorization` として渡す（引数に出さないので、ログにも出ない。隔離のコンテナに入る作業場所にトークンが残らない。BR-29・B-147）。トークンは保存した日時が変わったときだけ Secrets Manager から読み直す。`INFRA_MODE=local` では、GitHub の代わりに `data/remotes/` の bare のリポジトリを同じ規則で使う
   - 後片付け: バックエンドを起動したときに、残っている `factory-ai-` のコンテナをすべて止める
 - 作ったアプリのテスト（AI の処理の後にファクトリーが流すもの）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `{CONTAINER_PREFIX}-preview-p{id}` で起動する（動いていればそのまま）
@@ -225,7 +226,7 @@ sequenceDiagram
 - データベースを開くときに、外部キーの制約を有効にする（`PRAGMA foreign_keys = ON`）。同時に読むため `journal_mode = WAL` にする
 - AI の処理は時間がかかるので、リクエストの中では待たず、`jobs` に登録して 202 を返す。処理は `jobs.ts` が 1 プロジェクトにつき 1 つずつ動かし（BR-19）、済んだらデータベースを 1 つのトランザクションで更新する
 - 自動モード（FR-114・BR-36。B-058）は `auto.ts` が進める。`jobs.ts` は処理が終わる（成功・失敗）たびに `auto.ts` に知らせ、`auto.ts` はプロジェクトの状態（ステップ・段階・質問・指摘・リリース）から次の操作を決めて、作った人として、手で操作したときと同じ `store.ts` の関数を呼ぶ（業務ルールの判定を同じにするため）。すぐ終わる操作（次のステップへ進む・段階を進める）は続けて行い、AI の処理を始めたら、その終わりの知らせを待つ。次の処理は、前の処理の終わりと同じ流れの中で始めるので、そのあいだにほかの AI の処理が入らない（BR-19）。質問の答えを待つときは `waiting` にして待ち、最後の質問に答えたら `running` に戻す。バックエンドを起動したときは、`running`・`stopping` のプロジェクトを `stopped` にする（動いていた処理を失敗にするのと同じ）
-- プロジェクトのファイルを変える処理は、最後にコミットして GitHub に push し、そのコミットを履歴の行に結び付ける。push に失敗したときは、作業場所のコミットは残し、次の操作のときに push し直す
+- プロジェクトのファイルを変える処理は、最後にコミットして GitHub に push し（設定で GitHub を使うとき。B-157）、そのコミットを履歴の行に結び付ける。push に失敗したときは、作業場所のコミットは残し、次の操作のときに push し直す
 
 ## 3.4. API 設計
 
@@ -338,6 +339,9 @@ sequenceDiagram
 | 85 | `POST /api/admin/ai-settings/:provider/activate` | 使うプロバイダーを切り替える（接続できたと記録されていなければ 422。次に始める AI の処理から使う。BR-26・FR-121。B-109） | `ReauthInput`（BR-33） | 200 `AiSettingView[]` | 403・404・422（パスワード・未確認） |
 | 98 | `GET /api/admin/proxy` | プロキシの設定（保存していなければ `null`。パスワードは入力済みかどうかだけ。B-152） | — | 200 `ProxySettingView \| null` | 403 |
 | 99 | `PUT /api/admin/proxy` | プロキシの設定を保存（ホストが空なら、設定とパスワードを消す。`useAuth` が偽なら、ユーザー ID とパスワードを消す。B-155。保存の前か後にチェックしていた接続のプロバイダーを「未確認」に戻す。BR-26・FR-126。B-152） | `ProxySettingInput`（`password` を含む。BR-33） | 200 `ProxySettingView \| null` | 400・403・422（パスワード） |
+| 100 | `GET /api/admin/github` | GitHub の設定（まだ保存していなければ、使う・`.env` の Organization。トークンは入力済みかどうかだけ。B-157） | — | 200 `GithubSettingView` | 403 |
+| 101 | `PUT /api/admin/github` | GitHub の設定を保存（使わないにしても Organization とトークンは残す。FR-127） | `GithubSettingInput`（`password` を含む。BR-33） | 200 `GithubSettingView` | 400・403・422（パスワード） |
+| 102 | `POST /api/admin/github/test` | 入れた（空なら保存した）トークンで Organization を読めるかを確かめる。保存はしない（`INFRA_MODE=local` では、いつも接続できたとする） | `GithubSettingInput`（`password` を含む。BR-33） | 200 `{ ok: boolean; message: string }` | 400・403・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |

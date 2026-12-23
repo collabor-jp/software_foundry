@@ -46,6 +46,7 @@ erDiagram
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
 | AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | プロバイダーごとに 1（最大 2。B-109） |
 | プロキシの設定 | `proxy_settings` | `ProxySetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-152） |
+| GitHub の設定 | `github_settings` | `GithubSetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-157） |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
 - 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容のサマリと ✓ の状態だけを持ち、全文はリポジトリのファイルから読む
@@ -343,6 +344,22 @@ B-152。ファクトリーのサーバーから AI サービスへの接続に�
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users。パスワードを読み直すかの目印にも使う | 2・2026-12-23T09:00:00+09:00 |
 
 B-155 より前の `proxy_settings`（`url` に `http://（ホスト）:（ポート）` で持っていた）は、バックエンドを起動したときに、`host` と `port` に分けて作り直す。
+
+### GitHub の設定（github_settings）
+
+B-157。プロジェクトのファイルと履歴を置く GitHub の Organization と、使うかどうか。1 行だけ持つ。行がないときは、使う・Organization は `.env` の `GITHUB_ORG`・トークンは `factory/github` として動く（B-157 より前と同じ）。
+
+| 列名 | キー | 型 | 必須 | 制約 | 例 |
+|---|---|---|---|---|---|
+| ID | `id` | 整数 | 必須 | 主キー。いつも 1 | 1 |
+| 使う | `enabled` | 真偽 | 必須 | 偽なら、GitHub にリポジトリを作らず、push もリポジトリの名前の変更もしない | true |
+| Organization | `org` | 文字列 | 任意 | 使うとき必須。英数字と `-`（先頭は英数字）。39 文字まで。使わないときも残す | example-corp |
+| トークンの置き場 | `secretRef` | 文字列 | 任意 | 使うとき必須。Secrets Manager の名前（`factory/github`）。トークンの値はデータベースに持たない | factory/github |
+| 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users。トークンを読み直すかの目印にも使う | 2・2026-12-23T09:00:00+09:00 |
+
+GitHub を使わないあいだに作ったプロジェクトは、`projects.repoUrl` を持たない。使うに切り替えた後、次に履歴を残すときにリポジトリを作り、`repoUrl` を入れて、それまでの履歴をすべて push する。
+
+プロジェクトの作業場所の宛先（`git remote` の `origin`）には、トークンを書かない（`https://github.com/（Organization）/（フォルダ名）.git`）。B-157 より前に `https://x-access-token:（トークン）@github.com/…` を書いた作業場所は、バックエンドを起動したときに、トークンのない宛先に書き直す（B-147）。
 
 ### テーブルの作成
 

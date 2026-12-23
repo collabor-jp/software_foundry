@@ -20,7 +20,7 @@
 | ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。社内のほかのアプリと共有の ALB・ホスト名・HTTPS のリスナーに、ルール（パス `/factory` と `/factory/*`）を 1 つだけ IT 部門に申請し、EC2 の 80 番（リバースプロキシ）に送る。ヘルスチェックは `/factory/__proxy/health`（リバースプロキシが自分で 200 を返す。ファクトリーを更新しているあいだも unhealthy にしない。B-059）。ALB のセキュリティグループの送信のルールがアプリごとに絞られている環境では、EC2 の 80 番への送信のルールも申請する（B-056） |
 | S3 のバケット | データベースのバックアップ（`backup/`） |
 | Amazon Data Lifecycle Manager | EC2 のボリュームのスナップショットを毎日取り、7 日分残す（公開中のアプリのデータを守る。B-039） |
-| Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32） |
+| Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32）。B-157 から、Organization とトークンは、ファクトリーの設定のタブ「GitHub」でも入れられる（入れると `factory/github` を書き換える）。GitHub に届かない環境では、そのタブで「GitHub のリポジトリを使う」を外す |
 | GitHub の Organization | プロジェクトごとのリポジトリ（検証用の環境では、検証用の Organization） |
 | CloudWatch Logs | バックエンドのログ（ロググループ `factory`）と、公開中のアプリのログ（ロググループ `factory-apps`。ストリームはアプリごとに `factory-app-p{プロジェクト ID}`。B-060）。どちらも 30 日残す |
 
@@ -117,7 +117,7 @@ AI の作業のコンテナは、このネットワークの出入り口（ゲ�
 | `PROXY_IMAGE` | リバースプロキシのイメージ（`（ECR）/factory-proxy@sha256:…`。B-056） |
 | `FACTORY_DATA` | `/opt/factory/data`（データベース・作業場所・バックアップ。ホストとコンテナで同じパスにする） |
 | `AWS_REGION` | `ap-northeast-1` など（ログを CloudWatch Logs のロググループ `factory` に送るのにも使う） |
-| `GITHUB_ORG` | GitHub の Organization の名前 |
+| `GITHUB_ORG` | GitHub の Organization の名前（任意。B-157。設定のタブ「GitHub」をまだ保存していないときに使う。保存した後は、タブの値を使う） |
 | `RELEASE_BUCKET` | データベースのバックアップを置く S3 のバケットの名前（名前は配布版を置いていたときのまま。B-039） |
 | `APP_BASE_IMAGE` | 公開中のアプリのベースのイメージ（`（ECR）/factory-app-base@sha256:…`。B-039） |
 | `APP_REPOSITORY` | 公開中のアプリのイメージを置く ECR のリポジトリ（`（ECR）/factory-apps`。タグはファクトリーが付ける。B-039） |
@@ -372,7 +372,7 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - GitHub への接続を作れない（A の「7.2.A」の 1. が `explicit deny in a service control policy` になる）: B にする
 - `infra/deploy.ps1` が「実行スクリプトが無効」で動かない（B）: `powershell -ExecutionPolicy Bypass -File infra\deploy.ps1` で流す
 - `infra/deploy.ps1` が `aws codebuild batch-get-projects が失敗しました（253）` で止まり、その上に `Unable to locate credentials` が出る（B）: AWS にログインしていない。「7.3.B」の 2. からやり直す（コミットと push は済んでいれば、やり直すのは 2. と 3. だけ）
-- `.env` のイメージの 4 行以外（`GITHUB_ORG`・`RELEASE_BUCKET` など）は、IT 部門が「5. 環境変数」のとおり先に書いておく
+- `.env` のイメージの 4 行以外（`RELEASE_BUCKET`・`APP_REPOSITORY` など。`GITHUB_ORG` は任意。B-157）は、IT 部門が「5. 環境変数」のとおり先に書いておく
 
 2 回目からは、A は「7.3.A」のとおり `git fetch upstream`・`git merge upstream/main`・`git push origin main` だけで出る。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push して。push の前に取り込む変更の一覧を見せて確認を求めて」でよい。B は「7.3.B」のとおり、push の後に AWS にログインしてから `infra/deploy.ps1` を流す。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push し、AWS にログインして infra/deploy.ps1 でデプロイして。push の前とデプロイの前に確認を求めて」でよい。
 

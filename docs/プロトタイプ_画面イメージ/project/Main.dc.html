@@ -1024,6 +1024,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </section>
 </sc-if>
+<!-- B-157 設定「GitHub」（SC-23）。使わないときは GitHub への処理をしない -->
+<sc-if value="{{adminGithub}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0 0 16px;color:#464D53">プロジェクトのファイルと履歴を置く GitHub のリポジトリの接続を入れます。使わないときは、ファイルと履歴はファクトリーのサーバーにだけ残り、GitHub からは引き継げません。</p>
+<section style="max-width:720px;box-sizing:border-box;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
+<h2 style="margin:0;font-size:16px">GitHub</h2>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold"><input type="checkbox" defaultChecked="true">GitHub のリポジトリを使う</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">Organization <input defaultValue="example-corp" placeholder="example-corp" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">トークン <input type="password" defaultValue="" placeholder="●●●●●●●●（保存済み）" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:16px">
+<span role="status" style="font-size:12px;font-weight:bold;color:{{githubStatusFg}};flex-grow:1">{{githubStatus}}</span>
+<button onClick="{{testGithub}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>
+<button onClick="{{saveGithub}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button>
+</div>
+</section>
+</sc-if>
 </sc-if>
 
 </main>
@@ -1996,11 +2011,14 @@ class Component extends DCLogic {
       // B-031 経過時間と、AI が読み書きしているファイル（いまの行の下）
       taskElapsed: tk ? (s => '経過 ' + Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒')(Math.floor((Date.now() - tk.started) / 1000)) : '',
       adminTabs: [['usage','利用状況'],['console','コンソール']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
-      settingsTabs: [['ai','接続設定（AIプロバイダー）'],['proxy','プロキシ'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
+      settingsTabs: [['ai','接続設定（AIプロバイダー）'],['proxy','プロキシ'],['github','GitHub'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
       adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
       // B-152 プロキシのタブ（アドレス 1 つ・ID とパスワード・使う接続のチェック）
       adminProxy: st.settingsTab === 'proxy', proxyStatus: st.proxySaved ? '保存しました。プロキシを使う接続は、「接続設定（AIプロバイダー）」で接続を確かめ直してください。' : '保存しました（2026-12-23 09:00）',
       proxyStatusFg: st.proxySaved ? '#237B31' : '#464D53', saveProxy: () => this.setState({proxySaved: true}),
+      // B-157 GitHub のタブ（使うかどうか・Organization・トークン）
+      adminGithub: st.settingsTab === 'github', githubStatus: st.githubDone === 'test' ? '接続できました。' : (st.githubDone === 'save' ? '保存しました。' : '保存しました（2026-12-23 09:00）'),
+      githubStatusFg: st.githubDone ? '#237B31' : '#464D53', testGithub: () => this.setState({githubDone: 'test'}), saveGithub: () => this.setState({githubDone: 'save'}),
       // B-139 コンソールのタブ（ソフトウェアファクトリーと、行のあるアプリごと。開いたアプリのタブは行がなくても出す）
       adminConsole: st.adminTab === 'console',
       ...(() => { const cur = st.consoleTab || 'factory', cleared = st.consoleCleared || {};
