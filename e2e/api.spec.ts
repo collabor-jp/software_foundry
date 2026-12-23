@@ -799,6 +799,33 @@ test('AC-74・AC-130 AI への問い合わせは設定した接続先（Microsof
   }
 });
 
+test('AC-217 プロキシの設定は管理者だけが扱い、形を確かめ、パスワードを入れ直したときだけ保存し、パスワードの値を返さず、チェックした接続を「未確認」に戻す', async () => {
+  const admin = await login('yamamoto');
+  const member = await login('sato');
+  const put = (data: Record<string, unknown>) => admin.put('api/admin/proxy', { data: { password: PASSWORD, ...data } });
+  try {
+    expect((await member.get('api/admin/proxy')).status()).toBe(403); // BR-20
+    expect(await json(await admin.get('api/admin/proxy'))).toBeNull();
+    expect((await put({ url: 'proxy.example.com:8080', providers: ['anthropic'] })).status()).toBe(400);
+    expect((await put({ url: 'http://proxy.example.com:99999', providers: ['anthropic'] })).status()).toBe(400);
+    expect((await put({ url: 'http://proxy.example.com:8080', username: 'svc', providers: ['anthropic'] })).status()).toBe(400); // パスワードがない
+    expect((await put({ url: 'http://proxy.example.com:8080', providers: ['anthropic'], password: 'wrong-password' })).status()).toBe(422); // BR-33
+    expect(await json(await admin.get('api/admin/proxy'))).toBeNull();
+    const saved = await json<{ url: string; username: string; providers: string[]; hasPassword: boolean }>(
+      await put({ url: 'http://proxy.example.com:8080/', username: 'svc', proxyPassword: 'proxy-pass-217', providers: ['anthropic', 'app'] }));
+    expect(saved).toMatchObject({ url: 'http://proxy.example.com:8080', username: 'svc', providers: ['anthropic'], hasPassword: true });
+    expect(await (await admin.get('api/admin/proxy')).text()).not.toContain('proxy-pass-217');
+    const ai = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
+    expect(ai.find((s) => s.provider === 'anthropic')?.verifiedAt).toBeNull(); // BR-26
+    // ID を空にするとパスワードも消え、アドレスを空にすると設定がなくなる
+    expect(await json(await put({ url: 'http://proxy.example.com:8080', username: '', providers: ['anthropic'] }))).toMatchObject({ username: null, hasPassword: false });
+    expect(await json(await put({ url: '' }))).toBeNull();
+  } finally {
+    await json(await put({ url: '' }));
+    await saveAi(admin, 'anthropic', SAMPLE_AI);
+  }
+});
+
 test('AC-22 ログインしないと 401。正しい ID とパスワードで一覧。誤りなら文言', async () => {
   const anon = await request.newContext({ baseURL: BASE });
   expect((await anon.get('api/projects')).status()).toBe(401);

@@ -46,12 +46,23 @@ Parameters:
     Type: String
     Default: ''
     Description: 共有の ALB のリスナーの、空いている優先度（ほかのアプリのルールとぶつけない）。承認が出るまでは空
+  ProxyCidr:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[0-9.]+/[0-9]+$'
+    Description: B-152 AI のサービス（社内のゲートウェイなど）に通す社内のプロキシの IP アドレス（例 10.0.0.1/32）。空なら、プロキシへの送信のルールを作らない
+  ProxyPort:
+    Type: String
+    Default: '8080'
+    AllowedPattern: '^[0-9]{1,5}$'
+    Description: B-152 社内のプロキシのポート
 
 Conditions:
   HasAlb: !And
     - !Not [!Equals [!Ref ListenerArn, '']]
     - !Not [!Equals [!Ref AlbSecurityGroupId, '']]
     - !Not [!Equals [!Ref RulePriority, '']]
+  HasProxy: !Not [!Equals [!Ref ProxyCidr, '']]
 
 Resources:
   # EC2 の専用のセキュリティグループ: 受けるのは ALB からの 80 番（リバースプロキシ）だけ。SSH は開けない
@@ -77,6 +88,17 @@ Resources:
       FromPort: 80
       ToPort: 80
       SourceSecurityGroupId: !Ref AlbSecurityGroupId
+  # B-152 設定のタブ「プロキシ」のプロキシへの送信（外への送信は 80 番と 443 番だけなので、プロキシのポートを足す）
+  InstanceEgressToProxy:
+    Type: AWS::EC2::SecurityGroupEgress
+    Condition: HasProxy
+    Properties:
+      GroupId: !Ref InstanceSecurityGroup
+      IpProtocol: tcp
+      FromPort: !Ref ProxyPort
+      ToPort: !Ref ProxyPort
+      CidrIp: !Ref ProxyCidr
+      Description: !Sub ${AppName} to the company proxy (B-152)
   # 共有の ALB のセキュリティグループは、アプリごとに送信のルールが絞られている。これがないとヘルスチェックが Target.Timeout になる
   AlbEgressToInstance:
     Type: AWS::EC2::SecurityGroupEgress

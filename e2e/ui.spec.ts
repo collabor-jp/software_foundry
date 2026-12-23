@@ -412,6 +412,37 @@ test.describe('ログインとシステム管理', () => {
     }
   });
 
+  test('AC-217 設定のタブは「接続設定（AIプロバイダー）」「プロキシ」「利用者リスト」の順で、「プロキシ」はアドレスの形を確かめ、パスワードを入れ直して保存すると、チェックした接続が「未確認」に戻る', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    try {
+      await page.goto('settings/proxy');
+      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', 'プロキシ', '利用者リスト']);
+      const card = page.getByTestId('proxy-card');
+      await expect(page.getByTestId('proxy-status')).toHaveText('プロキシを使っていません');
+      await card.getByLabel('プロキシのアドレス').fill('proxy.example.com');
+      await card.getByRole('button', { name: '保存する' }).click();
+      await expect(card).toContainText('http://（名前）:（ポート）の形で入れてください');
+      await card.getByLabel('プロキシのアドレス').fill('http://proxy.example.com:8080');
+      await card.getByLabel('ID').fill('svc-217');
+      await card.getByRole('button', { name: '保存する' }).click();
+      await expect(card).toContainText('パスワードを入れてください');
+      await card.getByLabel('パスワード').fill('proxy-pass-217');
+      await card.getByLabel('Anthropic（Claude）').check();
+      await card.getByRole('button', { name: '保存する' }).click();
+      await confirmPassword(page); // BR-33
+      await expect(page.getByTestId('proxy-status')).toContainText('保存しました。プロキシを使う接続は');
+      await page.reload();
+      await expect(card.getByLabel('パスワード')).toHaveValue('');
+      await expect(card.getByLabel('パスワード')).toHaveAttribute('placeholder', '●●●●●●●●（保存済み）');
+      await expect(card.getByLabel('Anthropic（Claude）')).toBeChecked();
+      await page.goto('settings/ai');
+      await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認'); // BR-26 使っている Anthropic
+    } finally {
+      await json(await admin.put('api/admin/proxy', { data: { url: '', password: PASSWORD } }));
+      await saveAi(admin, 'anthropic', SAMPLE_AI);
+    }
+  });
+
   test('AC-151 Anthropic で「接続を確かめる」が成功すると、「モデル」の選択肢が AI サービスから取った一覧になり、開き直しても残る。選び直して保存すると続けて確かめる', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {

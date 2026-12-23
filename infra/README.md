@@ -172,6 +172,7 @@ infra/deploy-build.sh
    | `BasePath` | IT 部門に申請した入口のパス（例 `/software_foundry`）。英数字・`_`・`-` の区切りを `/` でつなぎ、末尾に `/` を付けない。A は「7.2.A」の 5. の `FACTORY_BASE_PATH`、B は「7.2.B」の `BasePath` にも同じ値を入れる（B-146） |
    | `InstanceType`・`VolumeSize` | 既定は `r5.large`（メモリ 16GB）・100GiB |
    | `ListenerArn`・`AlbSecurityGroupId`・`RulePriority` | 共有の ALB の HTTPS のリスナー・ALB のセキュリティグループ・空いている優先度。IT 部門の承認が出るまでは空にする（ALB を変えない） |
+   | `ProxyCidr`・`ProxyPort` | AI のサービスに社内のプロキシを通すときの、プロキシの IP アドレス（`/32`）とポート（既定 `8080`）。EC2 のセキュリティグループに、そこへの送信のルールを足す。要らなければ空（B-152。下の 6.） |
 
 2. ALB を変えずに作る（EC2 の費用がかかり始める）
 
@@ -185,6 +186,16 @@ infra/deploy-build.sh
 3. GitHub のトークンを Secrets Manager に入れる（「3.1.」と同じ。値は画面と履歴に残さない）
 4. IT 部門の承認が出たら、`ListenerArn`・`AlbSecurityGroupId`・`RulePriority` を足して流し直す。共有の ALB にルール（`BasePath` と `BasePath/*`）と、ALB のセキュリティグループに EC2 の 80 番への送信のルールが足される
 5. 出力の値で、EC2 の `/opt/factory/.env`（「5.」）と、A は GitHub の変数（「7.2.A」の 5.）、B はスタックのパラメーター（「7.2.B」）を入れる
+6. EC2 から、使う AI のサービス（Anthropic の API・社内のゲートウェイ）と GitHub に届くかを確かめる（B-152。届かないと、画面の「接続を確かめる」は「fetch failed」になり、理由が分からない）。SSM の `AWS-RunShellScript` で、EC2 の上で次を流す（読むだけ）
+
+   ```sh
+   curl -sS -o /dev/null -w '%{http_code}\n' --max-time 15 https://（接続先）/              # 直接。000 なら届いていない
+   curl -sS -o /dev/null -w '%{http_code} %{http_connect}\n' --max-time 20 -x http://（プロキシ）:（ポート） https://（接続先）/   # プロキシを通す。CONNECT が 200 なら通り、407 なら ID とパスワードが要る
+   ```
+
+   - 直接届かず、プロキシを通すと届くときは、`ProxyCidr`・`ProxyPort` を入れて流し直し、ファクトリーの設定のタブ「プロキシ」で、プロキシのアドレスと、プロキシを使う接続を入れる（ID とパスワードは、プロキシが求めるときだけ。共用のサーバーなので、個人の ID ではなくサービス用のアカウントにする）
+   - どちらも届かないときは、ネットワークの担当に、接続元（EC2 の私的な IP アドレス）・接続先・ポート 443 の通信の許可を頼む
+   - GitHub をプロキシに通すのは B-153（まだない）
 
 - 流し直しても二重には作らない。消すときは `aws cloudformation delete-stack --stack-name software-foundry`（ECR のイメージと EC2 のデータ（データベース・公開中のアプリのデータ）も消える。S3 のバケット（データベースのバックアップ）は残す。共有の ALB に足したルールと送信のルールも外れ、ほかのアプリのルールは変わらない）。消す前に、データベースのバックアップが S3 にあることを確かめる
 - SSH は開けず、公開の IP も付けない。EC2 には SSM（`aws ssm start-session`）で入る

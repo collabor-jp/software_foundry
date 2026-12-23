@@ -1,5 +1,5 @@
 import type {
-  AiProvider, AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiProvider, AiSettingInput, AiSettingView, AiTestResult, ProxySettingInput, ProxySettingView, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
   ConsoleLine, RepoFile, ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
@@ -17,7 +17,8 @@ import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
 import { DEPLOY_LINES, appLogs, deploy, retireApp, startApp, stopApp, urlOf } from './apps.js';
 import { aiReady, recordVerify, requireAiReady, runAi, testConnection } from './ai/provider.js';
-import { putSecret, getSecret } from './aws.js';
+import { putSecret, getSecret, deleteSecret } from './aws.js';
+import { forgetProxyPassword, savedProxy } from './ai/proxy.js';
 import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
 
@@ -1618,6 +1619,42 @@ export function activateAiSetting(user: User, name: string, password: unknown): 
   });
   log(`使うプロバイダーを切り替えました provider=${provider}`);
   return aiSettings();
+}
+
+// FR-126 プロキシの設定（1 つだけ。チェックした接続の AI の問い合わせを通す。パスワードの値は返さない。BR-20。B-152）
+const PROXY_SECRET = 'factory/proxy';
+export function proxySetting(): ProxySettingView | null {
+  const p = savedProxy();
+  return p ? { url: p.url, username: p.username, providers: p.providers, updatedBy: p.updatedBy, updatedAt: p.updatedAt, hasPassword: !!p.secretRef } : null;
+}
+export async function saveProxySetting(user: User, input: ProxySettingInput): Promise<ProxySettingView | null> {
+  const existing = savedProxy();
+  const url = (typeof input.url === 'string' ? input.url : '').trim().replace(/\/+$/, '');
+  const username = (typeof input.username === 'string' ? input.username : '').trim();
+  const password = typeof input.proxyPassword === 'string' ? input.proxyPassword : '';
+  const providers = PROVIDERS.filter((p) => Array.isArray(input.providers) && input.providers.includes(p));
+  const d: string[] = [];
+  if (url) {
+    const port = Number(/^http:\/\/[A-Za-z0-9.-]+:(\d{1,5})$/.exec(url)?.[1] ?? 0);
+    if (port < 1 || port > 65535) d.push('http://（名前）:（ポート）の形で入れてください');
+    if (username.length > 128 || username.includes(':')) d.push(': を含まない 128 文字までの ID を入れてください');
+    else if (username && !password && !existing?.secretRef) d.push('パスワードを入れてください');
+  }
+  if (d.length) throw bad(MSG.E10, d);
+  requireReauth(user, input.password); // BR-33 問い合わせの通り道を変えられるため
+  const auth = !!url && !!username;
+  if (auth && password) await putSecret(PROXY_SECRET, password);
+  if (!auth && existing?.secretRef) await deleteSecret(existing.secretRef);
+  forgetProxyPassword();
+  // BR-26 保存の前か後にプロキシを使っていた接続は、通り道が変わるので「未確認」に戻す
+  const touched = [...new Set([...(existing?.providers ?? []), ...(url ? providers : [])])];
+  data.tx(() => {
+    data.remove('proxy_settings', { id: 1 });
+    if (url) data.insert('proxy_settings', { id: 1, url, username: username || null, secretRef: auth ? (existing?.secretRef ?? PROXY_SECRET) : null, providers, updatedBy: user.id, updatedAt: nowIso() });
+    for (const provider of touched) data.update('ai_settings', { provider }, { verifiedAt: null, verifyError: null });
+  });
+  log(`プロキシの設定を保存しました 使う接続=${url ? providers.join(',') || 'なし' : 'プロキシなし'}`); // BR-24 アドレス・ID・パスワードはログに出さない
+  return proxySetting();
 }
 
 export function users(): UserView[] {

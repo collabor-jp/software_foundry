@@ -1,6 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
 import type { AddressInfo } from 'node:net';
@@ -70,6 +71,27 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
       ev('message_stop', {});
       res.end();
     });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() });
+  }));
+}
+
+// B-152 CONNECT だけを受けるテストのプロキシ。宛先と Proxy-Authorization を記録し、通り道をそのままつなぐ
+function startProxy(): Promise<{ url: string; seen: { target: string; auth: string }[]; close: () => void }> {
+  const seen: { target: string; auth: string }[] = [];
+  const server = http.createServer((_req, res) => res.writeHead(405).end());
+  server.on('connect', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
+    seen.push({ target: req.url ?? '', auth: String(req.headers['proxy-authorization'] ?? '') });
+    const [host, port] = (req.url ?? '').split(':');
+    const up = net.connect(Number(port), host, () => {
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      up.write(head);
+      up.pipe(socket);
+      socket.pipe(up);
+    });
+    up.on('error', () => socket.destroy());
+    socket.on('error', () => up.destroy());
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() });
@@ -210,6 +232,42 @@ test.describe('Messages API のモック', () => {
       expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
     } finally {
       await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
+    }
+  });
+
+  test('AC-216 プロキシにチェックした接続は、接続を確かめるのも中継も、プロキシへの CONNECT（Proxy-Authorization 付き）を通り、外すと直接届く', async () => {
+    const proxy = await startProxy();
+    const admin = await loginAt('yamamoto');
+    const target = new URL(mock.url).host;
+    const auth = `Basic ${Buffer.from('svc-216:proxy-pass-216').toString('base64')}`;
+    const saveProxy = (providers: string[]) => admin.put('api/admin/proxy', { data: { url: proxy.url, username: 'svc-216', proxyPassword: 'proxy-pass-216', providers, password: PASSWORD } });
+    try {
+      await json(await saveProxy(['foundry', 'anthropic']));
+      // Microsoft Foundry の「接続を確かめる」
+      const r = await json<{ ok: boolean }>(await admin.post('api/admin/ai-settings/foundry/test', {
+        data: { endpoint: 'https://gateway.example.com', deployments: 'claude-dep-a', model: 'claude-dep-a', apiKey: 'k-216', password: PASSWORD } }));
+      expect(r.ok).toBe(true);
+      expect(proxy.seen).toEqual([{ target, auth }]);
+      // Anthropic の中継（AI の作業）。保存で「未確認」に戻ったので、確かめ直してから使う
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
+      const before = proxy.seen.length;
+      const api = await loginAt('sato');
+      const id = await driveTo(api, 1);
+      const j = await waitJob(api, await api.post(`api/projects/${id}/check`));
+      expect(j.status, j.error ?? '').toBe('done');
+      expect(proxy.seen.length).toBeGreaterThan(before);
+      for (const s of proxy.seen) expect(s).toEqual({ target, auth });
+      // チェックを外すと直接届く
+      await json(await saveProxy([]));
+      const n = proxy.seen.length;
+      const seenBefore = mock.seen.length;
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
+      expect(mock.seen.length).toBeGreaterThan(seenBefore);
+      expect(proxy.seen.length).toBe(n);
+    } finally {
+      await json(await admin.put('api/admin/proxy', { data: { url: '', password: PASSWORD } }));
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
+      proxy.close();
     }
   });
 

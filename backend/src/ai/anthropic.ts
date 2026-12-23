@@ -6,6 +6,7 @@ import { log } from '../log.js';
 import { activityOf, commandHead, EDITING, lastJson, usesJson, type AiConn, type AiOutput, type AiRunner } from './types.js';
 import { closeRelay, keyHeaders, openRelay, relayUrl, upstreamOf } from './relay.js';
 import { chatHeaders, chatUrl } from './aoai.js';
+import { aiFetch } from './proxy.js';
 
 // ファクトリーが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
 // B-063 SDK の CLI は、作業場所だけを入れた隔離のコンテナで動かし、コマンドもそこで使わせる。API キーはコンテナに渡さず、中継で付ける
@@ -14,10 +15,10 @@ export const anthropic: AiRunner = {
     try {
       // B-149 Microsoft Foundry は社内のゲートウェイの chat.completions に問い合わせる。デプロイの一覧は入れたものを使い、取らない
       if (setting.provider === 'foundry') {
-        const res = await fetch(chatUrl(upstreamOf(setting), setting), { method: 'POST', headers: chatHeaders(apiKey), body: JSON.stringify({ max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }) });
+        const res = await aiFetch('foundry', chatUrl(upstreamOf(setting), setting), { method: 'POST', headers: chatHeaders(apiKey), body: JSON.stringify({ max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }) });
         return res.ok ? { ok: true, message: 'Microsoft Foundry に接続できました' } : { ok: false, message: `HTTP ${res.status}` };
       }
-      const res = await fetch(`${upstreamOf(setting)}/v1/messages`, {
+      const res = await aiFetch(setting.provider, `${upstreamOf(setting)}/v1/messages`, {
         method: 'POST',
         headers: { ...keyHeaders(apiKey), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({ model: setting.model, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }),
@@ -122,7 +123,7 @@ function sdkEnv(given: Record<string, string | undefined>, ours: Record<string, 
 // B-087 Models API でモデルの ID の一覧を取る。取れなければ undefined（画面は前の選択肢のまま）
 async function listModels(setting: AiConn, apiKey: string): Promise<string[] | undefined> {
   try {
-    const res = await fetch(`${upstreamOf(setting)}/v1/models?limit=1000`, { headers: { ...keyHeaders(apiKey), 'anthropic-version': '2023-06-01' } });
+    const res = await aiFetch(setting.provider, `${upstreamOf(setting)}/v1/models?limit=1000`, { headers: { ...keyHeaders(apiKey), 'anthropic-version': '2023-06-01' } });
     if (!res.ok) return undefined;
     const ids = ((await res.json()) as { data?: { id?: unknown }[] }).data?.map((m) => m.id).filter((id): id is string => typeof id === 'string');
     return ids?.length ? ids : undefined;

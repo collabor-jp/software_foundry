@@ -5,6 +5,7 @@ import { log, logError } from '../log.js';
 import * as ws from '../workspace.js';
 import type { AiConn } from './types.js';
 import { forwardChat } from './aoai.js';
+import { aiFetch } from './proxy.js';
 
 // B-063 AI のコンテナから AI サービスへの中継。API キーはコンテナに渡さず、ここで付ける（BR-29・docs/security.md 7.4.）
 // コンテナには AI の処理ごとの使い捨てのトークンだけを渡し、処理が動いているあいだだけ受け付ける
@@ -58,7 +59,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   for (const h of ['anthropic-version', 'anthropic-beta', 'accept']) if (req.headers[h]) headers[h] = String(req.headers[h]);
   const abort = new AbortController();
   res.on('close', () => abort.abort());
-  const up = await fetch(`${upstreamOf(job.setting)}${url.pathname}${url.search}`, { method: 'POST', headers, body: Buffer.concat(chunks), signal: abort.signal });
+  const up = await aiFetch(job.setting.provider, `${upstreamOf(job.setting)}${url.pathname}${url.search}`, { method: 'POST', headers, body: Buffer.concat(chunks), signal: abort.signal });
   if (!up.ok) log(`AI の中継 ${url.pathname} → ${up.status}`, 'ai');
   res.writeHead(up.status, { 'content-type': up.headers.get('content-type') ?? 'application/json' });
   if (!up.body) { res.end(); return; }

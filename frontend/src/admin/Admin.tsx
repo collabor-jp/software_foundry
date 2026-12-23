@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, ProxySettingInput, ProxySettingView, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api, BASE } from '../api';
-import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
+import { Button, Card, Check, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 初期設定・情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
@@ -20,15 +20,15 @@ export function Admin({ tab, projectId }: { tab: string; projectId: number | nul
   );
 }
 
-// SC-14・SC-15 設定（タブは 接続設定・利用者リスト の順。B-028。デプロイ先は B-108 でなくした）
+// SC-14・SC-22・SC-15 設定（タブは 接続設定・プロキシ・利用者リスト の順。B-028・B-152。デプロイ先は B-108 でなくした）
 export function Settings({ tab }: { tab: string }) {
   const { navigate } = useApp();
-  const t = tab === 'users' ? tab : 'ai';
+  const t = tab === 'users' || tab === 'proxy' ? tab : 'ai';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
-      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }]} />
-      <div className="mt-4">{t === 'ai' ? <AiSettings /> : <Users />}</div>
+      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'proxy', label: 'プロキシ' }, { key: 'users', label: '利用者リスト' }]} />
+      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'proxy' ? <ProxySettings /> : <Users />}</div>
     </section>
   );
 }
@@ -194,6 +194,69 @@ function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void>
       </div>
       {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
     </>
+  );
+}
+
+// SC-22 プロキシ：AI サービスにつなぐときに通すプロキシ（1 つだけ）と、使う接続を選ぶ（FR-126。B-152）
+function ProxySettings() {
+  const { fail } = useApp();
+  const [p, setP] = useState<ProxySettingView | null | undefined>(undefined);
+  const [saved, setSaved] = useState(false); // 保存すると入力欄を作り直すので、知らせはここで持つ
+  useEffect(() => { api.get<ProxySettingView | null>('/admin/proxy').then(setP, fail); }, [fail]);
+  if (p === undefined) return null;
+  return <ProxyForm key={p?.updatedAt ?? 'none'} p={p} saved={saved} onSaved={(r) => { setSaved(true); setP(r); }} />;
+}
+function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: boolean; onSaved: (p: ProxySettingView | null) => void }) {
+  const [f, setF] = useState({ url: p?.url ?? '', username: p?.username ?? '', proxyPassword: '' });
+  const [providers, setProviders] = useState<AiProvider[]>(p?.providers ?? []);
+  const [tried, setTried] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const url = f.url.trim().replace(/\/+$/, '');
+  const port = Number(/^http:\/\/[A-Za-z0-9.-]+:(\d{1,5})$/.exec(url)?.[1] ?? 0);
+  const user = f.username.trim();
+  const errs: Record<keyof typeof f, string> = {
+    url: !url || (port >= 1 && port <= 65535) ? '' : 'http://（名前）:（ポート）の形で入れてください',
+    username: !url || (user.length <= 128 && !user.includes(':')) ? '' : ': を含まない 128 文字までの ID を入れてください',
+    proxyPassword: !url || !user || f.proxyPassword || p?.hasPassword ? '' : 'パスワードを入れてください',
+  };
+  const ok = Object.values(errs).every((e) => !e);
+  async function send(password: string) {
+    const body: ProxySettingInput = { url, username: user, proxyPassword: f.proxyPassword || undefined, providers, password };
+    const r = await api.put<ProxySettingView | null>('/admin/proxy', body);
+    setAsking(false);
+    onSaved(r);
+  }
+  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => (
+    <label className="block">
+      <span className="mb-1 block font-bold">{label}</span>
+      <input type={type} aria-label={label} className="w-full" value={f[k]} placeholder={placeholder} autoComplete="off" name={`proxy-${k}`}
+        onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} aria-invalid={tried && !!errs[k]} />
+      {tried && errs[k] && <span className="text-[13px] text-error">{errs[k]}</span>}
+    </label>
+  );
+  return (
+    <div>
+      <p className="mb-4 mt-0 text-sub">ファクトリーのサーバーから AI サービスにつなぐときに通すプロキシを入れます。チェックした接続だけがプロキシを通り、ほかは直接つなぎます。</p>
+      <Card testId="proxy-card" className="flex max-w-[720px] flex-col gap-4">
+        <h3 className="m-0 text-[16px]">プロキシ</h3>
+        {input('プロキシのアドレス', 'url', 'text', 'http://（プロキシ）:8080')}
+        {input('ID', 'username')}
+        {input('パスワード', 'proxyPassword', 'password', p?.hasPassword ? '●●●●●●●●（保存済み）' : '')}
+        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-1 p-0 font-bold">プロキシを使う接続</legend>
+          {PROVIDERS.map(([k, l]) => (
+            <Check key={k} label={l} checked={providers.includes(k)} onChange={(v) => setProviders((x) => (v ? [...x, k] : x.filter((y) => y !== k)))} />
+          ))}
+        </fieldset>
+        <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
+          <span className={`text-[13px] font-bold ${saved ? 'text-green' : 'text-sub'}`} data-testid="proxy-status">
+            {saved ? '保存しました。プロキシを使う接続は、「接続設定（AIプロバイダー）」で接続を確かめ直してください。' : p ? `保存しました（${dateTime(p.updatedAt)}）` : 'プロキシを使っていません'}
+          </span>
+          <Button onClick={() => { setTried(true); if (ok) setAsking(true); }} disabled={asking}>保存する</Button>
+        </div>
+      </Card>
+      {asking && <PasswordDialog onCancel={() => setAsking(false)} onSubmit={send} />}
+    </div>
   );
 }
 

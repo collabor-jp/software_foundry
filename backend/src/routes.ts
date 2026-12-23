@@ -189,6 +189,8 @@ api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
 api.put('/admin/ai-settings/:provider', h((u, req) => store.saveAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));
 api.post('/admin/ai-settings/:provider/test', h((u, req) => store.testAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));
 api.post('/admin/ai-settings/:provider/activate', h((u, req) => store.activateAiSetting(u, String(req.params.provider), req.body?.password), { admin: true })); // FR-121（B-109）
+api.get('/admin/proxy', h(() => store.proxySetting(), { admin: true })); // FR-126（B-152）
+api.put('/admin/proxy', h((u, req) => store.saveProxySetting(u, req.body ?? {}), { admin: true }));
 api.get('/admin/users', h(() => store.users(), { admin: true }));
 api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
 // FR-110 アプリのパス（B-039）
