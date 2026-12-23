@@ -10,7 +10,7 @@
 | スタイル | Tailwind CSS v4（`@tailwindcss/vite`） | クラス名だけで見た目を整えられる。他の UI ライブラリは使わない。配色とフォント（M PLUS 1p）は `docs/design-features.md` の「2.3. 共通レイアウト」の値を `@theme` に置く |
 | バックエンド | Express（TypeScript） | 最小の構成で REST API を作れる |
 | 開発時の実行 | `tsx`（`tsx watch`） | TypeScript をビルドせずに実行し、保存のたびに再起動できる |
-| データベース | SQLite3（`better-sqlite3`） | データベースのサーバーが要らず、データは 1 つのファイルに入る。API が同期で、トランザクションを短く書ける。企業ごとの環境で数十人なら足りる |
+| データベース | SQLite3（`better-sqlite3`） | データベースのサーバが要らず、データは 1 つのファイルに入る。API が同期で、トランザクションを短く書ける。企業ごとの環境で数十人なら足りる |
 | テスト | Playwright（`@playwright/test`） | API のテストと画面のテストを 1 つの仕組みで書ける |
 | ファイルの受け取り | `multer`（メモリに置く） | multipart のアップロードを、ディスクに保存せずに受け取れる |
 | 業務データを読む | `exceljs` | .xlsx と .csv のシート・列の名前・行の数を読める |
@@ -19,25 +19,25 @@
 | 文書の表示 | `marked`（フロントエンド） | 4.・5.・6. で、AI が作った Markdown の全文を、見出し・箇条書き・表を整形して全文の横に出す（B-072）。中の HTML は文字のまま出し、リンクは http・https だけにする設定で使い、HTML を安全にするライブラリは足さない |
 | GitHub | `@octokit/rest` と git コマンド | リポジトリを作る（API）、コミット・push・前の状態に戻す（git） |
 | AWS | `@aws-sdk/client-s3`・`@aws-sdk/client-ecr`・`@aws-sdk/client-secrets-manager` | バックアップ、作ったアプリのイメージを ECR に push するためのログインのトークン（B-039）、API キーを持つ |
-| AI の作業の隔離 | Docker（サーバーに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
-| ファクトリーを動かす（AWS の環境） | Docker Compose（`compose.yaml`・`infra/factory.Dockerfile`） | サーバーに Node.js・依存関係・画面のビルド・systemd の設定を用意せずに、ファクトリーを起動し、止まったら起動し直せる（B-027）。開発は `npm run dev` のまま |
-| イメージを置く（AWS の環境） | Amazon ECR・`docker buildx`（弊社の開発のパソコン）・`amazon-ecr-credential-helper`（サーバー） | サーバーが npm・Docker Hub・mcr に届かなくても、IAM ロールで ECR から取って起動できる（B-055） |
-| 社内の環境へのデプロイ | GitHub Actions（`.github/workflows/deploy.yml`）・AWS CodeBuild（Actions のランナー）・AWS CodeConnections・AWS Systems Manager の Run Command（`infra/deploy-pipeline.yaml` の CloudFormation。npm のライブラリではない） | 利用企業の PC に Docker が無くても、利用企業の GitHub への push で、利用企業の AWS の中でイメージを作ってデプロイできる。AWS に外から入る口と、長く使えるアクセスキーを作らない（B-141） |
-| リバースプロキシ（AWS の環境） | nginx（公式のイメージに設定を入れた `infra/proxy.Dockerfile`。npm のライブラリではない） | 社内の ALB から 1 つのパス（`/factory`）で受け、ファクトリーと作ったアプリに振り分ける。ファクトリーを更新しても作ったアプリを止めない。HTTPS は ALB が受けるので、自動の HTTPS を持つ Caddy は要らず、IT 部門になじみがある（B-056） |
+| AI の作業の隔離 | Docker（サーバに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
+| ソフトウェアファウンドリを動かす（AWS の環境） | Docker Compose（`compose.yaml`・`infra/factory.Dockerfile`） | サーバに Node.js・依存関係・画面のビルド・systemd の設定を用意せずに、ソフトウェアファウンドリを起動し、止まったら起動し直せる（B-027）。開発は `npm run dev` のまま |
+| イメージを置く（AWS の環境） | Amazon ECR・`docker buildx`（弊社の開発のパソコン）・`amazon-ecr-credential-helper`（サーバ） | サーバが npm・Docker Hub・mcr に届かなくても、IAM ロールで ECR から取って起動できる（B-055） |
+| 社内の環境へのデプロイ | GitHub Actions（`.github/workflows/deploy.yml`）・AWS CodeBuild（Actions のランナ）・AWS CodeConnections・AWS Systems Manager の Run Command（`infra/deploy-pipeline.yaml` の CloudFormation。npm のライブラリではない） | 利用企業の PC に Docker が無くても、利用企業の GitHub への push で、利用企業の AWS の中でイメージを作ってデプロイできる。AWS に外から入る口と、長く使えるアクセスキーを作らない（B-141） |
+| リバースプロキシ（AWS の環境） | nginx（公式のイメージに設定を入れた `infra/proxy.Dockerfile`。npm のライブラリではない） | 社内の ALB から 1 つのパス（`/factory`）で受け、ソフトウェアファウンドリと作ったアプリに振り分ける。ソフトウェアファウンドリを更新しても作ったアプリを止めない。HTTPS は ALB が受けるので、自動の HTTPS を持つ Caddy は要らず、IT 部門になじみがある（B-056） |
 | 検証用の環境を作る | AWS CloudFormation（`infra/verify-env.yaml`。npm のライブラリではない） | 社内と同じ制約の環境を、別のアカウントに 1 コマンドで作り、使わないときは 1 コマンドで消せる（B-055） |
 | 公開中のアプリのベースのイメージ | `node:22-bookworm-slim`（`APP_BASE_IMAGE`。AWS の環境では ECR に写したもの） | 作ったアプリを、Node の小さなイメージにまとめて動かす（B-039） |
 
 - ライブラリのバージョンは、作成時点の最新の安定版を `package.json` と `package-lock.json` に固定する。独自の判断で上げない
-- 上の表にないライブラリ（UI 部品・状態管理・ルーター・日付・バリデーション・ORM のライブラリなど）は追加しない。追加が必要なら、理由を説明して確認を得る
+- 上の表にないライブラリ（UI 部品・状態管理・ルータ・日付・バリデーション・ORM のライブラリなど）は追加しない。追加が必要なら、理由を説明して確認を得る
 - パスワードのハッシュとセッションのトークンは、Node.js の `node:crypto`（scrypt・randomBytes）で作る
 
 **採らなかった技術**
 
 - shadcn/ui などの UI 部品ライブラリ … 依存を増やさず、Tailwind CSS だけで足りるため。部品のコードがプロジェクトに大量に入り、把握する範囲が広がる
 - Next.js … 画面とバックエンドを 1 つにまとめる構成で、「フロントエンドとバックエンドを分ける」構成と合わないため
-- PostgreSQL（RDS）などのサーバー型のデータベース … 企業ごとの環境で数十人、サーバー 1 台の間は、データベースのサーバーを別に動かす必要がないため
+- PostgreSQL（RDS）などのサーバ型のデータベース … 企業ごとの環境で数十人、サーバ 1 台の間は、データベースのサーバを別に動かす必要がないため
 - Prisma などの ORM … 依存を増やさず、SQL を直接書けば足りるため
-- Claude Code（CLI）を子のプロセスで動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
+- Claude Code（CLI）を子のプロセスで動かす … ソフトウェアファウンドリは Claude Code を直接操作しないことが必須（インタビュー記録）
 - WebSocket・Server-Sent Events で進み具合を送る … 1 秒ごとに `GET /api/jobs/:jobId` を取れば足り、仕組みが簡単なため
 - Passport などのログインのライブラリ … ID とパスワードだけなら `node:crypto` とクッキーで足りるため。SSO（B-001）を作るときに考える
 - `xlsx`（SheetJS）… npm に出ている版が古く、`exceljs` で足りるため
@@ -85,12 +85,12 @@ software_foundry/
 │       ├── App.tsx
 │       ├── api.ts                 # API の呼び出しと ApiError、進み具合の取得
 │       ├── format.ts              # 日付・日時・時間の表示の整形
-│       ├── components/            # ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・ダイアログ・処理中のモーダル・タブ
+│       ├── components/            # ヘッダ・左のメニュー・Stepper・ガイド・ボタンの帯・フッタ・ダイアログ・処理中のモーダル・タブ
 │       ├── projects/              # SC-00・SC-01
 │       ├── steps/                 # SC-02〜SC-12
 │       └── admin/                 # SC-13〜SC-15
 ├── infra/
-│   ├── factory.Dockerfile         # ファクトリーのコンテナ（Node.js・git・docker の CLI・ビルドした画面。B-027）
+│   ├── factory.Dockerfile         # ソフトウェアファウンドリのコンテナ（Node.js・git・docker の CLI・ビルドした画面。B-027）
 │   ├── sandbox.Dockerfile         # AI の作業の隔離のコンテナ（Node.js・git・Playwright のブラウザ・SDK の CLI）
 │   ├── verify-env.yaml            # 検証用の環境（社内と同じ制約。別のアカウント）の CloudFormation のテンプレート（B-055）
 │   ├── verify-up.sh・verify-down.sh # 検証用の環境を作ってデプロイする・消す（弊社の Mac。B-107）
@@ -100,7 +100,7 @@ software_foundry/
 ├── .github/workflows/deploy.yml   # main への push で、社内の環境の CodeBuild でイメージを作ってデプロイする。変数 FACTORY_CODEBUILD_PROJECT のないリポジトリでは動かない（B-141）
 ├── shared/
 │   └── types.ts                   # 画面と API の共通の型
-├── compose.yaml                   # AWS の環境でファクトリーを動かす（ECR のイメージ・docker.sock・host のネットワーク・data/ を同じパスで。B-027・B-055）。イメージの /app/compose.yaml にも入れる
+├── compose.yaml                   # AWS の環境でソフトウェアファウンドリを動かす（ECR のイメージ・docker.sock・host のネットワーク・data/ を同じパスで。B-027・B-055）。イメージの /app/compose.yaml にも入れる
 ├── .dockerignore                  # イメージに入れないもの（node_modules・data・.git など）
 ├── package.json                   # Playwright と、まとめて動かすスクリプト
 ├── playwright.config.ts
@@ -121,11 +121,11 @@ software_foundry/
 | backend/ | `npm run build` | `tsc` |
 | backend/ | `npm run seed` | `data/sample/seed.json` のサンプルデータを `DB_PATH` のデータベースに入れる（入っていれば消して入れ直す。`data/app.db` に入れるときは確かめてから）。`INFRA_MODE=aws` では断る（BR-29） |
 | backend/ | `npm run create-admin -- ログインID 氏名` | 利用者のいないデータベースに管理者を 1 人作り、仮のパスワードを出す。AWS の環境を作ったときに 1 回だけ使う（FR-102） |
-| frontend/ | `npm run dev` | `vite`（`http://localhost:5173/factory/`、`base: '/factory/'`、`strictPort: true`。B-056）。待ち受けの番号は環境変数 `PORT`（既定 5173）、`/factory/api` と `/factory/preview` の転送先のバックエンドの番号は `BACKEND_PORT`（既定 3001）。テストは 15173・13001 で起動する。Vite は同じキャッシュのフォルダ（`node_modules/.vite`）で 2 つ目の dev サーバーを起動しないので、5173 のほかの番号ではキャッシュを `node_modules/.vite-{番号}` に分ける（B-077） |
+| frontend/ | `npm run dev` | `vite`（`http://localhost:5173/factory/`、`base: '/factory/'`、`strictPort: true`。B-056）。待ち受けの番号は環境変数 `PORT`（既定 5173）、`/factory/api` と `/factory/preview` の転送先のバックエンドの番号は `BACKEND_PORT`（既定 3001）。テストは 15173・13001 で起動する。Vite は同じキャッシュのフォルダ（`node_modules/.vite`）で 2 つ目の dev サーバを起動しないので、5173 のほかの番号ではキャッシュを `node_modules/.vite-{番号}` に分ける（B-077） |
 | frontend/ | `npm run build` | `tsc --noEmit && vite build` |
-| プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ファクトリー・隔離のコンテナ・リバースプロキシのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker pull`・`docker tag`・`docker push` で社内の ECR に同じダイジェストのまま写す（B-055） |
-| プロジェクト直下（開発のパソコン） | `GITHUB_ORG=… infra/verify-up.sh`・`infra/verify-down.sh` | 検証用の環境を、コマンド 1 つで作る（スタック・イメージ・ファクトリーの起動まで。2 回目からは新しい版への入れ替え）・消す（`infra/README.md` の「3.1.」。B-107） |
-| サーバー（`/opt/factory`） | `docker compose --profile pull pull && docker compose up -d` | AWS の環境で、ECR からイメージを取って起動する。設定は同じフォルダの `.env`（秘密の情報は書かない。`infra/README.md`）（B-027・B-055） |
+| プロジェクト直下（開発のパソコン） | `docker buildx build --platform linux/amd64 --push`（`infra/README.md` の「2. イメージを作る」） | ソフトウェアファウンドリ・隔離のコンテナ・リバースプロキシのイメージを作り、検証用の環境の ECR に置く。確かめたら `docker pull`・`docker tag`・`docker push` で社内の ECR に同じダイジェストのまま写す（B-055） |
+| プロジェクト直下（開発のパソコン） | `GITHUB_ORG=… infra/verify-up.sh`・`infra/verify-down.sh` | 検証用の環境を、コマンド 1 つで作る（スタック・イメージ・ソフトウェアファウンドリの起動まで。2 回目からは新しい版への入れ替え）・消す（`infra/README.md` の「3.1.」。B-107） |
+| サーバ（`/opt/factory`） | `docker compose --profile pull pull && docker compose up -d` | AWS の環境で、ECR からイメージを取って起動する。設定は同じフォルダの `.env`（秘密の情報は書かない。`infra/README.md`）（B-027・B-055） |
 | プロジェクト直下 | `npx playwright test` | `webServer` で、一時のデータベース（`DB_PATH`）・偽の AI（`AI_PROVIDER=fake`）・ローカルの代わり（`INFRA_MODE=local`）を使うバックエンドとフロントエンドを起動し、`e2e/` のテストを実行して止める。結果を `test-results/junit.xml` にも書く（B-106） |
 | プロジェクト直下 | `npm run trace` | `test-results/traceability.md` にトレーサビリティマトリクスを作る（B-106） |
 
@@ -136,17 +136,17 @@ software_foundry/
 | `INFRA_MODE` | `aws`（GitHub・S3・ECR・Secrets Manager を使う）・`local`（ローカルのフォルダ・素の git のリポジトリで代わりをする） | 開発は `local`（既定）、AWS の環境は `aws`（`compose.yaml` に書く。`.env` の書き忘れで local にならないようにするため）。ほかの値では起動しない（BR-29） |
 | `PORT` | バックエンドの待ち受けの番号 | 3001（テストは 13001。B-077） |
 | `HOST` | 待ち受けるアドレス | `127.0.0.1`（AWS の環境でも。リバースプロキシからだけ受ける。B-056） |
-| `BASE_PATH` | ファクトリーの画面・API・プレビューを出すパス。社内の ALB で割り当てられたパスに合わせる。画面は、ビルドのとき（`vite`）の同じ値で作る（B-056） | `/factory` |
+| `BASE_PATH` | ソフトウェアファウンドリの画面・API・プレビューを出すパス。社内の ALB で割り当てられたパスに合わせる。画面は、ビルドのとき（`vite`）の同じ値で作る（B-056） | `/factory` |
 | `PROXY_IMAGE` | リバースプロキシ（nginx）のイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-056） | なし（AWS の環境で必ず書く） |
 | `PREVIEW_IDLE_MINUTES` | 使われないプレビューのコンテナを止めるまでの分（B-026） | 60 |
 | `AI_RELAY_PORT` | AI の作業のコンテナから API キーを付けて AI サービスに送る中継の待ち受けの番号（B-063） | 3002（テストは 13002。B-077） |
 | `AI_UPSTREAM_URL` | 中継の送り先を Messages API のモックに変える（テストだけ。`INFRA_MODE=aws` では起動しない。BR-29） | なし（設定の AI サービスに送る） |
 | `SANDBOX_IMAGE` | AI の作業とプレビュー・テストの隔離のコンテナのイメージ。AWS の環境は ECR のイメージをダイジェストで書く（B-055） | `factory-sandbox` |
-| `FACTORY_IMAGE` | ファクトリーのイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-055） | なし（AWS の環境で必ず書く） |
+| `FACTORY_IMAGE` | ソフトウェアファウンドリのイメージ（`compose.yaml` だけが読む）。ECR のイメージをダイジェストで書く（B-055） | なし（AWS の環境で必ず書く） |
 | `APP_BASE_IMAGE` | 作ったアプリのイメージのベース（B-039）。AWS の環境は ECR に写したイメージをダイジェストで書く | `node:22-bookworm-slim` |
 | `APP_REPOSITORY` | 作ったアプリのイメージを置く ECR のリポジトリ（`{アカウント}.dkr.ecr.{リージョン}.amazonaws.com/factory-apps`。B-039） | なし（`INFRA_MODE=aws` で必ず書く。空なら起動しない。BR-43。`local` では使わない） |
 | `APP_PORT_BASE` | 公開中のアプリのコンテナをホストに出す番号の始まり。番号は `APP_PORT_BASE + プロジェクト ID`（B-039） | 4000（テストは 14000。B-077） |
-| `CONTAINER_PREFIX` | ファクトリーが作るコンテナとイメージの名前の頭（`{CONTAINER_PREFIX}-ai-p{id}`・`{CONTAINER_PREFIX}-preview-p{id}`・`{CONTAINER_PREFIX}-app-p{id}`・`INFRA_MODE=local` の作ったアプリのイメージ `{CONTAINER_PREFIX}-apps`）。起動・サンプルデータの入れ直しのときの片付けも、この頭のコンテナだけにする。テストを開発中のファクトリーと同時に動かしても、互いのコンテナを消さないため（B-077）。テストの初めと終わりの片付け（B-104）も、この頭のコンテナとイメージだけを消す | `factory`（テストは `factory-test`） |
+| `CONTAINER_PREFIX` | ソフトウェアファウンドリが作るコンテナとイメージの名前の頭（`{CONTAINER_PREFIX}-ai-p{id}`・`{CONTAINER_PREFIX}-preview-p{id}`・`{CONTAINER_PREFIX}-app-p{id}`・`INFRA_MODE=local` の作ったアプリのイメージ `{CONTAINER_PREFIX}-apps`）。起動・サンプルデータの入れ直しのときの片付けも、この頭のコンテナだけにする。テストを開発中のソフトウェアファウンドリと同時に動かしても、互いのコンテナを消さないため（B-077）。テストの初めと終わりの片付け（B-104）も、この頭のコンテナとイメージだけを消す | `factory`（テストは `factory-test`） |
 | `PROXY_CONTAINER` | リバースプロキシのコンテナの名前。あれば、作ったアプリの振り分けを `data/proxy/` に書いて読み直させ、公開した URL をパスだけにする（B-039） | なし（`npm run dev`）。`compose.yaml` で `factory-proxy`（`INFRA_MODE=aws` で空なら起動しない。BR-43） |
 
 - 秘密の情報（API キー・GitHub のトークン）は、環境変数やファイルに書かず、AWS の環境では Secrets Manager から読む。`INFRA_MODE=local` では使わない
@@ -168,16 +168,16 @@ software_foundry/
 ## 5.5. テストの方針
 
 - テストは Playwright で書き、`e2e/` に置く。`playwright.config.ts` は、`baseURL` を `http://localhost:15173/factory/`（テストの `goto` は `./` からの相対で書く。B-056）、ブラウザを chromium だけにし、`webServer` でバックエンドとフロントエンドを起動する
-- テストのファクトリーは、開発のポートに 10000 を足した番号（バックエンド 13001・フロントエンド 15173・AI の中継 13002・公開中のアプリ 14000 + ID）と、コンテナ・イメージの名前の頭 `factory-test`（`CONTAINER_PREFIX`）で動かす。テストの中で別に起動するバックエンドにも同じ頭を渡す。開発中のファクトリーを止めずにテストを流せる（AC-150 は `e2e/api.spec.ts`。B-077）。ポートとコンテナ名は `e2e/helpers.ts` の定数から取り、テストに番号を直書きしない
-- テストの初め（`globalSetup`）と終わり（`globalTeardown`）に、`e2e/cleanup.ts` で、テストのファクトリーのコンテナ（`factory-test-app-`・`factory-test-preview-`・`factory-test-ai-` で始まるもの）と作ったアプリのイメージ（`factory-test-apps`。タグを外す）を消す。初めにも消すのは、Ctrl + C などで終わりの片付けが流れなかったときにも、次のテストで片付けるため。`factory-test` で始まるものをまとめては消さない（Compose のテストのコンテナ `factory-test-*-1` も同じ頭のため）。テストで公開したアプリのコンテナが次のテストまで動き続け、イメージがたまっていたため（AC-166 は `e2e/api.spec.ts`。B-104）
+- テストのソフトウェアファウンドリは、開発のポートに 10000 を足した番号（バックエンド 13001・フロントエンド 15173・AI の中継 13002・公開中のアプリ 14000 + ID）と、コンテナ・イメージの名前の頭 `factory-test`（`CONTAINER_PREFIX`）で動かす。テストの中で別に起動するバックエンドにも同じ頭を渡す。開発中のソフトウェアファウンドリを止めずにテストを流せる（AC-150 は `e2e/api.spec.ts`。B-077）。ポートとコンテナ名は `e2e/helpers.ts` の定数から取り、テストに番号を直書きしない
+- テストの初め（`globalSetup`）と終わり（`globalTeardown`）に、`e2e/cleanup.ts` で、テストのソフトウェアファウンドリのコンテナ（`factory-test-app-`・`factory-test-preview-`・`factory-test-ai-` で始まるもの）と作ったアプリのイメージ（`factory-test-apps`。タグを外す）を消す。初めにも消すのは、Ctrl + C などで終わりの片付けが流れなかったときにも、次のテストで片付けるため。`factory-test` で始まるものをまとめては消さない（Compose のテストのコンテナ `factory-test-*-1` も同じ頭のため）。テストで公開したアプリのコンテナが次のテストまで動き続け、イメージがたまっていたため（AC-166 は `e2e/api.spec.ts`。B-104）
 - テストは一時のデータベース（`DB_PATH`）で行い、テストの初めにサンプルデータを入れる。`data/app.db` とサンプルを変えない
 - 既定ではテストから本物の AI サービスと AWS を呼ばない。本物の AI は、`REAL_AI_API_KEY`（Anthropic の API キー。ファイルに書かず、そのときの環境変数で渡す）を渡して `npx playwright test --grep @real-ai` と明示したときだけ呼ぶ。料金と時間がかかり、応答が毎回変わるので、確かめるのは「処理が終わり、結果の JSON があり、コンテナに API キーがない」までにし、完了条件の「すべてのテストを通す」には含めない（SDK の版を上げたときなどに手で流す。B-063）
 - AI の作業の隔離（AC-131・AC-132）は `e2e/sandbox-ai.spec.ts` で、本物の AI の経路（`AI_PROVIDER=real`）のバックエンドを別のポートと一時のデータベースで起動し、中継の送り先を Messages API のモック（テストの中で起動し、決まった応答をストリーミングで返し、届いた問い合わせを記録する）にして確かめる。モックは、AI に Bash でコンテナの中を調べさせ、その結果（道具の結果）を記録から確かめる。`factory-sandbox` のイメージとネットワークが要る
-- それ以外の AI の処理は、偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘）を返し、届いた問い合わせを記録する。テストの結果は、偽の AI が作るアプリの `npm test` が JUnit XML を書き、ファクトリーがそれを隔離のコンテナで流して読む（BR-37）。テストの中で、通らない受け入れ条件を返す・処理で要る項目を返さない（AC-99）などの応答を選べる
-- プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ファクトリーが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
+- それ以外の AI の処理は、偽の AI（`AI_PROVIDER=fake`）に差し替える。偽の AI は、処理ごとに決まった応答（質問・プロトタイプ・文書・指摘）を返し、届いた問い合わせを記録する。テストの結果は、偽の AI が作るアプリの `npm test` が JUnit XML を書き、ソフトウェアファウンドリがそれを隔離のコンテナで流して読む（BR-37）。テストの中で、通らない受け入れ条件を返す・処理で要る項目を返さない（AC-99）などの応答を選べる
+- プレビューは、テストでも本物と同じ Docker のコンテナ（`factory-sandbox` のイメージとネットワーク）で起動し、「プレビューを開く ↗」から作ったアプリの画面が出るまでを確かめる。偽の AI は、依存関係のない小さな Node.js のアプリ（`npm start` で `node server.js`）を作る。起動しないアプリを返すことも選べ、ソフトウェアファウンドリが AI に直させることを確かめる（AC-82）。テストの前に infra/README.md のとおりイメージとネットワークを作っておく
 - GitHub・S3・ECR は `INFRA_MODE=local` で、一時のフォルダの素の git のリポジトリに代え、ECR には push しない
-- デプロイ（AC-124）は、テストでも本物の Docker で、ベースのイメージ（`node:22-bookworm-slim`）から作ったアプリのイメージを作り、コンテナを `127.0.0.1:{APP_PORT_BASE + プロジェクト ID}` で起動して確かめる。リバースプロキシを通した振り分けと、ファクトリーのクッキーを渡さないこと・ファクトリーを起動し直しても止まらないこと（AC-126）、ファクトリーを止めてもリバースプロキシのヘルスチェックが 200 を返すこと（AC-136。B-059）は `e2e/compose.spec.ts` で確かめる（B-039）
-- ファクトリーのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのファクトリーから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。dind の Docker のデータは、2 回目からのビルドを速くするために名前付きのボリューム（`factory-linux-docker`）に残すので、始める前に、前の回のコンテナとその匿名ボリューム（レジストリのもの）、使われていないボリューム、デプロイで作ったアプリのイメージ（`factory-apps`）・レジストリから取ったイメージ（ダイジェストで取るのでタグが残らない）・名前のないイメージを消し、ビルドキャッシュを 10 GB までに減らす（溜まって Docker のディスクが満杯になり、push が失敗したため。B-068）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-200）
+- デプロイ（AC-124）は、テストでも本物の Docker で、ベースのイメージ（`node:22-bookworm-slim`）から作ったアプリのイメージを作り、コンテナを `127.0.0.1:{APP_PORT_BASE + プロジェクト ID}` で起動して確かめる。リバースプロキシを通した振り分けと、ソフトウェアファウンドリのクッキーを渡さないこと・ソフトウェアファウンドリを起動し直しても止まらないこと（AC-126）、ソフトウェアファウンドリを止めてもリバースプロキシのヘルスチェックが 200 を返すこと（AC-136。B-059）は `e2e/compose.spec.ts` で確かめる（B-039）
+- ソフトウェアファウンドリのコンテナ（AC-96・AC-117）は、`COMPOSE_TEST=1 npx playwright test e2e/compose.spec.ts` で、イメージを作ってレジストリに置き、`docker compose pull` と `docker compose up -d` から、リバースプロキシ（`/factory/`）を通して、ログインとプレビューの画面が出るまでを確かめる（B-056）。ECR の代わりに、dind の中でローカルのレジストリ（`registry` のイメージ）を動かし、dind から外への通信を、レジストリのほかは iptables で止めてから取る（AC-117）。Docker Desktop では、プレビューのコンテナを公開する `127.0.0.1` が Mac の側になり、host のネットワークのソフトウェアファウンドリから届かないので、EC2 と同じ Linux の Docker を docker:dind のコンテナ（privileged）で作り、その中で動かす。dind の Docker のデータは、2 回目からのビルドを速くするために名前付きのボリューム（`factory-linux-docker`）に残すので、始める前に、前の回のコンテナとその匿名ボリューム（レジストリのもの）、使われていないボリューム、デプロイで作ったアプリのイメージ（`factory-apps`）・レジストリから取ったイメージ（ダイジェストで取るのでタグが残らない）・名前のないイメージを消し、ビルドキャッシュを 10 GB までに減らす（溜まって Docker のディスクが満杯になり、push が失敗したため。B-068）。テストは、`compose.yaml` に `e2e/compose.test.yaml` を重ね、偽の AI・`INFRA_MODE=local`・一時のデータのフォルダ・ログをファイルに出す設定で起動する。AWS の環境では `infra/README.md` の確かめ方で、検証用の環境と社内の環境で確かめる（AC-200）
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
 
 受け入れ条件とテストの対応は、手で書かずに、テストの名前から作る（B-106）。

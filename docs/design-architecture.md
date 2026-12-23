@@ -6,10 +6,10 @@
 flowchart LR
   user["業務担当者・管理者<br/>（Google Chrome）"] -->|HTTPS| alb
   subgraph aws["企業ごとの AWS の環境"]
-    alb["社内の共有のロードバランサー（ALB）<br/>HTTPS 443・/factory と /factory/*<br/>（と、アプリのために取ったパス）"]
-    subgraph ec2["ファクトリーのサーバー（EC2 1 台・Docker）"]
+    alb["社内の共有のロードバランサ（ALB）<br/>HTTPS 443・/factory と /factory/*<br/>（と、アプリのために取ったパス）"]
+    subgraph ec2["ソフトウェアファウンドリのサーバ（EC2 1 台・Docker）"]
       rp["リバースプロキシ<br/>（nginx のコンテナ）:80"]
-      subgraph fc["ファクトリーのコンテナ（Docker Compose）"]
+      subgraph fc["ソフトウェアファウンドリのコンテナ（Docker Compose）"]
         be["バックエンド<br/>Express + TypeScript<br/>:3001（画面の配信を含む）"]
       end
       db[("data/app.db<br/>SQLite3")]
@@ -21,7 +21,7 @@ flowchart LR
     end
     s3[("S3<br/>DB のバックアップ")]
     sm["Secrets Manager<br/>API キー・GitHub のトークン"]
-    ecr[("ECR<br/>ファクトリー・隔離・リバースプロキシのイメージ<br/>作ったアプリのイメージ（factory-apps）")]
+    ecr[("ECR<br/>ソフトウェアファウンドリ・隔離・リバースプロキシのイメージ<br/>作ったアプリのイメージ（factory-apps）")]
   end
   dev["開発のパソコン"] -->|"イメージを作って push（検証用の環境）<br/>確かめたダイジェストを写す（社内の環境）"| ecr
   ecr -->|docker compose pull| ec2
@@ -42,99 +42,99 @@ flowchart LR
   be <-->|git push・リポジトリを作る| gh["企業の GitHub"]
 ```
 
-- 企業ごとに別の AWS の環境で動かす（質疑の記録 #5）。1 つの環境に、ファクトリーのサーバー（EC2）を 1 台置き、ALB が HTTPS で受けて、リバースプロキシを通してバックエンドに渡す。データが企業の外に混ざらない
-- ファクトリーのコンテナ（B-027）: AWS の環境では、ファクトリー（バックエンドと、ビルドした画面）を、リポジトリの直下の `compose.yaml` で、Docker Compose のコンテナ 1 つとして動かす（イメージは `infra/factory.Dockerfile`）。サーバーに入れるのは Docker（Compose のプラグインを含む）と、ECR にログインする `amazon-ecr-credential-helper` だけ（OS は Ubuntu・x86_64）。開発のパソコンは `npm run dev` のまま
-  - イメージは ECR から取る（B-055）: ファクトリー（`factory`）と隔離のコンテナ（`factory-sandbox`）のイメージは、サーバーの外（検証用の環境は弊社の開発のパソコン、社内の環境は利用企業の CodeBuild。下の「デプロイ先は 2 つ」）で `linux/amd64` 向けに作り、ECR に置く。サーバーは `docker compose pull` と `docker compose up -d` だけで起動し、npm・Docker Hub・mcr に届かなくてよい。`compose.yaml` は、イメージの中のもの（`/app/compose.yaml`）を取り出して使い、イメージと版を揃える。使うイメージは `.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE` に、タグではなくダイジェスト（`@sha256:…`）で書く。隔離のコンテナは常に動かすものではないので、`compose.yaml` には取るだけのサービス（profile `pull`）として書き、バックエンドは `SANDBOX_IMAGE` のイメージで起動する
+- 企業ごとに別の AWS の環境で動かす（質疑の記録 #5）。1 つの環境に、ソフトウェアファウンドリのサーバ（EC2）を 1 台置き、ALB が HTTPS で受けて、リバースプロキシを通してバックエンドに渡す。データが企業の外に混ざらない
+- ソフトウェアファウンドリのコンテナ（B-027）: AWS の環境では、ソフトウェアファウンドリ（バックエンドと、ビルドした画面）を、リポジトリの直下の `compose.yaml` で、Docker Compose のコンテナ 1 つとして動かす（イメージは `infra/factory.Dockerfile`）。サーバに入れるのは Docker（Compose のプラグインを含む）と、ECR にログインする `amazon-ecr-credential-helper` だけ（OS は Ubuntu・x86_64）。開発のパソコンは `npm run dev` のまま
+  - イメージは ECR から取る（B-055）: ソフトウェアファウンドリ（`factory`）と隔離のコンテナ（`factory-sandbox`）のイメージは、サーバの外（検証用の環境は弊社の開発のパソコン、社内の環境は利用企業の CodeBuild。下の「デプロイ先は 2 つ」）で `linux/amd64` 向けに作り、ECR に置く。サーバは `docker compose pull` と `docker compose up -d` だけで起動し、npm・Docker Hub・mcr に届かなくてよい。`compose.yaml` は、イメージの中のもの（`/app/compose.yaml`）を取り出して使い、イメージと版を揃える。使うイメージは `.env` の `FACTORY_IMAGE`・`SANDBOX_IMAGE` に、タグではなくダイジェスト（`@sha256:…`）で書く。隔離のコンテナは常に動かすものではないので、`compose.yaml` には取るだけのサービス（profile `pull`）として書き、バックエンドは `SANDBOX_IMAGE` のイメージで起動する
   - デプロイ先は 2 つで、それぞれの企業の PC からデプロイする（B-055・B-141）: 弊社の AWS のアカウントの検証用の環境（開発と動作確認）と、利用企業の AWS の社内の環境。ECR はアカウントごとに持つ。検証用の環境は、社内の環境と同じ制約（internal の ALB・プライベートのサブネット・外への通信の絞り込み・SSM だけで入る）で、`infra/verify-env.yaml`（CloudFormation）から作り、使わないときは消す。弊社の開発のパソコン（Mac）が `infra/verify-up.sh` でイメージを作って検証用の ECR に置き、SSM で EC2 を入れ替える
-  - 社内の環境へのデプロイ（B-141）: 利用企業の AWS には利用企業の PC（Windows。Docker は無い）からしか届かないので、弊社が確かめたイメージを写すことはできない。利用企業の GitHub.com のリポジトリ（origin。弊社のリポジトリを upstream にして fetch・merge する）の main への push で、`.github/workflows/deploy.yml` が動く。ジョブは利用企業の AWS の CodeBuild のプロジェクトを GitHub Actions のランナーにして（`runs-on: codebuild-（プロジェクト名）-${{ github.run_id }}-${{ github.run_attempt }}`。webhook の `WORKFLOW_JOB_QUEUED`）動き、ソースからイメージを作って利用企業の ECR に置き、SSM の send-command で EC2 の手順（`infra/deploy-remote.sh`。`.env` のイメージのダイジェストを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる）を流す。GitHub と CodeBuild は CodeConnections（GitHub App）でつなぐ。最初の仕組みは、利用企業の PC から `aws cloudformation deploy`（`infra/deploy-pipeline.yaml`）と `gh variable set` で作る。リポジトリの変数 `FACTORY_CODEBUILD_PROJECT` がないリポジトリ（弊社の origin）では、ジョブを飛ばす
+  - 社内の環境へのデプロイ（B-141）: 利用企業の AWS には利用企業の PC（Windows。Docker は無い）からしか届かないので、弊社が確かめたイメージを写すことはできない。利用企業の GitHub.com のリポジトリ（origin。弊社のリポジトリを upstream にして fetch・merge する）の main への push で、`.github/workflows/deploy.yml` が動く。ジョブは利用企業の AWS の CodeBuild のプロジェクトを GitHub Actions のランナにして（`runs-on: codebuild-（プロジェクト名）-${{ github.run_id }}-${{ github.run_attempt }}`。webhook の `WORKFLOW_JOB_QUEUED`）動き、ソースからイメージを作って利用企業の ECR に置き、SSM の send-command で EC2 の手順（`infra/deploy-remote.sh`。`.env` のイメージのダイジェストを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる）を流す。GitHub と CodeBuild は CodeConnections（GitHub App）でつなぐ。最初の仕組みは、利用企業の PC から `aws cloudformation deploy`（`infra/deploy-pipeline.yaml`）と `gh variable set` で作る。リポジトリの変数 `FACTORY_CODEBUILD_PROJECT` がないリポジトリ（弊社の origin）では、ジョブを飛ばす
   - 弊社の側と利用企業の側で、EC2 で流す手順は同じ `infra/deploy-remote.sh` を使う。検証用の環境では `infra/verify-up.sh` が `.env` のイメージ以外の値（`GITHUB_ORG` など）も書き、社内の環境ではイメージ以外の値は IT 部門が書いたものを変えない
-  - ホストの Docker を使う: ファクトリーは、AI の作業とプレビューのコンテナを、そのつど起動・停止する。そのため、ホストの Docker の操作口（`/var/run/docker.sock`）をファクトリーのコンテナにだけ渡し、隔離とプレビューのコンテナはホストの上に並べて起動する（ファクトリーのコンテナの中には作らない）
+  - ホストの Docker を使う: ソフトウェアファウンドリは、AI の作業とプレビューのコンテナを、そのつど起動・停止する。そのため、ホストの Docker の操作口（`/var/run/docker.sock`）をソフトウェアファウンドリのコンテナにだけ渡し、隔離とプレビューのコンテナはホストの上に並べて起動する（ソフトウェアファウンドリのコンテナの中には作らない）
   - ネットワークはホストと同じ（`network_mode: host`）。プレビューの中継先（ホストの `127.0.0.1` の番号）と、EC2 の IAM ロールの資格情報（インスタンスメタデータ）に、コードを変えずに届くため
   - データのフォルダ（`/opt/factory/data`）は、ホストと同じパスでマウントする。隔離とプレビューのコンテナに渡す `-v 作業場所:/work` のパスは、ホストの Docker が読むため
   - 止まったら Docker が起動し直す（`restart: unless-stopped`）。ログは Docker の `awslogs` で CloudWatch Logs に送る
-- パスとリバースプロキシ（B-056）: 社内の ALB は、1 つの社内のホスト名・1 つの HTTPS 443 のリスナーを、アプリごとのパスで分けて共有し、パスをそのまま転送する。ファクトリーには `/factory` と `/factory/*` のルールを 1 つだけ申請し、EC2 の 80 番に送る
-  - EC2 の上では、リバースプロキシ（nginx）のコンテナが 80 番で受け、`/factory/` をバックエンド（`127.0.0.1:3001`）に送る。`/factory` は `/factory/` に移し、ほかのパスは 404 を返す。作ったアプリへの振り分け（`/factory/apps/<公開する URL の名前>/`）は、ファクトリーがデプロイのときに書く（下の「作ったアプリの公開」。B-039）。ファクトリーを更新して起動し直しても、リバースプロキシとその下のアプリは止まらない
-  - イメージは `infra/proxy.Dockerfile`（nginx の公式のイメージに `infra/nginx.conf` を入れたもの）で作り、ファクトリー・隔離のコンテナと同じように ECR に置いて、`.env` の `PROXY_IMAGE` にダイジェストで書く。ネットワークはホストと同じ（`network_mode: host`）
-  - バックエンドは、環境変数 `BASE_PATH`（`/factory`）の下で、画面・API・プレビュー・プロトタイプを出す。AWS の環境でも `127.0.0.1` で待ち受け、リバースプロキシからだけ受ける。ログインのクッキーの Path は `BASE_PATH`。`/factory/api/health` はログインなしで 200 を返す（ファクトリーが動いているかを確かめる）。ALB のヘルスチェックは、リバースプロキシが自分で 200 を返す `/factory/__proxy/health`（`location =` の完全一致なので、ファクトリーへの振り分けとぶつからない）。ファクトリーを更新しているあいだも、公開中のアプリは動いているので、ターゲットを unhealthy にしないため。ファクトリーだけが止まったことは ALB では検知しない（B-059）
+- パスとリバースプロキシ（B-056）: 社内の ALB は、1 つの社内のホスト名・1 つの HTTPS 443 のリスナを、アプリごとのパスで分けて共有し、パスをそのまま転送する。ソフトウェアファウンドリには `/factory` と `/factory/*` のルールを 1 つだけ申請し、EC2 の 80 番に送る
+  - EC2 の上では、リバースプロキシ（nginx）のコンテナが 80 番で受け、`/factory/` をバックエンド（`127.0.0.1:3001`）に送る。`/factory` は `/factory/` に移し、ほかのパスは 404 を返す。作ったアプリへの振り分け（`/factory/apps/<公開する URL の名前>/`）は、ソフトウェアファウンドリがデプロイのときに書く（下の「作ったアプリの公開」。B-039）。ソフトウェアファウンドリを更新して起動し直しても、リバースプロキシとその下のアプリは止まらない
+  - イメージは `infra/proxy.Dockerfile`（nginx の公式のイメージに `infra/nginx.conf` を入れたもの）で作り、ソフトウェアファウンドリ・隔離のコンテナと同じように ECR に置いて、`.env` の `PROXY_IMAGE` にダイジェストで書く。ネットワークはホストと同じ（`network_mode: host`）
+  - バックエンドは、環境変数 `BASE_PATH`（`/factory`）の下で、画面・API・プレビュー・プロトタイプを出す。AWS の環境でも `127.0.0.1` で待ち受け、リバースプロキシからだけ受ける。ログインのクッキーの Path は `BASE_PATH`。`/factory/api/health` はログインなしで 200 を返す（ソフトウェアファウンドリが動いているかを確かめる）。ALB のヘルスチェックは、リバースプロキシが自分で 200 を返す `/factory/__proxy/health`（`location =` の完全一致なので、ソフトウェアファウンドリへの振り分けとぶつからない）。ソフトウェアファウンドリを更新しているあいだも、公開中のアプリは動いているので、ターゲットを unhealthy にしないため。ソフトウェアファウンドリだけが止まったことは ALB では検知しない（B-059）
   - 開発のパソコンでは、リバースプロキシを使わず、Vite が `/factory/` で画面を出し、`/factory/api` と `/factory/preview` をバックエンドに転送する（`http://localhost:5173/factory/`）。本番と同じパスで確かめるため
-  - 同じオリジン: プレビューと、社内のほかのアプリは、ファクトリーと同じホスト名（オリジン）で動くので、そこで動く JavaScript は、開いた人としてファクトリーの API を呼べる（クッキーの Path では防げない）。そのため、元に戻せない操作と権限・設定の操作はパスワードを入れ直させ（BR-33）、プレビューの中継でファクトリーのクッキーと危ない見出しを外し、ファクトリーの画面をフレームに出させない（`docs/security.md` 7.1.）
+  - 同じオリジン: プレビューと、社内のほかのアプリは、ソフトウェアファウンドリと同じホスト名（オリジン）で動くので、そこで動く JavaScript は、開いた人としてソフトウェアファウンドリの API を呼べる（クッキーの Path では防げない）。そのため、元に戻せない操作と権限・設定の操作はパスワードを入れ直させ（BR-33）、プレビューの中継でソフトウェアファウンドリのクッキーと危ない見出しを外し、ソフトウェアファウンドリの画面をフレームに出させない（`docs/security.md` 7.1.）
 - フロントエンド（画面）とバックエンド（処理）を分け、REST API（JSON）でやり取りする。AWS の環境では、バックエンドが画面のビルドしたファイル（`frontend/dist/`）も `BASE_PATH` の下で配信する。開発時は、Vite の proxy が `/factory/api` をバックエンドに転送する。どちらもオリジンが 1 つなので、CORS の設定はしない
 - 業務ルールの判定と、ID から名称を引く処理は、バックエンドだけで行う。フロントエンドは表示と入力の形の検査だけを行う
 - データの正は、データベース `data/app.db`（SQLite3）と、プロジェクトごとの GitHub のリポジトリ。データベースは利用者・プロジェクトの状態・履歴の目録・ステップの時間・設定を持ち、リポジトリはプロジェクトのファイルを持つ。1 つの操作で複数の表とリポジトリを変えるときは、リポジトリへの書き込みが済んでからデータベースを 1 つのトランザクションで更新する（途中で失敗したら、作業場所を直前の履歴に戻し、データベースは変えない）
-- 業務データ（Excel・CSV）は、ファクトリーにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ファクトリーが読むのは、一覧に出すシート・列の名前・行の数だけ
+- 業務データ（Excel・CSV）は、ソフトウェアファウンドリにとっては取り込むデータではなく、プロジェクトのファイルとしてリポジトリの `data/業務データ/` に置く。ソフトウェアファウンドリが読むのは、一覧に出すシート・列の名前・行の数だけ
 - AI サービス: 設定で選んだ Microsoft Foundry か Anthropic の API を、バックエンドの `ai/` から呼ぶ。どちらも Claude Agent SDK（`@anthropic-ai/claude-agent-sdk`）でエージェントを動かす。モデルは SDK の `model` に渡す（Microsoft Foundry ではデプロイ名）。接続の確認は、Anthropic は `https://api.anthropic.com/v1/messages`、Microsoft Foundry は「ベース URL」の `/v1/messages` に短い問い合わせを送る（B-062）。Claude Code（CLI）を別に入れて使うことはしない
 - AI の作業の隔離（B-063。BR-29）: SDK の `query()` はバックエンドで呼び、進み具合と結果はいまと同じくバックエンドで受ける。道具を実行する SDK の CLI だけを、`spawnClaudeCodeProcess` で、隔離のコンテナ `{CONTAINER_PREFIX}-ai-p{id}`（`CONTAINER_PREFIX` の既定は `factory`。テストは `factory-test`。B-077）（`SANDBOX_IMAGE`。作業場所だけを `/work` に入れ、`docker run -i --rm`。メモリ 2GB・CPU 1 つまで、ネットワーク `factory-sandbox`）の中で動かす。イメージには、package-lock と同じ版の SDK の CLI を入れる
   - 道具は `Read`・`Write`・`Edit`・`Glob`・`Grep`・`Bash`。AI は `app/` で `npm install`・`npm test` を流して自分で直せる。コンテナの外は見えないので、道具のパスは確かめない
-  - 中継: バックエンドは、`/api` とは別のポート（`AI_RELAY_PORT`。3002）で中継を待ち受ける。待ち受けるアドレスは、Linux の Docker（AWS の環境）では隔離のネットワーク `factory-sandbox` の出入り口（ゲートウェイ）のアドレス、Docker Desktop（開発のパソコン）では `127.0.0.1`（コンテナからは `host.docker.internal`）。AI の処理を始めるときに使い捨てのトークンを作り、コンテナには `ANTHROPIC_BASE_URL`（中継の URL）と `ANTHROPIC_API_KEY`（トークン）と `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` だけを渡す。中継は、動いている処理のトークンが `x-api-key` に付いた `/v1/messages`（`/v1/messages/` の下を含む）だけを、ファクトリーの設定の API キーを付けて、Anthropic（`https://api.anthropic.com`）か Microsoft Foundry（「ベース URL」）に送り、応答（ストリーミングを含む）をそのまま返す。トークンが違うか処理が終わっていれば 401、ほかのパスは 404（AC-132）。処理が終わったら（成功でも失敗でも）トークンを消し、コンテナを止める。中継のポートで待ち受けられなければ（番号をほかのプロセスが使っているなど）、理由をログに出してバックエンドを終える（`/api` のポートが使われているときと同じ。AC-149・B-074）
+  - 中継: バックエンドは、`/api` とは別のポート（`AI_RELAY_PORT`。3002）で中継を待ち受ける。待ち受けるアドレスは、Linux の Docker（AWS の環境）では隔離のネットワーク `factory-sandbox` の出入り口（ゲートウェイ）のアドレス、Docker Desktop（開発のパソコン）では `127.0.0.1`（コンテナからは `host.docker.internal`）。AI の処理を始めるときに使い捨てのトークンを作り、コンテナには `ANTHROPIC_BASE_URL`（中継の URL）と `ANTHROPIC_API_KEY`（トークン）と `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` だけを渡す。中継は、動いている処理のトークンが `x-api-key` に付いた `/v1/messages`（`/v1/messages/` の下を含む）だけを、ソフトウェアファウンドリの設定の API キーを付けて、Anthropic（`https://api.anthropic.com`）か Microsoft Foundry（「ベース URL」）に送り、応答（ストリーミングを含む）をそのまま返す。トークンが違うか処理が終わっていれば 401、ほかのパスは 404（AC-132）。処理が終わったら（成功でも失敗でも）トークンを消し、コンテナを止める。中継のポートで待ち受けられなければ（番号をほかのプロセスが使っているなど）、理由をログに出してバックエンドを終える（`/api` のポートが使われているときと同じ。AC-149・B-074）
   - テストのモック（AC-131）: 環境変数 `AI_UPSTREAM_URL` があれば、中継はそこへ送る（Messages API のモック）。`INFRA_MODE=aws` では起動しない（BR-29）
   - 後片付け: バックエンドを起動したときに、残っている `factory-ai-` のコンテナをすべて止める
-- 作ったアプリのテスト（AI の処理の後にファクトリーが流すもの）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
+- 作ったアプリのテスト（AI の処理の後にソフトウェアファウンドリが流すもの）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `{CONTAINER_PREFIX}-preview-p{id}` で起動する（動いていればそのまま）
   - コンテナには作業場所の `app/` だけを入れ、`npm ci && npm start` を動かす。待ち受けの番号は環境変数 `PORT`（3000）、画面と API を出すパスは環境変数 `BASE_PATH`（`/factory/preview/p{id}`。B-056）。メモリ 512MB・CPU 1 つまで、隔離のネットワーク `factory-sandbox` につなぐ。ホストの `127.0.0.1` の空いた番号にだけ公開する
-  - `/factory/preview/p{id}/` への接続は、バックエンドが受け、ファクトリーのログインと BR-02（作った人と管理者だけ。ほかは 404）を確かめてから、パスを変えずにそのコンテナに中継する（node:http。WebSocket は中継しない）。`/factory/preview/p{id}` は `/factory/preview/p{id}/` に移す（B-056）
-  - 中継で外すもの（B-056）: 作ったアプリに送る `Cookie` からファクトリーのログインのクッキーを外す。作ったアプリの応答からは、`Service-Worker-Allowed`（ファクトリー全体を受け持つ Service Worker を置かせない）・`Clear-Site-Data`（ファクトリーと社内のアプリのクッキーを消させない）と、Path が `/factory/preview/p{id}/` の外を指す `Set-Cookie` を外す
+  - `/factory/preview/p{id}/` への接続は、バックエンドが受け、ソフトウェアファウンドリのログインと BR-02（作った人と管理者だけ。ほかは 404）を確かめてから、パスを変えずにそのコンテナに中継する（node:http。WebSocket は中継しない）。`/factory/preview/p{id}` は `/factory/preview/p{id}/` に移す（B-056）
+  - 中継で外すもの（B-056）: 作ったアプリに送る `Cookie` からソフトウェアファウンドリのログインのクッキーを外す。作ったアプリの応答からは、`Service-Worker-Allowed`（ソフトウェアファウンドリ全体を受け持つ Service Worker を置かせない）・`Clear-Site-Data`（ソフトウェアファウンドリと社内のアプリのクッキーを消させない）と、Path が `/factory/preview/p{id}/` の外を指す `Set-Cookie` を外す
   - `POST /api/projects/:id/preview/opened` は、プレビューのコンテナを起動して、開く URL（`/factory/preview/p{id}/`）を返す
-  - 起動を確かめるとき（FR-64）: AI が作り終えたら（初版・アプリの修正・改善）、プレビューのコンテナを起動し直す。止まったら、コンテナのログの最後の 60 行を AI に渡して直させ、もう一度起動する（3 回まで）。起動したコンテナはそのまま動かしておき、「プレビューを開く ↗」ですぐ開ける。AI が自分で確かめたかにかかわらず、プレビューで開けることをファクトリーが確かめる
+  - 起動を確かめるとき（FR-64）: AI が作り終えたら（初版・アプリの修正・改善）、プレビューのコンテナを起動し直す。止まったら、コンテナのログの最後の 60 行を AI に渡して直させ、もう一度起動する（3 回まで）。起動したコンテナはそのまま動かしておき、「プレビューを開く ↗」ですぐ開ける。AI が自分で確かめたかにかかわらず、プレビューで開けることをソフトウェアファウンドリが確かめる
   - 止めるとき: 60 分（`PREVIEW_IDLE_MINUTES`）中継がなかったら止める。同時に 10 を超えたら、いちばん長く使われていないものを止める【推測】。AI がアプリを直したら止める（次に開くと直したアプリで起動する）。バックエンドを起動したときは、残っているプレビューのコンテナをすべて止める
   - 作業場所の `.gitignore` に `node_modules/` と `app/data/` を書き、作ったアプリの依存関係とプレビューで書いたデータを履歴に入れない
   - コンテナの状態はデータベースに持たず、Docker と、バックエンドのメモリ（最後に中継した時刻）から読む
-  - テストは、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す。ファクトリーが流すのはテストの段階（下）だけで、偽の AI のときも流す。アプリの作成とレビューの指摘の修正の後には流さない（結果を使わないため。アプリの完成は AI が作業の中で `npm test` を流して確かめる。B-122）
-  - テストケースの一覧（BR-38。B-090）: AI はテストを作る処理（test）とテストの結果を直す処理（fix の `scope: test`）で、作ったテストケースを作業場所の `docs/テストケース.json`（`[{ "code": "AC-01", "kind": "acceptance", "text": "確かめること" }]`。`kind` は `acceptance`（`code` は `AC-NN`）か `smoke`（`code` は `ST-N`））に書く。ファクトリーは処理の後に読んで確かめ、読めないか、形が違うか、1 件もないときは処理を失敗にする（MSG-E31。BR-29）。テストを作る処理では、受け入れ条件（作業場所の `docs/PRD.md` の AC-NN）とテスト項目（作業場所の `docs/implementation.md`「テストの方針」の「スモークテスト」の表の ST-N）のとおりに作らせる（テスト項目がなければ、スモークテストは AI が考える）。一覧は画面で直せない（直すのは 4. のテスト項目と受け入れ条件。B-102）。テスト項目の表は、4. の文書を作る処理（specs）の指示で、作るアプリの `docs/implementation.md`「テストの方針」に「### スモークテスト」の表として書かせる（スターターキットのテンプレートは変えない。B-102）
+  - テストは、同じイメージの使い捨てのコンテナで `npm ci && npm test` を流す。ソフトウェアファウンドリが流すのはテストの段階（下）だけで、偽の AI のときも流す。アプリの作成とレビューの指摘の修正の後には流さない（結果を使わないため。アプリの完成は AI が作業の中で `npm test` を流して確かめる。B-122）
+  - テストケースの一覧（BR-38。B-090）: AI はテストを作る処理（test）とテストの結果を直す処理（fix の `scope: test`）で、作ったテストケースを作業場所の `docs/テストケース.json`（`[{ "code": "AC-01", "kind": "acceptance", "text": "確かめること" }]`。`kind` は `acceptance`（`code` は `AC-NN`）か `smoke`（`code` は `ST-N`））に書く。ソフトウェアファウンドリは処理の後に読んで確かめ、読めないか、形が違うか、1 件もないときは処理を失敗にする（MSG-E31。BR-29）。テストを作る処理では、受け入れ条件（作業場所の `docs/PRD.md` の AC-NN）とテスト項目（作業場所の `docs/implementation.md`「テストの方針」の「スモークテスト」の表の ST-N）のとおりに作らせる（テスト項目がなければ、スモークテストは AI が考える）。一覧は画面で直せない（直すのは 4. のテスト項目と受け入れ条件。B-102）。テスト項目の表は、4. の文書を作る処理（specs）の指示で、作るアプリの `docs/implementation.md`「テストの方針」に「### スモークテスト」の表として書かせる（スターターキットのテンプレートは変えない。B-102）
   - テストの段階の結果（BR-37。B-040）: テストを流す処理（testRun）と、テストの結果を直す処理（fix の `scope: test`）では、AI が終えた後に `app/test-results/` を空にしてから流し、作ったアプリが出した JUnit XML（`app/test-results/*.xml`）を読む。`<testcase>` の `name` の中の最初の番号（`AC-NN`・`ST-N`。番号のないケースは `T-n`）を指摘の番号にし（`AC-1` と `AC-01` は同じ条件とし、作業場所の PRD の書き方にそろえる。同じ番号のケースが複数あれば、1 つでも通らなければ通らない）、`<failure>`・`<error>` のあるものを通らなかったものとする（内容はケースの名前、理由は失敗のメッセージの 1 行目）。`<skipped>` のあるもの（飛ばしたテスト）も通らなかったものとし、理由は「テストが飛ばされました」にする（B-071）。作業場所の `docs/PRD.md` にある `AC-NN` のうち、XML にケースのないものは、「テストがありません」の通らない受け入れ条件にする。XML は正規表現で読み、ライブラリは足さない。`npm test` が流れないか XML が 1 つもないときは、「作ったアプリのテストを流せませんでした（理由）」で処理を失敗にする（MSG-E31）。fix では、流した結果で、指摘の番号が通らなかったもの（テストがないものを含む）を「修正できず」、ほかを「修正済み」にする。流した結果で、修正の前の指摘になかった受け入れ条件が通らない（テストがないものを含む）ときは、「修正できず」の指摘として足す（B-070）。通らない受け入れ条件は、この回の「修正できず」の受け入れ条件の指摘を数える（BR-13）
   - テストケースごとの結果（BR-37。B-103）: 流すたびに、テストケースの一覧（`docs/テストケース.json`）の行・XML にあって一覧にないケース・PRD にあって一覧にも XML にもない `AC-NN` の結果を、`test_results` にいまのテストの回（`testRound`）として入れ直す（fix の流し直しでは同じ回を消して入れ直す）。突き合わせは番号（`AC-1` と `AC-01` は同じ）で行う。一覧にあって XML にないケースは、スモークテストも「テストなし」の指摘にする
   - トレーサビリティマトリクス（B-103）: 作業場所の `docs/PRD.md` の表の行（`|` で始まる行）のうち、`**AC-NN**` を含む行を、その受け入れ条件を置いた要件の行（ID は 1 列目）とし、`関連：AC-NN`（`関連:` も可）を含む行を関連の要件の行とする。受け入れ条件の文は、`**AC-NN**` の後ろから、次の `**AC-` か行の `|` までを取る（表にない受け入れ条件は、`- AC-NN 文` の箇条書きから取る）。状態は、いまのテストの回の `test_results`（回がなければ、テストケースがあれば「未実施」、なければ「テストなし」）。AI は使わない
-  - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバーをバックエンドの中で起動する（テストを Docker なしで速く流すため）
+  - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバをバックエンドの中で起動する（テストを Docker なしで速く流すため）
 - 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL` がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
-- AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: ['project']` で呼び、作業場所（`/work`）の CLAUDE.md・`.claude/skills/`・`.claude/settings.json` だけを読ませる（B-064）。コンテナに入れるのは作業場所だけなので、サーバーの利用者の設定とファクトリー自身の CLAUDE.md・スキルは見えない（B-063）。道具には `Skill` を足す
-- スターターキット（FR-111。B-064）: `backend/starter-kit/` に、手順書のスターターキット（0→1 の `CLAUDE.md`・`.claude/skills/`・`docs/requirements-design-template.md`）を置く。中身は、ファクトリーの 0→1 で使ったものを写したもので、変えずに置く（リポジトリを複製すれば手順書のやり方で続けられるようにするため）
+- AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: ['project']` で呼び、作業場所（`/work`）の CLAUDE.md・`.claude/skills/`・`.claude/settings.json` だけを読ませる（B-064）。コンテナに入れるのは作業場所だけなので、サーバの利用者の設定とソフトウェアファウンドリ自身の CLAUDE.md・スキルは見えない（B-063）。道具には `Skill` を足す
+- スターターキット（FR-111。B-064）: `backend/starter-kit/` に、手順書のスターターキット（0→1 の `CLAUDE.md`・`.claude/skills/`・`docs/requirements-design-template.md`）を置く。中身は、ソフトウェアファウンドリの 0→1 で使ったものを写したもので、変えずに置く（リポジトリを複製すれば手順書のやり方で続けられるようにするため）
   - AI の処理の前（`ai/provider.ts` の `runAi`）に、作業場所に足りないファイルだけを写し（上書きしない）、`CLAUDE.md` に残っている `{アプリ名}` をアプリ名にする。最初の AI の処理は「内容をチェックする」（アプリ名が決まっていて、リポジトリができる）なので、そこで履歴に入る。前からあるプロジェクトにも、次の AI の処理で足りないファイルが足される
-  - プロンプト（`ai/prompts/`）には、工程ごとに、どのスキル・テンプレートのどの手順をするかと、ファクトリーで変わるところだけを書く。対応は、見積もり（estimate）・質問（questions）・企画書（planningDocs）が planning-interview の手順 2・3、4、5、プロトタイプ（prototype）が create-prototype の手順 4b（ローカル）、要件定義書・設計書（specsQuestions・specs）がテンプレートの「テンプレートの使い方」、実装計画・アプリ作成・テスト・修正（plan・build・test・fix）が CLAUDE.md の「5. 開発の進め方」の 1→10、改善の計画（improvePlan）が CLAUDE.md の 10→100 の手順 2。ファクトリーで変わるところは、AskUserQuestion で聞かずに結果の JSON で返す、止まって待たない、資料はもう置いてある、の 3 つ。結果の JSON の形と、作ったアプリの決まり（プレビューで動かすための約束）は、これまでどおりプロンプトに書く
+  - プロンプト（`ai/prompts/`）には、工程ごとに、どのスキル・テンプレートのどの手順をするかと、ソフトウェアファウンドリで変わるところだけを書く。対応は、見積もり（estimate）・質問（questions）・企画書（planningDocs）が planning-interview の手順 2・3、4、5、プロトタイプ（prototype）が create-prototype の手順 4b（ローカル）、要件定義書・設計書（specsQuestions・specs）がテンプレートの「テンプレートの使い方」、実装計画・アプリ作成・テスト・修正（plan・build・test・fix）が CLAUDE.md の「5. 開発の進め方」の 1→10、改善の計画（improvePlan）が CLAUDE.md の 10→100 の手順 2。ソフトウェアファウンドリで変わるところは、AskUserQuestion で聞かずに結果の JSON で返す、止まって待たない、資料はもう置いてある、の 3 つ。結果の JSON の形と、作ったアプリの決まり（プレビューで動かすための約束）は、これまでどおりプロンプトに書く
   - 採らなかった案: 工程ごとの思考の深さ（手順書の `/effort high`）を渡すこと、つながる作業の会話を続けること（`resume`）、`/code-review`・`/security-review` を呼ぶこと。手順書の `/clear`・`/rename`・`/effort` は学ぶための操作で、アプリを作るのに要るものだけを移すため（利用者の答え 2026-12-19）。次の作業に要るものは、作業場所の文書とタスク（答え・指摘）で渡せるので、会話を続けてもトークンと時間が増えるだけになる。`/code-review`・`/security-review` は、ブランチの差分・サブエージェント・自由な形の出力が前提で、指摘の JSON と合わないため、レビューは同じ観点を `docs/security.md`・`docs/coding-conventions.md` を基準に行うようプロンプトに書く
 - 作業場所の使い回しをしない（BR-29）: 新しいプロジェクトの作業場所 `data/workspaces/p{id}` が残っていたら、`data/workspaces/.orphaned/p{id}-日時` に移してから作る。`INFRA_MODE=local` のリポジトリの代わり `data/remotes/{プロジェクト名}.git` が、リポジトリをまだ作っていないプロジェクトで残っていたら、同じように `data/remotes/.orphaned/` に移す。データベースだけを作り直したときに、前のプロジェクトのファイルが新しいプロジェクトに出て AI に渡るのを防ぐ
-- 作ったアプリの公開（リリース。B-039）: 「デプロイする」で、作ったアプリをファクトリーの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する。検証を挟まず本番に直接出す（検証はプレビューが受け持つ）
-  - イメージを作る: 作業場所の `app/` を、`node_modules/` と `data/` を除いて `data/builds/p{id}/` に写し、ベースのイメージ（`APP_BASE_IMAGE`。Node の小さなイメージ。AWS の環境では ECR に写したもの）のコンテナを隔離のネットワーク `factory-sandbox` で起動して、そこで `npm ci`（なければ `npm install`）を流す（プレビューと同じ依存関係を、ベースのイメージと同じ OS で入れる）。続けて、ファクトリーが決めた Dockerfile（`FROM APP_BASE_IMAGE`・写したフォルダを `/app` に入れる・`USER node`・`npm start`）で `docker build` する（ビルドの中では外に出ない）
+- 作ったアプリの公開（リリース。B-039）: 「デプロイする」で、作ったアプリをソフトウェアファウンドリの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する。検証を挟まず本番に直接出す（検証はプレビューが受け持つ）
+  - イメージを作る: 作業場所の `app/` を、`node_modules/` と `data/` を除いて `data/builds/p{id}/` に写し、ベースのイメージ（`APP_BASE_IMAGE`。Node の小さなイメージ。AWS の環境では ECR に写したもの）のコンテナを隔離のネットワーク `factory-sandbox` で起動して、そこで `npm ci`（なければ `npm install`）を流す（プレビューと同じ依存関係を、ベースのイメージと同じ OS で入れる）。続けて、ソフトウェアファウンドリが決めた Dockerfile（`FROM APP_BASE_IMAGE`・写したフォルダを `/app` に入れる・`USER node`・`npm start`）で `docker build` する（ビルドの中では外に出ない）
   - ECR に置く: `{APP_REPOSITORY}:{publicName}-{version}` のタグで push する。ECR にログインするトークンは `@aws-sdk/client-ecr` の `GetAuthorizationToken` で取る。`INFRA_MODE=local` では push せず、ローカルのイメージのタグにする
-  - 名前とパスを決める（BR-34。B-097）: 初めてデプロイするときに、ファクトリーが `publicName` と `publicPath`（`/factory/apps/{publicName}`）を決めて持つ。その後のデプロイでは変えない
-  - 入れ替える: コンテナ `{CONTAINER_PREFIX}-app-p{id}` を、新しいイメージで起動し直す。待ち受けの番号は `PORT`（3000）、パスは `BASE_PATH`（`publicPath`）。ホストの `127.0.0.1:{APP_PORT_BASE + プロジェクト ID}`（`APP_PORT_BASE` の既定は 4000。テストは 14000。B-077）にだけ公開し、作ったアプリのデータ `data/apps/{publicName}/` をコンテナの `/app/data` にマウントする（作ったアプリの決まり「書くデータは app/data/ に置く」のまま、版をまたいで残る）。メモリ 512MB・CPU 1 つまで、ネットワークは `factory-sandbox`、`--restart unless-stopped`（ファクトリーやホストを起動し直しても動く）。`INFRA_MODE=aws` では、ログを Docker の `awslogs` で CloudWatch Logs のロググループ `factory-apps`（30 日残す）のストリーム `factory-app-p{id}` に送る（`INFRA_MODE=local` は Docker の既定のまま）。180 秒のうちに応答しなければ、前の版のイメージで起動し直し、MSG-E50 を返す（コンテナのログの最後はコンソールに出す）
-  - 振り分ける: ファクトリーが、リバースプロキシに読ませるフォルダ（`data/proxy/`。リバースプロキシのコンテナの `/etc/nginx/apps/`）に `p{id}.conf`（`location {publicPath}/` を `127.0.0.1:{APP_PORT_BASE + ID}` に送る。`{publicPath}` は `{publicPath}/` に移す）を書き、`docker kill -s HUP {PROXY_CONTAINER}` で読み直させる。nginx は読み直しを待たずに戻り、前のワーカーが受け付けをやめるまでは新しい接続を前の振り分けで受けることがあるので、HUP の前のワーカーの PID を控え、受け付けているワーカーがすべて新しいものに替わるまで（最長 10 秒）待ってからデプロイを終える。立ち上がらなければ（振り分けの設定の誤りなど）、ログに出す（B-066）。`PROXY_CONTAINER` がないとき（`npm run dev`）は振り分けを書かず、公開した URL は `http://localhost:{APP_PORT_BASE + ID}{publicPath}/` にする（作ったアプリは `BASE_PATH` の下で動くので、中継なしで開ける）
-  - 振り分けで守ること（`docs/security.md` 7.1.）: 作ったアプリに送る `Cookie` からファクトリーのログインのクッキー（`factory_session`）を外す。作ったアプリの応答から `Service-Worker-Allowed`・`Clear-Site-Data` を外し、`Set-Cookie` の Path を `{publicPath}/` に書き換える（プレビューの中継と同じ）。ファクトリーのログインは確かめない（社内のネットワークから誰でも届く。利用者の答え 2026-12-19）
+  - 名前とパスを決める（BR-34。B-097）: 初めてデプロイするときに、ソフトウェアファウンドリが `publicName` と `publicPath`（`/factory/apps/{publicName}`）を決めて持つ。その後のデプロイでは変えない
+  - 入れ替える: コンテナ `{CONTAINER_PREFIX}-app-p{id}` を、新しいイメージで起動し直す。待ち受けの番号は `PORT`（3000）、パスは `BASE_PATH`（`publicPath`）。ホストの `127.0.0.1:{APP_PORT_BASE + プロジェクト ID}`（`APP_PORT_BASE` の既定は 4000。テストは 14000。B-077）にだけ公開し、作ったアプリのデータ `data/apps/{publicName}/` をコンテナの `/app/data` にマウントする（作ったアプリの決まり「書くデータは app/data/ に置く」のまま、版をまたいで残る）。メモリ 512MB・CPU 1 つまで、ネットワークは `factory-sandbox`、`--restart unless-stopped`（ソフトウェアファウンドリやホストを起動し直しても動く）。`INFRA_MODE=aws` では、ログを Docker の `awslogs` で CloudWatch Logs のロググループ `factory-apps`（30 日残す）のストリーム `factory-app-p{id}` に送る（`INFRA_MODE=local` は Docker の既定のまま）。180 秒のうちに応答しなければ、前の版のイメージで起動し直し、MSG-E50 を返す（コンテナのログの最後はコンソールに出す）
+  - 振り分ける: ソフトウェアファウンドリが、リバースプロキシに読ませるフォルダ（`data/proxy/`。リバースプロキシのコンテナの `/etc/nginx/apps/`）に `p{id}.conf`（`location {publicPath}/` を `127.0.0.1:{APP_PORT_BASE + ID}` に送る。`{publicPath}` は `{publicPath}/` に移す）を書き、`docker kill -s HUP {PROXY_CONTAINER}` で読み直させる。nginx は読み直しを待たずに戻り、前のワーカが受け付けをやめるまでは新しい接続を前の振り分けで受けることがあるので、HUP の前のワーカの PID を控え、受け付けているワーカがすべて新しいものに替わるまで（最長 10 秒）待ってからデプロイを終える。立ち上がらなければ（振り分けの設定の誤りなど）、ログに出す（B-066）。`PROXY_CONTAINER` がないとき（`npm run dev`）は振り分けを書かず、公開した URL は `http://localhost:{APP_PORT_BASE + ID}{publicPath}/` にする（作ったアプリは `BASE_PATH` の下で動くので、中継なしで開ける）
+  - 振り分けで守ること（`docs/security.md` 7.1.）: 作ったアプリに送る `Cookie` からソフトウェアファウンドリのログインのクッキー（`factory_session`）を外す。作ったアプリの応答から `Service-Worker-Allowed`・`Clear-Site-Data` を外し、`Set-Cookie` の Path を `{publicPath}/` に書き換える（プレビューの中継と同じ）。ソフトウェアファウンドリのログインは確かめない（社内のネットワークから誰でも届く。利用者の答え 2026-12-19）
   - アーカイブ・削除（BR-27・BR-32）: アーカイブで `docker stop`、戻すと `docker start`。削除では、コンテナと振り分けを消し、データのフォルダの名前を変えて残す（`docs/design-data-model.md` 4.4.）。ECR のイメージは消さない。履歴から戻しても、公開中のアプリは変えない（次のデプロイで入れ替わる）
   - コンテナの状態はデータベースに持たず、Docker から読む。版は `releases.imageTag` に持つ
-  - ログを見る（FR-112。B-060）: `docker logs --tail 500 --timestamps {CONTAINER_PREFIX}-app-p{id}`（標準出力と標準エラーをまとめる）で読み、行ごとに時刻と内容に分けて返す。`awslogs` でも Docker の dual logging（Docker 20.10 から既定で有効）で読める。コンテナがなければ `deployed: false`。ログの中身はファクトリーのログ（コンソール）に出さない。採らなかった案: CloudWatch Logs から読む（前の版のログも見られるが、`@aws-sdk/client-cloudwatch-logs` を足し、`INFRA_MODE=local` の代わりの仕組みも要るため。利用者の答え 2026-12-19）
+  - ログを見る（FR-112。B-060）: `docker logs --tail 500 --timestamps {CONTAINER_PREFIX}-app-p{id}`（標準出力と標準エラーをまとめる）で読み、行ごとに時刻と内容に分けて返す。`awslogs` でも Docker の dual logging（Docker 20.10 から既定で有効）で読める。コンテナがなければ `deployed: false`。ログの中身はソフトウェアファウンドリのログ（コンソール）に出さない。採らなかった案: CloudWatch Logs から読む（前の版のログも見られるが、`@aws-sdk/client-cloudwatch-logs` を足し、`INFRA_MODE=local` の代わりの仕組みも要るため。利用者の答え 2026-12-19）
 - 採らなかった案:
-  - Claude Code（CLI）を裏で動かす … ファクトリーは Claude Code を直接操作しないことが必須（インタビュー記録）
+  - Claude Code（CLI）を裏で動かす … ソフトウェアファウンドリは Claude Code を直接操作しないことが必須（インタビュー記録）
   - 複数の企業で 1 つの環境を共有する … 質疑の記録 #5 で企業ごとに分けると決めた
-  - ファクトリーのコンテナの中で、別の Docker を動かす（Docker in Docker）… privileged の権限が要り、ホストへの影響はむしろ大きく、イメージも二重に持つため（B-027）
-  - ファクトリーのコンテナを隔離のネットワーク `factory-sandbox` につなぎ、プレビューにコンテナの名前で中継する … AI が作ったコードからファクトリーの API に届くようになり、中継のコードも開発と本番で分かれるため（B-027）
-  - すべてのプロジェクトのプレビューを、Compose で常に動かす 1 つのコンテナで動かす … プロジェクトどうしが互いの作業場所とデータに届き（BR-02）、AI の作業の隔離のコンテナは結局ファクトリーが起動するため（B-027）
-  - ファクトリーのイメージをサーバーでビルドする（B-027 で採った案）… 社内の環境の EC2 からは npm・Docker Hub・mcr に届かないことがあり、検証用の環境と社内の環境で同じものが動く保証もないため（B-055）
+  - ソフトウェアファウンドリのコンテナの中で、別の Docker を動かす（Docker in Docker）… privileged の権限が要り、ホストへの影響はむしろ大きく、イメージも二重に持つため（B-027）
+  - ソフトウェアファウンドリのコンテナを隔離のネットワーク `factory-sandbox` につなぎ、プレビューにコンテナの名前で中継する … AI が作ったコードからソフトウェアファウンドリの API に届くようになり、中継のコードも開発と本番で分かれるため（B-027）
+  - すべてのプロジェクトのプレビューを、Compose で常に動かす 1 つのコンテナで動かす … プロジェクトどうしが互いの作業場所とデータに届き（BR-02）、AI の作業の隔離のコンテナは結局ソフトウェアファウンドリが起動するため（B-027）
+  - ソフトウェアファウンドリのイメージをサーバでビルドする（B-027 で採った案）… 社内の環境の EC2 からは npm・Docker Hub・mcr に届かないことがあり、検証用の環境と社内の環境で同じものが動く保証もないため（B-055）
   - `docker buildx imagetools create` で社内の ECR に写す … 1 つのイメージだけのマニフェストを index に包み直すので、ダイジェストが変わるため（確かめた。B-055）
   - 検証用の環境のイメージを弊社のアカウントの CodeBuild で作る … 弊社の開発のパソコンで作れば足りるため（B-055）。社内の環境は、利用企業の PC に Docker が無く、弊社の PC から届かないので CodeBuild で作る（B-141）
   - 弊社で確かめたイメージを、同じダイジェストのまま社内の ECR に写す（B-055 で採った案）… 弊社の PC から利用企業の AWS に届かず、利用企業の PC には Docker が無いため（B-141）
-  - 社内の環境のイメージを GitHub のクラウドのランナーで作り、OIDC のロールで ECR と SSM を使う … 利用企業の AWS にインターネットから入る口を作ることになり、利用企業の AWS が送信元の IP で絞られていると届かないため（B-141）
+  - 社内の環境のイメージを GitHub のクラウドのランナで作り、OIDC のロールで ECR と SSM を使う … 利用企業の AWS にインターネットから入る口を作ることになり、利用企業の AWS が送信元の IP で絞られていると届かないため（B-141）
   - 利用企業の PC から PowerShell のスクリプトでデプロイする … 利用企業の PC に Docker が無く、イメージを作れないため（B-141）
   - 検証用の環境を AWS CLI の手順で作る … 作り直しと撤去を 1 コマンドでできず、使わない間の費用を止めにくいため（B-055）
-  - プレビューをプロジェクトごとに ECS（Fargate）で起動する … 数十件のプロジェクトでは、同じサーバーの Docker のコンテナで足り、構成が簡単なため。足りなくなったら 10→100 で考える
-  - プレビューをファクトリーのサーバーのプロセスとして直接動かす … AI が作ったコードがデータベース・秘密の情報・ほかのプロジェクトに届いてしまうため（B-026）
+  - プレビューをプロジェクトごとに ECS（Fargate）で起動する … 数十件のプロジェクトでは、同じサーバの Docker のコンテナで足り、構成が簡単なため。足りなくなったら 10→100 で考える
+  - プレビューをソフトウェアファウンドリのサーバのプロセスとして直接動かす … AI が作ったコードがデータベース・秘密の情報・ほかのプロジェクトに届いてしまうため（B-026）
   - プレビューをサブドメイン（`p番号-プロジェクト名.preview.ドメイン`）で分ける（B-026 で採った案）… 社内の ALB は 1 つのホスト名をパスで分ける決まりで、ワイルドカードの DNS と証明書・ホスト名のルールを IT 部門に頼めないため。パスで分けると、作ったアプリが `/api/...` のように先頭からのパスを使うと動かないので、作ったアプリの決まりを「`BASE_PATH` の下で動き、画面からは相対パスで呼ぶ」に変えた（B-056）
-  - プレビューと作ったアプリを、ファクトリーと別のホスト名にする … 社内の ALB の決まりで、アプリごとのホスト名は作らない。ファクトリー自身も社内のほかのアプリと同じホスト名で動くので、プレビューだけを分けても同じオリジンの問題は残る。同じオリジンのまま、パスワードの入れ直し（BR-33）と中継で守る（B-056）
+  - プレビューと作ったアプリを、ソフトウェアファウンドリと別のホスト名にする … 社内の ALB の決まりで、アプリごとのホスト名は作らない。ソフトウェアファウンドリ自身も社内のほかのアプリと同じホスト名で動くので、プレビューだけを分けても同じオリジンの問題は残る。同じオリジンのまま、パスワードの入れ直し（BR-33）と中継で守る（B-056）
   - 作ったアプリを、ALB のアプリごとのパス・ターゲットグループ・EC2 で動かす（社内のほかのアプリのやり方）… アプリを足すたびに IT 部門に ALB のパスを申請することになるため。リバースプロキシで振り分ける（B-056）
   - リバースプロキシに Caddy を使う … HTTPS は ALB が受けるので、Caddy の自動の HTTPS が要らず、IT 部門になじみのある nginx にした（B-056）
-  - プレビューの JavaScript がファクトリーの API を呼ぶのを、`Referer` や独自の見出しで見分けて断る … 同じオリジンの JavaScript は、`fetch` の `referrer` も見出しも自由に付けられ、見分けられないため（B-056）
-  - データベースを RDS（PostgreSQL）にする … 1 つの環境は数十人で、サーバー 1 台の SQLite で足りるため（`docs/implementation.md` の「採らなかった技術」）
+  - プレビューの JavaScript がソフトウェアファウンドリの API を呼ぶのを、`Referer` や独自の見出しで見分けて断る … 同じオリジンの JavaScript は、`fetch` の `referrer` も見出しも自由に付けられ、見分けられないため（B-056）
+  - データベースを RDS（PostgreSQL）にする … 1 つの環境は数十人で、サーバ 1 台の SQLite で足りるため（`docs/implementation.md` の「採らなかった技術」）
   - 配布版（Windows の .exe・Mac の .app）をリリースにする … 作ったアプリに Electron の入口を足す処理が要り、AWS でも本物ができず複雑になるため。リリースは AWS の Web へのデプロイだけにした（B-039。Mac は先に質疑の記録 #8 で作らないと決めた）
-  - 作ったアプリへの接続を、プレビューと同じようにファクトリーが中継する … ファクトリーを更新して起動し直すあいだ、公開中のアプリに届かなくなるため（B-039）
-  - 作ったアプリを ECS（Fargate）や別の EC2 で動かす … 数十件のアプリでは、ファクトリーの EC2 の Docker で足り、ネットワークと権限の申請が増えないため。データは SQLite（ファイル）のまま EBS に持つ。RDS は ECS に移すと決めたときに一緒に考える（B-039）
+  - 作ったアプリへの接続を、プレビューと同じようにソフトウェアファウンドリが中継する … ソフトウェアファウンドリを更新して起動し直すあいだ、公開中のアプリに届かなくなるため（B-039）
+  - 作ったアプリを ECS（Fargate）や別の EC2 で動かす … 数十件のアプリでは、ソフトウェアファウンドリの EC2 の Docker で足り、ネットワークと権限の申請が増えないため。データは SQLite（ファイル）のまま EBS に持つ。RDS は ECS に移すと決めたときに一緒に考える（B-039）
   - 作ったアプリのイメージに `npm ci` を `docker build` の中で流す … ビルドは隔離のネットワークにつなげず、外への出口を絞れないため（B-039）
-  - 作ったアプリを、ファクトリーと別のホスト名にする（B-039 で考え直した）… 公開したアプリは社内の誰でも（管理者も）開くので、プレビューより同じオリジンの危険が大きい。それでも、社内の ALB の決まりで今は分けられないため、危険を受け入れ、別のホスト名を IT 部門に聞く（B-057。`docs/security.md` 7.1.）
+  - 作ったアプリを、ソフトウェアファウンドリと別のホスト名にする（B-039 で考え直した）… 公開したアプリは社内の誰でも（管理者も）開くので、プレビューより同じオリジンの危険が大きい。それでも、社内の ALB の決まりで今は分けられないため、危険を受け入れ、別のホスト名を IT 部門に聞く（B-057。`docs/security.md` 7.1.）
 
 ## 3.2. 構成要素と責務
 
 | 層 | ファイル | 責務 | ここでしないこと |
 |---|---|---|---|
-| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・システム管理・設定）、フッターのエラーの知らせ（B-042） | 業務ルールの判定 |
+| 画面 | `frontend/src/App.tsx` | ログインの状態、画面の切り替え（プロジェクト・システム管理・設定）、フッタのエラーの知らせ（B-042） | 業務ルールの判定 |
 | 画面 | `frontend/src/projects/*.tsx`・`frontend/src/steps/*.tsx`・`frontend/src/admin/*.tsx` | 画面ごとの一覧・フォーム・操作（SC-01〜SC-17。`admin/` はシステム管理と設定） | ID から名称を引く |
-| 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダー・左のメニュー・Stepper・ガイド・ボタンの帯・フッター・確認のダイアログ・処理中のモーダル・全文と Markdown の表示・直す欄（B-072）） | API を呼ぶ |
+| 画面 | `frontend/src/components/*.tsx` | 共通の部品（ヘッダ・左のメニュー・Stepper・ガイド・ボタンの帯・フッタ・確認のダイアログ・処理中のモーダル・全文と Markdown の表示・直す欄（B-072）） | API を呼ぶ |
 | API の呼び出し | `frontend/src/api.ts` | `fetch` を 1 か所にまとめ、失敗を `ApiError`（status・message・details）にして投げる。AI の処理の進み具合を取る | 画面ごとに `fetch` を書く |
 | 型 | `shared/types.ts` | 画面と API でやり取りするデータの型 | 実行するコードを置く（型だけにする） |
 | 起動 | `backend/src/index.ts` | Express の起動（開発は `127.0.0.1:3001`、AWS の環境は ALB からだけ受ける）、JSON の受け取り、ログインの確かめ、画面の配信、共通のエラー処理 | 業務の処理 |
@@ -279,7 +279,7 @@ sequenceDiagram
 | 91 | `POST /api/projects/:id/prototype/next` | プロトタイプを作った後に、次の段階（「プロトタイプの動作確認」→「プロトタイプの修正」）に進む（B-131） | — | 200 `ProjectView` | 403・422 |
 | 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 22 | `POST /api/projects/:id/prototype/design-system` | 段階「プロトタイプの修正」で、直した内容を残したままデザインシステムを変える（画面のボタンは 10→100 の「その他の修正」に置く。B-134） | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
-| 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ）。画面は、開けるようになるまで `HEAD` で確かめる（まだファイルがなければ 404。B-132）。CSP の `connect-src 'none'`・`form-action 'none'` を付け、AI が作った画面からファクトリーの API を呼ばせない（B-056） | — | 200 HTML | 401・404 |
+| 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ）。画面は、開けるようになるまで `HEAD` で確かめる（まだファイルがなければ 404。B-132）。CSP の `connect-src 'none'`・`form-action 'none'` を付け、AI が作った画面からソフトウェアファウンドリの API を呼ばせない（B-056） | — | 200 HTML | 401・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
 | 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
@@ -294,7 +294,7 @@ sequenceDiagram
 | 95 | `POST /api/projects/:id/plan/approve` | この実装計画で作る（承認して段階「アプリ作成」へ。B-135） | — | 200 `ProjectView` | 403・422 |
 | 33 | `POST /api/projects/:id/build` | 段階「アプリ作成」の「アプリの作成」（B-135） | — | 202 `JobRef` | 403・409・422 |
 | 34 | `POST /api/projects/:id/preview/opened` | プレビューのコンテナを起動し（動いていればそのまま）、開いたことを記録し、開く URL（`/factory/preview/p{id}/`）を返す（B-056） | — | 200 `PreviewView` | 403・409（起動できない。理由を details に） |
-| 60 | `GET /preview/p{id}/…`（すべてのメソッド） | 作ったアプリのプレビューへの中継（ログインと BR-02 を確かめ、ファクトリーのクッキーと危ない見出しを外す。B-056） | 作ったアプリのもの | 作ったアプリの応答 | 404・503（止まっている。「プレビューを開く ↗」で起動し直す） |
+| 60 | `GET /preview/p{id}/…`（すべてのメソッド） | 作ったアプリのプレビューへの中継（ログインと BR-02 を確かめ、ソフトウェアファウンドリのクッキーと危ない見出しを外す。B-056） | 作ったアプリのもの | 作ったアプリの応答 | 404・503（止まっている。「プレビューを開く ↗」で起動し直す） |
 | 74 | `GET /api/projects/:id/test-cases` | テストケースの一覧（作業場所の `docs/テストケース.json`。B-090） | — | 200 `TestCaseView[]` | 404 |
 | 86 | `GET /api/projects/:id/test-results` | いまのテストの回の、テストケースごとの結果（対処のための指摘を含む。B-103） | — | 200 `TestResultView[]` | 404 |
 | 87 | `GET /api/projects/:id/traceability` | トレーサビリティマトリクス（B-103） | — | 200 `TraceRow[]` | 404 |
@@ -306,7 +306,7 @@ sequenceDiagram
 | 38 | `GET /api/projects/:id/findings` | レビュー・テストの指摘 | — | 200 `FindingView[]` | 404 |
 | 39 | `POST /api/projects/:id/findings/apply` | 修正する（対処を送る）。レビューは、直した後に同じ処理の中で、同じ対象・範囲でもう一度レビューし、前の回の結果をもう一度のレビューで決めて、指摘を新しい回として入れる（BR-41。B-101） | `FindingActionsInput` | 202 `JobRef` | 400・403・409・422 |
 | 40 | `GET /api/projects/:id/releases` | リリース（デプロイした版）の一覧 | — | 200 `ReleaseView[]` | 404 |
-| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はファクトリーが決める（BR-34。B-097）。6. では `version`（`vX.Y.Z`。前にリリースした版より大きい番号。BR-16。B-093）を直せる。デプロイ先は選べない（B-108）。失敗したら前の版のまま。処理の結果に MSG-E50） | `{ version?: string }` | 202 `JobRef` | 400・403・409・422 |
+| 41 | `POST /api/projects/:id/releases` | デプロイする（B-039。公開する URL はソフトウェアファウンドリが決める（BR-34。B-097）。6. では `version`（`vX.Y.Z`。前にリリースした版より大きい番号。BR-16。B-093）を直せる。デプロイ先は選べない（B-108）。失敗したら前の版のまま。処理の結果に MSG-E50） | `{ version?: string }` | 202 `JobRef` | 400・403・409・422 |
 | 42 | `POST /api/projects/:id/releases/:releaseId/opened` | 公開した URL を開いたことを記録する（BR-15。B-039） | — | 200 `ReleaseView` | 403・404 |
 | 43 | `PUT /api/projects/:id/releases/:releaseId/check` | 確かめた・通らない受け入れ条件を確かめた | `ReleaseCheckInput` | 200 `ReleaseView` | 403・422 |
 | 97 | `PUT /api/projects/:id/release-checks` | レビューの状況を確かめた・テストの状況を確かめた（デプロイする前だけ。BR-42。B-138） | `ReleaseAckInput` | 200 `ProjectView` | 403・422 |
@@ -320,9 +320,9 @@ sequenceDiagram
 | 50 | `PUT /api/projects/:id/improvements/:impId/check` | プレビューで動きを確かめた | `CheckInput` | 200 `ImprovementView` | 403・422 |
 | 51 | `POST /api/projects/:id/improvements/:impId/next` | 選んだ段階へ進む | `ImprovementNextInput` | 200 `ProjectView` | 400・403・422 |
 | 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
-| 53 | `GET /api/admin/ai-settings` | 生成 AI の設定（Microsoft Foundry・Anthropic の 2 つ。保存していないプロバイダーは `hasKey: false`。B-109） | — | 200 `AiSettingView[]` | 403 |
+| 53 | `GET /api/admin/ai-settings` | 生成 AI の設定（Microsoft Foundry・Anthropic の 2 つ。保存していないプロバイダは `hasKey: false`。B-109） | — | 200 `AiSettingView[]` | 403 |
 | 55 | `POST /api/admin/ai-settings/:provider/test` | 接続を確かめる。接続できたときは、`GET /v1/models` で取ったモデルの ID の一覧を `models` に入れる（取れなければ入れない。Microsoft Foundry も同じ口で試す。保存してある設定と同じ情報なら、結果と一覧を記録する。B-087・B-109） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
-| 85 | `POST /api/admin/ai-settings/:provider/activate` | 入れた情報で接続を確かめ、接続できたら保存して結果とモデルの一覧を記録し、使うプロバイダーにする（`provider` は `foundry`・`anthropic`。ほかは 404。接続できなければ何も変えずに 422（MSG-E41）。次に始める AI の処理から使う。設定の保存はこの API だけで行う。BR-26・FR-08・FR-121。B-028・B-109・B-143） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView[]` | 400・403・404・422（パスワード・接続できない） |
+| 85 | `POST /api/admin/ai-settings/:provider/activate` | 入れた情報で接続を確かめ、接続できたら保存して結果とモデルの一覧を記録し、使うプロバイダにする（`provider` は `foundry`・`anthropic`。ほかは 404。接続できなければ何も変えずに 422（MSG-E41）。次に始める AI の処理から使う。設定の保存はこの API だけで行う。BR-26・FR-08・FR-121。B-028・B-109・B-143） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView[]` | 400・403・404・422（パスワード・接続できない） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
@@ -330,7 +330,7 @@ sequenceDiagram
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
 
-バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` の保存してあるプロバイダーの設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、使うプロバイダーの接続ができているかを `aiReady` で返し（管理者がログインしたときに SC-14 を開くため。B-082）、`ProjectView` も同じ値を返す（BR-26）。
+バックエンドは、起動したときと AI の処理が失敗したときに、`ai_settings` の保存してあるプロバイダの設定の接続を確かめ、`verifiedAt`・`verifyError` を書き換える（FR-09）。`GET /api/auth/me` の `Me` は、使うプロバイダの接続ができているかを `aiReady` で返し（管理者がログインしたときに SC-14 を開くため。B-082）、`ProjectView` も同じ値を返す（BR-26）。
 
 ### 主な API の例
 

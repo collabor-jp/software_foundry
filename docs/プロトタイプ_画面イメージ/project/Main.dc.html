@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>業務アプリ作成ソフトウェアファクトリー</title>
+<title>業務アプリ作成ソフトウェアファウンドリ</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -35,7 +35,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="padding:0 24px;height:64px;box-sizing:border-box;display:flex;align-items:center;gap:16px">
 <div style="display:flex;align-items:center;gap:10px;flex-grow:1;min-width:0">
 <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="24" height="24" rx="12" fill="#298737"></rect><path d="M9 19V9h8M9 14h6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-<div style="font-weight:bold;font-size:15px;white-space:nowrap;flex-shrink:0">業務アプリ作成ソフトウェアファクトリー</div>
+<div style="font-weight:bold;font-size:15px;white-space:nowrap;flex-shrink:0">業務アプリ作成ソフトウェアファウンドリ</div>
 <nav aria-label="パンくずリスト" style="min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;overflow:hidden;margin-left:8px">
 <span aria-hidden="true" style="color:#686E73">›</span>
 <button onClick="{{goProjects}}" aria-current="{{crumbCurrent}}" style="border:none;background:{{crumbBg}};color:{{crumbFg}};padding:6px 12px;border-radius:999px;font-size:13px;font-weight:bold;cursor:pointer;min-height:32px">プロジェクト</button>
@@ -345,7 +345,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <h3 style="font-size:15px;margin:0 0 8px">これから聞く質問（密度「{{densityLabel}}」・{{qTotal}} 問）</h3>
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
-<thead><tr><th scope="col" style="width:8%">番号</th><th scope="col" style="width:22%">カテゴリー</th><th scope="col" style="width:70%">質問</th></tr></thead>
+<thead><tr><th scope="col" style="width:8%">番号</th><th scope="col" style="width:22%">カテゴリ</th><th scope="col" style="width:70%">質問</th></tr></thead>
 <tbody>
 <sc-for list="{{qListView}}" as="q" hint-placeholder-count="5"><tr><td>{{q.no}}</td><td><span style="font-size:12px;font-weight:bold;background:{{q.catBg}};color:{{q.catFg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{q.cat}}</span></td><td>{{q.q}}</td></tr></sc-for>
 </tbody>
@@ -961,7 +961,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <p style="font-size:12px;color:#464D53;margin-top:8px">時間の単位は時間。5. アプリ作成は、レビューとテスト・リリースを含みます。6. の改善は、改善 1 件ごとの合計です。</p>
 </sc-if>
-<!-- SC-16 コンソール。B-139 枠の上に小さなタブ（ソフトウェアファクトリー・アプリごと）と、右に一時停止・表示を消す -->
+<!-- SC-16 コンソール。B-139 枠の上に小さなタブ（ソフトウェアファウンドリ・アプリごと）と、右に一時停止・表示を消す -->
 <sc-if value="{{adminConsole}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;align-items:flex-end;gap:12px;margin-bottom:8px">
 <div role="tablist" aria-label="コンソールの切り替え" style="display:flex;gap:2px;flex-grow:1;flex-wrap:wrap;border-bottom:1px solid #D8D9DA">
@@ -988,13 +988,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-for>
 </div>
 <sc-if value="{{adminAi}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 16px;color:#464D53">ファクトリーの設定の生成 AI の接続の情報を、プロバイダーごとに入れて、使うプロバイダーを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+<p style="margin:0 0 16px;color:#464D53">ソフトウェアファウンドリの設定の生成 AI の接続の情報を、プロバイダごとに入れて、使うプロバイダを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
 <div style="max-width:720px">
 <sc-for list="{{aiTargets}}" as="g" hint-placeholder-count="2">
-<!-- B-109 プロバイダーごとのタブ。接続の情報はプロバイダーごとに持ち、接続できたタブでだけ「このプロバイダーを使う」 -->
+<!-- B-109 プロバイダごとのタブ。接続の情報はプロバイダごとに持ち、接続できたタブでだけ「このプロバイダを使う」 -->
 <section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
 <div><h2 style="margin:0;font-size:16px">{{g.title}}</h2><div style="font-size:12px;color:#464D53;margin-top:4px">{{g.desc}}</div></div>
-<div role="tablist" aria-label="プロバイダー" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA">
+<div role="tablist" aria-label="プロバイダ" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA">
 <sc-for list="{{g.provs}}" as="pv" hint-placeholder-count="2">
 <button role="tab" aria-selected="{{pv.selected}}" onClick="{{pv.pick}}" style="background:none;border:none;border-bottom:3px solid {{pv.line}};color:{{pv.fg}};padding:8px 12px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;font-family:inherit;display:flex;gap:6px;align-items:center">{{pv.label}}<sc-if value="{{pv.active}}" hint-placeholder-val="{{ false }}"><span style="background:#E7F5E9;color:#237B31;border-radius:999px;padding:2px 8px;font-size:11px">使用中</span></sc-if></button>
 </sc-for>
@@ -1015,9 +1015,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- B-148 状態はピルで出す（接続できました＝緑、未設定・未確認＝灰色、接続できませんでした＝赤） -->
 <span style="flex-grow:1"><span role="status" style="display:inline-block;font-size:12px;font-weight:bold;color:{{g.statusFg}};background:{{g.statusBg}};border-radius:999px;padding:2px 10px">{{g.status}}</span></span>
 <button onClick="{{g.test}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>
-<!-- B-143 「保存する」は置かず、「このプロバイダーを使う」で保存と切り替えを兼ねる。あいだに区切りの「|」 -->
+<!-- B-143 「保存する」は置かず、「このプロバイダを使う」で保存と切り替えを兼ねる。あいだに区切りの「|」 -->
 <span aria-hidden="true" style="color:#B5B8BA;font-size:14px">|</span>
-<button onClick="{{g.use}}" disabled="{{g.cantUse}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;opacity:{{g.useOpacity}}">このプロバイダーを使う</button>
+<button onClick="{{g.use}}" disabled="{{g.cantUse}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;opacity:{{g.useOpacity}}">このプロバイダを使う</button>
 </div>
 </section>
 </sc-for>
@@ -1045,7 +1045,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 
-<!-- ステップのはじめの説明（B-044。確認のダイアログと見分けられるように、ヘッダーを緑にする） -->
+<!-- ステップのはじめの説明（B-044。確認のダイアログと見分けられるように、ヘッダを緑にする） -->
 <sc-if value="{{introOpen}}" hint-placeholder-val="{{ false }}">
 <div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
 <div role="dialog" aria-modal="true" aria-labelledby="intro-title" style="background:#FFFFFF;border-radius:16px;padding:0;width:560px;max-width:100%;max-height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
@@ -1076,10 +1076,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-for list="{{confirmItems}}" as="ci" hint-placeholder-count="3"><li>{{ci}}</li></sc-for>
 </ul>
 </sc-if>
-<!-- B-114 アーカイブ・削除の確かめる内容（カテゴリー・項目・内容の表） -->
+<!-- B-114 アーカイブ・削除の確かめる内容（カテゴリ・項目・内容の表） -->
 <sc-if value="{{confirmHasRows}}" hint-placeholder-val="{{ false }}">
 <table aria-label="確かめる内容" style="width:100%;border-collapse:collapse;font-size:13px">
-<thead><tr><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">カテゴリー</th><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">項目</th><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">内容</th></tr></thead>
+<thead><tr><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">カテゴリ</th><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">項目</th><th style="background:#F5F6F6;text-align:left;padding:6px 10px;border-bottom:1px solid #D8D9DA">内容</th></tr></thead>
 <tbody><sc-for list="{{confirmRows}}" as="cr" hint-placeholder-count="4"><tr><td style="padding:6px 10px;border-bottom:1px solid #D8D9DA;font-weight:bold;vertical-align:top;white-space:nowrap">{{cr.cat}}</td><td style="padding:6px 10px;border-bottom:1px solid #D8D9DA;vertical-align:top;color:#464D53">{{cr.item}}</td><td style="padding:6px 10px;border-bottom:1px solid #D8D9DA;vertical-align:top;word-break:break-all">{{cr.val}}</td></tr></sc-for></tbody>
 </table>
 </sc-if>
@@ -1274,7 +1274,7 @@ const INTROS = [
 ];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
 const DS = [{name:'Human Interface Guidelines', by:'Apple', url:'https://developer.apple.com/design/human-interface-guidelines/'},{name:'Material Design', by:'Google', url:'https://m3.material.io/'},{name:'Design System', by:'デジタル庁', url:'https://design.digital.go.jp/'},{name:'Spindle', by:'CyberAgent', url:'https://spindle.ameba.design/'}];
-const LAYOUTS = ['結論＋3つの根拠','比較表','Before / After','ステップ型','分岐フロー','ガントチャート','スイムレーン','2軸マトリクス','折れ線グラフ','横棒ランキング','階層ツリー','課題→対策型','ダッシュボード','検索＋テーブル','カンバン','ステップフォーム','一覧＋詳細','カレンダー','承認ワークフロー','ステータス表示'];
+const LAYOUTS = ['結論＋3つの根拠','比較表','Before / After','ステップ型','分岐フロー','ガントチャート','スイムレーン','2軸マトリクス','折れ線グラフ','横棒ランキング','階層ツリー','課題→対策型','ダッシュボード','検索＋テーブル','カンバン','ステップフォーム','一覧＋詳細','カレンダ','承認ワークフロー','ステータス表示'];
 const QBANK = [
   {cat:'業務の流れ', q:'貸し出しの期限を過ぎたとき、誰に知らせますか？', opts:['借りた人','総務課の担当者','両方']},
   {cat:'初版の範囲', q:'備品の「廃棄」を初版に入れますか？', opts:['初版に入れる','10→100 のバックログ','作らない']},
@@ -1294,8 +1294,8 @@ const DOCS = [
 ];
 const QUADS = [
   {key:'Q1', title:'小さなコードが正しく動くか', how:'自動', items:['コンポーネントテスト','コンポーネント統合テスト','API テスト']},
-  {key:'Q2', title:'ビジネスの期待どおりに動くか', how:'自動＋手動', items:['機能テスト','実例','ユーザーストーリーテスト','UX テスト','シミュレーション']},
-  {key:'Q3', title:'ユーザーにとって使いものになるか', how:'手動', items:['探索的テスト','ユーザビリティテスト','受け入れテスト（いつも含める）']},
+  {key:'Q2', title:'ビジネスの期待どおりに動くか', how:'自動＋手動', items:['機能テスト','実例','ユーザストーリテスト','UX テスト','シミュレーション']},
+  {key:'Q3', title:'ユーザにとって使いものになるか', how:'手動', items:['探索的テスト','ユーザビリティテスト','受け入れテスト（いつも含める）']},
   {key:'Q4', title:'製品の品質特性を満たすか', how:'ツール', items:['スモークテスト','非機能テスト（ユーザビリティを除く）']}
 ];
 // B-133 レビューの回ごとの、新しく見つかる指摘（見本: 1 回目は CR-1・SR-1、もう一度のレビュー（2 回目）で CR-3 が見つかる、3 回目は指摘なし）
@@ -1351,8 +1351,8 @@ const SUBDESC = [['プロジェクト名とアプリ名を入れます。入れ�
   ['要件定義書・設計書を作るのに足りない業務の判断を、1 問ずつ答えます。最後の質問に答えて「要件定義書・設計書の作成」を押すと、AI が文書を作ります（質問がなければ「要件定義書・設計書を作る」を押します）。'].concat(DOCS.map((d, i) => d.title + 'を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。' + (i < DOCS.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'))),
   ['AI が実装計画を立てています。できたら、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','「アプリの作成」を押すと、AI が承認した実装計画から初版を作ります。できたら、動作確認に進みます。','「プレビューを開く ↗」で別のタブで開いて触ります。触って確かめたら「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。','動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめてチェックを付け、「次へ」でレビューに進みます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。初版では、レビューとテストは省けません。','タブ「トレーサビリティ」で要件・受け入れ条件・テストケースのつながりを、ほかのタブでテストケースを確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','レビューとテストの状況を見て 2 つの ✓ を付け、デプロイの情報を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。','計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。','「プレビューを開く ↗」で動きを確かめて ✓ を付けます（開くと付けられます）。✓ を付けたら「次へ」を押します。','動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめて ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。','レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。','タブ「トレーサビリティ」で要件・受け入れ条件・テストケースのつながりを、ほかのタブでテストケースを確かめてから「テストの実行」を押します（テストケースは 4. の受け入れ条件とテスト項目から作ります）。結果の表で対処を確かめ、変えたいものだけ直して「修正する」を押します。通らなかった受け入れ条件は「修正」から変えられません。','レビューとテストの状況を見て 2 つの ✓ を付け、デプロイの情報を確かめて「デプロイする」を押します。URL を開いて確かめたら ✓ を付け、「次のステップへ進む →」でリリースします。','確かめました。ほかのタブも続けられます。「次のステップへ進む →」でリリースし、次の改善に移ります。']];
-const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
-// B-139 コンソールの行の例（tab は ソフトウェアファクトリー（factory）か、プロジェクトの ID）
+const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダ|タブ|まとめ|配置|レイアウト|ボタン/;
+// B-139 コンソールの行の例（tab は ソフトウェアファウンドリ（factory）か、プロジェクトの ID）
 const CONSOLE_LINES = [
   {tab:'factory', at:'10:00:01.120', kind:'info', text:'listening on 127.0.0.1:3001'},
   {tab:'factory', at:'10:02:14.508', kind:'http', text:'POST /api/login 200 42ms'},
@@ -1465,11 +1465,11 @@ class Component extends DCLogic {
         segs: STEPS.map((s, i) => ({bg: doneOf(p, i) ? '#298737' : (i === p.cur ? '#7BC583' : '#D8D9DA')})),
         archived: !!p.archived, openLabel: p.archived ? '通常のプロジェクトに戻す' : '選択',
         remove: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトの削除', body:'削除すると元に戻せません。',
-          // B-114 確かめる内容は、カテゴリー・項目・内容の表。確かめる入力はパスワードだけ
+          // B-114 確かめる内容は、カテゴリ・項目・内容の表。確かめる入力はパスワードだけ
           items:[], rows:[
             {cat:'消えるもの', item:'アプリ名', val:p.name || '—'},
             {cat:'', item:'プロジェクト名', val:p.folder || '—'},
-            {cat:'', item:'ファクトリーのデータ', val:'ファイル・質問・履歴・ステップの時間・処理の記録。利用状況からも消えます'},
+            {cat:'', item:'ソフトウェアファウンドリのデータ', val:'ファイル・質問・履歴・ステップの時間・処理の記録。利用状況からも消えます'},
             ...(p.released ? [{cat:'', item:'公開中のアプリ', val:'/factory/apps/' + p.id + '/ と、このプロジェクトに登録したアプリのパス'}] : []),
             {cat:'名前を変えて残るもの', item:'GitHub のリポジトリ', val:(p.folder || 'プロジェクト名') + ' → ' + (p.folder || 'プロジェクト名') + '-deleted-日時'},
             ...(p.released ? [{cat:'', item:'作ったアプリのデータのフォルダ', val:p.id + ' → ' + p.id + '-deleted-日時'}] : [])],
@@ -1600,7 +1600,7 @@ class Component extends DCLogic {
       : inBuild && P.stage === 'release' && P.rel.built[P.rel.tab] && !P.rel.checked[P.rel.tab] ? 'デプロイしました（' + relVer + '）。URL を開いて確かめます'
       : '';
     const footSt = vs === 0
-      ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : {kind:'none', text:''}) // フッターはエラーだけ（B-042）
+      ? ((st.footErr && blockMsg) ? {kind:'error', text:blockMsg} : {kind:'none', text:''}) // フッタはエラーだけ（B-042）
       : {kind:'none', text:''};
     const FOOT = {error:{icon:'×', bg:'#D91C0B', fg:'#D91C0B', label:'誤り'}, warning:{icon:'!', bg:'#B25E00', fg:'#8C4A00', label:'注意'}, success:{icon:'✓', bg:'#298737', fg:'#237B31', label:'完了'}, info:{icon:'i', bg:'#0067C0', fg:'#08121A', label:'お知らせ'}, none:{icon:'', bg:'transparent', fg:'#08121A', label:''}};
     const doNext = () => {
@@ -1670,12 +1670,12 @@ class Component extends DCLogic {
       mgmtGeneralLine: st.mgmtTab === 'general' ? '#298737' : 'transparent', mgmtHistoryLine: st.mgmtTab === 'history' ? '#298737' : 'transparent',
       mgmtGeneralFg: st.mgmtTab === 'general' ? '#237B31' : '#464D53', mgmtHistoryFg: st.mgmtTab === 'history' ? '#237B31' : '#464D53',
       archive: () => this.setState({confirmText:'', confirmPwText:'', confirm:{title:'プロジェクトのアーカイブ', body:'',
-        // B-114 確かめる内容は、カテゴリー・項目・内容の表
+        // B-114 確かめる内容は、カテゴリ・項目・内容の表
         items:[], rows:[
           {cat:'一覧に出さなくなるもの', item:'アプリ名', val:P.name || '—'},
           {cat:'', item:'プロジェクト名', val:P.folder || '—'},
           ...(P.released ? [{cat:'止めるもの', item:'公開中のアプリ', val:'/factory/apps/' + P.id + '/。戻すと動かし直します'}] : []),
-          {cat:'残るもの', item:'ファクトリーのデータ', val:'ファイル・質問・履歴など'},
+          {cat:'残るもの', item:'ソフトウェアファウンドリのデータ', val:'ファイル・質問・履歴など'},
           {cat:'', item:'GitHub のリポジトリ', val:P.folder || 'プロジェクト名'},
           {cat:'戻し方', item:'通常のプロジェクトに戻す', val:'一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」'}], ok:'アーカイブ', cancel:'キャンセル', danger:true, pw:false, typed:'アーカイブ',
         run: () => { this.setState({projects: st.projects.map(x => x.id === P.id ? Object.assign({}, x, {archived:true}) : x), view:'projects', historyOpen:false}); this.say('「' + P.name + '」をアーカイブしました。一覧の「アーカイブしたプロジェクトを表示」から戻せます'); }}}),
@@ -2004,18 +2004,18 @@ class Component extends DCLogic {
       adminTabs: [['usage','利用状況'],['console','コンソール']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
       settingsTabs: [['ai','接続設定（AIプロバイダ）'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
       adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
-      // B-139 コンソールのタブ（ソフトウェアファクトリーと、行のあるアプリごと。開いたアプリのタブは行がなくても出す）。B-140 アプリのタブは「アプリ名（プロジェクト名）」
+      // B-139 コンソールのタブ（ソフトウェアファウンドリと、行のあるアプリごと。開いたアプリのタブは行がなくても出す）。B-140 アプリのタブは「アプリ名（プロジェクト名）」
       adminConsole: st.adminTab === 'console',
       ...(() => { const cur = st.consoleTab || 'factory', cleared = st.consoleCleared || {};
         const ids = ['factory'].concat(st.projects.filter(p => p.id === cur || CONSOLE_LINES.some(l => l.tab === p.id)).map(p => p.id));
         const lines = cleared[cur] ? [] : CONSOLE_LINES.filter(l => l.tab === cur).map(l => ({at:l.at, kind:l.kind, text:l.text, kindFg:CONSOLE_KIND_FG[l.kind], fg: l.kind === 'error' ? '#FF6B5E' : '#FFFFFF'}));
-        return {consoleTabs: ids.map(id => { const on = id === cur, pj = st.projects.find(p => p.id === id); return {label: id === 'factory' ? 'ソフトウェアファクトリー' : (pj.name ? `${pj.name}（${pj.folder}）` : pj.folder), selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.setState({consoleTab: id})}; }),
+        return {consoleTabs: ids.map(id => { const on = id === cur, pj = st.projects.find(p => p.id === id); return {label: id === 'factory' ? 'ソフトウェアファウンドリ' : (pj.name ? `${pj.name}（${pj.folder}）` : pj.folder), selected: on ? 'true' : 'false', line: on ? '#298737' : 'transparent', fg: on ? '#237B31' : '#464D53', pick: () => this.setState({consoleTab: id})}; }),
           consoleLines: lines, consoleEmpty: lines.length === 0}; })(),
       consolePaused: !!st.consolePaused, toggleConsolePause: () => this.setState({consolePaused: !st.consolePaused}),
       clearConsole: () => this.setState({consoleCleared: Object.assign({}, st.consoleCleared || {}, {[st.consoleTab || 'factory']: true})}),
-      // B-139 フッターの「コンソールで見る」（プロジェクトの中ならそのアプリのタブ、外ならソフトウェアファクトリー）
+      // B-139 フッタの「コンソールで見る」（プロジェクトの中ならそのアプリのタブ、外ならソフトウェアファウンドリ）
       goConsole: () => this.setState({view:'admin', adminTab:'console', consoleTab: st.view === 'project' ? P.id : 'factory', historyOpen:false}),
-      aiTargets: [['factory','ファクトリーの設定','要件定義書・設計書やアプリを作るときに使います']].map(t => {
+      aiTargets: [['factory','ソフトウェアファウンドリの設定','要件定義書・設計書やアプリを作るときに使います']].map(t => {
         const tab = st.aiTab, c = st.aiCfg[tab], name = tab === 'foundry' ? 'Microsoft Foundry' : 'Anthropic';
         const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[tab] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
         const cantUse = !c.ok || st.aiActive === tab;
@@ -2027,7 +2027,7 @@ class Component extends DCLogic {
             selected: tab === p[0] ? 'true' : 'false', line: tab === p[0] ? '#298737' : 'transparent', fg: tab === p[0] ? '#237B31' : '#464D53',
             pick: () => this.setState({aiTab:p[0]})})),
           test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', name + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました（2026-12-20 10:00）', ok:true}))),
-          // B-109 接続できたプロバイダーだけ、使うプロバイダーにできる（次の AI の処理から）。B-143 押すと保存も兼ねる
+          // B-109 接続できたプロバイダだけ、使うプロバイダにできる（次の AI の処理から）。B-143 押すと保存も兼ねる
           use: () => { if (!cantUse) this.askPw(() => { this.setState({aiActive:tab}); this.say(name + 'の設定を保存して使います（次の AI の処理から。画面イメージでは保存しません）'); }); }};
       }),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,

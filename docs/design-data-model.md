@@ -1,6 +1,6 @@
 # データモデル設計
 
-ファクトリーが持つデータの分け方は【推測】（根拠: 企画書 6. の「ファクトリーが持つデータ」【推測】。PRD 1.10.）。このファクトリーには、取り込む業務データはない（企画書 6.）。業務担当者が置く業務データとアプリ原案は、プロジェクトのファイルとして GitHub のリポジトリに置く。
+ソフトウェアファウンドリが持つデータの分け方は【推測】（根拠: 企画書 6. の「ソフトウェアファウンドリが持つデータ」【推測】。PRD 1.10.）。このソフトウェアファウンドリには、取り込む業務データはない（企画書 6.）。業務担当者が置く業務データとアプリ原案は、プロジェクトのファイルとして GitHub のリポジトリに置く。
 
 ## 4.1. 全体像
 
@@ -44,7 +44,7 @@ erDiagram
 | テストケースの結果 | `test_results` | `TestResult` | トランザクション | 読む・追加・削除 | 0 |
 | リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
-| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | プロバイダーごとに 1（最大 2。B-109） |
+| AI サービスの設定（ソフトウェアファウンドリの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | プロバイダごとに 1（最大 2。B-109） |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
 - 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容の名前とファイル（と見出し）だけを持ち、全文はリポジトリのファイルから読む（B-073）
@@ -119,7 +119,7 @@ erDiagram
 | レビューの状況を確かめた | `reviewAck` | 真偽 | 必須 | リリースの段階で、デプロイする前に付ける（BR-42）。段階「リリース」に入るとき・リリースしたとき・リリースをスキップしたときに 0 に戻す。履歴の `snapshot` には入れない（B-138） | 0 |
 | テストの状況を確かめた | `testAck` | 真偽 | 必須 | `reviewAck` と同じ（BR-42。B-138） | 0 |
 | リリースした版 | `releasedVersion` | 文字列 | 任意 | `vN.N.N` | v1.0.0 |
-| 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに、ファクトリーが決めて入れ、その後は変えない（BR-34。B-097）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
+| 公開する URL の名前 | `publicName` | 文字列 | 任意 | 初めてデプロイしたときに、ソフトウェアファウンドリが決めて入れ、その後は変えない（BR-34。B-097）。英小文字で始まる 3〜30 文字の英小文字・数字・`-`。空でなければ一意（BR-34）。作ったアプリのデータのフォルダ `data/apps/{publicName}/` とイメージのタグにも使う（B-039） | kintai-shukei |
 | 公開するパス | `publicPath` | 文字列 | 任意 | `publicName` と同時に入り、変わらない（BR-34）。`/factory/apps/{publicName}`（B-097 より前に、管理者が登録したパスでデプロイしたプロジェクトは、そのパスのまま）。末尾の `/` は付けない。空でなければ一意（BR-34）（B-039） | /factory/apps/kintai-shukei |
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
@@ -157,7 +157,7 @@ erDiagram
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
 | 場面 | `scene` | 文字列 | 必須 | `interview`（2.）・`specs`（4.。10 問まで） | interview |
 | 番号 | `no` | 整数 | 必須 | 1 から。プロジェクトと場面の中で一意 | 1 |
-| カテゴリー | `category` | 文字列 | 必須 | 業務の流れ・業務ルール・初版の範囲・使う人と場面 | 業務の流れ |
+| カテゴリ | `category` | 文字列 | 必須 | 業務の流れ・業務ルール・初版の範囲・使う人と場面 | 業務の流れ |
 | 質問 | `text` | 文字列 | 必須 | — | 貸し出しの期限を過ぎたとき、誰に知らせますか？ |
 | 選択肢 | `options` | 文字列 | 必須 | JSON の文字列の配列（「未決事項にする」は画面が足さず、バックエンドが最後に足して返す） | ["借りた人","総務課の担当者","両方"] |
 | 答え | `answer` | 文字列 | 任意 | 空のあいだは答えていない。選んだ選択肢（選択肢の順）と自由記述を「、」でつないだもの（B-034） | 借りた人、総務課の担当者 |
@@ -308,8 +308,8 @@ erDiagram
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| 生成 AI | `provider` | 文字列 | 必須 | 主キー。`foundry`（Microsoft Foundry）・`anthropic`。プロバイダーごとに 1 行持つ（B-109）。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
-| 使うプロバイダー | `active` | 真偽 | 必須 | 1 つの行だけが真（BR-26。B-109） | true |
+| 生成 AI | `provider` | 文字列 | 必須 | 主キー。`foundry`（Microsoft Foundry）・`anthropic`。プロバイダごとに 1 行持つ（B-109）。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
+| 使うプロバイダ | `active` | 真偽 | 必須 | 1 つの行だけが真（BR-26。B-109） | true |
 | ベース URL | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる | https://contoso.services.ai.azure.com/anthropic |
 | モデル | `model` | 文字列 | 必須 | Anthropic: モデルの ID。Microsoft Foundry: デプロイ名 | claude-opus-5-5 |
 | モデルの一覧 | `models` | 文字列の配列（JSON） | 任意 | 保存してある情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま。保存し直しても残す（FR-07。B-109） | ["claude-opus-5-5","claude-sonnet-5-5"] |
@@ -318,7 +318,7 @@ erDiagram
 | 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。確かめて失敗すると空に戻す（空は「未確認」か「接続できませんでした」。BR-26）。保存は接続できたときだけするので、保存した時刻を入れる（B-143） | 2026-12-01T09:05:00+09:00 |
 | 確かめて失敗した理由 | `verifyError` | 文字列 | 任意 | 自動の確かめ（起動・AI の処理の失敗の後）か「接続を確かめる」で失敗したときの理由。API キーを入れない | HTTP 401 |
 
-B-109 より前の `ai_settings`（主キーが `target`。`factory` の 1 行）は、バックエンドを起動したときに、プロバイダーごとの形に作り直し、`factory` の行をそのプロバイダーの使う行にする（`app` の行の API キーのシークレットは消す）。
+B-109 より前の `ai_settings`（主キーが `target`。`factory` の 1 行）は、バックエンドを起動したときに、プロバイダごとの形に作り直し、`factory` の行をそのプロバイダの使う行にする（`app` の行の API キーのシークレットは消す）。
 
 B-076 で持っていた、プロジェクトの生成 AI の接続（`project_ai_settings`）は、B-082 でなくした。バックエンドを起動したときに、テーブルが残っていれば、`own` の行の API キーのシークレット（`factory/ai/p{projectId}`）を消してから、テーブルを消す。
 
@@ -593,7 +593,7 @@ export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; i
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
 export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）
-export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッターに出すエラー（MSG-E45。B-042）
+export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッタに出すエラー（MSG-E45。B-042）
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; }
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
@@ -602,7 +602,7 @@ export interface AiSetting { provider: AiProvider; active: boolean; endpoint: st
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーの設定の接続を確かめてある（BR-26。管理者のログインで SC-14 を開く。B-082）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ソフトウェアファウンドリの設定の接続を確かめてある（BR-26。管理者のログインで SC-14 を開く。B-082）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; refs: ProjectRefs; }
 export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前。repoName: GitHub のリポジトリ名（作った後）、appUrl: 公開中のアプリの URL（デプロイの後）、appDataName: 作ったアプリのデータのフォルダの名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
@@ -668,7 +668,7 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; } // プロバイダーは URL の :provider（B-109）
+export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; } // プロバイダは URL の :provider（B-109）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 export type ReviewTarget = 'code' | 'security'; // B-092
 export type ReviewRange = 'release' | 'improvement' | 'all';
@@ -684,29 +684,29 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 
 ## 4.4. 取り込みと書き出しの規則
 
-このファクトリーは、いまの業務のデータを取り込まない。業務担当者が置くファイルは、次の順に確かめ、問題はまとめて返し、1 件でもあれば何も置かない。
+このソフトウェアファウンドリは、いまの業務のデータを取り込まない。業務担当者が置くファイルは、次の順に確かめ、問題はまとめて返し、1 件でもあれば何も置かない。
 
 1. 形式: 拡張子（アプリ原案は .docx・.pdf・.md、業務データは .xlsx・.csv）と大きさ（20 MB まで）。違えば 400（MSG-E11）・413（MSG-E12）
 2. 読めるか: Excel はシートごとに 1 行目を列の名前、2 行目からを行として数える。CSV は UTF-8（BOM 付きでもよい）か Shift_JIS として読む。読めなければ 400（MSG-E13）。アプリ原案は、AI に渡す文字を取り出せるか（.docx・.pdf）を確かめる
 3. 名前の重複: 同じ種類で同じファイル名なら置き換える（前のファイルは履歴から戻せる）
 
-書き出し: ファクトリーの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
+書き出し: ソフトウェアファウンドリの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
 
 プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`test_results`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分けを消す。ECR のイメージと、名前を変えたデータのフォルダは消さない。
 
 データベースのバックアップと戻し方・引き継ぎ:
 
 - 毎日 1 回、`better-sqlite3` の `backup()` で `data/backup/app-YYYY-MM-DD.db` を作り、S3 に送る。S3 には 30 日分残す【推測】（PRD 1.10.）。アプリからバックアップを削除しない（S3 のライフサイクルで消す）
-- 戻すときは、ファクトリーを止めて、S3 のバックアップを `data/app.db` に置き換えてから起動する。プロジェクトのファイルは GitHub にあるので、作業場所は起動のときにリポジトリから複製し直す
+- 戻すときは、ソフトウェアファウンドリを止めて、S3 のバックアップを `data/app.db` に置き換えてから起動する。プロジェクトのファイルは GitHub にあるので、作業場所は起動のときにリポジトリから複製し直す
 - 公開中のアプリのデータ（`data/apps/{publicName}/`。作ったアプリが SQLite などのファイルで持つ）は、データベースのバックアップに入れず、EC2 の EBS のスナップショットを毎日取って守る（Amazon Data Lifecycle Manager。7 日分【推測】）。戻すときは、スナップショットから作ったボリュームのそのフォルダを写し、そのアプリをデプロイし直す（B-039）
-- 業務担当者が異動・退職したときは、プロジェクトのリポジトリを引き継ぐ（企画書 6.）。ファクトリーの中で作った人を変える機能は作らない（B-002 の利用者の管理で扱う）
+- 業務担当者が異動・退職したときは、プロジェクトのリポジトリを引き継ぐ（企画書 6.）。ソフトウェアファウンドリの中で作った人を変える機能は作らない（B-002 の利用者の管理で扱う）
 - 採らなかった方法: プロジェクトのファイルをデータベースに入れる … 引き継ぎとローカルでの開発に GitHub を使う（企画書 6.）ので、ファイルは 1 か所（リポジトリ）にする
 
 ### 日付の扱い
 
 - アプリの中とデータベースでは、日付を `YYYY-MM-DD` の文字列で扱う
 - `Date` の `toISOString()` で日付の文字列を作らない。日本時間の日付が UTC に直されて 1 日前になる。年・月・日（`getFullYear()` / `getMonth()` / `getDate()`）から作る
-- 「今日」は、バックエンドの PC の日付（日本時間）から同じ方法で求める。期限などの判定もバックエンドで行う。サーバーのタイムゾーンは `Asia/Tokyo` にする
+- 「今日」は、バックエンドの PC の日付（日本時間）から同じ方法で求める。期限などの判定もバックエンドで行う。サーバのタイムゾーンは `Asia/Tokyo` にする
 - 日時は、同じく日本時間の `YYYY-MM-DDTHH:mm:ss+09:00` で持ち、画面には `YYYY-MM-DD HH:mm` で出す
 
 ### 計算で求める値（データには持たない）
