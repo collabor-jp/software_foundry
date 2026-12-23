@@ -1008,9 +1008,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p style="margin:0 0 16px;color:#464D53">ファクトリーのサーバーから AI サービスにつなぐときに通すプロキシを入れます。チェックした接続だけがプロキシを通り、ほかは直接つなぎます。</p>
 <section style="max-width:720px;box-sizing:border-box;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
 <h2 style="margin:0;font-size:16px">プロキシ</h2>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">プロキシのアドレス <input defaultValue="http://proxy.example-corp.com:8080" placeholder="http://（プロキシ）:8080" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ID <input defaultValue="" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">パスワード <input type="password" defaultValue="" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<!-- B-155 ホストとポート番号を分け、認証を使うときだけユーザー ID とパスワードを入れる -->
+<div style="display:flex;gap:12px"><label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold;flex-grow:1">プロキシホスト <input defaultValue="proxy.example-corp.com" placeholder="proxy.example-corp.com" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold;width:140px">ポート番号 <input defaultValue="8080" inputmode="numeric" placeholder="8080" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label></div>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold"><input type="checkbox">プロキシの認証を使う</label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ユーザー ID <input defaultValue="" autocomplete="off" disabled="true" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">パスワード <input type="password" defaultValue="" autocomplete="off" disabled="true" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <fieldset style="border:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend style="font-size:13px;font-weight:bold;padding:0;margin-bottom:4px">プロキシを使う接続</legend>
 <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" defaultChecked="true">Microsoft Foundry（Azure 上の Claude）</label>
 <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox">Anthropic（Claude）</label>
