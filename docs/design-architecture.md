@@ -294,6 +294,7 @@ sequenceDiagram
 | 21 | `POST /api/projects/:id/prototype/fixes` | プロトタイプの修正（画面構成を選ぶときも） | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 22 | `POST /api/projects/:id/prototype/design-system` | 段階「プロトタイプの修正」で、直した内容を残したままデザインシステムを変える（画面のボタンは 10→100 の「その他の修正」に置く。B-134） | `DesignSystemInput` | 202 `JobRef` | 403・409・422 |
 | 23 | `GET /preview/:id/prototype/` | プロトタイプを開く（別のタブ）。画面は、開けるようになるまで `HEAD` で確かめる（まだファイルがなければ 404。B-132）。CSP の `connect-src 'none'`・`form-action 'none'` を付け、AI が作った画面からファクトリーの API を呼ばせない（B-056） | — | 200 HTML | 401・404 |
+| 103 | `GET /api/projects/:id/prototype/check` | プロトタイプを開けるか（作った人と管理者。開けなければ理由を返し、コンソールにエラーを 1 行残す。FR-43。B-159） | — | 200 `{ ok: boolean; reason?: string }` | 403・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
 | 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
