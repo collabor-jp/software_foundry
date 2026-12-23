@@ -387,13 +387,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p style="margin:0;font-weight:bold;color:#237B31">すべての質問に答えました（{{qTotal}} 問）。「次へ」で企画書の作成に進みます。</p>
 </sc-if>
 <sc-if value="{{ivPlanStage}}" hint-placeholder-val="{{ false }}">
-<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px 20px">
-<span>答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</span>
+<!-- B-151 説明の文・開いたままのインタビュー記録・右下のボタンを 1 つの枠に -->
+<div style="border:1px solid #D8D9DA;border-radius:12px;padding:16px 20px">
+<p style="margin:0">答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</p>
+<h3 style="font-size:14px;margin:16px 0 8px">インタビュー記録（{{answerCount}} 件）</h3>
+<div style="border:1px solid #D8D9DA;border-radius:8px">
+<table class="t">
+<thead><tr><th scope="col" style="width:60%">質問</th><th scope="col" style="width:40%">答え</th></tr></thead>
+<tbody>
+<sc-for list="{{P.answers}}" as="a" hint-placeholder-count="2"><tr><td>{{a.q}}</td><td>{{a.a}}</td></tr></sc-for>
+</tbody>
+</table>
+</div>
+<div style="display:flex;align-items:center;justify-content:flex-end;gap:16px;margin-top:16px">
+<sc-if value="{{ivDone}}" hint-placeholder-val="{{ false }}"><span style="font-weight:bold;color:#237B31">企画書の初期版とインタビュー記録を作りました。</span></sc-if>
 <button onClick="{{makePlanDocs}}" disabled="{{ivDone}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap;opacity:{{planDocsOpacity}}">プロトタイプ企画書の作成</button>
 </div>
-<sc-if value="{{ivDone}}" hint-placeholder-val="{{ false }}"><p style="margin:12px 0 0;font-weight:bold;color:#237B31">企画書の初期版とインタビュー記録を作りました。</p></sc-if>
+</div>
 </sc-if>
-<sc-if value="{{hasAnswers}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ivLogShow}}" hint-placeholder-val="{{ false }}">
 <button onClick="{{toggleIvLog}}" aria-expanded="{{ivLogExpanded}}" style="margin-top:16px;display:flex;align-items:center;gap:8px;width:100%;background:#F5F6F6;border:1px solid #D8D9DA;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:14px;font-weight:bold;color:#08121A;min-height:40px;text-align:left">
 <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="transform:rotate({{ivLogRotate}}deg);transition:transform .2s"><path d="M6 3l5 5-5 5" stroke="#08121A" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
 インタビュー記録（{{answerCount}} 件）
@@ -1739,7 +1751,7 @@ class Component extends DCLogic {
       ivDensity: P.iv === 'density', ivList: P.iv === 'list', ivAsking: P.iv === 'asking', ivDone: P.iv === 'done', ivAnswered: P.iv === 'answered', ivPlanStage: P.iv === 'plan' || P.iv === 'done', planDocsOpacity: P.iv === 'done' ? 0.4 : 1,
       ivFinish: () => this.upd(p => { p.iv = 'plan'; return p; }), // B-129
       makePlanDocs: () => this.run('企画書の作成', ['インタビューの答えを読んでいます','企画書の初期版を書いています','インタビュー記録を書いています'],
-        () => this.upd(p => { p.iv = 'done'; return this.addHist(p, '企画書の初期版とインタビュー記録を作った'); })), hasAnswers: P.answers.length > 0,
+        () => this.upd(p => { p.iv = 'done'; return this.addHist(p, '企画書の初期版とインタビュー記録を作った'); })), hasAnswers: P.answers.length > 0, ivLogShow: P.answers.length > 0 && P.iv !== 'plan' && P.iv !== 'done',
       densities: DENS.map((d, i) => ({label:d.label, count:d.n, desc:d.desc, on: P.density === i ? 'true' : 'false',
         border: '#D8D9DA', chipBorder: P.density === i ? '2px solid #298737' : '1px solid #B5B8BA',
         bg: P.density === i ? '#298737' : '#FFFFFF', fg: P.density === i ? '#FFFFFF' : '#08121A', pick: () => pickDensity(i)})),
