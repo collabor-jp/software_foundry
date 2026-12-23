@@ -1003,6 +1003,24 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-for>
 </div>
 </sc-if>
+<!-- B-152 設定「プロキシ」（SC-22）。チェックした接続だけがプロキシ（HTTP の CONNECT）を通る -->
+<sc-if value="{{adminProxy}}" hint-placeholder-val="{{ false }}">
+<p style="margin:0 0 16px;color:#464D53">ファクトリーのサーバーから AI サービスにつなぐときに通すプロキシを入れます。チェックした接続だけがプロキシを通り、ほかは直接つなぎます。</p>
+<section style="max-width:720px;box-sizing:border-box;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
+<h2 style="margin:0;font-size:16px">プロキシ</h2>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">プロキシのアドレス <input defaultValue="http://proxy.example-corp.com:8080" placeholder="http://（プロキシ）:8080" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ID <input defaultValue="" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">パスワード <input type="password" defaultValue="" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<fieldset style="border:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend style="font-size:13px;font-weight:bold;padding:0;margin-bottom:4px">プロキシを使う接続</legend>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" defaultChecked="true">Microsoft Foundry（Azure 上の Claude）</label>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox">Anthropic（Claude）</label>
+</fieldset>
+<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:16px">
+<span role="status" style="font-size:12px;font-weight:bold;color:{{proxyStatusFg}};flex-grow:1">{{proxyStatus}}</span>
+<button onClick="{{saveProxy}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button>
+</div>
+</section>
+</sc-if>
 </sc-if>
 
 </main>
@@ -1975,8 +1993,11 @@ class Component extends DCLogic {
       // B-031 経過時間と、AI が読み書きしているファイル（いまの行の下）
       taskElapsed: tk ? (s => '経過 ' + Math.floor(s / 60) + ' 分 ' + (s % 60) + ' 秒')(Math.floor((Date.now() - tk.started) / 1000)) : '',
       adminTabs: [['usage','利用状況'],['console','コンソール']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
-      settingsTabs: [['ai','接続設定（AIプロバイダー）'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
+      settingsTabs: [['ai','接続設定（AIプロバイダー）'],['proxy','プロキシ'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
       adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
+      // B-152 プロキシのタブ（アドレス 1 つ・ID とパスワード・使う接続のチェック）
+      adminProxy: st.settingsTab === 'proxy', proxyStatus: st.proxySaved ? '保存しました。プロキシを使う接続は、「接続設定（AIプロバイダー）」で接続を確かめ直してください。' : '保存しました（2026-12-23 09:00）',
+      proxyStatusFg: st.proxySaved ? '#237B31' : '#464D53', saveProxy: () => this.setState({proxySaved: true}),
       // B-139 コンソールのタブ（ソフトウェアファクトリーと、行のあるアプリごと。開いたアプリのタブは行がなくても出す）
       adminConsole: st.adminTab === 'console',
       ...(() => { const cur = st.consoleTab || 'factory', cleared = st.consoleCleared || {};

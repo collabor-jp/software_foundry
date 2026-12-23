@@ -76,6 +76,7 @@ flowchart LR
   - 道具は `Read`・`Write`・`Edit`・`Glob`・`Grep`・`Bash`。AI は `app/` で `npm install`・`npm test` を流して自分で直せる。コンテナの外は見えないので、道具のパスは確かめない
   - 中継: バックエンドは、`/api` とは別のポート（`AI_RELAY_PORT`。3002）で中継を待ち受ける。待ち受けるアドレスは、Linux の Docker（AWS の環境）では隔離のネットワーク `factory-sandbox` の出入り口（ゲートウェイ）のアドレス、Docker Desktop（開発のパソコン）では `127.0.0.1`（コンテナからは `host.docker.internal`）。AI の処理を始めるときに使い捨てのトークンを作り、コンテナには `ANTHROPIC_BASE_URL`（中継の URL）と `ANTHROPIC_API_KEY`（トークン）と `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` だけを渡す。中継は、動いている処理のトークンが `x-api-key` に付いた `/v1/messages`（`/v1/messages/` の下を含む）だけを、ファクトリーの設定の API キーを付けて、Anthropic（`https://api.anthropic.com`）に送って応答（ストリーミングを含む）をそのまま返すか、Microsoft Foundry（「エンドポイント」）に形を変えて送る（上の「Microsoft Foundry の形の変換」。B-149）。トークンが違うか処理が終わっていれば 401、ほかのパスは 404（AC-132）。処理が終わったら（成功でも失敗でも）トークンを消し、コンテナを止める。中継のポートで待ち受けられなければ（番号をほかのプロセスが使っているなど）、理由をログに出してバックエンドを終える（`/api` のポートが使われているときと同じ。AC-149・B-074）
   - テストのモック（AC-131）: 環境変数 `AI_UPSTREAM_URL` があれば、中継はそこへ送る（Messages API のモック。Microsoft Foundry は同じ URL の下の chat.completions のモック。B-149）。`INFRA_MODE=aws` では起動しない（BR-29）
+  - プロキシ（B-152。`ai/proxy.ts`）: 設定のタブ「プロキシ」で保存したプロキシがあり、その接続（Microsoft Foundry・Anthropic）にチェックが付いていれば、「接続を確かめる」・Models API・中継の AI サービスへの問い合わせを、プロキシへの HTTP の CONNECT で開いた通り道の上で送る（宛先が `https://` なら、その上で TLS をつなぐので、プロキシは中身を読めない）。ID があれば CONNECT に見出し `Proxy-Authorization`（Basic）を付ける。CONNECT が 200 でなければ「プロキシが（状態コード）を返しました」で失敗にする。Node.js の `fetch` はライブラリ（undici）を足さないとプロキシを使えないので、`node:http` と `node:tls` で送り、答えは `fetch` と同じ `Response` の形で返す（呼ぶ側を変えない）。パスワードは保存した日時が変わったときだけ Secrets Manager から読み直す。チェックしていない接続と、GitHub・AWS（B-153）は直接つなぐ
   - 後片付け: バックエンドを起動したときに、残っている `factory-ai-` のコンテナをすべて止める
 - 作ったアプリのテスト（AI の処理の後にファクトリーが流すもの）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `{CONTAINER_PREFIX}-preview-p{id}` で起動する（動いていればそのまま）
@@ -155,7 +156,7 @@ flowchart LR
 | 業務ロジック | `backend/src/store.ts` | 業務ルールの判定（BR-01〜BR-25）、ステップと段階の進め方、名称の解決と計算で求める値、1 つの操作を 1 つのトランザクションにまとめる指示 | SQL を書く、ファイルの形式を扱う、AI を呼ぶ |
 | データベース | `backend/src/db.ts` | データベースの接続（`DB_PATH`）、テーブルの作成、SQL、トランザクション、バックアップ | 業務ルールの判定 |
 | AI の処理 | `backend/src/jobs.ts` | 時間がかかる処理（AI・デプロイ）を 1 プロジェクト 1 つずつ動かし、進み具合（%）と処理数と作業の内容といまの作業を記録し、作業の行に入るたびと道具を使うたびに `job_events` に 1 行足す（B-047）。処理は区切りの名前で行を進め、予定にない区切りは行を足す（B-031）。% の分母は、同じ種類の処理の直近 10 回の処理数の平均（B-046） | 業務ルールの判定 |
-| AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Claude Agent SDK でのエージェントの実行と接続の確認（`anthropic.ts`。Anthropic と Microsoft Foundry。CLI は隔離のコンテナで動かす）、API キーを付ける中継（`relay.ts`。B-063）、テスト用の偽の AI（`fake.ts`）、工程ごとにスターターキットのどの手順をするかと結果の形を書いたプロンプト（`prompts/`。B-064） | データベースを書き換える |
+| AI サービス | `backend/src/ai/*.ts` | AI サービスの選択（`provider.ts`）、Claude Agent SDK でのエージェントの実行と接続の確認（`anthropic.ts`。Anthropic と Microsoft Foundry。CLI は隔離のコンテナで動かす）、API キーを付ける中継（`relay.ts`。B-063）、AI サービスへの問い合わせをプロキシに通す（`proxy.ts`。B-152）、テスト用の偽の AI（`fake.ts`）、工程ごとにスターターキットのどの手順をするかと結果の形を書いたプロンプト（`prompts/`。B-064） | データベースを書き換える |
 | 作業場所 | `backend/src/workspace.ts` | プロジェクトの作業場所のファイル、git（コミット・push・前の状態に戻す）、GitHub のリポジトリを作る、隔離のコンテナでコマンドを動かす | 業務ルールの判定 |
 | ファイルの入出力 | `backend/src/files.ts` | アップロードの受け取り（種類・大きさ）、業務データのシート・列の名前・行の数を読む、アプリ原案の文字を取り出す | 業務ルールの判定、データベースを直接書き換える |
 | プレビュー | `backend/src/preview.ts` | プレビューのコンテナの起動・停止、`/factory/preview/p{id}/` の中継（ログインの確かめと、外す見出し）、プロトタイプの配信 | 業務ルールの判定 |
@@ -335,6 +336,8 @@ sequenceDiagram
 | 54 | `PUT /api/admin/ai-settings/:provider` | 生成 AI の設定を保存（`provider` は `foundry`・`anthropic`。ほかは 404。まだどのプロバイダーも使っていなければ、使うプロバイダーにする。B-028・B-109） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiSettingView` | 400・403・404・422（パスワード） |
 | 55 | `POST /api/admin/ai-settings/:provider/test` | 接続を確かめる。接続できたときは、`GET /v1/models` で取ったモデルの ID の一覧を `models` に入れる（取れなければ入れない。Microsoft Foundry は chat.completions に問い合わせ、一覧は取らない。保存してある設定と同じ情報なら、結果と一覧を記録する。B-087・B-109・B-149） | `AiSettingInput`（`password` を含む。BR-33） | 200 `AiTestResult` | 400・403・404・422（パスワード） |
 | 85 | `POST /api/admin/ai-settings/:provider/activate` | 使うプロバイダーを切り替える（接続できたと記録されていなければ 422。次に始める AI の処理から使う。BR-26・FR-121。B-109） | `ReauthInput`（BR-33） | 200 `AiSettingView[]` | 403・404・422（パスワード・未確認） |
+| 98 | `GET /api/admin/proxy` | プロキシの設定（保存していなければ `null`。パスワードは入力済みかどうかだけ。B-152） | — | 200 `ProxySettingView \| null` | 403 |
+| 99 | `PUT /api/admin/proxy` | プロキシの設定を保存（アドレスが空なら、設定とパスワードを消す。ID が空なら、パスワードを消す。保存の前か後にチェックしていた接続のプロバイダーを「未確認」に戻す。BR-26・FR-126。B-152） | `ProxySettingInput`（`password` を含む。BR-33） | 200 `ProxySettingView \| null` | 400・403・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |

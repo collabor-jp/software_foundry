@@ -31,6 +31,7 @@
 - ライブラリのバージョンは、作成時点の最新の安定版を `package.json` と `package-lock.json` に固定する。独自の判断で上げない
 - 上の表にないライブラリ（UI 部品・状態管理・ルーター・日付・バリデーション・ORM のライブラリなど）は追加しない。追加が必要なら、理由を説明して確認を得る
 - パスワードのハッシュとセッションのトークンは、Node.js の `node:crypto`（scrypt・randomBytes）で作る
+- AI サービスへの問い合わせをプロキシに通すとき（B-152）は、Node.js の `node:http`（CONNECT）と `node:tls` で送る。Node.js の `fetch` はプロキシを使うのに `undici` のライブラリを足す必要があり、足さずに済むため
 
 **採らなかった技術**
 
@@ -69,6 +70,7 @@ software_foundry/
 │       │   ├── anthropic.ts       # Claude Agent SDK（Anthropic と Microsoft Foundry）。CLI を隔離のコンテナで動かす
 │       │   ├── relay.ts           # AI のコンテナから AI サービスへの中継（API キーを付ける。B-063）
 │       │   ├── aoai.ts            # Microsoft Foundry（社内のゲートウェイ）の chat.completions と Messages API の形の変換（B-149）
+│       │   ├── proxy.ts           # AI サービスへの問い合わせを、設定のプロキシ（HTTP の CONNECT）に通す（B-152）
 │       │   ├── fake.ts            # テスト用の偽の AI（決まった応答・届いた問い合わせの記録）
 │       │   └── prompts/           # 工程ごとに、どのスキルのどの手順をするか・結果の JSON の形・作ったアプリの決まり（B-064）
 │       ├── errors.ts              # エラーの種類
