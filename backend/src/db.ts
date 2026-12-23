@@ -210,7 +210,8 @@ CREATE INDEX IF NOT EXISTS test_results_round ON test_results(project_id, round)
 -- B-152 AI サービスへの接続に使うプロキシ（1 行だけ。使わないときは行がない）。パスワードは Secrets Manager（secret_ref）
 CREATE TABLE IF NOT EXISTS proxy_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  url TEXT NOT NULL CHECK (url LIKE 'http://%'),
+  host TEXT NOT NULL, -- B-155 ホストとポート番号を分けて持つ
+  port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
   username TEXT,
   secret_ref TEXT,
   providers TEXT NOT NULL, -- プロキシを使う接続（JSON の配列。foundry・anthropic）
@@ -241,6 +242,19 @@ if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pro
     for (const r of db.prepare("SELECT secret_ref FROM project_ai_settings WHERE source = 'own' AND secret_ref IS NOT NULL").all() as { secret_ref: string }[]) droppedProjectAiSecrets.push(r.secret_ref);
     db.prepare('UPDATE projects SET stage = stage - 1 WHERE step = 1 AND stage >= 2').run();
     db.exec('DROP TABLE project_ai_settings');
+  })();
+}
+// B-155 B-152 の proxy_settings（url に http://ホスト:ポート）は、host と port に分けて作り直す
+if ((db.prepare('PRAGMA table_info(proxy_settings)').all() as { name: string }[]).some((x) => x.name === 'url')) {
+  db.transaction(() => {
+    const old = db.prepare('SELECT * FROM proxy_settings').all() as { id: number; url: string; username: string | null; secret_ref: string | null; providers: string; updated_by: number; updated_at: string }[];
+    db.exec('DROP TABLE proxy_settings');
+    db.exec(SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS proxy_settings'), SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings')));
+    for (const r of old) {
+      const u = new URL(r.url);
+      db.prepare('INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(r.id, u.hostname, Number(u.port) || 80, r.username, r.secret_ref, r.providers, r.updated_by, r.updated_at);
+    }
   })();
 }
 // 列を足す前に作ったデータベースにも、生成 AI の接続を確かめた結果の列を足す（BR-26）

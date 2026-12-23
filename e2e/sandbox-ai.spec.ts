@@ -240,7 +240,8 @@ test.describe('Messages API のモック', () => {
     const admin = await loginAt('yamamoto');
     const target = new URL(mock.url).host;
     const auth = `Basic ${Buffer.from('svc-216:proxy-pass-216').toString('base64')}`;
-    const saveProxy = (providers: string[]) => admin.put('api/admin/proxy', { data: { url: proxy.url, username: 'svc-216', proxyPassword: 'proxy-pass-216', providers, password: PASSWORD } });
+    const p = new URL(proxy.url);
+    const saveProxy = (providers: string[]) => admin.put('api/admin/proxy', { data: { host: p.hostname, port: Number(p.port), useAuth: true, username: 'svc-216', proxyPassword: 'proxy-pass-216', providers, password: PASSWORD } });
     try {
       await json(await saveProxy(['foundry', 'anthropic']));
       // Microsoft Foundry の「接続を確かめる」
@@ -265,7 +266,7 @@ test.describe('Messages API のモック', () => {
       expect(mock.seen.length).toBeGreaterThan(seenBefore);
       expect(proxy.seen.length).toBe(n);
     } finally {
-      await json(await admin.put('api/admin/proxy', { data: { url: '', password: PASSWORD } }));
+      await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
       await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
       proxy.close();
     }

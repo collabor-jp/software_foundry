@@ -19,13 +19,12 @@ export function forgetProxyPassword(): void { cached = null; }
 async function viaFor(provider: AiProvider): Promise<Via | null> {
   const p = savedProxy();
   if (!p || !p.providers.includes(provider)) return null;
-  const u = new URL(p.url);
   let auth: string | null = null;
   if (p.username) {
     if (cached?.at !== p.updatedAt) cached = { at: p.updatedAt, password: p.secretRef ? await getSecret(p.secretRef) : '' };
     auth = `Basic ${Buffer.from(`${p.username}:${cached.password}`).toString('base64')}`;
   }
-  return { host: u.hostname, port: Number(u.port), auth };
+  return { host: p.host, port: p.port, auth };
 }
 
 interface Init { method?: string; headers?: Record<string, string>; body?: string | Buffer; signal?: AbortSignal }

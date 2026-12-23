@@ -799,29 +799,36 @@ test('AC-74・AC-130 AI への問い合わせは設定した接続先（Microsof
   }
 });
 
-test('AC-217 プロキシの設定は管理者だけが扱い、形を確かめ、パスワードを入れ直したときだけ保存し、パスワードの値を返さず、チェックした接続を「未確認」に戻す', async () => {
+test('AC-217 プロキシの設定は管理者だけが扱い、ホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを要し、パスワードを入れ直したときだけ保存し、パスワードの値を返さず、チェックした接続を「未確認」に戻す', async () => {
   const admin = await login('yamamoto');
   const member = await login('sato');
   const put = (data: Record<string, unknown>) => admin.put('api/admin/proxy', { data: { password: PASSWORD, ...data } });
+  const base = { host: 'proxy.example.com', port: 8080, providers: ['anthropic'] };
   try {
     expect((await member.get('api/admin/proxy')).status()).toBe(403); // BR-20
     expect(await json(await admin.get('api/admin/proxy'))).toBeNull();
-    expect((await put({ url: 'proxy.example.com:8080', providers: ['anthropic'] })).status()).toBe(400);
-    expect((await put({ url: 'http://proxy.example.com:99999', providers: ['anthropic'] })).status()).toBe(400);
-    expect((await put({ url: 'http://proxy.example.com:8080', username: 'svc', providers: ['anthropic'] })).status()).toBe(400); // パスワードがない
-    expect((await put({ url: 'http://proxy.example.com:8080', providers: ['anthropic'], password: 'wrong-password' })).status()).toBe(422); // BR-33
+    expect((await put({ ...base, host: 'http://proxy.example.com' })).status()).toBe(400);
+    expect((await put({ ...base, port: 99999 })).status()).toBe(400);
+    expect((await put({ ...base, port: '' })).status()).toBe(400);
+    expect((await put({ ...base, useAuth: true, username: '', proxyPassword: 'x' })).status()).toBe(400); // B-155 認証を使うなら ID が要る
+    expect((await put({ ...base, useAuth: true, username: 'svc' })).status()).toBe(400); // パスワードがない
+    expect((await put({ ...base, password: 'wrong-password' })).status()).toBe(422); // BR-33
     expect(await json(await admin.get('api/admin/proxy'))).toBeNull();
-    const saved = await json<{ url: string; username: string; providers: string[]; hasPassword: boolean }>(
-      await put({ url: 'http://proxy.example.com:8080/', username: 'svc', proxyPassword: 'proxy-pass-217', providers: ['anthropic', 'app'] }));
-    expect(saved).toMatchObject({ url: 'http://proxy.example.com:8080', username: 'svc', providers: ['anthropic'], hasPassword: true });
+    // 認証を使わないときは、ID とパスワードを送っても持たない
+    expect(await json(await put({ ...base, useAuth: false, username: 'svc', proxyPassword: 'ignored' }))).toMatchObject({ host: 'proxy.example.com', port: 8080, username: null, hasPassword: false });
+    const saved = await json<{ host: string; port: number; username: string; providers: string[]; hasPassword: boolean }>(
+      await put({ ...base, port: '3128', useAuth: true, username: 'svc', proxyPassword: 'proxy-pass-217', providers: ['anthropic', 'app'] }));
+    expect(saved).toMatchObject({ host: 'proxy.example.com', port: 3128, username: 'svc', providers: ['anthropic'], hasPassword: true });
     expect(await (await admin.get('api/admin/proxy')).text()).not.toContain('proxy-pass-217');
+    // 保存済みのパスワードは、空のまま保存し直しても残る
+    expect(await json(await put({ ...base, useAuth: true, username: 'svc' }))).toMatchObject({ hasPassword: true });
     const ai = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
     expect(ai.find((s) => s.provider === 'anthropic')?.verifiedAt).toBeNull(); // BR-26
-    // ID を空にするとパスワードも消え、アドレスを空にすると設定がなくなる
-    expect(await json(await put({ url: 'http://proxy.example.com:8080', username: '', providers: ['anthropic'] }))).toMatchObject({ username: null, hasPassword: false });
-    expect(await json(await put({ url: '' }))).toBeNull();
+    // 認証を外すと ID とパスワードが消え、ホストを空にすると設定がなくなる（B-155）
+    expect(await json(await put({ ...base, useAuth: false }))).toMatchObject({ username: null, hasPassword: false });
+    expect(await json(await put({ host: '' }))).toBeNull();
   } finally {
-    await json(await put({ url: '' }));
+    await json(await put({ host: '' }));
     await saveAi(admin, 'anthropic', SAMPLE_AI);
   }
 });

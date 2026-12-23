@@ -412,33 +412,43 @@ test.describe('ログインとシステム管理', () => {
     }
   });
 
-  test('AC-217 設定のタブは「接続設定（AIプロバイダー）」「プロキシ」「利用者リスト」の順で、「プロキシ」はアドレスの形を確かめ、パスワードを入れ直して保存すると、チェックした接続が「未確認」に戻る', async ({ page }) => {
+  test('AC-217 設定のタブは「接続設定（AIプロバイダー）」「プロキシ」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、チェックした接続が「未確認」に戻る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/proxy');
       await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', 'プロキシ', '利用者リスト']);
       const card = page.getByTestId('proxy-card');
       await expect(page.getByTestId('proxy-status')).toHaveText('プロキシを使っていません');
-      await card.getByLabel('プロキシのアドレス').fill('proxy.example.com');
+      await expect(card.getByLabel('ユーザー ID')).toBeDisabled(); // B-155 認証を使うまでは入れられない
+      await expect(card.getByLabel('パスワード')).toBeDisabled();
+      await card.getByLabel('プロキシホスト').fill('http://proxy.example.com');
+      await card.getByLabel('ポート番号').fill('99999');
       await card.getByRole('button', { name: '保存する' }).click();
-      await expect(card).toContainText('http://（名前）:（ポート）の形で入れてください');
-      await card.getByLabel('プロキシのアドレス').fill('http://proxy.example.com:8080');
-      await card.getByLabel('ID').fill('svc-217');
+      await expect(card).toContainText('ホスト名か IP アドレスを入れてください');
+      await expect(card).toContainText('1〜65535 のポート番号を入れてください');
+      await card.getByLabel('プロキシホスト').fill('proxy.example.com');
+      await card.getByLabel('ポート番号').fill('8080');
+      await card.getByLabel('プロキシの認証を使う').check();
       await card.getByRole('button', { name: '保存する' }).click();
+      await expect(card).toContainText('ユーザー ID を入れてください');
       await expect(card).toContainText('パスワードを入れてください');
+      await card.getByLabel('ユーザー ID').fill('svc-217');
       await card.getByLabel('パスワード').fill('proxy-pass-217');
       await card.getByLabel('Anthropic（Claude）').check();
       await card.getByRole('button', { name: '保存する' }).click();
       await confirmPassword(page); // BR-33
       await expect(page.getByTestId('proxy-status')).toContainText('保存しました。プロキシを使う接続は');
       await page.reload();
+      await expect(card.getByLabel('プロキシホスト')).toHaveValue('proxy.example.com');
+      await expect(card.getByLabel('ポート番号')).toHaveValue('8080');
+      await expect(card.getByLabel('プロキシの認証を使う')).toBeChecked();
       await expect(card.getByLabel('パスワード')).toHaveValue('');
       await expect(card.getByLabel('パスワード')).toHaveAttribute('placeholder', '●●●●●●●●（保存済み）');
       await expect(card.getByLabel('Anthropic（Claude）')).toBeChecked();
       await page.goto('settings/ai');
       await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認'); // BR-26 使っている Anthropic
     } finally {
-      await json(await admin.put('api/admin/proxy', { data: { url: '', password: PASSWORD } }));
+      await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
       await saveAi(admin, 'anthropic', SAMPLE_AI);
     }
   });

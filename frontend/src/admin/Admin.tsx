@@ -207,30 +207,32 @@ function ProxySettings() {
   return <ProxyForm key={p?.updatedAt ?? 'none'} p={p} saved={saved} onSaved={(r) => { setSaved(true); setP(r); }} />;
 }
 function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: boolean; onSaved: (p: ProxySettingView | null) => void }) {
-  const [f, setF] = useState({ url: p?.url ?? '', username: p?.username ?? '', proxyPassword: '' });
+  const [f, setF] = useState({ host: p?.host ?? '', port: p ? String(p.port) : '', username: p?.username ?? '', proxyPassword: '' });
+  const [useAuth, setUseAuth] = useState(!!p?.username); // B-155 認証を使うときだけ ID とパスワードを入れる
   const [providers, setProviders] = useState<AiProvider[]>(p?.providers ?? []);
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
-  const url = f.url.trim().replace(/\/+$/, '');
-  const port = Number(/^http:\/\/[A-Za-z0-9.-]+:(\d{1,5})$/.exec(url)?.[1] ?? 0);
+  const host = f.host.trim();
+  const port = /^\d{1,5}$/.test(f.port.trim()) ? Number(f.port.trim()) : 0;
   const user = f.username.trim();
   const errs: Record<keyof typeof f, string> = {
-    url: !url || (port >= 1 && port <= 65535) ? '' : 'http://（名前）:（ポート）の形で入れてください',
-    username: !url || (user.length <= 128 && !user.includes(':')) ? '' : ': を含まない 128 文字までの ID を入れてください',
-    proxyPassword: !url || !user || f.proxyPassword || p?.hasPassword ? '' : 'パスワードを入れてください',
+    host: !host || (host.length <= 253 && /^[A-Za-z0-9.-]+$/.test(host)) ? '' : 'ホスト名か IP アドレスを入れてください',
+    port: !host || (port >= 1 && port <= 65535) ? '' : '1〜65535 のポート番号を入れてください',
+    username: !host || !useAuth || (user && user.length <= 128 && !user.includes(':')) ? '' : 'ユーザー ID を入れてください（: を含まない 128 文字まで）',
+    proxyPassword: !host || !useAuth || f.proxyPassword || p?.hasPassword ? '' : 'パスワードを入れてください',
   };
   const ok = Object.values(errs).every((e) => !e);
   async function send(password: string) {
-    const body: ProxySettingInput = { url, username: user, proxyPassword: f.proxyPassword || undefined, providers, password };
+    const body: ProxySettingInput = { host, port, useAuth, username: useAuth ? user : undefined, proxyPassword: useAuth && f.proxyPassword ? f.proxyPassword : undefined, providers, password };
     const r = await api.put<ProxySettingView | null>('/admin/proxy', body);
     setAsking(false);
     onSaved(r);
   }
-  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => (
-    <label className="block">
+  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '', disabled = false, className = 'block') => (
+    <label className={className}>
       <span className="mb-1 block font-bold">{label}</span>
-      <input type={type} aria-label={label} className="w-full" value={f[k]} placeholder={placeholder} autoComplete="off" name={`proxy-${k}`}
-        onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} aria-invalid={tried && !!errs[k]} />
+      <input type={type} aria-label={label} className="w-full" value={f[k]} placeholder={placeholder} autoComplete="off" name={`proxy-${k}`} disabled={disabled}
+        inputMode={k === 'port' ? 'numeric' : undefined} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} aria-invalid={tried && !!errs[k]} />
       {tried && errs[k] && <span className="text-[13px] text-error">{errs[k]}</span>}
     </label>
   );
@@ -239,9 +241,13 @@ function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: b
       <p className="mb-4 mt-0 text-sub">ファクトリーのサーバーから AI サービスにつなぐときに通すプロキシを入れます。チェックした接続だけがプロキシを通り、ほかは直接つなぎます。</p>
       <Card testId="proxy-card" className="flex max-w-[720px] flex-col gap-4">
         <h3 className="m-0 text-[16px]">プロキシ</h3>
-        {input('プロキシのアドレス', 'url', 'text', 'http://（プロキシ）:8080')}
-        {input('ID', 'username')}
-        {input('パスワード', 'proxyPassword', 'password', p?.hasPassword ? '●●●●●●●●（保存済み）' : '')}
+        <div className="flex gap-3">
+          {input('プロキシホスト', 'host', 'text', 'proxy.example-corp.com', false, 'block flex-1')}
+          {input('ポート番号', 'port', 'text', '8080', false, 'block w-[140px]')}
+        </div>
+        <Check label={<span className="font-bold">プロキシの認証を使う</span>} checked={useAuth} onChange={setUseAuth} />
+        {input('ユーザー ID', 'username', 'text', '', !useAuth)}
+        {input('パスワード', 'proxyPassword', 'password', useAuth && p?.hasPassword ? '●●●●●●●●（保存済み）' : '', !useAuth)}
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
           <legend className="mb-1 p-0 font-bold">プロキシを使う接続</legend>
           {PROVIDERS.map(([k, l]) => (
