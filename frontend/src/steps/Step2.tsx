@@ -3,7 +3,7 @@ import type { Density, InterviewView, QuestionView } from '../../../shared/types
 import { api } from '../api';
 import { Foot, Button, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
-import { QaLog, QuestionCard, type Answer } from './Questions';
+import { QaLog, QaTable, QuestionCard, answeredOf, type Answer } from './Questions';
 
 const DENSITIES: { key: Density; name: string; note: string }[] = [
   { key: 'min', name: '最小', note: 'プロトタイプを作り始めるのに要ることだけ' },
@@ -97,14 +97,19 @@ export function Step2({ p, reload }: StepProps) {
     );
   }
   // 段階「企画書の作成」（FR-35。B-129）。作ったかは canAdvance（バックエンド）で見る
+  const answered = answeredOf(iv);
   return (
-    <div data-testid="planning-docs">
-      <div className="flex items-center justify-between gap-4 rounded-xl border border-line p-5">
-        <span>答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</span>
+    // 説明の文・開いたままのインタビュー記録・右下のボタンを 1 つの枠に入れる（B-151）
+    <div data-testid="planning-docs" className="rounded-xl border border-line p-5">
+      <p className="m-0">答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</p>
+      <h3 className="mb-2 mt-4 text-[14px]">インタビュー記録（{answered.length} 件）</h3>
+      <div className="rounded-lg border border-line">
+        <QaTable answered={answered} />
+      </div>
+      <div className="mt-4 flex items-center justify-end gap-4">
+        {p.canAdvance && <span className="font-bold text-green">企画書の初期版とインタビュー記録を作りました。</span>}
         <Button ai disabled={busy || p.canAdvance} onClick={makeDocs}>プロトタイプ企画書の作成</Button>
       </div>
-      {p.canAdvance && <p className="mb-0 mt-3 font-bold text-green">企画書の初期版とインタビュー記録を作りました。</p>}
-      <QaLog iv={iv} open={!open} onToggle={() => setOpen(!open)} />
     </div>
   );
 }

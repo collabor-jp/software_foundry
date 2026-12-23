@@ -69,19 +69,25 @@ export function QuestionCard({ iv, onAnswer, disabled, lastLabel }: { iv: Interv
   );
 }
 
+export const answeredOf = (iv: InterviewView) => iv.questions.filter((q) => q.answer !== null).sort((a, b) => a.no - b.no);
+
+export function QaTable({ answered }: { answered: QuestionView[] }) {
+  return (
+    <table>
+      <thead><tr><th>質問</th><th>答え</th></tr></thead>
+      <tbody>{answered.map((q) => <tr key={q.id}><td>{q.text}</td><td>{q.answer}</td></tr>)}</tbody>
+    </table>
+  );
+}
+
 export function QaLog({ iv, open, onToggle, title = 'インタビュー記録' }: { iv: InterviewView; open: boolean; onToggle: () => void; title?: string }) {
-  const answered = iv.questions.filter((q) => q.answer !== null).sort((a, b) => a.no - b.no);
+  const answered = answeredOf(iv);
   return (
     <div className="mt-5 rounded-xl border border-line">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full cursor-pointer items-center justify-between bg-transparent px-4 py-2.5 font-bold">
         {title}（{answered.length} 件）<span className="text-sub">{open ? '▲' : '▼'}</span>
       </button>
-      {open && (
-        <table>
-          <thead><tr><th>質問</th><th>答え</th></tr></thead>
-          <tbody>{answered.map((q) => <tr key={q.id}><td>{q.text}</td><td>{q.answer}</td></tr>)}</tbody>
-        </table>
-      )}
+      {open && <QaTable answered={answered} />}
     </div>
   );
 }

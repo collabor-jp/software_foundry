@@ -546,7 +546,7 @@ test.describe('一覧と枠', () => {
 });
 
 test.describe('2. 企画インタビュー', () => {
-  test('AC-37・AC-38・AC-39・AC-40 密度の数、質問の表、残りの数、最後の後は記録が開く', async ({ page }) => {
+  test('AC-37・AC-38・AC-39・AC-40・AC-214 密度の数、質問の表、残りの数、最後の後は記録が開く、企画書の作成は 1 つの枠', async ({ page }) => {
     const { id } = await openAt(page, 2);
     const cards = page.getByTestId('density').getByRole('button');
     await expect(cards).toHaveCount(3);
@@ -577,13 +577,25 @@ test.describe('2. 企画インタビュー', () => {
     await expect(advanceBtn(page)).toHaveCount(0);
     await next.click();
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('企画書の作成');
-    await page.getByRole('button', { name: 'プロトタイプ企画書の作成' }).click();
+    // AC-214 説明の文・開いたままの記録の表・ボタンが 1 つの枠の中にこの順に出て、ボタンは表より下の右端（B-151）
+    const box = page.getByTestId('planning-docs');
+    const make = box.getByRole('button', { name: 'プロトタイプ企画書の作成' });
+    await expect(box.getByText('答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。')).toBeVisible();
+    await expect(box.getByRole('heading', { name: 'インタビュー記録（5 件）' })).toBeVisible();
+    await expect(box.locator('tbody tr')).toHaveCount(5);
+    await expect(box.getByRole('button', { name: /インタビュー記録/ })).toHaveCount(0);
+    const [boxB, textB, tableB, makeB] = await Promise.all([box.boundingBox(), box.locator('p').first().boundingBox(), box.locator('table').boundingBox(), make.boundingBox()]);
+    expect(textB!.y + textB!.height).toBeLessThanOrEqual(tableB!.y);
+    expect(makeB!.y).toBeGreaterThanOrEqual(tableB!.y + tableB!.height);
+    expect(boxB!.x + boxB!.width - (makeB!.x + makeB!.width)).toBeLessThan(40);
+    await make.click();
     await modalGone(page);
     await expect(advanceBtn(page)).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'プロトタイプ企画書の作成' })).toBeDisabled();
+    await expect(make).toBeDisabled();
+    await expect(box.getByText('企画書の初期版とインタビュー記録を作りました。')).toBeVisible();
     await page.goto('./');
     await page.goto(`projects/${id}`);
-    await expect(page.getByRole('button', { name: /インタビュー記録（5 件）/ })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('planning-docs').getByRole('heading', { name: 'インタビュー記録（5 件）' })).toBeVisible();
     await expect(page.getByText('総務課の担当者だけ')).toBeVisible();
   });
 });
