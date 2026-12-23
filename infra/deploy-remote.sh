@@ -14,7 +14,8 @@ health() { curl -fs "http://127.0.0.1:3001$BASE/api/health" >/dev/null; }
 
 # B-143 書き忘れたまま起動すると、バックアップを既定のバケットに送るなど、気づけない動きになるので止める
 MISSING=""
-for KEY in GITHUB_ORG RELEASE_BUCKET APP_REPOSITORY; do grep -q "^$KEY=." .env || MISSING="$MISSING $KEY"; done
+# B-157 GITHUB_ORG は任意（設定のタブ「GitHub」で入れられる）
+for KEY in RELEASE_BUCKET APP_REPOSITORY; do grep -q "^$KEY=." .env || MISSING="$MISSING $KEY"; done
 if [ -n "$MISSING" ]; then
   echo ".env に次の値がありません。infra/README.md の「5. 環境変数」のとおり書いてから流し直してください:$MISSING" >&2
   exit 1

@@ -412,11 +412,11 @@ test.describe('ログインとシステム管理', () => {
     }
   });
 
-  test('AC-217 設定のタブは「接続設定（AIプロバイダー）」「プロキシ」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、チェックした接続が「未確認」に戻る', async ({ page }) => {
+  test('AC-217 設定のタブは「接続設定（AIプロバイダー）」「プロキシ」「GitHub」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、チェックした接続が「未確認」に戻る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/proxy');
-      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', 'プロキシ', '利用者リスト']);
+      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', 'プロキシ', 'GitHub', '利用者リスト']); // B-157
       const card = page.getByTestId('proxy-card');
       await expect(page.getByTestId('proxy-status')).toHaveText('プロキシを使っていません');
       await expect(card.getByLabel('ユーザー ID')).toBeDisabled(); // B-155 認証を使うまでは入れられない

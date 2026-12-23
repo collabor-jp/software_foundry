@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, ProxySettingInput, ProxySettingView, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, GithubSettingInput, GithubSettingView, ProxySettingInput, ProxySettingView, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
 import { api, BASE } from '../api';
 import { Button, Card, Check, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
@@ -23,12 +23,12 @@ export function Admin({ tab, projectId }: { tab: string; projectId: number | nul
 // SC-14・SC-22・SC-15 設定（タブは 接続設定・プロキシ・利用者リスト の順。B-028・B-152。デプロイ先は B-108 でなくした）
 export function Settings({ tab }: { tab: string }) {
   const { navigate } = useApp();
-  const t = tab === 'users' || tab === 'proxy' ? tab : 'ai';
+  const t = tab === 'users' || tab === 'proxy' || tab === 'github' ? tab : 'ai';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
-      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'proxy', label: 'プロキシ' }, { key: 'users', label: '利用者リスト' }]} />
-      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'proxy' ? <ProxySettings /> : <Users />}</div>
+      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'proxy', label: 'プロキシ' }, { key: 'github', label: 'GitHub' }, { key: 'users', label: '利用者リスト' }]} />
+      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'proxy' ? <ProxySettings /> : t === 'github' ? <GithubSettings /> : <Users />}</div>
     </section>
   );
 }
@@ -262,6 +262,79 @@ function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: b
         </div>
       </Card>
       {asking && <PasswordDialog onCancel={() => setAsking(false)} onSubmit={send} />}
+    </div>
+  );
+}
+
+// SC-23 GitHub：プロジェクトのリポジトリを置く Organization とトークン、使うかどうか（FR-127。B-157）
+function GithubSettings() {
+  const { fail } = useApp();
+  const [g, setG] = useState<GithubSettingView | undefined>(undefined);
+  const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null); // 保存すると入力欄を作り直すので、知らせはここで持つ
+  useEffect(() => { api.get<GithubSettingView>('/admin/github').then(setG, fail); }, [fail]);
+  if (g === undefined) return null;
+  return <GithubForm key={g.updatedAt ?? 'none'} g={g} status={status} onDone={(r, s) => { setStatus(s); if (r) setG(r); }} />;
+}
+const ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+function GithubForm({ g, status, onDone }: { g: GithubSettingView; status: { ok: boolean; message: string } | null; onDone: (g: GithubSettingView | null, s: { ok: boolean; message: string }) => void }) {
+  const [enabled, setEnabled] = useState(g.enabled);
+  const [f, setF] = useState({ org: g.org ?? '', token: '' });
+  const [tried, setTried] = useState(false);
+  const [asking, setAsking] = useState<'test' | 'save' | null>(null);
+  const org = f.org.trim();
+  const errs = (kind: 'test' | 'save'): Record<keyof typeof f, string> => {
+    const on = kind === 'test' || enabled;
+    return {
+      org: (on || org) && !ORG_RE.test(org) ? 'Organization の名前を入れてください（英数字と - の 39 文字まで）' : '',
+      token: on && !f.token.trim() && !g.hasToken ? 'トークンを入れてください' : '',
+    };
+  };
+  const [shown, setShown] = useState<'test' | 'save'>('save');
+  const e = errs(shown);
+  function ask(kind: 'test' | 'save') {
+    setTried(true); setShown(kind);
+    if (Object.values(errs(kind)).every((x) => !x)) setAsking(kind);
+  }
+  async function send(kind: 'test' | 'save', password: string) {
+    const body: GithubSettingInput = { enabled, org, token: f.token.trim() || undefined, password };
+    if (kind === 'test') {
+      const r = await api.post<{ ok: boolean; message: string }>('/admin/github/test', body);
+      setAsking(null);
+      onDone(null, r);
+    } else {
+      const r = await api.put<GithubSettingView>('/admin/github', body);
+      setAsking(null);
+      onDone(r, { ok: true, message: '保存しました。' });
+    }
+  }
+  const input = (label: string, k: keyof typeof f, type: string, placeholder: string) => (
+    <label className="block">
+      <span className="mb-1 block font-bold">{label}{enabled && <Req />}</span>
+      <input type={type} aria-label={label} className="w-full" value={f[k]} placeholder={placeholder} autoComplete="off" name={`github-${k}`} disabled={!enabled}
+        onChange={(ev) => setF((x) => ({ ...x, [k]: ev.target.value }))} aria-invalid={tried && !!e[k]} />
+      {tried && e[k] && <span className="text-[13px] text-error">{e[k]}</span>}
+    </label>
+  );
+  return (
+    <div>
+      <p className="mb-4 mt-0 text-sub">プロジェクトのファイルと履歴を置く GitHub のリポジトリの接続を入れます。使わないときは、ファイルと履歴はファクトリーのサーバーにだけ残り、GitHub からは引き継げません。</p>
+      <Card testId="github-card" className="flex max-w-[720px] flex-col gap-4">
+        <h3 className="m-0 text-[16px]">GitHub</h3>
+        <Check label={<span className="font-bold">GitHub のリポジトリを使う</span>} checked={enabled} onChange={setEnabled} />
+        {input('Organization', 'org', 'text', 'example-corp')}
+        {input('トークン', 'token', 'password', g.hasToken ? '●●●●●●●●（保存済み）' : '')}
+        <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
+          <span className={`text-[13px] font-bold ${status ? (status.ok ? 'text-green' : 'text-error') : 'text-sub'}`} data-testid="github-status">
+            {status ? status.message : !g.updatedAt ? 'まだ保存していません（.env の Organization を使っています）'
+              : !g.enabled ? 'GitHub を使っていません。ファイルと履歴はファクトリーのサーバーにだけ残ります。' : `保存しました（${dateTime(g.updatedAt)}）`}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => ask('test')} disabled={!!asking || !enabled}>接続を確かめる</Button>
+            <Button onClick={() => ask('save')} disabled={!!asking}>保存する</Button>
+          </div>
+        </div>
+      </Card>
+      {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
     </div>
   );
 }

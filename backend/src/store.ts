@@ -1,10 +1,10 @@
 import type {
-  AiProvider, AiSettingInput, AiSettingView, AiTestResult, ProxySettingInput, ProxySettingView, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiProvider, AiSettingInput, AiSettingView, AiTestResult, GithubSettingInput, GithubSettingView, ProxySettingInput, ProxySettingView, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
   ConsoleLine, RepoFile, ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
-import { BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, UNDECIDED } from './config.js';
+import { BASE_PATH, GITHUB_ORG, MAX_SPEC_QUESTIONS, SLOW_HOURS, UNDECIDED } from './config.js';
 import * as data from './db.js';
 import { display, hoursBetween, nowIso, today } from './dates.js';
 import { bad, conflict, forbidden, notFound, rule, upstream } from './errors.js';
@@ -115,7 +115,25 @@ function record(projectId: number, text: string): void {
   const now = nowIso();
   data.insert('history', { projectId, at: now, step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
   data.update('projects', { id: projectId }, { updatedAt: now }); // 一覧の最終更新（FR-11。B-042）
-  ws.push(projectId);
+  // FR-127 GitHub を使わないあいだにチェックしたプロジェクトは、使うに切り替えた後の最初の保存でリポジトリを作り、すべての履歴を送る
+  if (p.checked && !p.repoUrl && ws.githubEnabled()) void ensureRemote(projectId);
+  else ws.push(projectId);
+}
+const creating = new Set<number>(); // 同じプロジェクトでリポジトリを 2 つ作らない
+async function ensureRemote(projectId: number): Promise<void> {
+  if (creating.has(projectId)) return;
+  creating.add(projectId);
+  try {
+    const p = data.findOne<Project>('projects', { id: projectId });
+    if (!p || p.repoUrl) return;
+    const repoUrl = await ws.createRemote(projectId, p.folder);
+    data.update('projects', { id: projectId }, { repoUrl });
+    log(`リポジトリを作り、履歴を送りました project=${projectId}`);
+  } catch (e) {
+    logError(`リポジトリを作れませんでした project=${projectId}`, e); // 次の保存で作り直す
+  } finally {
+    creating.delete(projectId);
+  }
 }
 
 // ===== ステップの時間（BR-23・BR-25） =====
@@ -420,7 +438,8 @@ export function check(user: User, id: number): number {
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'estimate' }, progress, CHECK_LINE);
       ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns }));
-      const repoUrl = p.repoUrl ?? await ws.createRemote(id, p.folder);
+      // FR-127 GitHub を使わないときは、リポジトリを作らない（作業場所の git だけ。B-157）
+      const repoUrl = p.repoUrl ?? (ws.githubEnabled() ? await ws.createRemote(id, p.folder) : null);
       patch(p, { checked: true, repoUrl });
       record(id, '内容をチェックしました');
       return {};
@@ -1658,6 +1677,56 @@ export async function saveProxySetting(user: User, input: ProxySettingInput): Pr
   });
   log(`プロキシの設定を保存しました 使う接続=${host ? providers.join(',') || 'なし' : 'プロキシなし'} 認証=${useAuth ? 'あり' : 'なし'}`); // BR-24 ホスト・ID・パスワードはログに出さない
   return proxySetting();
+}
+
+// FR-127 GitHub の設定（1 つだけ。トークンの値は返さない。BR-20。B-157）
+const GITHUB_SECRET = 'factory/github';
+const ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+type GithubRow = { enabled: boolean; org: string | null; secretRef: string | null; updatedBy: number; updatedAt: string };
+const savedGithub = () => data.findOne<GithubRow>('github_settings', { id: 1 });
+export function githubSetting(): GithubSettingView {
+  const g = savedGithub();
+  return g ? { enabled: g.enabled, org: g.org, hasToken: !!g.secretRef, updatedBy: g.updatedBy, updatedAt: g.updatedAt }
+    : { enabled: true, org: GITHUB_ORG || null, hasToken: false, updatedBy: null, updatedAt: null }; // まだ保存していなければ .env の値（B-157 より前と同じ）
+}
+// 保存した設定を作業場所に渡し、トークンを読んでおく（起動したときと保存したとき）
+export async function applyGithub(): Promise<void> {
+  const g = savedGithub();
+  ws.configureGithub(g ? { enabled: g.enabled, org: g.org ?? '', secretRef: g.secretRef ?? GITHUB_SECRET, version: g.updatedAt } : { enabled: true, org: GITHUB_ORG, secretRef: GITHUB_SECRET, version: '' });
+  ws.scrubRemoteTokens(); // B-147
+  await ws.loadGithubToken();
+}
+function githubInput(input: GithubSettingInput): { enabled: boolean; org: string; token: string } {
+  const enabled = input.enabled === true;
+  const org = (typeof input.org === 'string' ? input.org : '').trim();
+  const token = (typeof input.token === 'string' ? input.token : '').trim();
+  const d: string[] = [];
+  if ((enabled || org) && !ORG_RE.test(org)) d.push('Organization の名前を入れてください（英数字と - の 39 文字まで）');
+  if (enabled && !token && !savedGithub()?.secretRef) d.push('トークンを入れてください');
+  if (d.length) throw bad(MSG.E10, d);
+  return { enabled, org, token };
+}
+export async function saveGithubSetting(user: User, input: GithubSettingInput): Promise<GithubSettingView> {
+  const v = githubInput(input);
+  requireReauth(user, input.password); // BR-33 リポジトリの置き場所とトークンを変えられるため
+  const existing = savedGithub();
+  if (v.token) await putSecret(GITHUB_SECRET, v.token);
+  data.tx(() => {
+    data.remove('github_settings', { id: 1 });
+    data.insert('github_settings', { id: 1, enabled: v.enabled, org: v.org || null, secretRef: v.token ? GITHUB_SECRET : (existing?.secretRef ?? null), updatedBy: user.id, updatedAt: nowIso() });
+  });
+  log(`GitHub の設定を保存しました 使う=${v.enabled ? 'はい' : 'いいえ'} トークン=${v.token ? '入れ替えた' : 'そのまま'}`); // BR-24 Organization とトークンはログに出さない
+  await applyGithub().catch((e) => logError('GitHub のトークンの読み込み', e));
+  return githubSetting();
+}
+export async function testGithubSetting(user: User, input: GithubSettingInput): Promise<{ ok: boolean; message: string }> {
+  const v = githubInput({ ...input, enabled: true });
+  requireReauth(user, input.password); // BR-33
+  const g = savedGithub();
+  const value = v.token || (g?.secretRef ? (await getSecret(g.secretRef)).trim() : '');
+  const r = await ws.testGithub(v.org, value);
+  log(`GitHub の接続を確かめました ok=${r.ok}`);
+  return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
 }
 
 export function users(): UserView[] {

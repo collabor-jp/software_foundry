@@ -833,6 +833,74 @@ test('AC-217 プロキシの設定は管理者だけが扱い、ホストとポ�
   }
 });
 
+test('AC-219 GitHub の設定は管理者だけが扱い、使うときは Organization とトークンを要し、パスワードを入れ直したときだけ保存し、トークンの値を返さない', async () => {
+  const admin = await login('yamamoto');
+  const member = await login('sato');
+  const put = (data: Record<string, unknown>) => admin.put('api/admin/github', { data: { password: PASSWORD, ...data } });
+  try {
+    expect((await member.get('api/admin/github')).status()).toBe(403); // BR-20
+    expect((await member.put('api/admin/github', { data: { enabled: false, password: PASSWORD } })).status()).toBe(403);
+    expect(await json(await admin.get('api/admin/github'))).toMatchObject({ enabled: true, hasToken: false, updatedAt: null }); // まだ保存していなければ使う（B-157 より前と同じ）
+    expect((await put({ enabled: true, org: '-bad', token: 't' })).status()).toBe(400);
+    expect((await put({ enabled: true, org: 'a'.repeat(40), token: 't' })).status()).toBe(400);
+    expect((await put({ enabled: true, org: 'example-corp' })).status()).toBe(400); // トークンがない
+    expect((await put({ enabled: true, org: 'example-corp', token: 'ghp-219', password: 'wrong-password' })).status()).toBe(422); // BR-33
+    expect((await admin.post('api/admin/github/test', { data: { org: 'example-corp', token: 'ghp-219', password: 'wrong-password' } })).status()).toBe(422);
+    expect(await json(await admin.post('api/admin/github/test', { data: { org: 'example-corp', token: 'ghp-219', password: PASSWORD } }))).toMatchObject({ ok: true });
+    expect(await json(await admin.get('api/admin/github'))).toMatchObject({ updatedAt: null }); // 確かめても保存しない
+    expect(await json(await put({ enabled: true, org: 'example-corp', token: 'ghp-219' }))).toMatchObject({ enabled: true, org: 'example-corp', hasToken: true });
+    expect(await (await admin.get('api/admin/github')).text()).not.toContain('ghp-219');
+    // 保存済みのトークンは、空のまま保存し直しても残る。外しても Organization とトークンは残す
+    expect(await json(await put({ enabled: true, org: 'example-corp' }))).toMatchObject({ hasToken: true });
+    expect(await json(await put({ enabled: false, org: 'example-corp' }))).toMatchObject({ enabled: false, org: 'example-corp', hasToken: true });
+  } finally {
+    await json(await put({ enabled: true, org: 'example-corp' }));
+  }
+});
+
+test('AC-218 GitHub を使わないと、内容のチェックでリポジトリを作らず push もしない。使うに切り替えると、次に履歴を残したときにリポジトリを作り、それまでの履歴をすべて送る', async () => {
+  const admin = await login('yamamoto');
+  const api = await login('sato');
+  const put = (data: Record<string, unknown>) => admin.put('api/admin/github', { data: { password: PASSWORD, org: 'example-corp', token: 'ghp-218', ...data } });
+  try {
+    await json(await put({ enabled: false }));
+    const id = await driveTo(api, 2);
+    const p = await project(api, id);
+    expect(p.checked).toBe(true);
+    expect(p.refs.repoName).toBeNull();
+    expect(fs.existsSync(remote(p.folder))).toBe(false);
+    const wsDir = path.join(TEST_DIR, 'workspaces', `p${id}`);
+    expect(git(wsDir, ['remote']).trim()).toBe(''); // 宛先もない
+    expect((await json<HistoryView[]>(await api.get(`api/projects/${id}/history`))).length).toBeGreaterThan(0); // 履歴は残る
+    // 使うに切り替えて、次に履歴を残すと、リポジトリができてすべての履歴が入る
+    await json(await put({ enabled: true }));
+    await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+    await expect.poll(() => fs.existsSync(remote(p.folder)) && git(remote(p.folder), ['rev-list', '--count', 'main']).trim(), { timeout: 15_000 })
+      .toBe(git(wsDir, ['rev-list', '--count', 'main']).trim());
+    expect((await project(api, id)).refs.repoName).toBe(p.folder);
+  } finally {
+    await json(await put({ enabled: true }));
+  }
+});
+
+test('AC-220 リポジトリの宛先と .git/config にトークンが入らない。前に宛先に書いたトークンは書き直される', async () => {
+  const admin = await login('yamamoto');
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  const wsDir = path.join(TEST_DIR, 'workspaces', `p${id}`);
+  const bare = git(wsDir, ['remote', 'get-url', 'origin']).trim();
+  expect(fs.readFileSync(path.join(wsDir, '.git', 'config'), 'utf8')).not.toContain('x-access-token');
+  // B-157 より前の形の宛先にしておき、設定を読み直す（起動したときと同じ処理）と、トークンが消える
+  git(wsDir, ['remote', 'set-url', 'origin', 'https://x-access-token:ghp-old-220@github.com/example-corp/app.git']);
+  try {
+    await json(await admin.put('api/admin/github', { data: { password: PASSWORD, enabled: true, org: 'example-corp' } }));
+    expect(git(wsDir, ['remote', 'get-url', 'origin']).trim()).toBe('https://github.com/example-corp/app.git');
+    expect(fs.readFileSync(path.join(wsDir, '.git', 'config'), 'utf8')).not.toContain('ghp-old-220');
+  } finally {
+    git(wsDir, ['remote', 'set-url', 'origin', bare]);
+  }
+});
+
 test('AC-22 ログインしないと 401。正しい ID とパスワードで一覧。誤りなら文言', async () => {
   const anon = await request.newContext({ baseURL: BASE });
   expect((await anon.get('api/projects')).status()).toBe(401);

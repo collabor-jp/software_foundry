@@ -33,7 +33,7 @@ EC2 の IAM ロールには、SSM で入る権限（`AmazonSSMManagedInstanceCor
 - 検証用の環境では、`infra/verify-up.sh` が使う（弊社の Mac。Docker Desktop が要る）
 - 社内の環境では、`.github/workflows/deploy.yml` が利用企業の CodeBuild の上で使う（「7.」）
 
-サーバーの `.env` には、タグではなくダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。サーバーでの入れ替えは `infra/deploy-remote.sh`（`.env` に `GITHUB_ORG`・`RELEASE_BUCKET`・`APP_REPOSITORY` があるかを確かめ、データベースのバックアップ `data/backup/pre-deploy-（日時）.db` を作り、前のイメージの 4 行を `.env.prev` に残してから、`.env` のイメージの 4 行だけを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる。B-143）を、`infra/ssm-run.sh` が SSM で流す。
+サーバーの `.env` には、タグではなくダイジェストで書く（`…/factory@sha256:…`）。タグを付け替えても、確かめていないイメージが動かないようにするため。サーバーでの入れ替えは `infra/deploy-remote.sh`（`.env` に `RELEASE_BUCKET`・`APP_REPOSITORY` があるかを確かめ（`GITHUB_ORG` は任意。B-157）、データベースのバックアップ `data/backup/pre-deploy-（日時）.db` を作り、前のイメージの 4 行を `.env.prev` に残してから、`.env` のイメージの 4 行だけを書き換え、`compose.yaml` を取り出し直し、`compose pull`・`up -d` して応答を確かめる。B-143）を、`infra/ssm-run.sh` が SSM で流す。
 
 ## 3. 検証用の環境を作る（開発者）
 
@@ -272,7 +272,7 @@ git push origin main
 ```
 
 - デプロイするのは main だけ。docs だけ（`docs/`・`README.md`・`CLAUDE.md`・`infra/README.md`・`e2e/`・`.claude/`・`data/`）の push では動かない（B-143）
-- 入れ替える前に、データベースのバックアップ（`/opt/factory/data/backup/pre-deploy-（日時）.db`）と、前のイメージの控え（`/opt/factory/.env.prev`）を作る。`.env` に `GITHUB_ORG`・`RELEASE_BUCKET`・`APP_REPOSITORY` がなければ、入れ替えずに止まる
+- 入れ替える前に、データベースのバックアップ（`/opt/factory/data/backup/pre-deploy-（日時）.db`）と、前のイメージの控え（`/opt/factory/.env.prev`）を作る。`.env` に `RELEASE_BUCKET`・`APP_REPOSITORY` がなければ（`GITHUB_ORG` は任意。B-157）、入れ替えずに止まる
 - EC2 での手順が最後まで流れ、「ファクトリーが応答しました（新しいイメージ）」が出たことを確かめる。出ていなければ `deploy` は失敗になる（前の版が動いたままでも ALB は healthy になるため。B-149 のデプロイで、入れ替えずに成功で終わった）
 - 入れ替えた後、ALB のターゲットが healthy になるまで最長 5 分待つ。`FACTORY_URL` があれば、EC2 からその URL も確かめる。どちらかが通らなければ `deploy` は失敗になる（自動では前の版に戻さない。「8.」）
 - GitHub のリポジトリの「Actions」で `deploy` の進み具合と結果を見る（ジョブのログに EC2 での出力も出る）。CodeBuild のログは CloudWatch Logs の `/aws/codebuild/factory-deploy` にも 30 日残る

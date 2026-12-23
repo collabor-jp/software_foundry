@@ -46,7 +46,7 @@ function deploy(envFile: string, running: boolean, extra: Record<string, string>
 
 const BASE = 'FACTORY_DATA={DATA}\nAWS_REGION=ap-northeast-1\nGITHUB_ORG=example-org\nRELEASE_BUCKET=example-bucket\nAPP_REPOSITORY=r/factory-apps\n';
 
-test('AC-202 .env に GITHUB_ORG・RELEASE_BUCKET・APP_REPOSITORY のどれかがないと、ファクトリーを入れ替えずに止まり、足りない名前を出す', () => {
+test('AC-202 .env に RELEASE_BUCKET・APP_REPOSITORY のどれかがないと（GITHUB_ORG は任意。B-157）、ファクトリーを入れ替えずに止まり、足りない名前を出す', () => {
   const r = deploy('FACTORY_DATA={DATA}\nGITHUB_ORG=example-org\nRELEASE_BUCKET=\n' + OLD, true);
   expect(r.code).not.toBe(0);
   expect(r.out).toContain('RELEASE_BUCKET');

@@ -218,6 +218,14 @@ CREATE TABLE IF NOT EXISTS proxy_settings (
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS github_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1), -- B-157 GitHub を使うかどうかと Organization。トークンの値は Secrets Manager
+  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+  org TEXT,
+  secret_ref TEXT,
+  updated_by INTEGER NOT NULL REFERENCES users(id),
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ai_settings (
   provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす。B-109 プロバイダーごとに 1 行
   active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使うプロバイダー（1 行だけ。BR-26）
@@ -249,7 +257,7 @@ if ((db.prepare('PRAGMA table_info(proxy_settings)').all() as { name: string }[]
   db.transaction(() => {
     const old = db.prepare('SELECT * FROM proxy_settings').all() as { id: number; url: string; username: string | null; secret_ref: string | null; providers: string; updated_by: number; updated_at: string }[];
     db.exec('DROP TABLE proxy_settings');
-    db.exec(SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS proxy_settings'), SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings')));
+    db.exec(SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS proxy_settings'), SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS github_settings')));
     for (const r of old) {
       const u = new URL(r.url);
       db.prepare('INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -373,13 +381,13 @@ db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(publ
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice', 'providers']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'test_results' | 'releases' | 'improvements' | 'ai_settings' | 'proxy_settings';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'test_results' | 'releases' | 'improvements' | 'ai_settings' | 'proxy_settings' | 'github_settings';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;

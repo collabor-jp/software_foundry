@@ -81,6 +81,8 @@ export interface UsageView { releasedCount: number; projectCount: number; avgRel
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface ProxySetting { host: string; port: number; username: string | null; providers: AiProvider[]; updatedBy: number; updatedAt: string; } // B-152
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
+// B-157 GitHub の設定。まだ保存していなければ updatedAt が null（使う・.env の Organization）。トークンの値は返さない
+export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; updatedBy: number | null; updatedAt: string | null; }
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: 接続できたときに Models API で取ったモデルの ID の一覧（B-087・B-109）
@@ -116,6 +118,7 @@ export interface ImprovementNextInput { next: string; }
 export interface ReauthInput { password: string; }
 // B-152 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-155）。proxyPassword が空なら保存したものを使う
 export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; providers?: AiProvider[]; }
+export interface GithubSettingInput extends ReauthInput { enabled?: boolean; org?: string; token?: string; } // B-157
 export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; deployments?: string; } // プロバイダーは URL の :provider（B-109）。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 // B-092 6. のレビューの対象と差分の範囲（BR-12）
