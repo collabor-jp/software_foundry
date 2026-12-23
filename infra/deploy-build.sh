@@ -16,7 +16,13 @@ infra/build-images.sh > "$TMP/images.env"
 
 echo "== EC2 のファクトリーを入れ替える"
 { cat "$TMP/images.env"; printf 'FACTORY_URL=%q\n' "${FACTORY_URL:-}"; cat infra/deploy-remote.sh; } > "$TMP/remote.sh"
-infra/ssm-run.sh "$INSTANCE_ID" "$TMP/remote.sh"
+infra/ssm-run.sh "$INSTANCE_ID" "$TMP/remote.sh" | tee "$TMP/remote.out"
+# EC2 の手順が最後（新しいイメージで応答したこと）まで流れたかを確かめる。前の版が動いたままでも ALB は healthy になるため（B-149）
+NEW_IMAGE=$(sed -n 's/^FACTORY_IMAGE=//p' "$TMP/images.env")
+grep -qF "ファクトリーが応答しました（$NEW_IMAGE）" "$TMP/remote.out" || {
+  echo "EC2 での入れ替えが最後まで流れませんでした（「ファクトリーが応答しました（$NEW_IMAGE）」が出ていません）。サーバーの /opt/factory/.env と docker ps を確かめてください" >&2
+  exit 1
+}
 
 echo "== ALB のターゲットが healthy になるのを確かめる"
 # ヘルスチェックはリバースプロキシが答える（B-059）ので、ALB から EC2 の 80 番に届くかを見る。最長 5 分

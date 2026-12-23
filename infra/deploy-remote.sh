@@ -27,10 +27,11 @@ if [ -n "$(docker compose ps -q factory 2>/dev/null)" ] && health; then
   NAME=pre-deploy-$(date +%Y%m%d-%H%M%S).db
   DATA=$(sed -n 's/^FACTORY_DATA=//p' .env | tail -n 1)
   # 動いたまま一貫した写しを作る（毎日のバックアップと同じ backup()。docs/design-data-model.md）
+  # </dev/null: compose exec は標準入力を読むので、この手順を標準入力から流すと、残りの手順を読み込んで消してしまう（B-149 のデプロイで、入れ替えずに成功で終わった）
   docker compose exec -T -e "BACKUP_NAME=$NAME" factory node -e "
     const p = require('path'), f = p.join(process.env.WORK_DIR, 'backup', process.env.BACKUP_NAME);
     require('fs').mkdirSync(p.dirname(f), { recursive: true });
-    new (require('better-sqlite3'))(process.env.DB_PATH).backup(f).catch((e) => { console.error(e.message); process.exit(1); });"
+    new (require('better-sqlite3'))(process.env.DB_PATH).backup(f).catch((e) => { console.error(e.message); process.exit(1); });" </dev/null
   [ -s "${DATA:-$DIR/data}/backup/$NAME" ] || { echo "データベースのバックアップができませんでした（$NAME）" >&2; exit 1; }
   echo "入れ替える前のデータベースのバックアップ: ${DATA:-$DIR/data}/backup/$NAME。前のイメージの控え: $DIR/.env.prev"
 else

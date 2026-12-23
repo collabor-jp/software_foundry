@@ -11,17 +11,19 @@ const IMAGES = { FACTORY_IMAGE: 'r/factory@sha256:new1', SANDBOX_IMAGE: 'r/facto
 const OLD = 'FACTORY_IMAGE=r/factory@sha256:old1\nSANDBOX_IMAGE=r/factory-sandbox@sha256:old2\nPROXY_IMAGE=r/factory-proxy@sha256:old3\nAPP_BASE_IMAGE=r/factory-app-base@sha256:old4\n';
 
 // 呼ばれた引数を記録する。compose ps は FAKE_RUNNING=1 のときだけ動いている扱い。compose exec はバックアップのファイルを作る
+// compose exec は、本物と同じく標準入力を読み切る（B-149 手順を標準入力から流すと、残りの手順を読んでしまうことを確かめる）
 const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$1 $2" in
   "compose ps") [ "\${FAKE_RUNNING:-}" = 1 ] && echo c0ffee ;;
-  "compose exec") for a in "$@"; do case "$a" in BACKUP_NAME=*) mkdir -p "$FAKE_DATA/backup"; echo db > "$FAKE_DATA/backup/\${a#BACKUP_NAME=}" ;; esac; done ;;
+  "compose exec") cat > /dev/null; for a in "$@"; do case "$a" in BACKUP_NAME=*) mkdir -p "$FAKE_DATA/backup"; echo db > "$FAKE_DATA/backup/\${a#BACKUP_NAME=}" ;; esac; done ;;
   "run --rm") echo "services: {}" ;;
 esac
 exit 0
 `;
 
-function deploy(envFile: string, running: boolean, extra: Record<string, string> = {}) {
+// viaStdin: 手順を標準入力から bash に流す（B-149 より前の infra/ssm-run.sh の流し方）
+function deploy(envFile: string, running: boolean, extra: Record<string, string> = {}, viaStdin = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-deploy-'));
   const bin = path.join(dir, 'bin');
   const data = path.join(dir, 'data');
@@ -34,7 +36,7 @@ function deploy(envFile: string, running: boolean, extra: Record<string, string>
   fs.writeFileSync(script, fs.readFileSync('infra/deploy-remote.sh', 'utf8').replace(/\r\n/g, '\n'));
   const log = path.join(dir, 'docker.log');
   const curlLog = path.join(dir, 'curl.log');
-  const r = spawnSync('bash', [script], { encoding: 'utf8', env: { ...process.env, ...IMAGES,
+  const r = spawnSync('bash', viaStdin ? [] : [script], { encoding: 'utf8', input: viaStdin ? fs.readFileSync(script, 'utf8') : undefined, env: { ...process.env, ...IMAGES,
     FACTORY_DIR: dir, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HEALTH_INTERVAL: '0',
     FAKE_LOG: log, CURL_LOG: curlLog, FAKE_DATA: data, FAKE_RUNNING: running ? '1' : '', ...extra } });
   const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
@@ -69,6 +71,15 @@ test('AC-203 入れ替える前に、データベースのバックアップ pre
   // バックアップは、入れ替え（compose up -d）より前
   const lines = r.docker.split('\n');
   expect(lines.findIndex((l) => l.startsWith('compose exec'))).toBeLessThan(lines.indexOf('compose up -d'));
+  expect(r.out).toContain(`ファクトリーが応答しました（${IMAGES.FACTORY_IMAGE}）`);
+
+  // B-149 手順を標準入力から流しても、バックアップの後の入れ替えまで最後まで流れる（compose exec が残りの手順を読まない）
+  const piped = deploy(BASE + OLD, true, {}, true);
+  expect(piped.code, piped.out).toBe(0);
+  expect(piped.backups).toHaveLength(1);
+  expect(piped.docker).toContain('compose up -d');
+  expect(piped.env).toContain(`FACTORY_IMAGE=${IMAGES.FACTORY_IMAGE}\n`);
+  expect(piped.out).toContain(`ファクトリーが応答しました（${IMAGES.FACTORY_IMAGE}）`);
 
   // 動いているファクトリーがないとき（初めて置くとき・前のデプロイで止まったとき）は、控えを上書きせず、入れ替えだけ行う
   const first = deploy(BASE, false);

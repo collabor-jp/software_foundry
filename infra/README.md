@@ -262,6 +262,7 @@ git push origin main
 
 - デプロイするのは main だけ。docs だけ（`docs/`・`README.md`・`CLAUDE.md`・`infra/README.md`・`e2e/`・`.claude/`・`data/`）の push では動かない（B-143）
 - 入れ替える前に、データベースのバックアップ（`/opt/factory/data/backup/pre-deploy-（日時）.db`）と、前のイメージの控え（`/opt/factory/.env.prev`）を作る。`.env` に `GITHUB_ORG`・`RELEASE_BUCKET`・`APP_REPOSITORY` がなければ、入れ替えずに止まる
+- EC2 での手順が最後まで流れ、「ファクトリーが応答しました（新しいイメージ）」が出たことを確かめる。出ていなければ `deploy` は失敗になる（前の版が動いたままでも ALB は healthy になるため。B-149 のデプロイで、入れ替えずに成功で終わった）
 - 入れ替えた後、ALB のターゲットが healthy になるまで最長 5 分待つ。`FACTORY_URL` があれば、EC2 からその URL も確かめる。どちらかが通らなければ `deploy` は失敗になる（自動では前の版に戻さない。「8.」）
 - GitHub のリポジトリの「Actions」で `deploy` の進み具合と結果を見る（ジョブのログに EC2 での出力も出る）。CodeBuild のログは CloudWatch Logs の `/aws/codebuild/factory-deploy` にも 30 日残る
 - 終わったら、ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、「6. 起動」の確かめ方で確かめる（AC-200）
