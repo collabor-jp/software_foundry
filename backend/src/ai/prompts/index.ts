@@ -4,9 +4,9 @@ import { usesJson, type AiProject, type AiTask } from '../types.js';
 
 // BR-38 テスト項目。4. で docs/implementation.md「テストの方針」に書かせ、業務担当者が 4. で直す。アプリの作成でこのとおりにテストを作る（B-102・B-121）
 const SMOKE_HEADING = '### スモークテスト';
-// BR-37 テストの結果は、ファクトリーが npm test を流して、この JUnit XML から決める（B-040）
+// BR-37 テストの結果は、ソフトウェアファウンドリが npm test を流して、この JUnit XML から決める（B-040）
 const TEST_RESULTS = [
-  '- `npm test` は、テストの結果を JUnit XML で app/test-results/ に出す（テストが通らなくても出す。ファクトリーはこの XML で通った・通らないを決める）',
+  '- `npm test` は、テストの結果を JUnit XML で app/test-results/ に出す（テストが通らなくても出す。ソフトウェアファウンドリはこの XML で通った・通らないを決める）',
   '- テストケースの名前は、受け入れテストは docs/PRD.md の受け入れ条件の番号（例: AC-01）、スモークテストは ST-1 のような番号で始める。docs/PRD.md の受け入れ条件には、すべてテストケースを作る（ないものは通らない扱いになる）',
   `- スモークテストは、docs/implementation.md「テストの方針」の「${SMOKE_HEADING}」の表（番号・確かめること）のとおりに、同じ番号と文で作る。表がなければ、画面が開くことなどを確かめるスモークテストを考えて作る（BR-38。B-102）`,
 ].join('\n');
@@ -17,9 +17,9 @@ const TEST_CASES = '- テストケースの一覧を docs/テストケース.jso
 const APP_RULES = [
   '\n# 作ったアプリの決まり（守らないとプレビューが起動しない）',
   '- アプリのファイルは、すべて app/ の下に置く（app/package.json を必ず作る。app/package-lock.json は手で書かず、npm install で作る）',
-  '- 依存関係は、組み合わせて動く版にそろえる（例: tailwindcss と @tailwindcss/vite は同じ版）。作り終えたら app/ で `npm install` と `npm test` を流し、通るまで直す。ファクトリーもコンテナで起動して確かめ、起動しなければログを渡して直させる',
+  '- 依存関係は、組み合わせて動く版にそろえる（例: tailwindcss と @tailwindcss/vite は同じ版）。作り終えたら app/ で `npm install` と `npm test` を流し、通るまで直す。ソフトウェアファウンドリもコンテナで起動して確かめ、起動しなければログを渡して直させる',
   '- `npm start` で、環境変数 PORT の番号（なければ 3000）で、0.0.0.0 で待ち受ける。画面と API を同じ番号で出す',
-  '- 画面と API は、環境変数 BASE_PATH のパス（例: /factory/preview/p8。なければ空）の下で出す。サーバーは BASE_PATH から始まるパスで受け、BASE_PATH だけのときは BASE_PATH/ に移す。画面からは、API・画像・CSS・JavaScript を相対パス（`api/items`・`./app.js`）で呼び、`/api` のような / から始まるパスを使わない（社内の共有の入口の下で、パスを付けて動かすため。B-056）',
+  '- 画面と API は、環境変数 BASE_PATH のパス（例: /factory/preview/p8。なければ空）の下で出す。サーバは BASE_PATH から始まるパスで受け、BASE_PATH だけのときは BASE_PATH/ に移す。画面からは、API・画像・CSS・JavaScript を相対パス（`api/items`・`./app.js`）で呼び、`/api` のような / から始まるパスを使わない（社内の共有の入口の下で、パスを付けて動かすため。B-056）',
   '- クッキーを使うときは、Path を BASE_PATH/ にする',
   '- `npm test` で受け入れ条件のテストを流す（Playwright を使うときは、ブラウザはコンテナに入っているものを使う）',
   TEST_RESULTS,
@@ -30,20 +30,20 @@ const APP_RULES = [
 ].join('\n');
 
 // FR-111 手順書のスターターキット（作業場所の CLAUDE.md・.claude/skills/・docs/requirements-design-template.md）の手順で作業させる（B-064）
-// ここには、どの手順をするかと、ファクトリーで変わるところだけを書く。手順の中身はスキルとテンプレートが正
+// ここには、どの手順をするかと、ソフトウェアファウンドリで変わるところだけを書く。手順の中身はスキルとテンプレートが正
 const FACTORY_RULES = [
-  '# ファクトリーで作業するときの決まり（スキル・テンプレート・CLAUDE.md と食い違うときは、こちらに従う）',
+  '# ソフトウェアファウンドリで作業するときの決まり（スキル・テンプレート・CLAUDE.md と食い違うときは、こちらに従う）',
   '- 作業場所の CLAUDE.md と、指示で名指ししたスキル（.claude/skills/）・テンプレートの手順で作業する',
-  '- 業務担当者には AskUserQuestion で聞かない。聞くことは結果の JSON で返す（ファクトリーの画面で聞く）。答えは、タスクの answers で渡す',
+  '- 業務担当者には AskUserQuestion で聞かない。聞くことは結果の JSON で返す（ソフトウェアファウンドリの画面で聞く）。答えは、タスクの answers で渡す',
   '- 止まって待たない。手順の「止まる」「答えを待つ」「表示する」は、そこで作業を終えて結果を返すことと読む',
   '- アプリ原案と業務データは、もう docs/アプリ原案/ と data/業務データ/ に置いてある。資料の受け取りとコピーはしない',
   '- 画面の確かめ方は、いつもローカル（docs/プロトタイプ_画面イメージ/index.html）にする',
-  '- git のコミット・push・タグはしない（ファクトリーが履歴に残す）',
+  '- git のコミット・push・タグはしない（ソフトウェアファウンドリが履歴に残す）',
 ].join('\n');
 
 const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   estimate: 'スキル planning-interview の手順 2「足りない情報を洗い出す」をする。分からない項目（資料どうしの食い違いを含む）の数を unknowns で返す。',
-  questions: 'スキル planning-interview の手順 4「聞く」の質問を、聞く順番のとおりに、タスクの count 問まで作る。カテゴリーは「業務の流れ」「業務ルール」「初版の範囲」「使う人と場面」。選択肢に「未決事項にする」と「その他」は入れない（画面が付ける）。',
+  questions: 'スキル planning-interview の手順 4「聞く」の質問を、聞く順番のとおりに、タスクの count 問まで作る。カテゴリは「業務の流れ」「業務ルール」「初版の範囲」「使う人と場面」。選択肢に「未決事項にする」と「その他」は入れない（画面が付ける）。',
   planningDocs: 'スキル planning-interview の手順 4 のインタビュー記録と、手順 5「企画書の初期版を作る」をする。質問と答えはタスクの answers。',
   prototype: 'スキル create-prototype の手順 1・2・4b をする（企画書が足りなくても止まらず、【推測】で補って企画書の「8. 未決事項」に載せる）。タスクの designSystem を見た目に使い、fix があれば、CLAUDE.md の作業ルールの「プロトタイプを直すとき」のとおりに直す。',
   specsQuestions: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに流し込むのに足りない業務の判断だけを、10 問までの questions で返す。ファイルは作らない。',
@@ -53,8 +53,8 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   plan: 'CLAUDE.md の「5. 開発の進め方」の 1→10 のとおりに実装計画を立て、docs/実装計画.md に書く。',
   // B-121 テストとテストケースの一覧は、アプリと一緒にここで作る（テストの段階では作らない）
   build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件とテスト項目のとおりのテストと、テストケースの一覧も作る（直したら合わせる）。タスクの note があれば、それに合わせて直す。' + APP_RULES,
-  // B-039 公開中のアプリはファクトリーと同じオリジンで社内の誰でも開くので、ファクトリーの API を呼んでいないかを確かめる（docs/security.md 7.1.）
-  review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
+  // B-039 公開中のアプリはソフトウェアファウンドリと同じオリジンで社内の誰でも開くので、ソフトウェアファウンドリの API を呼んでいないかを確かめる（docs/security.md 7.1.）
+  review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ソフトウェアファウンドリの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
   fix: `タスクの findings を直す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）`,
   improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
 };
@@ -62,7 +62,7 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
 
 // B-092 6. のレビュー。選んだ対象のコマンドを先に流し（まだコミットしていない変更が、選んだ範囲の差分）、その結果を指摘にまとめさせる
 export const reviewCommands = (kinds: ('code' | 'security')[]): string[] => [...(kinds.includes('security') ? ['/security-review'] : []), ...(kinds.includes('code') ? ['/code-review'] : [])];
-const REVIEW_SUMMARY = 'ここまでに流したレビューのコマンド（/security-review・/code-review）の結果を、指摘にまとめる。番号は、コードのレビューの指摘が CR-n、セキュリティのレビューの指摘が SR-n。タスクの kinds にない対象の指摘は入れない。セキュリティのレビューを流したときは、作ったアプリが自分の BASE_PATH の外（ファクトリーの /factory/api など）を呼んでいないかも確かめる。指摘がなければ findings は空にする。ファイルは直さない。';
+const REVIEW_SUMMARY = 'ここまでに流したレビューのコマンド（/security-review・/code-review）の結果を、指摘にまとめる。番号は、コードのレビューの指摘が CR-n、セキュリティのレビューの指摘が SR-n。タスクの kinds にない対象の指摘は入れない。セキュリティのレビューを流したときは、作ったアプリが自分の BASE_PATH の外（ソフトウェアファウンドリの /factory/api など）を呼んでいないかも確かめる。指摘がなければ findings は空にする。ファイルは直さない。';
 
 // BR-41 もう一度のレビュー。前の回の指摘と同じ番号で返させ、直ったかどうかを番号で突き合わせる（B-101）
 const RE_REVIEW = '\nこれは指摘を直した後の、もう一度のレビュー。タスクの previous は前の回の指摘。まだ直っていない問題は previous と同じ番号で返し、新しい問題は previous にない番号で返す。直った問題は返さない。';

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { AiSetting, AiTestResult, DesignSystem, JobLine, ProposalChange, ReviewRange, ReviewTarget } from '../../../shared/types.js';
 
-// 接続先だけ（ファクトリーの設定とプロジェクトの接続で共通。BR-38。B-076）
+// 接続先だけ（ソフトウェアファウンドリの設定とプロジェクトの接続で共通。BR-38。B-076）
 export type AiConn = Pick<AiSetting, 'provider' | 'endpoint' | 'model'>;
 
 export interface AiProject { id: number; folder: string; appName: string; designSystem: DesignSystem | null; protoVersion: number; }

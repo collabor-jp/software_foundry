@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 # 社内の環境のデプロイの仕組み（B-141・infra/README.md の「7.」）
 # 利用企業の GitHub のリポジトリの main に push すると、.github/workflows/deploy.yml のジョブを、この CodeBuild のプロジェクトが
-# GitHub Actions のランナーとして受けて動かす。ジョブはイメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替える
+# GitHub Actions のランナとして受けて動かす。ジョブはイメージを作って ECR に置き、SSM で EC2 のソフトウェアファウンドリを入れ替える
 # AWS に外から入る口と、長く使えるアクセスキーは作らない（docs/security.md 7.4.）
 # 使い方（利用企業の PC。PowerShell でも同じ）:
 #   aws cloudformation deploy --stack-name factory-deploy --template-file infra/deploy-pipeline.yaml --capabilities CAPABILITY_NAMED_IAM
@@ -18,7 +18,7 @@ Parameters:
     AllowedPattern: '^https://github\.com/[^/]+/[^/]+$'
   InstanceId:
     Type: AWS::EC2::Instance::Id
-    Description: ファクトリーの EC2 のインスタンス ID
+    Description: ソフトウェアファウンドリの EC2 のインスタンス ID
   ProjectName:
     Type: String
     Default: factory-deploy

@@ -10,7 +10,7 @@ import { answers } from './preview.js';
 import * as ws from './workspace.js';
 
 // ===== 公開中のアプリ（FR-82・FR-109。B-039・docs/design-architecture.md 3.1.「作ったアプリの公開」） =====
-// 作ったアプリを Node の小さなイメージにまとめ、ファクトリーの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する
+// 作ったアプリを Node の小さなイメージにまとめ、ソフトウェアファウンドリの EC2 の上のコンテナとして動かし、リバースプロキシの下に公開する
 const START_TIMEOUT_MS = 180_000;
 const LOG_LINES = 500;
 // 処理中のモーダルの行（docs/design-features.md の処理の一覧「デプロイする」）
@@ -31,7 +31,7 @@ export function urlOf(p: Project): string | null {
 }
 
 // イメージを作る → ECR に置く → 入れ替える。区切りごとに呼ぶ側が処理中のモーダルの行を進める
-// p はデプロイする名前とパス（BR-34。初めてのときはファクトリーが決めたもの。B-097）
+// p はデプロイする名前とパス（BR-34。初めてのときはソフトウェアファウンドリが決めたもの。B-097）
 export async function deploy(p: Published, version: string, enter: (line: string) => Promise<void>): Promise<string> {
   const tag = `${p.publicName}-${version}`;
   const image = INFRA_MODE === 'aws' ? `${APP_REPOSITORY}:${tag}` : `${CONTAINER_PREFIX}-apps:${tag}`;
@@ -132,7 +132,7 @@ async function waitStarted(projectId: number): Promise<string | null> {
 }
 
 // ===== 公開中のアプリのログ（FR-112。B-060） =====
-// いまの版のコンテナのログの最後の 500 行。中身はファクトリーのログ（コンソール）に出さない（BR-24・docs/security.md 7.3.）
+// いまの版のコンテナのログの最後の 500 行。中身はソフトウェアファウンドリのログ（コンソール）に出さない（BR-24・docs/security.md 7.3.）
 export function appLogs(projectId: number): AppLogView {
   const name = nameOf(projectId);
   const args = ['logs', '--tail', String(LOG_LINES), '--timestamps', name];
@@ -153,12 +153,12 @@ export function appLogs(projectId: number): AppLogView {
 }
 
 // ===== リバースプロキシの振り分け（infra/nginx.conf.template が data/proxy/*.conf を読む） =====
-// ファクトリーのクッキーを外し（$app_cookie）、ファクトリーに効く見出しを外し、クッキーの Path をこのアプリの下にする（docs/security.md 7.1.）
+// ソフトウェアファウンドリのクッキーを外し（$app_cookie）、ソフトウェアファウンドリに効く見出しを外し、クッキーの Path をこのアプリの下にする（docs/security.md 7.1.）
 export async function writeRoute(p: Project): Promise<void> {
   if (!PROXY_CONTAINER || !p.publicPath) return;
   const at = p.publicPath;
   fs.mkdirSync(PROXY_DIR, { recursive: true });
-  fs.writeFileSync(confFile(p.id), `# ${nameOf(p.id)}（ファクトリーが書く。B-039）
+  fs.writeFileSync(confFile(p.id), `# ${nameOf(p.id)}（ソフトウェアファウンドリが書く。B-039）
 location = ${at} {
   return 301 ${at}/$is_args$args;
 }
@@ -183,7 +183,7 @@ function removeRoute(projectId: number): void {
   void reloadProxy();
 }
 
-// nginx は HUP を受けると、読み直しを待たずに戻る。新しいワーカーが立ち上がり、前のワーカーが受け付けをやめる（is shutting down になるか、終わる）までは、
+// nginx は HUP を受けると、読み直しを待たずに戻る。新しいワーカが立ち上がり、前のワーカが受け付けをやめる（is shutting down になるか、終わる）までは、
 // 新しい接続を前の振り分けで受けることがあるので、そこまで待つ（B-066）
 const PROXY_RELOAD_TIMEOUT_MS = 10_000;
 const proxyWorkers = (): string[] => docker(['exec', PROXY_CONTAINER, 'ps', '-o', 'pid,args']).split('\n')
@@ -199,7 +199,7 @@ async function reloadProxy(): Promise<void> {
     const before = proxyWorkers();
     docker(['kill', '-s', 'HUP', PROXY_CONTAINER]);
     for (const until = Date.now() + PROXY_RELOAD_TIMEOUT_MS; !reloaded(before); await new Promise((r) => setTimeout(r, 200))) {
-      if (Date.now() > until) throw new Error('新しいワーカーが立ち上がりません（振り分けの設定の誤りなど）');
+      if (Date.now() > until) throw new Error('新しいワーカが立ち上がりません（振り分けの設定の誤りなど）');
     }
   } catch (e) { logError('リバースプロキシに振り分けを読み直させる', e); }
 }

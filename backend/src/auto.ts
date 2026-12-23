@@ -68,7 +68,7 @@ function move(owner: User, id: number): Move {
             if (!data.count('review_items', { projectId: id, kind: 'plan' })) { store.makePlan(owner, id); return 'job'; }
             store.approvePlan(owner, id); return 'again'; // 実装計画を承認する（B-135）
           case 1: store.build(owner, id); return 'job';
-          case 2: store.stage(owner, id, 'fix', true); return 'again'; // 動作確認と修正は、ファクトリーが起動を確かめている（BR-36。B-135）
+          case 2: store.stage(owner, id, 'fix', true); return 'again'; // 動作確認と修正は、ソフトウェアファウンドリが起動を確かめている（BR-36。B-135）
           default: store.stage(owner, id, 'review', true); return 'again';
         }
       }
@@ -88,7 +88,7 @@ function move(owner: User, id: number): Move {
         case 'release':
           if (v.currentRelease?.imageTag) return 'done'; // BR-15 URL を開いて確かめてリリースするのは人
           if (p.failingAcceptance > 0) throw new Error(REASON.failing);
-          store.createRelease(owner, id, {}, true); // BR-34 公開する URL はファクトリーが決める（B-097）。BR-42 の ✓ は求めない（BR-36）
+          store.createRelease(owner, id, {}, true); // BR-34 公開する URL はソフトウェアファウンドリが決める（B-097）。BR-42 の ✓ は求めない（BR-36）
           return 'job';
       }
     }

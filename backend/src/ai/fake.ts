@@ -45,7 +45,7 @@ http.createServer((req, res) => {
   if (url === base) { res.writeHead(301, { location: base + '/' }); res.end(); return; }
   if (!url.startsWith(base + '/')) { res.writeHead(404); res.end('not found'); return; }
   const rel = url.slice(base.length);
-  // AC-123 のテストのために、ファクトリーに効く見出しを返し、届いたクッキーを返す（中継で外れることを確かめる）
+  // AC-123 のテストのために、ソフトウェアファウンドリに効く見出しを返し、届いたクッキーを返す（中継で外れることを確かめる）
   if (rel === '/echo') {
     res.writeHead(200, { 'content-type': 'text/plain', 'service-worker-allowed': '/', 'clear-site-data': '"cookies"',
       'set-cookie': ['inner=1; Path=' + base + '/', 'outer=1; Path=/', 'nopath=1'] });

@@ -12,7 +12,7 @@ const WORD = 'アーカイブ';
 // SC-17 プロジェクトの管理（「一般」はアーカイブ。B-082。「一般」「履歴」「処理の履歴」「公開中のアプリのログ」「ファイル」のタブ。B-003・B-047・B-060・B-130）
 type ManageTab = 'general' | 'history' | 'jobs' | 'logs' | 'files';
 const MANAGE_TABS: ManageTab[] = ['general', 'history', 'jobs', 'logs', 'files'];
-// tab: URL の /projects/:id/manage/タブ で開くタブ（フッターの「処理の履歴を見る」から。B-139）
+// tab: URL の /projects/:id/manage/タブ で開くタブ（フッタの「処理の履歴を見る」から。B-139）
 export function Manage({ p, onClose, onRestored, reload, tab: first }: { p: ProjectView; onClose: () => void; onRestored: () => Promise<void>; reload: () => Promise<void>; tab?: string }) {
   const { fail, navigate } = useApp();
   const [tab, setTab] = useState<ManageTab>(MANAGE_TABS.find((t) => t === first) ?? 'general');
@@ -72,7 +72,7 @@ export function Manage({ p, onClose, onRestored, reload, tab: first }: { p: Proj
             { cat: '一覧に出さなくなるもの', item: 'アプリ名', val: name },
             { cat: '一覧に出さなくなるもの', item: 'プロジェクト名', val: p.folder || '—' },
             p.refs.appUrl && { cat: '止めるもの', item: '公開中のアプリ', val: `${p.refs.appUrl}。戻すと動かし直します` },
-            { cat: '残るもの', item: 'ファクトリーのデータ', val: 'ファイル・質問・履歴など' },
+            { cat: '残るもの', item: 'ソフトウェアファウンドリのデータ', val: 'ファイル・質問・履歴など' },
             p.refs.repoName && { cat: '残るもの', item: 'GitHub のリポジトリ', val: p.refs.repoName },
             { cat: '戻し方', item: '通常のプロジェクトに戻す', val: '一覧の「アーカイブしたプロジェクトを表示」から「通常のプロジェクトに戻す」' },
           ]} />

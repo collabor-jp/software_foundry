@@ -51,7 +51,7 @@ export const APP_BASE_IMAGE = process.env.APP_BASE_IMAGE || 'node:22-bookworm-sl
 export const APP_REPOSITORY = process.env.APP_REPOSITORY ?? '';
 export const PROXY_CONTAINER = process.env.PROXY_CONTAINER ?? '';
 export const APP_PORT_BASE = Number(process.env.APP_PORT_BASE ?? 4000);
-// B-077 コンテナとイメージの名前の頭。テストは factory-test にして、開発中のファクトリーのコンテナを片付けで消さない
+// B-077 コンテナとイメージの名前の頭。テストは factory-test にして、開発中のソフトウェアファウンドリのコンテナを片付けで消さない
 export const CONTAINER_PREFIX = process.env.CONTAINER_PREFIX || 'factory';
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024; // BR-22【推測】

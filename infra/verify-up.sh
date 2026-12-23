@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 検証用の環境を作り、手元の最新のコミットのファクトリーを起動する（B-107・infra/README.md の「3.1.」）
+# 検証用の環境を作り、手元の最新のコミットのソフトウェアファウンドリを起動する（B-107・infra/README.md の「3.1.」）
 # 何度流しても同じ状態になる。2 回目からは新しい版への入れ替えになる
 # 使い方: GITHUB_ORG=（Organization の名前） infra/verify-up.sh   （AWS_PROFILE・INSTANCE_TYPE で変えられる）
 set -euo pipefail
@@ -41,7 +41,7 @@ for i in $(seq 61); do
   sleep 10
 done
 
-step "5/6 EC2 にファクトリーを置いて起動する（「4.」「5.」「6.」）"
+step "5/6 EC2 にソフトウェアファウンドリを置いて起動する（「4.」「5.」「6.」）"
 {
 cat <<EOF
 set -euo pipefail

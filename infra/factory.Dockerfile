@@ -1,4 +1,4 @@
-# ファクトリー（バックエンドと、ビルドした画面）のコンテナ（B-027・docs/design-architecture.md 3.1.）
+# ソフトウェアファウンドリ（バックエンドと、ビルドした画面）のコンテナ（B-027・docs/design-architecture.md 3.1.）
 # 開発のパソコンで linux/amd64 向けに作って ECR に置き、AWS の環境で compose.yaml から動かす（B-055・infra/README.md）。開発のパソコンは npm run dev のまま
 # AI の作業とプレビューのコンテナは、渡されたホストの docker.sock で、ホストの上に起動する（docs/security.md 7.4.）
 FROM node:22-bookworm-slim
@@ -16,7 +16,7 @@ COPY shared/ shared/
 COPY backend/ backend/
 COPY frontend/ frontend/
 RUN cd frontend && npm run build
-# サーバーはこれを取り出して使い、イメージと compose.yaml の版を揃える（B-055）
+# サーバはこれを取り出して使い、イメージと compose.yaml の版を揃える（B-055）
 COPY compose.yaml /app/compose.yaml
 WORKDIR /app/backend
 CMD ["npm", "start"]

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { CONTAINER_PREFIX } from './ports';
 
-// B-104 テストのファクトリーが作ったコンテナとイメージを消す（テストの初めと終わり。docs/implementation.md「テストの方針」）
+// B-104 テストのソフトウェアファウンドリが作ったコンテナとイメージを消す（テストの初めと終わり。docs/implementation.md「テストの方針」）
 // factory-test で始まるものをまとめては消さない。Compose のテストのコンテナ（factory-test-*-1）も同じ頭のため
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const lines = (out: string) => out.split('\n').filter(Boolean);

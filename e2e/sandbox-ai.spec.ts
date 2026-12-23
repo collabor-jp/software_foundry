@@ -128,7 +128,7 @@ test.describe('Messages API のモック', () => {
     // コンテナの環境変数には中継の URL とトークンだけがあり、API キーはない
     expect(env).toContain('ANTHROPIC_BASE_URL=');
     expect(env).not.toContain(KEY);
-    // Bash の結果: 作業場所のファイルが /work に見え、ファクトリーのデータベースと作業場所の外は見えない
+    // Bash の結果: 作業場所のファイルが /work に見え、ソフトウェアファウンドリのデータベースと作業場所の外は見えない
     const out = toolResults(mock.seen);
     expect(out).toContain('/work');
     expect(out).toContain('備品台帳.csv');
@@ -139,7 +139,7 @@ test.describe('Messages API のモック', () => {
     const viaRelay = mock.seen.filter((s) => (s.body.tools ?? []).some((t) => t.name === 'Bash'));
     expect(viaRelay.length).toBeGreaterThan(0);
     for (const s of viaRelay) expect(s.apiKey).toBe(KEY);
-    // 結果の JSON がファクトリーに届いた
+    // 結果の JSON がソフトウェアファウンドリに届いた
     expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
   });
 

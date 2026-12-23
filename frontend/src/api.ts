@@ -24,7 +24,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   try {
     res = await fetch(url, init);
   } catch {
-    throw new ApiError(0, '処理に失敗しました。（サーバーにつながりません）');
+    throw new ApiError(0, '処理に失敗しました。（サーバにつながりません）');
   }
   if (res.status === 401 && url !== `${API}/auth/login`) window.dispatchEvent(new CustomEvent('factory:logout'));
   if (!res.ok) {
@@ -44,7 +44,7 @@ export const api = {
   upload: <T>(url: string, form: FormData) => request<T>('POST', `${API}${url}`, form),
   // ファイルの中身（B-130）。ダウンロードのリンクは href に apiUrl を使う
   bytes: async (url: string): Promise<ArrayBuffer> => {
-    const res = await fetch(`${API}${url}`, { credentials: 'same-origin' }).catch(() => { throw new ApiError(0, '処理に失敗しました。（サーバーにつながりません）'); });
+    const res = await fetch(`${API}${url}`, { credentials: 'same-origin' }).catch(() => { throw new ApiError(0, '処理に失敗しました。（サーバにつながりません）'); });
     if (!res.ok) {
       const b = (await res.json().catch(() => ({ error: '処理に失敗しました。' }))) as ApiErrorBody;
       throw new ApiError(res.status, b.error, b.details ?? [], b.field);

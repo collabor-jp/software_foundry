@@ -34,7 +34,7 @@ a { color: var(--color-green); }
 a:hover { color: var(--color-green-hover); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th { background: var(--color-bg); font-weight: 700; color: var(--color-sub); text-align: left; position: sticky; top: 0; z-index: 1; }
-/* B-098 プロジェクトの外の表は、画面ごとスクロールするので、見出しをヘッダー（64px）の真下に止める。包む枠は overflow-clip にして、スクロールの枠にしない */
+/* B-098 プロジェクトの外の表は、画面ごとスクロールするので、見出しをヘッダ（64px）の真下に止める。包む枠は overflow-clip にして、スクロールの枠にしない */
 .under-header th { top: 64px; }
 /* B-089 プロジェクトの中身の枠（余白 24px）では、見出しを枠の上端に止める（ボタンの帯は枠の下端の外。B-125） */
 .pj th { top: -24px; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ファクトリー・隔離のコンテナ・リバースプロキシのイメージを linux/amd64 で作って、このアカウントの ECR に置き、
+# ソフトウェアファウンドリ・隔離のコンテナ・リバースプロキシのイメージを linux/amd64 で作って、このアカウントの ECR に置き、
 # 公開中のアプリのベース（node:22-bookworm-slim）を写す（infra/README.md の「2.」。B-055・B-141）
 # 標準出力に、EC2 の .env に書くイメージの行（FACTORY_IMAGE=…@sha256:… など）を出す。進み具合は標準エラーに出す
 # 使い方: infra/build-images.sh > images.env   （弊社の Mac の verify-up.sh と、利用企業の CodeBuild の .github/workflows/deploy.yml から使う）

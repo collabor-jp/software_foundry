@@ -102,7 +102,7 @@ api.delete('/projects/:id', h((u, req) => store.deleteProject(u, id(req), req.bo
 api.get('/projects/:id/jobs', h((u, req) => store.jobList(u, id(req))));
 api.get('/projects/:id/jobs/:jobId/events', h((u, req) => store.jobEvents(u, id(req), id(req, 'jobId'))));
 api.get('/projects/:id/app-logs', h((u, req) => store.appLogView(u, id(req))));
-// FR-124 リポジトリのファイル（B-130）。中身はいつも octet-stream で返し、AI が作った HTML をファクトリーのオリジンで開かせない（B-056）
+// FR-124 リポジトリのファイル（B-130）。中身はいつも octet-stream で返し、AI が作った HTML をソフトウェアファウンドリのオリジンで開かせない（B-056）
 const sendFile = (res: Response, f: { name: string; body: Buffer }, attachment: boolean, type = 'application/octet-stream') => {
   res.setHeader('Content-Type', type);
   res.setHeader('X-Content-Type-Options', 'nosniff');

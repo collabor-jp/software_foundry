@@ -229,7 +229,7 @@ Resources:
     Properties:
       RepositoryName: factory-proxy
       EmptyOnDelete: true
-  # B-039 公開中のアプリ: ベースのイメージ（開発者が写す）と、ファクトリーが作って push するイメージ
+  # B-039 公開中のアプリ: ベースのイメージ（開発者が写す）と、ソフトウェアファウンドリが作って push するイメージ
   AppBaseRepository:
     Type: AWS::ECR::Repository
     Properties:
@@ -298,7 +298,7 @@ Resources:
     Properties:
       Roles: [!Ref InstanceRole]
 
-  # EC2: Ubuntu・x86_64。infra/README.md の「4. ファクトリーを置く」のソフトウェアを入れておく
+  # EC2: Ubuntu・x86_64。infra/README.md の「4. ソフトウェアファウンドリを置く」のソフトウェアを入れておく
   Instance:
     Type: AWS::EC2::Instance
     DependsOn: [PrivateRoute, PrivateSubnetARoute]
@@ -363,7 +363,7 @@ Resources:
       TargetType: instance
       HealthCheckPath: /factory/__proxy/health # B-059 リバースプロキシ自身が答える
       Targets: [{ Id: !Ref Instance }]
-  # 社内の共有の ALB と同じく、ファクトリーにはパス /factory のルールだけを持たせ、ほかのパスは 404（B-056）
+  # 社内の共有の ALB と同じく、ソフトウェアファウンドリにはパス /factory のルールだけを持たせ、ほかのパスは 404（B-056）
   HttpsListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Condition: HasCert

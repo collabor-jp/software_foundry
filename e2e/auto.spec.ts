@@ -102,7 +102,7 @@ test.describe('自動モード', () => {
     await expect(page.getByTestId('auto-modal')).toBeVisible();
     await expect(page.getByText('要件定義書・設計書を作るのに足りない業務の判断があります')).toBeVisible({ timeout: 120_000 });
     await q.getByRole('button').first().click();
-    await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
+    await page.getByTestId('action-bar').getByRole('button', { name: '要件定義書・設計書の作成' }).click(); // 最後の質問（B-146）
     // 5. のリリースの段階で、デプロイして公開した URL が出るまで自動で進む
     await expect(page.getByTestId('public-url')).toBeVisible({ timeout: 240_000 });
     await expect(page.getByTestId('auto-modal')).toHaveCount(0);
@@ -130,7 +130,7 @@ test.describe('自動モード', () => {
     expect(p.autoReason).toContain('通らない受け入れ条件が残っています');
     expect([p.step, p.stage, p.failingAcceptance]).toEqual([5, 6, 1]); // B-135 5. の段階「リリース」は 6
     expect(p.currentRelease).toBeNull();
-    expect(p.publishUrl).toContain(`/factory/apps/${publicNameOf(id)}/`); // BR-34 ファクトリーが決めた URL（B-097）
+    expect(p.publishUrl).toContain(`/factory/apps/${publicNameOf(id)}/`); // BR-34 ソフトウェアファウンドリが決めた URL（B-097）
     // 手で「デプロイする」を押すとデプロイでき、✓ を付けるまでリリースできない（BR-13）
     await json(await api.put(`api/projects/${id}/release-checks`, { data: { reviewAck: true, testAck: true } })); // BR-42 手でデプロイするときは確かめる
     await done(api, await api.post(`api/projects/${id}/releases`));

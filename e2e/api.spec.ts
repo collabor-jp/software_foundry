@@ -46,7 +46,7 @@ test('AC-06 4. で 4 つ目の内容（テスト項目）にいるときに進�
   const id = await driveTo(api, 4);
   await done(api, await api.post(`api/projects/${id}/specs`));
   const v = await json<ProjectView>(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 3 } }));
-  expect([v.canAdvance, v.stageNames[3]]).toEqual([false, 'テスト項目']); // B-102
+  expect([v.canAdvance, v.stageNames[4], v.stageShown]).toEqual([false, 'テスト項目', 4]); // B-102。B-147 先頭は「足りない業務の判断」
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
   expect((await project(api, id)).step).toBe(4);
   expect((await json<ProjectView>(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: 4 } }))).canAdvance).toBe(true);
@@ -794,13 +794,13 @@ test('AC-19 業務担当者のシステム管理と設定の API は 403。設�
     const text = await (await admin.get('api/admin/ai-settings')).text();
     expect(text).not.toContain('secret-key-value-123');
     expect(text).not.toContain('sample-key');
-    expect((JSON.parse(text) as AiSettingView[]).find((s) => s.provider === 'anthropic')?.hasKey).toBe(true); // B-109 保存していないプロバイダーは false
+    expect((JSON.parse(text) as AiSettingView[]).find((s) => s.provider === 'anthropic')?.hasKey).toBe(true); // B-109 保存していないプロバイダは false
   } finally {
     await saveAi(admin, 'anthropic', SAMPLE_AI);
   }
 });
 
-test('AC-95 生成 AI の設定は Microsoft Foundry と Anthropic の 2 つで、使うプロバイダーは 1 つだけ。ほかの名前（app など）は 404', async () => {
+test('AC-95 生成 AI の設定は Microsoft Foundry と Anthropic の 2 つで、使うプロバイダは 1 つだけ。ほかの名前（app など）は 404', async () => {
   const admin = await login('yamamoto');
   const list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
   expect(list.map((s) => s.provider)).toEqual(['foundry', 'anthropic']);
@@ -812,7 +812,7 @@ test('AC-95 生成 AI の設定は Microsoft Foundry と Anthropic の 2 つで�
   }
 });
 
-test('AC-167 接続できない情報で「このプロバイダーを使う」と 422 で何も変わらない。接続できると保存されて、次に始めた AI の処理からそれを使い、もう一方の設定は残る', async () => {
+test('AC-167 接続できない情報で「このプロバイダを使う」と 422 で何も変わらない。接続できると保存されて、次に始めた AI の処理からそれを使い、もう一方の設定は残る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   const foundry = { endpoint: 'https://contoso-167.services.ai.azure.com/anthropic', model: 'claude-167', apiKey: 'k-167' };
@@ -1024,7 +1024,7 @@ test('AC-190 リポジトリのファイルの一覧・中身・zip は作った
   const url = `api/projects/${id}/repo/file?path=${encodeURIComponent('docs/プロトタイプ_インタビュー記録.md')}`;
   const body = await sato.get(url);
   expect(body.status()).toBe(200);
-  expect(body.headers()['content-type']).toContain('application/octet-stream'); // AI が作った HTML をファクトリーのオリジンで開かせない
+  expect(body.headers()['content-type']).toContain('application/octet-stream'); // AI が作った HTML をソフトウェアファウンドリのオリジンで開かせない
   expect(await body.text()).toContain('# プロトタイプ_インタビュー記録');
   expect((await sato.get(`${url}&download=1`)).headers()['content-disposition']).toContain('attachment');
   const zip = await sato.get(`api/projects/${id}/repo/archive`);
@@ -1102,7 +1102,7 @@ test('AC-108 管理者には説明が自動で出ず、記録は 403。閉じた
   const p = await json<ProjectView>(await api.post(`api/projects/${id}/advance`));
   expect(p.showIntro).toBe(true);
   expect(p.intro.title).toBe('4. 要件定義・設計を始めます');
-  expect(p.intro.flow.map((f) => f.name)).toEqual(['業務ルール', '機能要件', '受け入れ条件', 'テスト項目', '未決事項・【推測】']); // B-102
+  expect(p.intro.flow.map((f) => f.name)).toEqual(['足りない業務の判断', '業務ルール', '機能要件', '受け入れ条件', 'テスト項目', '未決事項・【推測】']); // B-102。B-147 はじめに「足りない業務の判断」
   expect((await json<ProjectView>(await admin.get(`api/projects/${id}`))).showIntro).toBe(false);
   expect((await admin.post(`api/projects/${id}/intro`)).status()).toBe(403);
   const hist = await json<HistoryView[]>(await api.get(`api/projects/${id}/history`));
@@ -1183,7 +1183,7 @@ test('UserCreated の仮のパスワードで登録した人は、変えるま�
   expect((await ctx.get('api/projects')).status()).toBe(200);
 });
 
-test('AC-76 使うプロバイダーが接続できないと記録されているあいだは AI を使う操作が 409、「このプロバイダーを使う」で接続できると通る', async () => {
+test('AC-76 使うプロバイダが接続できないと記録されているあいだは AI を使う操作が 409、「このプロバイダを使う」で接続できると通る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   const id = await driveTo(api, 1);
@@ -1234,7 +1234,7 @@ test('AC-205 生成 AI の接続が確かめられていないあいだは、プ
     for (const who of [api, admin]) { // 管理者も同じ（BR-43）
       const r = await who.post('api/projects');
       expect(r.status()).toBe(409);
-      expect((await r.json()).error).toBe('ファクトリーの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください');
+      expect((await r.json()).error).toBe('ソフトウェアファウンドリの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください');
     }
     await saveAi(admin, 'anthropic', SAMPLE_AI);
     await json(await api.post('api/projects'), 201);
@@ -1430,7 +1430,7 @@ test('AC-198 コンソールの行に、プロジェクトの API と処理で�
   expect(mine.some((l) => l.kind === 'cmd')).toBe(true);
   expect(mine.every((l) => l.appName === name)).toBe(true);
   const list = lines.find((l) => l.text.startsWith('GET /factory/api/projects →'));
-  expect(list?.projectId).toBeNull(); // ソフトウェアファクトリーのタブ
+  expect(list?.projectId).toBeNull(); // ソフトウェアファウンドリのタブ
 });
 test('AC-202 アプリ名が同じ 2 つのプロジェクトの行は、コンソールでプロジェクト名で見分けられる', async () => {
   const api = await login('sato');
@@ -1510,7 +1510,7 @@ test('AC-99 AI の結果に要る項目がないと、決まった値で補わ�
 
 // BR-43 AWS の環境で要る設定（B-099）
 const AWS_SET = { GITHUB_ORG: 'example-org', APP_REPOSITORY: '123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/factory-apps', PROXY_CONTAINER: 'factory-proxy' };
-// バックエンドのスクリプトを、テストのサーバーとは別のデータベースで動かす
+// バックエンドのスクリプトを、テストのサーバとは別のデータベースで動かす
 const B038 = path.join(TEST_DIR, 'b038');
 const tsx = path.resolve('backend/node_modules/.bin/tsx');
 function runBackend(script: string, env: Record<string, string>, args: string[] = []): { status: number; out: string } {
@@ -1602,13 +1602,13 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
   }
 });
 
-test('AC-150 テストの設定でサンプルデータを入れ直してファクトリーを起動しても、開発中のファクトリーのコンテナは消えない', async () => {
+test('AC-150 テストの設定でサンプルデータを入れ直してソフトウェアファウンドリを起動しても、開発中のソフトウェアファウンドリのコンテナは消えない', async () => {
   const B077 = path.join(TEST_DIR, 'b077');
   fs.rmSync(B077, { recursive: true, force: true });
   const env = { DB_PATH: path.join(B077, 'app.db'), WORK_DIR: B077, AI_PROVIDER: 'real', PORT: '3997', AI_RELAY_PORT: '13997' };
   const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const exists = (name: string) => docker('ps', '-aq', '--filter', `name=^/${name}$`) !== '';
-  // 開発中のファクトリー（名前の頭 factory）のコンテナと、テストのファクトリー（factory-test）のコンテナを置く
+  // 開発中のソフトウェアファウンドリ（名前の頭 factory）のコンテナと、テストのソフトウェアファウンドリ（factory-test）のコンテナを置く
   const dev = ['factory-app-p99999', 'factory-preview-p99999', 'factory-ai-p99999'];
   const mine = dev.map((n) => n.replace(/^factory-/, `${TEST_NAMES.CONTAINER_PREFIX}-`));
   for (const n of [...dev, ...mine]) {
@@ -1633,13 +1633,13 @@ test('AC-150 テストの設定でサンプルデータを入れ直してファ�
   }
 });
 
-test('AC-166 テストの片付けで、テストのファクトリーのコンテナとイメージだけが消える', async () => {
+test('AC-166 テストの片付けで、テストのソフトウェアファウンドリのコンテナとイメージだけが消える', async () => {
   const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const exists = (name: string) => docker('ps', '-aq', '--filter', `name=^/${name}$`) !== '';
   const imageExists = (ref: string) => docker('images', '-q', ref) !== '';
-  // 実行中のほかのテストのコンテナを消さないように、テストのファクトリーの頭の代わりに P を使う
+  // 実行中のほかのテストのコンテナを消さないように、テストのソフトウェアファウンドリの頭の代わりに P を使う
   const P = 'factory-ac166';
-  // テストのファクトリー・開発中のファクトリー・Compose のテスト（-p で同じ頭）のコンテナと、作ったアプリのイメージを置く
+  // テストのソフトウェアファウンドリ・開発中のソフトウェアファウンドリ・Compose のテスト（-p で同じ頭）のコンテナと、作ったアプリのイメージを置く
   const mine = [`${P}-app-p99998`, `${P}-preview-p99998`, `${P}-ai-p99998`];
   const keep = ['factory-app-p99998', 'factory-preview-p99998', 'factory-ai-p99998', `${P}-factory-1`];
   const myImage = `${P}-apps:ac166`;
@@ -1673,7 +1673,7 @@ test('AC-115 処理中のモーダルのタイトルは体言止めで、行に�
 });
 
 // ===== B-056 ALB のパスを 1 つにし、リバースプロキシで振り分ける =====
-test('AC-119 ファクトリーは /factory の下で動き、ヘルスチェックはログインなしで 200、ログインのクッキーの Path は /factory', async () => {
+test('AC-119 ソフトウェアファウンドリは /factory の下で動き、ヘルスチェックはログインなしで 200、ログインのクッキーの Path は /factory', async () => {
   const anon = await request.newContext({ baseURL: BASE });
   expect((await anon.get('api/health')).status()).toBe(200);
   expect((await anon.get('api/projects')).status()).toBe(401);
@@ -1704,7 +1704,7 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   await refused(await admin.post('api/admin/users', { data: newUser }));
   // 保存した API キーを、入れ替えた接続先に送らせない
   await refused(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://attacker.example.com', model: 'd' } }));
-  await refused(await admin.post('api/admin/ai-settings/anthropic/activate', { data: SAMPLE_AI })); // B-109 使うプロバイダーの切り替え（B-143 設定の保存を兼ねる）
+  await refused(await admin.post('api/admin/ai-settings/anthropic/activate', { data: SAMPLE_AI })); // B-109 使うプロバイダの切り替え（B-143 設定の保存を兼ねる）
   // 誤ったとき
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: 'wrong-password' } }));
   await refused(await admin.post('api/admin/users', { data: { ...newUser, password: 'wrong-password' } }));
@@ -1722,7 +1722,7 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   expect((await api.delete(`api/projects/${id}`, { data: { password: PASSWORD } })).status()).toBe(204);
 });
 
-test('AC-122 ファクトリーの応答に X-Frame-Options: DENY と frame-ancestors \'none\' が付く', async () => {
+test('AC-122 ソフトウェアファウンドリの応答に X-Frame-Options: DENY と frame-ancestors \'none\' が付く', async () => {
   const api = await login('sato');
   const backend = await request.newContext({ baseURL: `http://127.0.0.1:${BACKEND_PORT}` });
   for (const res of [await api.get('api/health'), await api.get('api/projects'), await backend.get('/factory/')]) {
@@ -1731,7 +1731,7 @@ test('AC-122 ファクトリーの応答に X-Frame-Options: DENY と frame-ance
   }
 });
 
-test('AC-123 プレビューへの中継では、ファクトリーのクッキーを作ったアプリに送らず、ファクトリーに効く見出しを外す', async () => {
+test('AC-123 プレビューへの中継では、ソフトウェアファウンドリのクッキーを作ったアプリに送らず、ソフトウェアファウンドリに効く見出しを外す', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));

@@ -3,7 +3,7 @@
 # 作り方: docker build -f infra/sandbox.Dockerfile -t factory-sandbox .
 # 外に出られる先を npm のレジストリと AI サービスの API だけにするため、docker network create factory-sandbox で作ったネットワークに、
 # EC2 のセキュリティグループ（または プロキシ）で出口を絞って使う
-# B-063 AI（Claude Agent SDK の CLI）もこのコンテナで動かす。API キーは入れず、ファクトリーの中継（AI_RELAY_PORT）に送る
+# B-063 AI（Claude Agent SDK の CLI）もこのコンテナで動かす。API キーは入れず、ソフトウェアファウンドリの中継（AI_RELAY_PORT）に送る
 FROM mcr.microsoft.com/playwright:v1.66.0-noble
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 # SDK の CLI は、バックエンドの package-lock.json と同じ版を入れる（SDK と CLI の版がずれないように）

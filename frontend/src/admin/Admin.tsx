@@ -7,7 +7,7 @@ import { dateTime, hours } from '../format';
 const STEP_COLS = ['1. 初期設定・情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
 // SC-13・SC-16 システム管理（タブは 利用状況・コンソール の順。B-028）
-// projectId: /admin/console/:projectId で開くアプリのタブ（フッターの「コンソールで見る」から。B-139）
+// projectId: /admin/console/:projectId で開くアプリのタブ（フッタの「コンソールで見る」から。B-139）
 export function Admin({ tab, projectId }: { tab: string; projectId: number | null }) {
   const { navigate } = useApp();
   const t = tab === 'console' ? 'console' : 'usage';
@@ -27,7 +27,7 @@ export function Settings({ tab }: { tab: string }) {
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
-      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダー）' }, { key: 'users', label: '利用者リスト' }]} />
+      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダ）' }, { key: 'users', label: '利用者リスト' }]} />
       <div className="mt-4">{t === 'ai' ? <AiSettings /> : <Users />}</div>
     </section>
   );
@@ -72,7 +72,7 @@ function Usage() {
   );
 }
 
-// SC-14 接続設定：プロバイダーごとのタブで接続の情報を入れて確かめ、使うプロバイダーを選ぶ（FR-06〜FR-08・FR-121。B-109）
+// SC-14 接続設定：プロバイダごとのタブで接続の情報を入れて確かめ、使うプロバイダを選ぶ（FR-06〜FR-08・FR-121。B-109）
 const PROVIDERS: [AiProvider, string][] = [['foundry', 'Microsoft Foundry（Azure 上の Claude）'], ['anthropic', 'Anthropic（Claude）']];
 function AiSettings() {
   const { fail } = useApp();
@@ -82,18 +82,18 @@ function AiSettings() {
   useEffect(() => { void load(); }, [load]);
   if (!list) return null;
   const active = list.find((s) => s.active);
-  const open = tab ?? active?.provider ?? 'anthropic'; // はじめは使うプロバイダーのタブ
+  const open = tab ?? active?.provider ?? 'anthropic'; // はじめは使うプロバイダのタブ
   const s = list.find((x) => x.provider === open) as AiSettingView;
   return (
     <div>
       {!active?.verifiedAt && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">接続を確かめると、プロジェクトで AI を使えるようになります。</div>}
-      <p className="mb-4 mt-0 text-sub">ファクトリーの設定の生成 AI の接続の情報を、プロバイダーごとに入れて、使うプロバイダーを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+      <p className="mb-4 mt-0 text-sub">ソフトウェアファウンドリの設定の生成 AI の接続の情報を、プロバイダごとに入れて、使うプロバイダを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
       <Card testId="ai-card-factory" className="flex max-w-[720px] flex-col gap-4">
         <div>
-          <h3 className="m-0 text-[16px]">ファクトリーの設定</h3>
+          <h3 className="m-0 text-[16px]">ソフトウェアファウンドリの設定</h3>
           <p className="mb-0 mt-1 text-[13px] text-sub">要件定義書・設計書やアプリを作るときに使います</p>
         </div>
-        <Tabs label="プロバイダー" value={open} onChange={setTab} tabs={PROVIDERS.map(([k, l]) => ({ key: k, label: (
+        <Tabs label="プロバイダ" value={open} onChange={setTab} tabs={PROVIDERS.map(([k, l]) => ({ key: k, label: (
           <span className="flex items-center gap-1.5">{l}{list.find((x) => x.provider === k)?.active && <span className="rounded-full bg-[#E7F5E9] px-2 py-px text-[11px] font-bold text-green" data-testid="ai-active">使用中</span>}</span>
         ) }))} />
         <AiForm key={s.provider} s={s} onSaved={load} /> {/* 作り直すのはタブを切り替えたときだけ（読み直しで、入れかけの値を捨てない） */}
@@ -104,7 +104,7 @@ function AiSettings() {
 
 // Anthropic で選べるモデル（接続できたと記録されていて、一覧を取れていないとき）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
-// B-143 「保存する」は置かず、「このプロバイダーを使う」で保存と切り替えを兼ねる。「モデル」は接続できるまで出さない（Microsoft Foundry のデプロイ名は確かめの問い合わせ先なので出す）
+// B-143 「保存する」は置かず、「このプロバイダを使う」で保存と切り替えを兼ねる。「モデル」は接続できるまで出さない（Microsoft Foundry のデプロイ名は確かめの問い合わせ先なので出す）
 function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void> }) {
   const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
   const [status, setStatus] = useState<AiTestResult | null>(null); // いまの入れた情報で確かめた結果（入れた情報を変えると捨てる）
@@ -167,12 +167,13 @@ function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void>
       {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
       {foundry ? (models && connected ? select('モデル（デプロイ名）') : input('モデル（デプロイ名）', 'model')) : connected && select('モデル')}
       <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
-        <span className={`whitespace-nowrap text-[13px] font-bold ${connected ? 'text-green' : (status || (!connEdited && s.verifyError)) ? 'text-error' : 'text-sub'}`} data-testid="ai-status-factory">{status ? (status.ok ? (edited || !s.verifiedAt ? '接続できました（「このプロバイダーを使う」で保存して使います）' : `接続できました（${dateTime(s.verifiedAt)}）`) : status.message)
+        {/* B-148 状態はピルで出す（接続できました＝緑、接続できませんでした＝赤、未設定・未確認＝灰色） */}
+        <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-bold ${connected ? 'bg-selected text-green' : (status || (!connEdited && s.verifyError)) ? 'bg-[#FDECEA] text-error' : 'bg-divider text-sub'}`} data-testid="ai-status-factory">{status ? (status.ok ? (edited || !s.verifiedAt ? '接続できました（「このプロバイダを使う」で保存して使います）' : `接続できました（${dateTime(s.verifiedAt)}）`) : status.message)
           : connEdited ? '未確認' : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => ask('test')} disabled={!!asking}>接続を確かめる</Button>
           <span aria-hidden="true" className="text-[#B5B8BA]">|</span>
-          <Button onClick={() => ask('use')} disabled={!!asking || !canUse}>このプロバイダーを使う</Button>
+          <Button onClick={() => ask('use')} disabled={!!asking || !canUse}>このプロバイダを使う</Button>
         </div>
       </div>
       {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
@@ -243,7 +244,7 @@ function Users() {
 
 // SC-16 コンソール：バックエンドの処理を tail -f のように流して見る（FR-10）
 const KIND_COLOR: Record<ConsoleLine['kind'], string> = { info: 'text-[#C8C8C8]', http: 'text-[#9A9A9A]', cmd: 'text-[#7FD4FF]', ai: 'text-[#8FE388]', error: 'text-[#FF8A80]' };
-// B-139 小さなタブ: どのプロジェクトにも結び付かない行（ソフトウェアファクトリー）と、アプリごとの行
+// B-139 小さなタブ: どのプロジェクトにも結び付かない行（ソフトウェアファウンドリ）と、アプリごとの行
 const FACTORY = 0;
 // B-140 アプリ名はほかの業務担当者のプロジェクトと同じになることがあるので、環境の中で一意なプロジェクト名を添える（BR-03）
 const tabName = (appName: string, folder: string | null) => (folder ? `${appName}（${folder}）` : appName);
@@ -286,7 +287,7 @@ function Console({ first }: { first: number | null }) {
       <p className="mb-2 mt-0 text-sub">バックエンドの処理（受けた API・AI の処理・実行したコマンド・誤りとスタックトレース）を、起きた順に流します。パスワード・API キー・業務データの中身は出しません。</p>
       <div className="mb-2 flex items-end gap-4">
         <div className="min-w-0 flex-1 overflow-x-auto text-[13px] [&_button]:text-[13px]" data-testid="console-tabs">
-          <Tabs label="コンソール" value={String(tab)} onChange={(k) => setTab(Number(k))} tabs={[{ key: String(FACTORY), label: 'ソフトウェアファクトリー' }, ...[...apps].map(([id, name]) => ({ key: String(id), label: name }))]} />
+          <Tabs label="コンソール" value={String(tab)} onChange={(k) => setTab(Number(k))} tabs={[{ key: String(FACTORY), label: 'ソフトウェアファウンドリ' }, ...[...apps].map(([id, name]) => ({ key: String(id), label: name }))]} />
         </div>
         <label className="flex cursor-pointer items-center gap-1.5"><input type="checkbox" className="accent-primary" checked={paused} onChange={(e) => setPaused(e.target.checked)} />一時停止</label>
         <Button variant="gray" onClick={() => setLines([])}>表示を消す</Button>

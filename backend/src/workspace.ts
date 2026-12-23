@@ -32,7 +32,7 @@ export function init(projectId: number): void {
   setAside(d);
   fs.mkdirSync(d, { recursive: true });
   git(projectId, ['init', '-q', '-b', 'main']);
-  git(projectId, ['config', 'user.name', 'ファクトリー']);
+  git(projectId, ['config', 'user.name', 'ソフトウェアファウンドリ']);
   git(projectId, ['config', 'user.email', 'factory@localhost']);
   ensureIgnore(projectId);
   git(projectId, ['add', '-A']);
@@ -292,7 +292,7 @@ export function runInSandbox(projectId: number, command: string[]): Promise<stri
 }
 
 // B-063 AI（SDK の CLI）を、作業場所だけを /work に入れた隔離のコンテナで動かす。SDK とは標準入出力でやり取りする
-// 環境変数は値を引数に書かず（ps で見えないように）、docker の環境から -e 名前 で渡す。ファクトリーの環境変数は渡さない
+// 環境変数は値を引数に書かず（ps で見えないように）、docker の環境から -e 名前 で渡す。ソフトウェアファウンドリの環境変数は渡さない
 const aiName = (projectId: number) => `${CONTAINER_PREFIX}-ai-p${projectId}`;
 export function spawnAiInSandbox(projectId: number, args: string[], env: Record<string, string>): ChildProcessWithoutNullStreams {
   ensureIgnore(projectId);

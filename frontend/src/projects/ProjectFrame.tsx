@@ -126,7 +126,7 @@ export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: bo
             })}
           </div>
         ))}
-        {!folded && <p className="mb-0 mt-3 border-t border-line pt-3 text-[12px] text-sub">終えたステップには戻れません。前の状態に戻すときは、ヘッダーの「プロジェクトの管理」の「履歴」から戻します。</p>}
+        {!folded && <p className="mb-0 mt-3 border-t border-line pt-3 text-[12px] text-sub">終えたステップには戻れません。前の状態に戻すときは、ヘッダの「プロジェクトの管理」の「履歴」から戻します。</p>}
       </aside>
 
       <section className="relative flex h-[calc(100vh-137px)] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white">
@@ -137,7 +137,7 @@ export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: bo
           <>
             <div className="pj flex flex-1 flex-col overflow-auto p-6">
               {p.readOnly && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="readonly">読むだけで開いています（作った人: {p.ownerName}）</div>}
-              {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.step === 4 ? Math.min(p.stage, stageNames.length - 1) : p.stage} /></div>}
+              {stageNames.length > 0 && <div className="mb-3"><Stepper names={stageNames} current={p.stageShown} /></div>}
               <AutoNotice p={p} reload={reload} />
               {p.guide && <div className="mb-5 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]"><span data-testid="guide"><b>ガイド：</b>{p.guide}</span></div>}
               {showAiNotice && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-not-ready">生成 AI の接続が確認できていません。管理者に設定を頼んでください</div>} {/* MSG-E43（FR-09。B-082・B-110） */}
@@ -222,7 +222,7 @@ function AutoModal({ id, onEnd }: { id: number; onEnd: () => Promise<void> }) {
     try { await stopAuto(id); setV((x) => (x ? { ...x, autoStatus: 'stopping' } : x)); } catch (e) { fail(e); }
     setBusy(false);
   }
-  const stageName = v?.stageNames[v.stage];
+  const stageName = v?.stageNames[v.stageShown];
   return (
     <Dialog title="自動モードで進めています" width={560}>
       <div data-testid="auto-modal">
@@ -315,7 +315,7 @@ function IntroLink({ folded, onClick }: { folded: boolean; onClick: () => void }
     : <button type="button" className="cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 text-[12px] font-normal text-white underline" onClick={onClick}>説明を見る</button>;
 }
 
-// 確認のダイアログと見分けられるように、ヘッダーを緑にし、段階の流れを縦の線でつなぐ（B-044）
+// 確認のダイアログと見分けられるように、ヘッダを緑にし、段階の流れを縦の線でつなぐ（B-044）
 function IntroDialog({ intro, phase, ok, busy, onClose }: { intro: StepIntro; phase: Phase; ok: string; busy: boolean; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-modal="true" aria-label={intro.title} data-testid="intro">

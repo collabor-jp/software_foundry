@@ -6,7 +6,7 @@ import type { FindingView, JobView, ProjectView, ReviewItemView, InterviewView, 
 
 import { APP_PORT_BASE, FRONTEND_PORT } from './ports';
 
-export const BASE = `http://localhost:${FRONTEND_PORT}/factory/`; // B-056 ファクトリーは /factory の下で動く
+export const BASE = `http://localhost:${FRONTEND_PORT}/factory/`; // B-056 ソフトウェアファウンドリは /factory の下で動く
 // 公開中のアプリのホストの番号（B-039・B-077）
 export const appPort = (projectId: number) => APP_PORT_BASE + projectId;
 export const PASSWORD = 'sample-pass-1234';
@@ -68,7 +68,7 @@ export async function makePrototype(api: APIRequestContext, id: number, designSy
   await json(await api.post(`api/projects/${id}/prototype/next`));
 }
 
-// 生成 AI の設定を「このプロバイダーを使う」で保存して使うプロバイダーにする（接続を確かめ直し、接続できたときだけ保存する。BR-26・BR-33。B-143）
+// 生成 AI の設定を「このプロバイダを使う」で保存して使うプロバイダにする（接続を確かめ直し、接続できたときだけ保存する。BR-26・BR-33。B-143）
 export async function saveAi(admin: APIRequestContext, provider: 'foundry' | 'anthropic', data: Record<string, string>): Promise<void> {
   await json(await admin.post(`api/admin/ai-settings/${provider}/activate`, { data: { ...data, password: PASSWORD } }));
 }

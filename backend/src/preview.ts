@@ -24,7 +24,7 @@ export function servePreview(req: Request, res: Response): void {
     res.status(404).send('まだできていません');
     return;
   }
-  // B-056 同じオリジンなので、AI が作った画面からファクトリーの API を呼ばせない
+  // B-056 同じオリジンなので、AI が作った画面からソフトウェアファウンドリの API を呼ばせない
   res.setHeader('Content-Security-Policy', "default-src 'self' 'unsafe-inline' data:; connect-src 'none'; form-action 'none'; frame-ancestors 'none'");
   res.type('html').send(html);
 }
@@ -141,8 +141,8 @@ export async function startPreview(p: Project): Promise<string> {
   return `${pathOf(p.id)}/`;
 }
 
-// B-056 プレビュー（/factory/preview/p{id}/）への接続：ファクトリーのログインと BR-02 を確かめ、パスを変えずにコンテナへ中継する。
-// 同じオリジンなので、作ったアプリにファクトリーのクッキーを渡さず、ファクトリーに効く応答の見出しを外す（docs/security.md 7.1.）
+// B-056 プレビュー（/factory/preview/p{id}/）への接続：ソフトウェアファウンドリのログインと BR-02 を確かめ、パスを変えずにコンテナへ中継する。
+// 同じオリジンなので、作ったアプリにソフトウェアファウンドリのクッキーを渡さず、ソフトウェアファウンドリに効く応答の見出しを外す（docs/security.md 7.1.）
 const ESCAPED_BASE = BASE_PATH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PREFIX_RE = new RegExp(`^${ESCAPED_BASE}/preview/p(\\d+)(/|\\?|$)`);
 const DROP_HEADERS = ['service-worker-allowed', 'clear-site-data'];
@@ -159,12 +159,12 @@ export function previewRelay(req: Request, res: Response, next: NextFunction): v
   const user = currentUser(req);
   const p = data.findOne<Project>('projects', { id: projectId });
   if (!user || !p || (p.ownerId !== user.id && user.role !== 'admin')) {
-    res.status(404).type('text').send('見つかりません。ファクトリーで「プレビューを開く ↗」を押してください');
+    res.status(404).type('text').send('見つかりません。ソフトウェアファウンドリで「プレビューを開く ↗」を押してください');
     return;
   }
   if (m[2] !== '/') { res.redirect(301, prefix); return; }
   const r = running.get(projectId);
-  if (!r) { res.status(503).type('text').send('プレビューは止まっています。ファクトリーで「プレビューを開く ↗」を押してください'); return; }
+  if (!r) { res.status(503).type('text').send('プレビューは止まっています。ソフトウェアファウンドリで「プレビューを開く ↗」を押してください'); return; }
   r.lastUsed = Date.now();
   const cookie = (req.headers.cookie ?? '').split(';').map((c) => c.trim()).filter((c) => c && !c.startsWith(`${AUTH_COOKIE}=`)).join('; ');
   const headers: http.OutgoingHttpHeaders = { ...req.headers, host: `127.0.0.1:${r.port}` };
@@ -179,7 +179,7 @@ export function previewRelay(req: Request, res: Response, next: NextFunction): v
     res.writeHead(ur.statusCode ?? 502, out);
     ur.pipe(res);
   });
-  up.on('error', () => { if (!res.headersSent) res.status(502).type('text').send('プレビューに届きませんでした。ファクトリーで「プレビューを開く ↗」を押し直してください'); });
+  up.on('error', () => { if (!res.headersSent) res.status(502).type('text').send('プレビューに届きませんでした。ソフトウェアファウンドリで「プレビューを開く ↗」を押し直してください'); });
   req.pipe(up);
 }
 

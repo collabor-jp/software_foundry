@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 検証用の環境を消す。ファクトリーのデータは捨てる（B-107・infra/README.md の「3.1.」）
+# 検証用の環境を消す。ソフトウェアファウンドリのデータは捨てる（B-107・infra/README.md の「3.1.」）
 # factory/github・factory/ai/* のシークレットと、GitHub の Organization のリポジトリは消さない
 # 使い方: infra/verify-down.sh   （AWS_PROFILE で変えられる）
 set -euo pipefail

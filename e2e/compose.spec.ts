@@ -4,10 +4,10 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { done, driveTo, json, loginPage, publicNameOf, TEST_DIR } from './helpers';
 
-// AC-96・AC-117・AC-126 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
+// AC-96・AC-117・AC-126 ソフトウェアファウンドリを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
 // イメージのビルドに数分かかるので、COMPOSE_TEST=1 のときだけ流す（docs/implementation.md「テストの方針」）
 // EC2 と同じ Linux の Docker を、docker:dind のコンテナ（factory-linux）で作り、その中で compose.yaml を動かす。
-// Docker Desktop では、プレビューのコンテナを公開する 127.0.0.1 が Mac の側になり、host のネットワークのファクトリーから届かないため
+// Docker Desktop では、プレビューのコンテナを公開する 127.0.0.1 が Mac の側になり、host のネットワークのソフトウェアファウンドリから届かないため
 // ECR の代わりに、dind の中でローカルのレジストリ（localhost:5000）を動かす
 const PORT = 3101;
 const ROOT = path.resolve('.');
@@ -21,7 +21,7 @@ const fromLinux = (script: string) => execFileSync('docker', ['exec', HOST, 'sh'
 const COMPOSE = `docker compose -p factory-test --project-directory ${ROOT} -f $FACTORY_DATA/compose.yaml -f e2e/compose.test.yaml`;
 let images: Record<string, string> = {};
 
-test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテナ', () => {
+test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウンドリのコンテナ', () => {
   test.skip(!process.env.COMPOSE_TEST, 'COMPOSE_TEST=1 のときだけ流す');
   test.use({ baseURL: `http://localhost:${PORT}/factory/` });
   test.setTimeout(5 * 60_000);
@@ -54,14 +54,14 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
       docker push -q ${REGISTRY}/factory-app-base:test`);
     const digest = (name: string) => fromLinux(`docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' ${REGISTRY}/${name}:test | grep '^${REGISTRY}/${name}@'`);
     images = { FACTORY_IMAGE: digest('factory'), SANDBOX_IMAGE: digest('factory-sandbox'), PROXY_IMAGE: digest('factory-proxy'), APP_BASE_IMAGE: digest('factory-app-base') };
-    // サーバーに残っていないイメージを、レジストリから取るところから確かめる
+    // サーバに残っていないイメージを、レジストリから取るところから確かめる
     inLinux(`docker image rm -f ${REGISTRY}/factory:test ${REGISTRY}/factory-sandbox:test ${REGISTRY}/factory-proxy:test ${REGISTRY}/factory-app-base:test node:22-bookworm-slim $FACTORY_IMAGE $SANDBOX_IMAGE $PROXY_IMAGE $APP_BASE_IMAGE >/dev/null`, images);
-    // AC-117 外への通信を止める。新しく外へ出る接続は、dind 自身（ファクトリーは host のネットワーク）からも、その中のコンテナからも断る。
+    // AC-117 外への通信を止める。新しく外へ出る接続は、dind 自身（ソフトウェアファウンドリは host のネットワーク）からも、その中のコンテナからも断る。
     // レジストリは dind の中なので届き、手元のブラウザからの接続（入ってくるもの）は届く
     inLinux(`iptables -I OUTPUT 1 -o eth0 -m conntrack --ctstate NEW -j REJECT
       iptables -I FORWARD 1 -o eth0 -m conntrack --ctstate NEW -j REJECT
       if wget -q -T 5 -O /dev/null https://registry.npmjs.org/; then echo '外への通信が止まっていません'; exit 1; fi`);
-    // infra/README.md の「4. ファクトリーを置く」「6. 起動」と同じ手順（compose.yaml はイメージから取り出す）
+    // infra/README.md の「4. ソフトウェアファウンドリを置く」「6. 起動」と同じ手順（compose.yaml はイメージから取り出す）
     inLinux(`docker network inspect factory-sandbox >/dev/null 2>&1 || docker network create factory-sandbox
       docker pull -q $FACTORY_IMAGE >/dev/null
       docker run --rm --entrypoint cat $FACTORY_IMAGE /app/compose.yaml > $FACTORY_DATA/compose.yaml
@@ -70,9 +70,9 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
       $C up -d
       $C exec -T factory npm run seed`, images);
     for (const until = Date.now() + 60_000; ; await new Promise((r) => setTimeout(r, 1000))) {
-      // B-056 リバースプロキシを通して、ファクトリーが応答するまで待つ
+      // B-056 リバースプロキシを通して、ソフトウェアファウンドリが応答するまで待つ
       try { if ((await fetch(`http://localhost:${PORT}/factory/api/health`)).ok) break; } catch { /* まだ起動していない */ }
-      if (Date.now() > until) throw new Error('ファクトリーのコンテナが応答しません');
+      if (Date.now() > until) throw new Error('ソフトウェアファウンドリのコンテナが応答しません');
     }
   });
   test.afterAll(() => {
@@ -93,7 +93,7 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
   });
 
-  test('AC-126・AC-136 リバースプロキシを通した公開中のアプリへの要求に、ファクトリーのクッキーが届かない。ファクトリーを止めても、公開中のアプリと ALB のヘルスチェックは応答する', async ({ page }) => {
+  test('AC-126・AC-136 リバースプロキシを通した公開中のアプリへの要求に、ソフトウェアファウンドリのクッキーが届かない。ソフトウェアファウンドリを止めても、公開中のアプリと ALB のヘルスチェックは応答する', async ({ page }) => {
     await loginPage(page, 'sato');
     const api = page.request;
     const id = await driveTo(api, 6); // リリースの段階でデプロイする（ベースのイメージも、外に出ずにレジストリから取る）
@@ -105,7 +105,7 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ファクトリーのコンテ�
     expect(body).not.toContain('factory_session');
     expect(echo.headers.get('service-worker-allowed')).toBeNull();
     expect(echo.headers.get('clear-site-data')).toBeNull();
-    // ファクトリーを止めても応答し、起動し直した後も応答する
+    // ソフトウェアファウンドリを止めても応答し、起動し直した後も応答する
     const proxyHealth = `http://localhost:${PORT}/factory/__proxy/health`; // B-059 ALB のヘルスチェック
     expect((await fetch(proxyHealth)).status).toBe(200);
     inLinux(`${COMPOSE} stop factory`, images);

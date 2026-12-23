@@ -7,7 +7,8 @@ export type Answer = Omit<AnswerInput, 'questionId'>;
 // 1 問ずつ答えるカード（2. 企画インタビューと、4. の足りない業務の判断で共通）。
 // 選択肢は複数選べ、「次へ」で答える。choices の最後は「未決事項にする」（BR-28 の判定はバックエンド）
 // 「← 前の質問」で答えた質問に戻って答え直せる。すべてに答えた後はカードを出さない（BR-30）
-export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; onAnswer: (q: QuestionView, a: Answer) => void; disabled?: boolean }) {
+// lastLabel: 最後の質問（答えるとすべてに答え終わる質問）のボタンの名前。4. では「要件定義書・設計書の作成」（B-146）
+export function QuestionCard({ iv, onAnswer, disabled, lastLabel }: { iv: InterviewView; onAnswer: (q: QuestionView, a: Answer) => void; disabled?: boolean; lastLabel?: string }) {
   const [draft, setDraft] = useState<Answer & { qid: number }>({ qid: 0, choices: [], free: '' });
   const [backTo, setBackTo] = useState<number | null>(null);
   const blocked = useContext(AiBlocked);
@@ -33,6 +34,7 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
         className={`cursor-pointer rounded-xl border px-4 py-2 text-left disabled:opacity-40 ${on ? 'border-primary bg-primary text-white' : 'border-line bg-white hover:border-primary hover:bg-selected'}`}>{c}</button>
     );
   };
+  const finishing = q.answer === null && iv.questions.filter((x) => x.answer === null).length === 1;
   const pct = iv.total ? Math.round((iv.answered / iv.total) * 100) : 0;
   const next = () => { setBackTo(null); onAnswer(q, { choices: cur.choices, free: cur.free.trim() }); };
   // B-086 見出しは本文と同じ 14px の太字。下を 12px 空ける
@@ -61,7 +63,7 @@ export function QuestionCard({ iv, onAnswer, disabled }: { iv: InterviewView; on
         </div>
       </div>
       <Foot left={prev && <Button nav variant="secondary" disabled={off} onClick={() => setBackTo(prev.id)}>← 前の質問</Button>}>
-        <Button nav ai disabled={off || empty} onClick={next}>次へ</Button>
+        <Button nav ai disabled={off || empty} onClick={next}>{finishing && lastLabel ? lastLabel : '次へ'}</Button>
       </Foot>
     </div>
   );

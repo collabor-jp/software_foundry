@@ -20,7 +20,7 @@ app.set('trust proxy', 1);
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
-  // B-056 同じホスト名のほかのページの枠の中に、ファクトリーを出させない
+  // B-056 同じホスト名のほかのページの枠の中に、ソフトウェアファウンドリを出させない
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   next();
@@ -48,7 +48,7 @@ base.use('/api', api);
 base.get('/preview/:id/:kind', servePreview);
 base.get('/preview/:id/:kind/', servePreview);
 
-// ビルドした画面（frontend/dist）があれば、同じサーバーから返す（AWS の環境とファクトリーのコンテナ。B-027）
+// ビルドした画面（frontend/dist）があれば、同じサーバから返す（AWS の環境とソフトウェアファウンドリのコンテナ。B-027）
 const dist = path.resolve('../frontend/dist');
 if (fs.existsSync(dist)) {
   base.use(express.static(dist));

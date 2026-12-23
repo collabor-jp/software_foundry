@@ -20,13 +20,13 @@ function runner(): AiRunner {
 }
 
 type Saved = AiSetting & { secretRef: string };
-// ファクトリーの設定のうち、使うプロバイダーのもの（どのプロジェクトもこれを使う。B-082・B-109）
+// ソフトウェアファウンドリの設定のうち、使うプロバイダのもの（どのプロジェクトもこれを使う。B-082・B-109）
 export function settingOf(): Saved {
   const s = data.findOne<Saved>('ai_settings', { active: true });
   if (!s) throw conflict(MSG.E42);
   return s;
 }
-// B-109 1 つの処理は、始めたときのプロバイダーで最後まで動かす（途中で切り替えても、次に始める処理から使う。BR-26）
+// B-109 1 つの処理は、始めたときのプロバイダで最後まで動かす（途中で切り替えても、次に始める処理から使う。BR-26）
 const pinned = new WeakMap<Progress, Saved>();
 
 // FR-101 aiLine: この呼び出しの行（予定になければ足す。処理数に数える）
@@ -56,7 +56,7 @@ function readThenWrite(progress: Progress, aiLine: string): Progress {
   };
 }
 
-// BR-26 使うプロバイダーの設定が、接続できたと記録されているか（B-082・B-109）
+// BR-26 使うプロバイダの設定が、接続できたと記録されているか（B-082・B-109）
 export function aiReady(): boolean {
   return !!data.findOne<AiSetting>('ai_settings', { active: true })?.verifiedAt;
 }
@@ -69,7 +69,7 @@ export function recordVerify(provider: AiProvider, r: AiTestResult): void {
   data.update('ai_settings', { provider }, { verifiedAt: r.ok ? nowIso() : null, verifyError: r.ok ? null : r.message, ...(r.ok && r.models ? { models: r.models } : {}) });
 }
 
-// FR-09 保存してあるプロバイダーの設定の接続を確かめ直す（起動したとき・AI の処理が失敗したとき。B-109）
+// FR-09 保存してあるプロバイダの設定の接続を確かめ直す（起動したとき・AI の処理が失敗したとき。B-109）
 export async function verifyAll(): Promise<void> {
   for (const s of data.find<Saved>('ai_settings')) {
     let r: AiTestResult;
@@ -79,7 +79,7 @@ export async function verifyAll(): Promise<void> {
   }
 }
 
-// B-028 作ったアプリの中で使う AI の設定はファクトリーで持たない。前に保存した行と API キーを、起動したときに消す
+// B-028 作ったアプリの中で使う AI の設定はソフトウェアファウンドリで持たない。前に保存した行と API キーを、起動したときに消す
 // B-062 データベースを作り直すときに消した AOAI の設定の API キーも、ここで消す（B-082 のプロジェクトの接続も）
 export async function dropAppSetting(): Promise<void> {
   for (const ref of data.droppedAiSecrets.splice(0)) {
@@ -89,7 +89,7 @@ export async function dropAppSetting(): Promise<void> {
   // B-082 なくしたプロジェクトごとの生成 AI の接続（B-076）の API キーを消す
   for (const ref of data.droppedProjectAiSecrets.splice(0)) {
     await deleteSecret(ref);
-    log('プロジェクトの生成 AI の接続の API キーを消しました。ファクトリーの設定を使います（B-082）');
+    log('プロジェクトの生成 AI の接続の API キーを消しました。ソフトウェアファウンドリの設定を使います（B-082）');
   }
 }
 

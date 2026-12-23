@@ -10,7 +10,7 @@ import { MSG } from './messages.js';
 
 type UserRow = User & { passwordHash: string };
 export const COOKIE = 'factory_session';
-// B-056 ファクトリーのパスの下だけに送る（同じホスト名の社内のほかのアプリには送らない）
+// B-056 ソフトウェアファウンドリのパスの下だけに送る（同じホスト名の社内のほかのアプリには送らない）
 export const COOKIE_OPTIONS = { httpOnly: true, secure: INFRA_MODE === 'aws', sameSite: 'lax' as const, path: BASE_PATH };
 
 export function hashPassword(pw: string): string {
@@ -47,7 +47,7 @@ export function login(loginId: string, password: string): { token: string; me: M
 }
 
 // BR-33 元に戻せない操作と、権限・設定の操作の前に、パスワードを入れ直させる。プレビューや社内のほかのアプリの
-// JavaScript は同じオリジンでファクトリーの API を呼べるが、パスワードは知らないため（B-056）。誤りはログインの失敗と同じに数える
+// JavaScript は同じオリジンでソフトウェアファウンドリの API を呼べるが、パスワードは知らないため（B-056）。誤りはログインの失敗と同じに数える
 export function requireReauth(user: User, password: unknown): void {
   const row = data.findOne<UserRow>('users', { id: user.id });
   const f = failures.get(user.loginId);

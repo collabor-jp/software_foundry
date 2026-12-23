@@ -6,7 +6,7 @@ import { log } from '../log.js';
 import { activityOf, commandHead, EDITING, lastJson, usesJson, type AiConn, type AiOutput, type AiRunner } from './types.js';
 import { closeRelay, keyHeaders, openRelay, relayUrl, upstreamOf } from './relay.js';
 
-// ファクトリーが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
+// ソフトウェアファウンドリが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
 // B-063 SDK の CLI は、作業場所だけを入れた隔離のコンテナで動かし、コマンドもそこで使わせる。API キーはコンテナに渡さず、中継で付ける
 export const anthropic: AiRunner = {
   async test(setting, apiKey) {
@@ -56,13 +56,13 @@ export const anthropic: AiRunner = {
           cwd: root,
           model: setting.model, // Microsoft Foundry ではデプロイ名
           tools: TOOLS,
-          // BR-29 作業場所（/work）の CLAUDE.md・スキル・設定だけを読ませる（B-064）。サーバーの利用者の設定とファクトリーの CLAUDE.md はコンテナに入れないので読めない
+          // BR-29 作業場所（/work）の CLAUDE.md・スキル・設定だけを読ませる（B-064）。サーバの利用者の設定とソフトウェアファウンドリの CLAUDE.md はコンテナに入れないので読めない
           settingSources: ['project'],
           skills: 'all',
           canUseTool: async (name, input) => (TOOLS.includes(name) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'この道具は使えません' }),
           permissionMode: 'default', // allowedTools に入れると canUseTool を通らないため、許可は canUseTool だけで決める
           env,
-          // SDK が足す CLI の設定（CLAUDE_CODE_ENTRYPOINT など）も渡す。ファクトリーの環境変数は渡さない
+          // SDK が足す CLI の設定（CLAUDE_CODE_ENTRYPOINT など）も渡す。ソフトウェアファウンドリの環境変数は渡さない
           spawnClaudeCodeProcess: (o) => ws.spawnAiInSandbox(project.id, o.args, sdkEnv(o.env, env)),
         },
       });
@@ -101,12 +101,12 @@ export const anthropic: AiRunner = {
       closeRelay(token);
       ws.stopAiInSandbox(project.id);
     }
-    // B-122 ファクトリーはここではテストを流さない（結果を使わないため）。テストの結果は、テストの段階で流して決める（BR-37）
+    // B-122 ソフトウェアファウンドリはここではテストを流さない（結果を使わないため）。テストの結果は、テストの段階で流して決める（BR-37）
     return (usesJson(task) ? lastJson(text) : {}) as AiOutput;
   },
 };
 
-// SDK が CLI に渡す環境変数のうち、CLI の設定だけを通す（PATH・HOME などファクトリーの側の値はコンテナに持ち込まない）
+// SDK が CLI に渡す環境変数のうち、CLI の設定だけを通す（PATH・HOME などソフトウェアファウンドリの側の値はコンテナに持ち込まない）
 function sdkEnv(given: Record<string, string | undefined>, ours: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(given)) if (v !== undefined && /^(CLAUDE_|DISABLE_|MAX_|MCP_)/.test(k)) out[k] = v;

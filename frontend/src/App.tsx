@@ -26,7 +26,7 @@ function usePath(): [string, (p: string) => void] {
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [error, setErrorState] = useState<{ text: string; trace: boolean } | null>(null); // フッターはエラーだけ（B-042）。trace: 処理の内容を見るリンクを出す（B-139）
+  const [error, setErrorState] = useState<{ text: string; trace: boolean } | null>(null); // フッタはエラーだけ（B-042）。trace: 処理の内容を見るリンクを出す（B-139）
   const setError = useCallback((text: string | null, trace = false) => setErrorState(text === null ? null : { text, trace }), []);
   const [job, setJob] = useState<{ title: string; view: JobView | null } | null>(null);
   const [path, navigate] = usePath();
@@ -71,7 +71,7 @@ export function App() {
   }, [fail, setError]);
 
   const jobOpen = job !== null;
-  // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときに設定の「接続設定（AIプロバイダー）」を開く。
+  // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときに設定の「接続設定（AIプロバイダ）」を開く。
   // 止めはしない（ほかの画面にも移れる）。業務担当者は一覧を出し、プロジェクトの中で MSG-E43 を出す（B-076・B-082）
   const loggedIn = useCallback((m: Me) => { setMe(m); navigate(m.role === 'admin' && !m.mustChangePassword && !m.aiReady ? '/settings/ai' : '/'); }, [navigate]);
   const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, jobOpen } : null), [me, showError, fail, run, navigate, jobOpen]);

@@ -26,7 +26,10 @@ export const STEP_NAMES = ['初期設定・情報入力', '企画インタビュ
 const SPEC_TITLES = ['業務ルール', '機能要件', '受け入れ条件', 'テスト項目', '未決事項・【推測】']; // B-102 テスト項目を足した（前のプロジェクトは 4 つのまま）
 const specGuides = (titles: string[]) => titles.map((t, i) => `${t}を読みます。業務に合わないところがあれば「直接編集」か「生成AIで編集」で直します。${i < titles.length - 1 ? '「次へ」で次の内容へ進みます。' : '読み終えたら、次のステップへ進めます。'}`);
 // 1. の「事前設定」は自動モードのときだけ（B-076・B-097）
-const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える', '企画書の作成'], ['デザインシステムの選択', 'プロトタイプの作成', 'プロトタイプの動作確認', 'プロトタイプの修正'], SPEC_TITLES, // B-129・B-131
+// B-147 4. は、はじめに「足りない業務の判断」の段階を出す。保存する段階の番号（p.stage）は内容の番号のままで、画面に出す番号だけを 1 つずらす（データを移さず、履歴から戻しても番号がずれない）
+const SPEC_ASK = '足りない業務の判断';
+const SPEC_ASK_GUIDE = '要件定義書・設計書を作るのに足りない業務の判断を、1 問ずつ答えます。最後の質問に答えて「要件定義書・設計書の作成」を押すと、AI が文書を作ります（質問がなければ「要件定義書・設計書を作る」を押します）。';
+const STAGES: string[][] = [['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定'], ['密度を選ぶ', '質問を確かめて更新する', '質問に答える', '企画書の作成'], ['デザインシステムの選択', 'プロトタイプの作成', 'プロトタイプの動作確認', 'プロトタイプの修正'], [SPEC_ASK, ...SPEC_TITLES], // B-129・B-131
   ['実装計画', 'アプリ作成', '動作確認', '修正', 'レビュー', 'テスト', 'リリース'], ['取り組む 1 件を選ぶ', '計画を承認する', '動作確認', '修正', 'レビュー', 'テスト', 'リリース']]; // B-144 6. も動作確認と修正に分けた
 const PHASE_LABEL: Record<Phase, string> = { '0→1': '0→1 プロトタイピング', '1→10': '1→10 初版を作る', '10→100': '10→100 改善を続ける' };
 const REVIEW_GUIDE = 'レビューの対象を確かめ（いまはすべてをレビューします）、「レビューを始める」を押します。出た指摘の対処を確かめて、変えたいものだけ直してから「修正する」を押します。レビューとテストは省けません。';
@@ -35,7 +38,7 @@ const RELEASE_GUIDE = 'レビューとテストの状況を確かめて（見る
 const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れます。入れたら「次へ」を押します。', 'アプリ原案と業務データを置き（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが済むと「次へ」を押せます。', '実行モードを選びます。手動なら、次のステップへ進めます。自動モードなら「次へ」で、事前設定を選びます。', '2. で聞く質問の密度を選び、「次のステップへ進む →」を押します。'],
   ['どこまで聞くか（密度）を選びます。選ぶと、これから聞く質問の一覧が出ます。', 'これから聞く質問を確かめます。よければ「質問を開始する」を押します。', '1 問ずつ、カードを選ぶか自由に書いて答えます。最後の質問に答えたら「次へ」を押します。', '「プロトタイプ企画書の作成」を押すと、AI が答えから企画書の初期版とインタビュー記録を作ります。できたら、次のステップへ進めます。'],
   ['作るアプリのデザインシステムを選び、「次へ」を押します。', '「プロトタイプの作成」を押すと、AI がプロトタイプを作ります。できたら「次へ」を押します。', '「プロトタイプを開く ↗」で別のタブで触って確かめ、「次へ」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
-  specGuides(SPEC_TITLES),
+  [SPEC_ASK_GUIDE, ...specGuides(SPEC_TITLES)],
   ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', '「アプリの作成」を押すと、AI が承認した実装計画から初版を作ります。', '「プレビューを開く ↗」で別のタブで開いて触ります。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。', '動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめてチェックを付けます。直すことがなければ、そのまま「次へ」を押します。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
   ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて「プレビューで動きを確かめた」に ✓ を付け（開くと付けられます）、「次へ」を押します。', '動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめて ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
 // ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
@@ -51,8 +54,8 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
   { summary: 'AI が企画書から、触って確かめられる画面（プロトタイプ）を作ります。別のタブで触ってみて、満足するまで直します。',
     flow: [{ name: 'デザインシステムの選択', text: '画面の見た目の決まりを 4 つから選びます（最初は Human Interface Guidelines を選んでいます）' }, { name: 'プロトタイプの作成', text: 'AI がプロトタイプを作ります。できたら開いて触ってみます' }, { name: 'プロトタイプの修正', text: '直したいことを書いて、AI に直してもらいます' }],
     done: 'プロトタイプを作って「プロトタイプの修正」に進んだら（進む前に、いまの版を開いて確かめます）' },
-  { summary: 'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。5 つの内容を順に読み、業務に合わないところを直します。',
-    flow: [{ name: '業務ルール', text: '守る決まりを確かめます' }, { name: '機能要件', text: 'アプリでできることを確かめます' }, { name: '受け入れ条件', text: '完成したと言える条件を確かめます' }, { name: 'テスト項目', text: 'スモークテストで確かめることを確かめます' }, { name: '未決事項・【推測】', text: '決めていないことと、AI が推測したことを確かめます' }],
+  { summary: 'AI がプロトタイプと企画書から、要件定義書と設計書を作ります。足りない業務の判断に答えた後、5 つの内容を順に読み、業務に合わないところを直します。',
+    flow: [{ name: SPEC_ASK, text: '文書を作るのに足りない業務の判断に答えます。答えると、AI が文書を作ります' }, { name: '業務ルール', text: '守る決まりを確かめます' }, { name: '機能要件', text: 'アプリでできることを確かめます' }, { name: '受け入れ条件', text: '完成したと言える条件を確かめます' }, { name: 'テスト項目', text: 'スモークテストで確かめることを確かめます' }, { name: '未決事項・【推測】', text: '決めていないことと、AI が推測したことを確かめます' }],
     done: '最後の「未決事項・【推測】」まで進んだら' },
   { summary: 'AI が要件定義書と設計書から、初版のアプリを作ります。動きを確かめ、レビューとテストをしてからリリースします。',
     flow: [{ name: '実装計画', text: '作る機能・作らないもの・未決事項の扱いを確かめます' }, { name: 'アプリ作成', text: '「アプリの作成」を押すと、AI がアプリを作ります' }, { name: '動作確認', text: 'プレビューを開いて動きを確かめます' }, { name: '修正', text: '直したいことを書いて、AI に直させます' },
@@ -63,8 +66,8 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
       { name: 'レビュー', text: SAME_AS_5 }, { name: 'テスト', text: SAME_AS_5 }, { name: 'リリース', text: SAME_AS_5 }],
     done: 'リリースすると、次の 1 件を選べます' },
 ];
-const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ステップ型', '分岐フロー', 'ガントチャート', 'スイムレーン', '2軸マトリクス', '折れ線グラフ', '横棒ランキング', '階層ツリー', '課題→対策型', 'ダッシュボード', '検索＋テーブル', 'カンバン', 'ステップフォーム', '一覧＋詳細', 'カレンダー', '承認ワークフロー', 'ステータス表示'];
-const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダー|タブ|まとめ|配置|レイアウト|ボタン/;
+const LAYOUTS = ['結論＋3つの根拠', '比較表', 'Before / After', 'ステップ型', '分岐フロー', 'ガントチャート', 'スイムレーン', '2軸マトリクス', '折れ線グラフ', '横棒ランキング', '階層ツリー', '課題→対策型', 'ダッシュボード', '検索＋テーブル', 'カンバン', 'ステップフォーム', '一覧＋詳細', 'カレンダ', '承認ワークフロー', 'ステータス表示'];
+const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダ|タブ|まとめ|配置|レイアウト|ボタン/;
 const DS_NAME: Record<DesignSystem, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 const FOLDER_RE = /^[A-Za-z][A-Za-z0-9_-]{2,29}$/; // BR-03（B-097）
 const APPNAME_BAD = /[\\/:*?"<>|]/;
@@ -244,12 +247,10 @@ export function projectView(user: User, p: Project): ProjectView {
   const running = data.find<{ id: number }>('jobs', { projectId: p.id, status: 'running' })[0];
   const rel = currentRelease(p);
   const imp = currentImprovement(p);
-  // 4. の内容は、作った内容の名前で出す（B-102 より前のプロジェクトは「テスト項目」のない 4 つ）
-  const specTitles = p.step === 4 ? data.find<ReviewItem>('review_items', { projectId: p.id, kind: 'specs' }, 'idx').map((x) => x.title) : [];
-  const guides = specTitles.length ? specGuides(specTitles) : GUIDES[p.step - 1];
+  const { names, guides, shown } = stagesOf(p);
   return {
-    ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: p.step === 1 ? STAGES[0].slice(0, lastStep1Stage(p) + 1) : specTitles.length ? specTitles : STAGES[p.step - 1],
-    readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[p.stage] ?? guides[0] ?? '',
+    ...p, ownerName: userName(p.ownerId), phase: phaseOf(p.step), stepName: STEP_NAMES[p.step - 1], stageNames: names, stageShown: shown,
+    readOnly: p.ownerId !== user.id, runningJobId: running?.id ?? null, canAdvance: canAdvance(p), guide: guides[shown] ?? guides[0] ?? '',
     previewUrl: null, prototypeUrl: p.protoVersion > 0 ? `${BASE_PATH}/preview/${p.id}/prototype/` : null,
     nextVersion: nextVersion(p.id), files, historyCount: data.count('history', { projectId: p.id }), isImproving: p.step === 6,
     currentImprovement: imp ? improvementView(imp) : null, currentRelease: rel ? releaseView(p, rel) : null, publishUrl: publishUrlOf(p), refs: refsOf(p),
@@ -270,9 +271,19 @@ export function getProjectView(user: User, id: number): ProjectView {
 export function listProjects(user: User, withArchived = false): ProjectCard[] {
   return data.find<Project>('projects', { ownerId: user.id }, 'updated_at DESC').filter((p) => withArchived || !p.archivedAt).map(card);
 }
+// 画面に出す段階の名前・ガイドと、いまの段階の番号（stageNames の中の位置）
+function stagesOf(p: Project): { names: string[]; guides: string[]; shown: number } {
+  if (p.step === 1) return { names: STAGES[0].slice(0, lastStep1Stage(p) + 1), guides: GUIDES[0], shown: p.stage };
+  if (p.step !== 4) return { names: STAGES[p.step - 1], guides: GUIDES[p.step - 1], shown: p.stage };
+  // 4. の内容は、作った内容の名前で出す（B-102 より前のプロジェクトは「テスト項目」のない 4 つ）。文書ができるまでは「足りない業務の判断」（B-147）
+  const made = data.find<ReviewItem>('review_items', { projectId: p.id, kind: 'specs' }, 'idx').map((x) => x.title);
+  const titles = made.length ? made : SPEC_TITLES;
+  return { names: [SPEC_ASK, ...titles], guides: [SPEC_ASK_GUIDE, ...specGuides(titles)], shown: made.length ? Math.min(p.stage, titles.length - 1) + 1 : 0 };
+}
 function card(p: Project): ProjectCard {
   const phase = phaseOf(p.step);
-  const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${STAGES[p.step - 1][Math.min(p.stage, STAGES[p.step - 1].length - 1)]}` : 'これから始めます';
+  const st = stagesOf(p);
+  const note = p.step === 3 ? `プロトタイプ 版 ${p.protoVersion}` : p.step === 6 ? `リリース済み ${p.releasedVersion ?? ''}` : p.step >= 2 ? `段階: ${st.names[Math.min(st.shown, st.names.length - 1)]}` : 'これから始めます';
   return { id: p.id, folder: p.folder, appName: p.appName || '（アプリ名はまだありません）', phase, phaseLabel: PHASE_LABEL[phase], step: p.step, stepName: STEP_NAMES[p.step - 1],
     stepsDone: STEP_NAMES.map((_, i) => i + 1 < p.step), note, startedAt: p.startedAt, updatedAt: p.updatedAt, archived: !!p.archivedAt, refs: refsOf(p) };
 }
@@ -460,7 +471,7 @@ export function advance(user: User, id: number): ProjectView {
 }
 
 // 段階を進める（5. の修正・レビュー・テスト・リリースへ）
-// auto: 自動モードでは、プレビューを開く代わりに、ファクトリーが起動を確かめている（FR-64。BR-36。B-058）
+// auto: 自動モードでは、プレビューを開く代わりに、ソフトウェアファウンドリが起動を確かめている（FR-64。BR-36。B-058）
 export function stage(user: User, id: number, next: string, auto = false): ProjectView {
   const p = own(user, id);
   if (p.step !== 5 && p.step !== 6) throw rule(MSG.E23);
@@ -1168,7 +1179,7 @@ export function testCases(user: User, id: number): TestCaseView[] {
   getProject(user, id, false);
   return readTestCases(id);
 }
-// BR-37 テストの段階の結果は、AI の申告ではなく、ファクトリーが流したテストの JUnit XML で決める（B-040）
+// BR-37 テストの段階の結果は、AI の申告ではなく、ソフトウェアファウンドリが流したテストの JUnit XML で決める（B-040）
 // 作業場所の PRD の受け入れ条件のうち、テストケースのないものは通らない扱いにする。流せなければ処理を失敗にする（ws.runAppTests）
 const TEST_RUN = 'テストの実行';
 const codeKey = (code: string) => code.replace(/-0*(\d+)$/, '-$1'); // AC-1 と AC-01 を同じ条件にする
@@ -1325,14 +1336,14 @@ export function applyFindings(user: User, id: number, kind: 'review' | 'test', a
 }
 
 // ===== リリース（FR-81〜FR-84・BR-15・BR-16・BR-34。B-039） =====
-// 作ったアプリをファクトリーの EC2 の上にデプロイし、公開した URL を開いて確かめてからリリースする
+// 作ったアプリをソフトウェアファウンドリの EC2 の上にデプロイし、公開した URL を開いて確かめてからリリースする
 // auto: 自動モードでは、レビューとテストの状況の ✓ を求めない（BR-36・BR-42）
 export function createRelease(user: User, id: number, input: ReleaseInput = {}, auto = false): number {
   const p = own(user, id);
   atStage(p, 'release');
   if (currentRelease(p)) throw rule(MSG.E25); // BR-15 デプロイした版は、リリースするまでもう一度デプロイしない
   if (!auto && (!p.reviewAck || !p.testAck)) throw rule(MSG.E23, ['レビューとテストの状況を確かめて、2 つの ✓ を付けてください']); // BR-42
-  // BR-34 名前とパスはファクトリーが決め、一度デプロイしたら変えない（B-097。デプロイ先は B-108 でなくした）
+  // BR-34 名前とパスはソフトウェアファウンドリが決め、一度デプロイしたら変えない（B-097。デプロイ先は B-108 でなくした）
   const publicName = publicNameOf(p);
   const publicPath = p.publicPath ?? defaultPath(publicName);
   const version = input.version === undefined ? nextVersion(id) : chosenVersion(p, input.version);
@@ -1553,7 +1564,7 @@ export function usage(): UsageView {
   };
 }
 
-// B-109 プロバイダーごとの設定（ファクトリーが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
+// B-109 プロバイダごとの設定（ソフトウェアファウンドリが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
 const PROVIDERS: AiProvider[] = ['foundry', 'anthropic'];
 type SavedAi = AiSetting & { secretRef: string };
 const savedAi = (provider: AiProvider) => data.findOne<SavedAi>('ai_settings', { provider });
@@ -1597,7 +1608,7 @@ export async function testAiSetting(user: User, name: string, input: AiSettingIn
   if (same) recordVerify(provider, r);
   return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
 }
-// FR-08・FR-121 入れた情報で確かめ直し、接続できたら保存して使うプロバイダーにする。接続できなければ何も変えない（画面で確かめた結果は信じない。BR-26・BR-33。B-109・B-143）
+// FR-08・FR-121 入れた情報で確かめ直し、接続できたら保存して使うプロバイダにする。接続できなければ何も変えない（画面で確かめた結果は信じない。BR-26・BR-33。B-109・B-143）
 // 動いている処理は前のまま、次に始める処理から使う
 export async function activateAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiSettingView[]> {
   const provider = providerOf(name);
@@ -1614,7 +1625,7 @@ export async function activateAiSetting(user: User, name: string, input: AiSetti
     data.upsertAiSetting({ provider, active: true, endpoint: conn.endpoint, model: conn.model, secretRef, updatedBy: user.id, updatedAt: now, verifiedAt: now, verifyError: null,
       ...(r.models ? { models: r.models } : {}) }); // 取れなければモデルの一覧は前のまま
   });
-  log(`使うプロバイダーを切り替えました provider=${provider}`);
+  log(`使うプロバイダを切り替えました provider=${provider}`);
   return aiSettings();
 }
 

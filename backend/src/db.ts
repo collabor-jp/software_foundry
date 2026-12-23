@@ -206,8 +206,8 @@ CREATE TABLE IF NOT EXISTS test_results (
 );
 CREATE INDEX IF NOT EXISTS test_results_round ON test_results(project_id, round);
 CREATE TABLE IF NOT EXISTS ai_settings (
-  provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす。B-109 プロバイダーごとに 1 行
-  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使うプロバイダー（1 行だけ。BR-26）
+  provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす。B-109 プロバイダごとに 1 行
+  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ソフトウェアファウンドリが使うプロバイダ（1 行だけ。BR-26）
   endpoint TEXT, -- Microsoft Foundry のベース URL
   model TEXT NOT NULL, -- Microsoft Foundry ではデプロイ名
   models TEXT, -- B-109 接続を確かめたときに Models API で取ったモデルの ID（JSON の配列）
@@ -273,7 +273,7 @@ if ((db.prepare('PRAGMA table_info(review_items)').all() as { name: string }[]).
 
 // 配布版をやめ、リリースはデプロイだけにした（B-039）。前のデータベースの releases から配布版の列を消し、公開する URL の名前とパスの列を足す
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'public_name')) db.exec('ALTER TABLE projects ADD COLUMN public_name TEXT; ALTER TABLE projects ADD COLUMN public_path TEXT');
-// 公開する URL はファクトリーが決め、変えない（BR-34。B-097）。管理者が登録したアプリのパスと、転送している前のパス（B-061）をなくす
+// 公開する URL はソフトウェアファウンドリが決め、変えない（BR-34。B-097）。管理者が登録したアプリのパスと、転送している前のパス（B-061）をなくす
 db.exec('DROP TABLE IF EXISTS app_paths');
 db.exec('DROP TABLE IF EXISTS deploy_targets'); // B-108 デプロイ先をなくした
 if ((db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'previous_path')) db.exec('ALTER TABLE projects DROP COLUMN previous_path');
@@ -295,7 +295,7 @@ export const droppedAiSecrets: string[] = [];
 if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'deployment')) {
   db.transaction(() => {
     for (const r of db.prepare("SELECT secret_ref FROM ai_settings WHERE provider <> 'anthropic' OR model IS NULL").all() as { secret_ref: string }[]) droppedAiSecrets.push(r.secret_ref);
-    // B-109 より前の形（target が主キー）に作り直す。この後の B-109 の作り直しで、プロバイダーごとの形にする
+    // B-109 より前の形（target が主キー）に作り直す。この後の B-109 の作り直しで、プロバイダごとの形にする
     db.exec(`CREATE TABLE ai_settings_new (target TEXT PRIMARY KEY, provider TEXT NOT NULL, endpoint TEXT, model TEXT NOT NULL, secret_ref TEXT NOT NULL,
         updated_by INTEGER NOT NULL REFERENCES users(id), updated_at TEXT NOT NULL, verified_at TEXT, verify_error TEXT);
       INSERT INTO ai_settings_new (target, provider, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error)
@@ -304,7 +304,7 @@ if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).s
       ALTER TABLE ai_settings_new RENAME TO ai_settings;`);
   })();
 }
-// B-109 接続の情報をプロバイダーごとに持つ。前の形（target が主キー）の factory の行は、そのプロバイダーの使う行にする。
+// B-109 接続の情報をプロバイダごとに持つ。前の形（target が主キー）の factory の行は、そのプロバイダの使う行にする。
 // app の行（B-028）の API キーは、起動したときに消す（ai/provider.ts の dropAppSetting）
 if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'target')) {
   db.transaction(() => {

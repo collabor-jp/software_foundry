@@ -53,7 +53,7 @@ export function Step4({ p, reload }: StepProps) {
       return (
         <div>
           <p className="mt-0 text-sub">要件定義書・設計書を作るのに足りない業務の判断があります。答えると、AI が文書を作ります。</p>
-          <QuestionCard iv={qs} onAnswer={answer} disabled={busy || p.readOnly} />
+          <QuestionCard iv={qs} onAnswer={answer} disabled={busy || p.readOnly} lastLabel="要件定義書・設計書の作成" />
           <QaLog iv={qs} open={open} onToggle={() => setOpen(!open)} title="答えた質問" />
         </div>
       );

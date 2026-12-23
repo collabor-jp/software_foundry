@@ -7,7 +7,7 @@ import { PHASE_CLASS } from '../format';
 // ===== アプリ全体で使う状態（ログインしている人・知らせ・AI の処理） =====
 export interface AppCtx {
   me: Me;
-  showError: (text: string) => void; // フッターに出すのはエラーだけ（B-042）
+  showError: (text: string) => void; // フッタに出すのはエラーだけ（B-042）
   fail: (e: unknown) => void;
   // 操作を送り、202 なら処理中のモーダルを出して終わるまで待つ。失敗したら null
   run: <T>(title: string, call: () => Promise<T>, opts?: { modal?: boolean }) => Promise<T | JobView | null>; // modal: 処理の番号を待たずに、すぐ処理中のモーダルを出す
@@ -72,18 +72,18 @@ export function Dialog({ title, children, actions, width = 480 }: { title: strin
   );
 }
 
-// アーカイブ・削除の確認のダイアログの確かめる内容。カテゴリー・項目・内容の表（null の行は出さない。B-075・B-114）
+// アーカイブ・削除の確認のダイアログの確かめる内容。カテゴリ・項目・内容の表（null の行は出さない。B-075・B-114）
 export type ConfirmRow = { cat: string; item: string; val: string } | null | false | '' | undefined;
 export function ConfirmTable({ rows }: { rows: ConfirmRow[] }) {
   const shown = rows.filter((r): r is { cat: string; item: string; val: string } => !!r);
   const cell = 'border-b border-line px-2.5 py-1.5 align-top';
   return (
     <table className="mb-3 w-full border-collapse text-[13px]" aria-label="確かめる内容">
-      <thead><tr>{['カテゴリー', '項目', '内容'].map((h) => <th key={h} scope="col" className={`${cell} bg-bg text-left font-bold`}>{h}</th>)}</tr></thead>
+      <thead><tr>{['カテゴリ', '項目', '内容'].map((h) => <th key={h} scope="col" className={`${cell} bg-bg text-left font-bold`}>{h}</th>)}</tr></thead>
       <tbody>
         {shown.map((r, i) => (
           <tr key={`${r.cat}-${r.item}`}>
-            {/* 同じカテゴリーの 2 行目からは空ける */}
+            {/* 同じカテゴリの 2 行目からは空ける */}
             <td className={`${cell} whitespace-nowrap font-bold`}>{i > 0 && shown[i - 1].cat === r.cat ? '' : r.cat}</td>
             <td className={`${cell} text-sub`}>{r.item}</td>
             <td className={`${cell} break-all`}>{r.val}</td>
@@ -95,7 +95,7 @@ export function ConfirmTable({ rows }: { rows: ConfirmRow[] }) {
 }
 
 // ===== BR-33・FR-108 パスワードの入れ直し（B-056） =====
-// パスワードの誤りはダイアログの欄の下に出し、ほかの誤りはフッターに出す
+// パスワードの誤りはダイアログの欄の下に出し、ほかの誤りはフッタに出す
 export function usePassword() {
   const { fail } = useApp();
   const [password, setPassword] = useState('');
@@ -203,7 +203,7 @@ export function JobProgress({ job, children }: { job: JobView | null; children?:
   );
 }
 
-// フッターはエラーの専用の場所。成功・お知らせ・注意は出さない（B-042）
+// フッタはエラーの専用の場所。成功・お知らせ・注意は出さない（B-042）
 // link: 処理の失敗とバックエンドの誤りのときの、処理の内容を見るリンク（B-139）
 export function Footer({ error, link }: { error: string | null; link?: { label: string; onClick: () => void } | null }) {
   return (

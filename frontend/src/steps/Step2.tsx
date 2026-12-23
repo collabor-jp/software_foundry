@@ -72,7 +72,7 @@ export function Step2({ p, reload }: StepProps) {
     return (
       <div>
         <table data-testid="question-list">
-          <thead><tr><th className="w-16 text-right">番号</th><th className="w-36">カテゴリー</th><th>質問</th></tr></thead>
+          <thead><tr><th className="w-16 text-right">番号</th><th className="w-36">カテゴリ</th><th>質問</th></tr></thead>
           <tbody>{iv.questions.map((q) => (
             <tr key={q.id}><td className="text-right">{q.no}</td><td><span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-bold text-sub">{q.category}</span></td><td>{q.text}</td></tr>
           ))}</tbody>

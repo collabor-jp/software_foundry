@@ -65,9 +65,9 @@ export function ProjectList() {
       {notReady && (
         <div className="mb-4 flex items-center gap-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="setup-needed">
           {me?.role === 'admin' ? <>
-            <span className="flex-1">設定の「接続設定（AIプロバイダー）」で生成 AI の接続を確かめると、プロジェクトを作れます。</span>
+            <span className="flex-1">設定の「接続設定（AIプロバイダ）」で生成 AI の接続を確かめると、プロジェクトを作れます。</span>
             <Button variant="secondary" onClick={() => navigate('/settings/ai')}>設定を開く</Button>
-          </> : <span>ファクトリーの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください</span>} {/* MSG-E53（BR-43。B-099） */}
+          </> : <span>ソフトウェアファウンドリの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください</span>} {/* MSG-E53（BR-43。B-099） */}
         </div>
       )}
       {cards && cards.length === 0 && <p className="text-faint">まだプロジェクトがありません。「＋ 新しいプロジェクト」から始めます。</p>}
@@ -102,7 +102,7 @@ export function ProjectList() {
           <ConfirmTable rows={[
             { cat: '消えるもの', item: 'アプリ名', val: removing.appName || '—' },
             { cat: '消えるもの', item: 'プロジェクト名', val: removing.folder || '—' },
-            { cat: '消えるもの', item: 'ファクトリーのデータ', val: 'ファイル・質問・履歴・ステップの時間・処理の記録。利用状況からも消えます' },
+            { cat: '消えるもの', item: 'ソフトウェアファウンドリのデータ', val: 'ファイル・質問・履歴・ステップの時間・処理の記録。利用状況からも消えます' },
             removing.refs.appUrl && { cat: '消えるもの', item: '公開中のアプリ', val: `${removing.refs.appUrl} と、このプロジェクトに登録したアプリのパス` },
             removing.refs.repoName && { cat: '名前を変えて残るもの', item: 'GitHub のリポジトリ', val: `${removing.refs.repoName} → ${removing.refs.repoName}-deleted-日時` },
             removing.refs.appDataName && { cat: '名前を変えて残るもの', item: '作ったアプリのデータのフォルダ', val: `${removing.refs.appDataName} → ${removing.refs.appDataName}-deleted-日時` },

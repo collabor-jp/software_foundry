@@ -17,7 +17,7 @@ export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
   protoVersion: number; previewOpened: boolean; failingAcceptance: number; releasedVersion: string | null;
-  publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときにファクトリーが決め、変えない。BR-34。B-039・B-097）
+  publicName: string | null; publicPath: string | null; // 公開する URL の名前とパス（初めてデプロイしたときにソフトウェアファウンドリが決め、変えない。BR-34。B-039・B-097）
   reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null;
   reviewAck: boolean; testAck: boolean; // リリースの段階で、レビュー・テストの状況を確かめた（デプロイする前。BR-42。B-138）
   updatedAt: string; archivedAt: string | null; introSeen: Step[];
@@ -35,17 +35,17 @@ export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; i
 export interface ProposalChange { where: string; before: string; after: string; }
 export interface Proposal { id: number; reviewItemId: number; ask: string; changes: ProposalChange[]; status: 'proposed' | 'applied' | 'rejected'; }
 export interface JobLine { text: string; state: 'done' | 'now' | 'todo'; counts: boolean; file?: string; } // counts: 入ると処理数に 1 つ数える区切り（B-031・B-046）。file: AI がこのファイルを編集し始めたら進める行（B-053）
-export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッターに出すエラー（MSG-E45。B-042）
+export interface JobResult { error?: string; proposal?: ProposalView; [key: string]: unknown; } // error: 処理は終わったが、フッタに出すエラー（MSG-E45。B-042）
 export interface Job { id: number; projectId: number; kind: string; title: string; status: JobStatus; percent: number; count: number; lines: JobLine[]; result: JobResult | null; error: string | null; startedAt: string; finishedAt: string | null; activity: string | null; scale: number; model: string | null; expectedSec: number; } // scale・model・expectedSec: 規模・モデル・見込み時間（FR-101。B-116）
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; } // imageTag が空なら B-039 より前の配布版
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
-// B-109 プロバイダーごとに 1 つ。active はファクトリーが使うプロバイダー（1 つだけ）。作ったアプリの中で使う AI は持たない（B-028）
+// B-109 プロバイダごとに 1 つ。active はソフトウェアファウンドリが使うプロバイダ（1 つだけ）。作ったアプリの中で使う AI は持たない（B-028）
 export interface AiSetting { provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ファクトリーの設定の接続を確かめてある（BR-26。管理者のログインで接続設定を開く。B-082）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ソフトウェアファウンドリの設定の接続を確かめてある（BR-26。管理者のログインで接続設定を開く。B-082）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; refs: ProjectRefs; }
 export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
@@ -53,7 +53,7 @@ export interface ReleaseView extends Release { checkLabel: string; failingAccept
 export interface ImprovementView extends Improvement { canChooseNext: boolean; }
 export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02
 export interface ProjectView extends Project {
-  ownerName: string; phase: Phase; stepName: string; stageNames: string[]; readOnly: boolean; runningJobId: number | null;
+  ownerName: string; phase: Phase; stepName: string; stageNames: string[]; stageShown: number; readOnly: boolean; runningJobId: number | null;
   canAdvance: boolean; guide: string; previewUrl: string | null; prototypeUrl: string | null; nextVersion: string; files: ProjectFileView[];
   historyCount: number; isImproving: boolean; currentImprovement: ImprovementView | null; currentRelease: ReleaseView | null; publishUrl: string; refs: ProjectRefs; // publishUrl: 公開する URL（BR-34。B-097）
   reviewDone: boolean; testDone: boolean; pendingCount: number; checkError: string[]; aiReady: boolean; // reviewDone: 「次へ」を押せる（指摘をすべて対処したか、一度でも修正ともう一度のレビューを終えた。BR-41）
@@ -112,7 +112,7 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; } // プロバイダーは URL の :provider（B-109）
+export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; } // プロバイダは URL の :provider（B-109）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 // B-092 6. のレビューの対象と差分の範囲（BR-12）
 export type ReviewTarget = 'code' | 'security';

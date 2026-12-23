@@ -43,7 +43,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
 
   async function deploy() {
     setBusy(true);
-    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`, canPick ? { version: vNorm } : {})); // BR-34 公開する URL はファクトリーが決める（B-097）
+    await run('アプリのデプロイ', () => api.post(`/projects/${p.id}/releases`, canPick ? { version: vNorm } : {})); // BR-34 公開する URL はソフトウェアファウンドリが決める（B-097）
     setBusy(false);
     await reload();
   }
@@ -135,7 +135,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
               </label>
             ) : <b>{rel?.version ?? p.nextVersion}</b>}</td>
           </tr>
-          {/* FR-81 公開する URL はファクトリーが決め、入力欄は置かない（BR-34。B-097） */}
+          {/* FR-81 公開する URL はソフトウェアファウンドリが決め、入力欄は置かない（BR-34。B-097） */}
           <tr><td className="font-bold">公開する URL</td><td><b data-testid="publish-url">{p.publishUrl}</b></td></tr>
           <tr><td className="font-bold">公開の範囲</td><td className="text-sub">社内のネットワークから誰でも開けます。デプロイすると、いま公開しているアプリがこの版に入れ替わります。</td></tr>
         </tbody>
