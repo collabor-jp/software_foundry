@@ -177,7 +177,7 @@ export function ReviewStage({ p, reload }: StepProps) {
       )}
       {skipping && (
         <Dialog title="レビューのスキップ" actions={<><Button variant="secondary" onClick={() => setSkipping(false)}>やめる</Button><Button onClick={skip}>スキップする</Button></>}>
-          <p className="my-0">コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。</p>
+          <p className="my-0">コードとセキュリティのレビューを行わずに、テストに進みます。レビューで見つかるはずの問題が残るおそれがあります。</p>
         </Dialog>
       )}
       {started && <FindingsTable p={p} reload={reload} kind="review" list={list} load={load} done={p.reviewDone} nextLabel="次へ" onNext={next} note={prev ? previousNote(prev, list.some((f) => f.result === null)) : undefined} />}

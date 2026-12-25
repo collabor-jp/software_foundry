@@ -191,7 +191,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toBeVisible();
   await expect(intro).toContainText('0→1 プロトタイピング');
   await expect(intro).toContainText('1. 初期設定・情報入力を始めます');
-  await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が済み、実行モードを選んだら');
+  await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が完了し、実行モードを選択したら');
   await expect(intro.locator('ol li')).toHaveCount(3); // 段階ごとに 1 行（手動で進めるときは 3 つ。FR-21・B-097）
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
@@ -208,7 +208,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await json(await api.post(`api/projects/${id}/advance`));
   await page.reload();
   await expect(intro).toContainText('2. 企画インタビューを始めます');
-  await expect(intro.locator('ol li')).toHaveCount(4); // 企画書の作成を足した（B-129）
+  await expect(intro.locator('ol li')).toHaveCount(4); // プロトタイプ企画書の作成を足した（B-129）
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
   // B-125 「説明を見る」は左のメニューの、いまのステップの行にだけある
@@ -245,7 +245,7 @@ test('AC-109 1. でチェックを済ませて「実行モード」に進むと 
     await q.getByRole('button').first().click();
     await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
   }
-  await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click(); // 段階「企画書の作成」へ（B-129）
+  await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click(); // 段階「プロトタイプ企画書の作成」へ（B-129）
   await expect(confetti).toHaveCount(0);
   await page.getByRole('button', { name: 'プロトタイプ企画書の作成' }).click();
   await modalGone(page);
@@ -627,7 +627,7 @@ test.describe('一覧と枠', () => {
 });
 
 test.describe('2. 企画インタビュー', () => {
-  test('AC-37・AC-38・AC-39・AC-40・AC-214 密度の数、質問の表、残りの数、最後の後は記録が開く、企画書の作成は 1 つの枠', async ({ page }) => {
+  test('AC-37・AC-38・AC-39・AC-40・AC-214 密度の数、質問の表、残りの数、最後の後は記録が開く、プロトタイプ企画書の作成は 1 つの枠', async ({ page }) => {
     const { id } = await openAt(page, 2);
     const cards = page.getByTestId('density').getByRole('button');
     await expect(cards).toHaveCount(3);
@@ -653,15 +653,15 @@ test.describe('2. 企画インタビュー', () => {
       await q.getByRole('button').first().click();
       await next.click();
     }
-    // B-129 最後に答えても企画書は作らず、「次へ」で段階「企画書の作成」に進む
+    // B-129 最後に答えても企画書は作らず、「次へ」で段階「プロトタイプ企画書の作成」に進む
     await expect(page.getByText('すべての質問に答えました（5 問）。')).toBeVisible();
     await expect(advanceBtn(page)).toHaveCount(0);
     await next.click();
-    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('企画書の作成');
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロトタイプ企画書の作成');
     // AC-214 説明の文・開いたままの記録の表・ボタンが 1 つの枠の中にこの順に出て、ボタンは表より下の右端（B-151）
     const box = page.getByTestId('planning-docs');
     const make = box.getByRole('button', { name: 'プロトタイプ企画書の作成' });
-    await expect(box.getByText('答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。')).toBeVisible();
+    await expect(box.getByText('回答をもとに、AI がプロトタイプ企画書とインタビュー記録を作成します。')).toBeVisible();
     await expect(box.getByRole('heading', { name: 'インタビュー記録（5 件）' })).toBeVisible();
     await expect(box.locator('tbody tr')).toHaveCount(5);
     await expect(box.getByRole('button', { name: /インタビュー記録/ })).toHaveCount(0);
@@ -853,13 +853,13 @@ test.describe('3. プロトタイピング', () => {
     expect(plan.map((h) => h.text).join('\n')).toContain('返却予定日を過ぎた行を赤くする');
   });
 
-  test('AC-48 「もう少し直す」で 3. のまま、「確認」で 4.', async ({ page }) => {
+  test('AC-48 「もう少し修正する」で 3. のまま、「確認」で 4.', async ({ page }) => {
     const { api, id } = await openAt(page, 3);
     await makePrototype(api, id);
     await page.reload();
     await advanceBtn(page).click();
     await expect(page.getByRole('dialog', { name: 'プロトタイピングの終了確認' })).toBeVisible();
-    await page.getByRole('button', { name: 'もう少し直す' }).click();
+    await page.getByRole('button', { name: 'もう少し修正する' }).click();
     expect((await project(api, id)).step).toBe(3);
     await advanceBtn(page).click();
     await page.getByRole('button', { name: '確認' }).click();
@@ -873,15 +873,15 @@ test('AC-104 確認のダイアログは、いまの版のプロトタイプを�
   await page.reload();
   const dialog = page.getByRole('dialog', { name: 'プロトタイピングの終了確認' });
   await advanceBtn(page).click();
-  await expect(dialog.getByTestId('proto-not-opened')).toContainText('まだいまの版のプロトタイプを開いていません');
+  await expect(dialog.getByTestId('proto-not-opened')).toContainText('まだ現在の版のプロトタイプを開いていません');
   await expect(dialog).not.toContainText('版の数');
   await expect(dialog).not.toContainText('直した回数');
   const [tab] = await Promise.all([context.waitForEvent('page'), dialog.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
   await expect.poll(() => tab.url()).toContain(`/preview/${id}/prototype/`);
   await tab.close();
-  await expect(dialog.getByTestId('proto-opened')).toHaveText('いまの版のプロトタイプを開いて確かめました。'); // ✓ を付けず、黒字の本文で示す（B-072）
+  await expect(dialog.getByTestId('proto-opened')).toHaveText('現在の版のプロトタイプを開いて確認しました。'); // ✓ を付けず、黒字の本文で示す（B-072）
   await expect(dialog.getByTestId('proto-opened')).toHaveCSS('color', 'rgb(8, 18, 26)');
-  await page.getByRole('button', { name: 'もう少し直す' }).click();
+  await page.getByRole('button', { name: 'もう少し修正する' }).click();
   // 直して新しい版ができると、また「まだ…開いていません」になる
   await page.getByPlaceholder('例: 返却予定日を過ぎた行を赤くする').fill('返却予定日を過ぎた行を赤くする');
   await page.getByRole('button', { name: 'プロトタイプの修正' }).click();
@@ -901,7 +901,7 @@ test.describe('4. 要件定義・設計', () => {
       const current = page.getByTestId('stepper').locator('[aria-current=step]');
       await expect(page.getByTestId('stepper').locator('li')).toHaveText([/足りない業務の判断$/, /業務ルール$/, /機能要件$/, /受け入れ条件$/, /テスト項目$/, /未決事項・【推測】$/]);
       await expect(current).toContainText('足りない業務の判断');
-      await expect(page.getByTestId('guide')).toContainText('足りない業務の判断を、1 問ずつ答えます');
+      await expect(page.getByTestId('guide')).toContainText('不足している情報について、インタビュー形式で 1 問ずつ回答していただきます');
       await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
       await modalGone(page);
       const q = page.getByTestId('question');
@@ -918,7 +918,7 @@ test.describe('4. 要件定義・設計', () => {
       await modalGone(page);
       await expect(page.getByTestId('doc-body')).toContainText('| BR-01 |');
       await expect(current).toContainText('業務ルール'); // AC-212 文書ができると 2 つ目の段階
-      await expect(page.getByTestId('guide')).toContainText('業務ルールを読みます');
+      await expect(page.getByTestId('guide')).toContainText('業務ルールを確認します');
     } finally {
       await json(await api.post('api/test/fake', { data: { specsQuestions: 0 } }));
     }
@@ -1303,7 +1303,7 @@ test.describe('6. アプリ改善', () => {
     await page.reload();
     await page.getByRole('button', { name: 'スキップ（次の修正に取り組む）' }).click();
     const d = page.getByRole('dialog', { name: 'リリースのスキップ' });
-    await expect(d).toContainText('この修正はリリースせず、次のリリースでまとめて出します。次のリリースの前に、レビューとテストをもう一度します。');
+    await expect(d).toContainText('この修正はリリースせず、次回のリリースでまとめて公開します。次回のリリースの前に、レビューとテストをもう一度行います。');
     await d.getByRole('button', { name: 'やめる' }).click();
     await expect(d).toHaveCount(0);
     await page.getByRole('button', { name: 'スキップ（次の修正に取り組む）' }).click();
@@ -1321,7 +1321,7 @@ test.describe('6. アプリ改善', () => {
     await page.reload();
     await page.getByRole('button', { name: 'スキップ（テストへ進む）' }).click();
     const d = page.getByRole('dialog', { name: 'レビューのスキップ' });
-    await expect(d).toContainText('コードとセキュリティのレビューをしないで、テストに進みます。見つからないままの問題が残るおそれがあります。');
+    await expect(d).toContainText('コードとセキュリティのレビューを行わずに、テストに進みます。レビューで見つかるはずの問題が残るおそれがあります。');
     await d.getByRole('button', { name: 'スキップする' }).click();
     await expect(page.getByRole('button', { name: 'テストの実行' })).toBeVisible();
     await reviewAndTest(api, id, 0, 'release');

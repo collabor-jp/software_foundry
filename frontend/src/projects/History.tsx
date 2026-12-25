@@ -55,7 +55,7 @@ export function History({ p, onRestored }: { p: ProjectView; onRestored: () => P
             <dt className="text-sub">ステップ</dt><dd className="m-0">{target.stepName}</dd>
             <dt className="text-sub">内容</dt><dd className="m-0">{target.text}</dd>
           </dl>
-          <p className="mb-0 text-[13px] text-sub">この後の変更は、いまの状態から消えます。</p>
+          <p className="mb-0 text-[13px] text-sub">この状態より後に行った変更は、現在の状態から削除されます。</p>
           {pw.field}
         </Dialog>
       )}

@@ -54,7 +54,7 @@ export async function done(api: APIRequestContext, res: Awaited<ReturnType<APIRe
   return j;
 }
 
-// 2. ですべての質問に答えた後に、段階「企画書の作成」に進んで企画書を作る（B-129）
+// 2. ですべての質問に答えた後に、段階「プロトタイプ企画書の作成」に進んで企画書を作る（B-129）
 export async function makePlanningDocs(api: APIRequestContext, id: number): Promise<void> {
   await json(await api.post(`api/projects/${id}/interview/finish`));
   await done(api, await api.post(`api/projects/${id}/interview/planning-docs`));

@@ -172,17 +172,17 @@ export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: bo
       )}
 
       {confirm3 && (
-        <Dialog title="プロトタイピングの終了確認" actions={<><Button variant="gray" onClick={() => setConfirm3(false)}>もう少し直す</Button><Button onClick={advance} disabled={busy}>確認</Button></>}>
+        <Dialog title="プロトタイピングの終了確認" actions={<><Button variant="gray" onClick={() => setConfirm3(false)}>もう少し修正する</Button><Button onClick={advance} disabled={busy}>確認</Button></>}>
           {/* FR-47 いまの版のプロトタイプを開いて確かめたかを主に示す（B-042） */}
           {p.previewOpened
-            ? <p className="mt-0" data-testid="proto-opened">いまの版のプロトタイプを開いて確かめました。</p>
+            ? <p className="mt-0" data-testid="proto-opened">現在の版のプロトタイプを開いて確認しました。</p>
             : (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warn px-3.5 py-3" data-testid="proto-not-opened">
-                <span className="flex-1 font-bold text-warn-text">まだいまの版のプロトタイプを開いていません。開いて確かめてください</span>
+                <span className="flex-1 font-bold text-warn-text">まだ現在の版のプロトタイプを開いていません。開いて動作を確認してください</span>
                 <PrototypeLink p={p} reload={reload} />
               </div>
             )}
-          <p className="mb-0 text-[13px] text-sub">足りない機能や細かい直しは、4. 要件定義・設計や 10→100 で足せます。</p>
+          <p className="mb-0 text-[13px] text-sub">足りない機能や細かい直しは、4. 要件定義・設計や 10→100 で追加することができます。</p>
         </Dialog>
       )}
     </div>

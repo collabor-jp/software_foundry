@@ -36,7 +36,7 @@ export function Step2({ p, reload }: StepProps) {
   }
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
-    // 最後の答えでも企画書は作らない（段階「企画書の作成」で作る。B-129）。自動モードでは、答え終わると自動で続く（B-058）
+    // 最後の答えでも企画書は作らない（段階「プロトタイプ企画書の作成」で作る。B-129）。自動モードでは、答え終わると自動で続く（B-058）
     const out = await api.post<InterviewView>(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }).catch((e: unknown) => { fail(e); return null; });
     setBusy(false);
     if (out?.left === 0) setOpen(true);
@@ -50,7 +50,7 @@ export function Step2({ p, reload }: StepProps) {
   }
   async function makeDocs() {
     setBusy(true);
-    await run('企画書の作成', () => api.post(`/projects/${p.id}/interview/planning-docs`));
+    await run('プロトタイプ企画書の作成', () => api.post(`/projects/${p.id}/interview/planning-docs`));
     setBusy(false);
     await after();
   }
@@ -96,12 +96,12 @@ export function Step2({ p, reload }: StepProps) {
       </div>
     );
   }
-  // 段階「企画書の作成」（FR-35。B-129）。作ったかは canAdvance（バックエンド）で見る
+  // 段階「プロトタイプ企画書の作成」（FR-35。B-129）。作ったかは canAdvance（バックエンド）で見る
   const answered = answeredOf(iv);
   return (
     // 説明の文・開いたままのインタビュー記録・右下のボタンを 1 つの枠に入れる（B-151）
     <div data-testid="planning-docs" className="rounded-xl border border-line p-5">
-      <p className="m-0">答えから、AI がプロトタイプ企画書とインタビュー記録を作ります。</p>
+      <p className="m-0">回答をもとに、AI がプロトタイプ企画書とインタビュー記録を作成します。</p>
       <h3 className="mb-2 mt-4 text-[14px]">インタビュー記録（{answered.length} 件）</h3>
       <div className="rounded-lg border border-line">
         <QaTable answered={answered} />

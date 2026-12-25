@@ -1089,7 +1089,7 @@ test('AC-233 リポジトリの宛先と .git/config にトークンが入らな
   }
 });
 
-test('AC-235 AI が作るはずのファイルを作らずに終わると、企画書の作成・プロトタイプの作成と修正は失敗し、段階・版・履歴は変わらない', async () => {
+test('AC-235 AI が作るはずのファイルを作らずに終わると、プロトタイプ企画書の作成・プロトタイプの作成と修正は失敗し、段階・版・履歴は変わらない', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 2);
   await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
@@ -1226,7 +1226,7 @@ async function answerInterview(api: APIRequestContext, id: number): Promise<Inte
   return iv;
 }
 
-test('AC-41 最後の質問に答えても企画書は作られず、段階「企画書の作成」で作ると、企画書とインタビュー記録ができ、答えがすべて入る', async () => {
+test('AC-41 最後の質問に答えても企画書は作られず、段階「プロトタイプ企画書の作成」で作ると、企画書とインタビュー記録ができ、答えがすべて入る', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 2);
   const p = await project(api, id);
@@ -1241,7 +1241,15 @@ test('AC-41 最後の質問に答えても企画書は作られず、段階「�
   expect(git(remote(p.folder), ['ls-tree', '-r', '--name-only', 'main'])).toContain(`docs/プロトタイプ_企画書（${p.appName}）.md`);
 });
 
-test('AC-187 答えていない質問があると企画書の作成に進めず、作る前は 2. を終えられない（BR-06）', async () => {
+test('AC-244 4. の最初の段階のガイドと、2. の 4 つ目の段階の名前が、見直した文言になっている（B-178）', async () => {
+  const api = await login('sato');
+  expect((await project(api, await driveTo(api, 2))).stageNames[3]).toBe('プロトタイプ企画書の作成');
+  const v = await project(api, await driveTo(api, 4));
+  expect([v.step, v.stageNames[0]]).toEqual([4, '足りない業務の判断']);
+  expect(v.guide).toContain('要件定義書・設計書を作成するために不足している情報について、インタビュー形式で 1 問ずつ回答していただきます。');
+});
+
+test('AC-187 答えていない質問があるとプロトタイプ企画書の作成に進めず、作る前は 2. を終えられない（BR-06）', async () => {
   const api = await login('sato');
   const id = await driveTo(api, 2);
   await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
@@ -1254,7 +1262,7 @@ test('AC-187 答えていない質問があると企画書の作成に進めず�
   expect((await project(api, id)).canAdvance).toBe(false);
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
   const v = await json<ProjectView>(await api.post(`api/projects/${id}/interview/finish`));
-  expect([v.stage, v.stageNames[3], v.canAdvance]).toEqual([3, '企画書の作成', false]);
+  expect([v.stage, v.stageNames[3], v.canAdvance]).toEqual([3, 'プロトタイプ企画書の作成', false]);
   expect((await api.post(`api/projects/${id}/advance`)).status()).toBe(422);
   await done(api, await api.post(`api/projects/${id}/interview/planning-docs`));
   expect((await project(api, id)).canAdvance).toBe(true);

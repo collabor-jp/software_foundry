@@ -149,7 +149,7 @@ export function ReleaseStage({ p, reload }: StepProps) {
       )}
       {skipping && (
         <Dialog title="リリースのスキップ" actions={<><Button variant="secondary" onClick={() => setSkipping(false)}>やめる</Button><Button onClick={skip}>スキップする</Button></>}>
-          <p className="my-0">この修正はリリースせず、次のリリースでまとめて出します。次のリリースの前に、レビューとテストをもう一度します。</p>
+          <p className="my-0">この修正はリリースせず、次回のリリースでまとめて公開します。次回のリリースの前に、レビューとテストをもう一度行います。</p>
         </Dialog>
       )}
       {rel?.url && (

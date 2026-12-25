@@ -101,7 +101,7 @@ for (const sp of seed.projects) {
   update('projects', { id }, { density: sp.density, stage: 2 });
   const answered = find<Question>('questions', { projectId: id, scene: 'interview' });
   await ai({ kind: 'planningDocs', answers: answered.map((q) => ({ q: q.text, a: q.answer ?? '' })) });
-  ws.write(id, '.factory/planning-docs.json', JSON.stringify({ at: at() })); // B-129 段階「企画書の作成」で作った
+  ws.write(id, '.factory/planning-docs.json', JSON.stringify({ at: at() })); // B-129 段階「プロトタイプ企画書の作成」で作った
   update('projects', { id }, { stage: 3 });
   record(`企画インタビューに答えました（${answered.length} 問）`);
   nextStep(3);
