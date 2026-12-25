@@ -225,24 +225,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-for list="{{appLogs}}" as="l" hint-placeholder-count="4"><div style="color:#FFFFFF;white-space:pre-wrap"><span style="color:#8A9096">{{l.at}}</span> {{l.text}}</div></sc-for>
 </div>
 </sc-if>
-<!-- B-130 プロジェクトの管理「ファイル」（SC-21） -->
+<!-- B-130 プロジェクトの管理「ファイル」（SC-21）。B-175 左はフォルダの木（ファイルエクスプローラの形）。1 つずつのダウンロードは置かない -->
 <sc-if value="{{mgmtIsFiles}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;align-items:center;gap:12px;margin:0 0 16px">
-<p style="margin:0;font-size:13px;color:#464D53;flex-grow:1">アプリを作るために作ったファイルです（プロジェクトのリポジトリの最新の状態）。行を押すと中身が出ます。</p>
+<p style="margin:0;font-size:13px;color:#464D53;flex-grow:1">アプリを作るために作ったファイルです（プロジェクトのリポジトリの最新の状態）。フォルダを押すと開き、ファイルを押すと中身が出ます。</p>
 <button onClick="{{downloadAll}}" style="background:#FFFFFF;border:1px solid #B5B8BA;border-radius:999px;padding:6px 16px;font-size:14px;font-weight:bold;cursor:pointer;min-height:40px;white-space:nowrap">すべてをダウンロード（zip）</button>
 </div>
 <div style="display:flex;gap:16px;align-items:flex-start">
-<div style="width:420px;flex-shrink:0;border:1px solid #D8D9DA;border-radius:8px;max-height:480px;overflow:auto">
-<table class="t">
-<thead><tr><th scope="col">パス</th><th scope="col" style="width:72px;text-align:right">大きさ</th><th scope="col" style="width:110px"><br></th></tr></thead>
-<tbody>
-<sc-for list="{{repoFiles}}" as="f" hint-placeholder-count="5"><tr style="background:{{f.bg}};cursor:pointer" onClick="{{f.pick}}">
-<td style="word-break:break-all">{{f.path}}</td>
-<td style="text-align:right;white-space:nowrap">{{f.size}}</td>
-<td><button onClick="{{f.download}}" style="background:#FFFFFF;border:1px solid #B5B8BA;border-radius:999px;padding:2px 12px;font-size:12px;font-weight:bold;cursor:pointer;min-height:32px;white-space:nowrap">ダウンロード</button></td>
-</tr></sc-for>
-</tbody>
-</table>
+<div role="tree" aria-label="ファイル" style="width:420px;flex-shrink:0;border:1px solid #D8D9DA;border-radius:8px;height:480px;overflow:auto;background:#FFFFFF;padding:6px 0;box-sizing:border-box">
+<sc-for list="{{repoTree}}" as="f" hint-placeholder-count="5"><div role="treeitem" aria-expanded="{{f.expanded}}" aria-selected="{{f.selected}}" onClick="{{f.pick}}" style="display:flex;align-items:center;gap:6px;padding:4px 12px 4px {{f.indent}};background:{{f.bg}};cursor:pointer;font-size:13px;white-space:nowrap">
+<span aria-hidden="true" style="width:12px;color:#686E73;font-size:11px">{{f.caret}}</span><span aria-hidden="true">{{f.icon}}</span><span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:{{f.weight}}">{{f.name}}</span><span style="font-size:12px;color:#686E73">{{f.size}}</span>
+</div></sc-for>
 </div>
 <pre style="flex:1 1 auto;min-width:0;margin:0;height:480px;overflow:auto;border:1px solid #D8D9DA;border-radius:8px;background:#FFFFFF;padding:10px 14px;font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.6;white-space:pre-wrap;color:{{repoFileFg}}">{{repoFileBody}}</pre>
 </div>
@@ -1749,9 +1742,30 @@ class Component extends DCLogic {
       mgmtLogsLine: st.mgmtTab === 'logs' ? '#298737' : 'transparent', mgmtLogsFg: st.mgmtTab === 'logs' ? '#237B31' : '#464D53',
       mgmtFiles: () => this.setState({mgmtTab:'files'}), mgmtFilesSel: st.mgmtTab === 'files' ? 'true' : 'false', // B-130
       mgmtFilesLine: st.mgmtTab === 'files' ? '#298737' : 'transparent', mgmtFilesFg: st.mgmtTab === 'files' ? '#237B31' : '#464D53',
-      repoFiles: REPO_FILES.map(f => ({path:f.path, size:(f.size / 1024).toFixed(1) + ' KB', bg: st.repoFile === f.path ? '#E7F5E9' : 'transparent',
-        pick: () => this.setState({repoFile:f.path}), download: (e) => { if (e && e.stopPropagation) e.stopPropagation(); this.say(f.path + ' をダウンロードします（画面イメージでは落としません）'); }})),
-      repoFileBody: (() => { const f = REPO_FILES.find(x => x.path === st.repoFile); return !f ? '左の一覧からファイルを選んでください' : (f.body == null ? 'ここでは中身を表示できません。ダウンロードして開いてください' : f.body); })(),
+      // B-175 フォルダの木。フォルダが先、その中は名前の順。はじめはすべて閉じている
+      repoTree: (() => {
+        const open = st.repoOpen || [];
+        const rows = [];
+        const walk = (prefix, depth) => {
+          const inside = REPO_FILES.filter(f => f.path.startsWith(prefix)).map(f => f.path.slice(prefix.length));
+          const dirs = [...new Set(inside.filter(x => x.includes('/')).map(x => x.split('/')[0]))].sort();
+          const files = inside.filter(x => !x.includes('/')).sort();
+          for (const d of dirs) {
+            const key = prefix + d + '/'; const isOpen = open.includes(key);
+            rows.push({name:d, icon:'📁', caret: isOpen ? '▾' : '▸', size:'', weight:'bold', indent:(12 + depth * 16) + 'px', bg:'transparent', expanded: isOpen ? 'true' : 'false', selected:'false',
+              pick: () => this.setState({repoOpen: isOpen ? open.filter(k => k !== key) : [...open, key]})});
+            if (isOpen) walk(key, depth + 1);
+          }
+          for (const n of files) {
+            const f = REPO_FILES.find(x => x.path === prefix + n);
+            rows.push({name:n, icon:'📄', caret:'', size:(f.size / 1024).toFixed(1) + ' KB', weight:'normal', indent:(12 + depth * 16) + 'px', bg: st.repoFile === f.path ? '#E7F5E9' : 'transparent', expanded:null, selected: st.repoFile === f.path ? 'true' : 'false',
+              pick: () => this.setState({repoFile:f.path})});
+          }
+        };
+        walk('', 0);
+        return rows;
+      })(),
+      repoFileBody: (() => { const f = REPO_FILES.find(x => x.path === st.repoFile); return !f ? '左の一覧からファイルを選んでください' : (f.body == null ? 'ここでは中身を表示できません。「すべてをダウンロード（zip）」で落として開いてください' : f.body); })(),
       repoFileFg: (() => { const f = REPO_FILES.find(x => x.path === st.repoFile); return f && f.body != null ? '#08121A' : '#686E73'; })(),
       downloadAll: () => this.say(P.folder + '.zip をダウンロードします（画面イメージでは落としません）'),
       appLogs: [

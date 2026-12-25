@@ -282,7 +282,7 @@ sequenceDiagram
 | 66 | `GET /api/projects/:id/jobs/:jobId/events` | 処理の細かい内容（起きた順。B-047） | — | 200 `JobEvent[]` | 404 |
 | 71 | `GET /api/projects/:id/app-logs` | 公開中のアプリのログの最後の 500 行（古い順。FR-112。B-060） | — | 200 `AppLogView` | 404 |
 | 92 | `GET /api/projects/:id/repo/files` | プロジェクトのリポジトリ（作業場所の HEAD）のファイルの一覧（パスの順。`git ls-tree`。FR-124。B-130） | — | 200 `RepoFile[]` | 404 |
-| 93 | `GET /api/projects/:id/repo/file?path=…` | そのファイルの中身（`git show HEAD:パス`。パスは一覧にあるものだけ受け付ける）。`download=1` なら添付ファイルとして返す（B-130） | — | 200 ファイルの中身 | 404 |
+| 93 | `GET /api/projects/:id/repo/file?path=…` | そのファイルの中身（`git show HEAD:パス`。パスは一覧にあるものだけ受け付ける。B-130。添付ファイルとして返す `download=1` は B-175 でなくした） | — | 200 ファイルの中身 | 404 |
 | 94 | `GET /api/projects/:id/repo/archive` | リポジトリのファイルをまとめた zip（`git archive --format=zip HEAD`。ファイル名は `プロジェクト名.zip`。B-130） | — | 200 zip | 404 |
 | 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
 | 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
