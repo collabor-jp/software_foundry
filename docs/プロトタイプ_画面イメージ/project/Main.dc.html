@@ -1112,11 +1112,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <sc-if value="{{wizAnthropic}}" hint-placeholder-val="{{ true }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="" autocomplete="off" placeholder="{{wizKeyHint}}" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
-<!-- B-087・B-109 接続できたら、Models API で取ったモデルの一覧を選択肢にする -->
-<sc-if value="{{wizModelsLoaded}}" hint-placeholder-val="{{ false }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option><option>claude-fable-5-2</option><option>claude-opus-5</option><option>claude-sonnet-5</option></select></sc-if>
-<sc-if value="{{wizModelsDefault}}" hint-placeholder-val="{{ true }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select></sc-if>
-</label>
 </sc-if>
 <!-- B-170 プロキシを保存してあるときだけ。プロキシを通すかは接続ごとに選ぶ -->
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold"><input type="checkbox" defaultChecked="{{wizProxy}}">プロキシを通す</label>
@@ -1125,6 +1120,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-size:14px;color:#464D53">入れた情報で、{{wizProvName}} に短い問い合わせを送ります。接続できたら、次へ進めます。</div>
 <div style="display:flex;align-items:center;gap:12px"><button onClick="{{wizTest}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>
 <span role="status" style="font-size:13px;font-weight:bold;color:{{wizStatusFg}}">{{wizStatus}}</span></div>
+<!-- B-172 Anthropic は、API キーで接続できた後に、Models API で取ったモデルの一覧から選ぶ（2. には出さない） -->
+<sc-if value="{{wizModelPick}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル <select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option><option>claude-fable-5-2</option><option>claude-opus-5</option><option>claude-sonnet-5</option></select></label>
+</sc-if>
 <!-- B-170 Microsoft Foundry は、取ったデプロイ名の一覧から使うデプロイを選ぶ -->
 <sc-if value="{{wizDeployPick}}" hint-placeholder-val="{{ false }}">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">使うデプロイ <select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5</option><option>claude-sonnet-5</option><option>claude-haiku-4-5</option></select></label>
@@ -2142,7 +2141,7 @@ class Component extends DCLogic {
             checked: w.provider === p[0] ? 'true' : 'false', line: w.provider === p[0] ? '#298737' : '#D8D9DA', bg: w.provider === p[0] ? '#F1F9F2' : '#FFFFFF', pick: () => set({provider:p[0]})})),
           wizFoundry: w.provider === 'foundry', wizAnthropic: w.provider === 'anthropic', wizProvName: provName,
           wizKeyHint: w.id ? '●●●●●●●●（保存済み）' : (w.provider === 'anthropic' ? 'sk-ant-…' : ''), wizProxy: w.proxy ? 'true' : 'false',
-          wizModelsLoaded: !!w.ok, wizModelsDefault: !w.ok, wizDeployPick: !!w.ok && w.provider === 'foundry', wizName: w.name,
+          wizModelPick: !!w.ok && w.provider === 'anthropic', wizDeployPick: !!w.ok && w.provider === 'foundry', wizName: w.name,
           wizStatus: w.status, wizStatusFg: w.ok ? '#237B31' : '#CE2C31',
           wizTest: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', provName + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => this.setState({wiz: Object.assign({}, this.state.wiz, {ok:true, status:'接続できました'})}))),
           wizCanBack: w.step > first, wizBack: () => set({step: w.step - 1, ok: w.step - 1 < 3 ? false : w.ok, status: w.step - 1 < 3 ? '' : w.status}),
