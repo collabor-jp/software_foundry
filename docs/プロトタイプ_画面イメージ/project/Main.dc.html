@@ -422,13 +422,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <!-- 3. プロトタイピング -->
 <sc-if value="{{s3}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{protoSub0}}" hint-placeholder-val="{{ true }}">
-<h3 style="font-size:15px;margin:0 0 8px">作るアプリのデザインシステム</h3>
+<h3 style="font-size:15px;margin:0 0 8px">アプリのデザインシステム</h3><!-- B-179 カードに特徴の文を添える -->
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
 <sc-for list="{{designSystems}}" as="d" hint-placeholder-count="4">
 <div style="display:flex;align-items:stretch;background:{{d.bg}};border:2px solid {{d.border}};border-radius:10px;min-height:64px">
 <button onClick="{{d.pick}}" aria-pressed="{{d.on}}" style="flex-grow:1;text-align:left;background:none;border:none;padding:12px;cursor:pointer;font-family:inherit">
 <div style="font-size:14px;font-weight:bold;color:#08121A">{{d.name}}</div>
 <div style="font-size:12px;color:#464D53">{{d.by}}</div>
+<div style="font-size:12px;color:#464D53;margin-top:6px;line-height:1.5">{{d.desc}}</div>
 </button>
 <a href="{{d.url}}" target="_blank" rel="noopener noreferrer" aria-label="{{d.name}} を参照（別のタブ）" style="align-self:center;margin-right:10px;font-size:13px;font-weight:bold;color:#237B31;white-space:nowrap;padding:8px 4px">参照 ↗</a>
 </div>
@@ -1283,6 +1284,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{d.pick}}" disabled="{{d.isCur}}" aria-pressed="{{d.on}}" style="flex-grow:1;text-align:left;background:none;border:none;padding:12px;cursor:pointer;font-family:inherit">
 <div style="font-size:14px;font-weight:bold;color:#08121A">{{d.name}}<sc-if value="{{d.isCur}}" hint-placeholder-val="{{ false }}"><span style="margin-left:6px;background:#EBECED;color:#464D53;border-radius:999px;padding:2px 8px;font-size:11px">いま</span></sc-if></div>
 <div style="font-size:12px;color:#464D53">{{d.by}}</div>
+<div style="font-size:12px;color:#464D53;margin-top:6px;line-height:1.5">{{d.desc}}</div>
 </button>
 <a href="{{d.url}}" target="_blank" rel="noopener noreferrer" aria-label="{{d.name}} を参照（別のタブ）" style="align-self:center;margin-right:10px;font-size:13px;font-weight:bold;color:#237B31;white-space:nowrap;padding:8px 4px">参照 ↗</a>
 </div>
@@ -1367,7 +1369,7 @@ const INTROS = [
   {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで修正します。修正した後は、レビューとテストを行ってからリリースします。このステップを繰り返して、アプリを改善し続けます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選択します'],['計画を承認する','AI が作成した修正の計画を確認します'],['動作確認','AI が修正したアプリを、プレビューで確認します'],['修正','修正したい内容を入力して、AI に修正を依頼します'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選択できます'},
 ];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
-const DS = [{name:'Human Interface Guidelines', by:'Apple', url:'https://developer.apple.com/design/human-interface-guidelines/'},{name:'Material Design', by:'Google', url:'https://m3.material.io/'},{name:'Design System', by:'デジタル庁', url:'https://design.digital.go.jp/'},{name:'Spindle', by:'CyberAgent', url:'https://spindle.ameba.design/'}];
+const DS = [{name:'Human Interface Guidelines', by:'Apple', url:'https://developer.apple.com/design/human-interface-guidelines/', desc:'iPhone や Mac のアプリの見た目の決まり。余白を広く取ったすっきりした画面で、中身が目立ちます。'},{name:'Material Design', by:'Google', url:'https://m3.material.io/', desc:'Android や Google のサービスの見た目の決まり。色とカードの影で区切り、押せるところが分かりやすい画面になります。'},{name:'Design System', by:'デジタル庁', url:'https://design.digital.go.jp/', desc:'行政のサービス向けの見た目の決まり。文字の読みやすさと、誰でも使えること（アクセシビリティ）を重んじた、落ち着いた画面になります。'},{name:'Spindle', by:'CyberAgent', url:'https://spindle.ameba.design/', desc:'Ameba のサービスの見た目の決まり。日本語の文字になじむ、やわらかく整った画面になります。'}];
 const LAYOUTS = ['結論＋3つの根拠','比較表','Before / After','ステップ型','分岐フロー','ガントチャート','スイムレーン','2軸マトリクス','折れ線グラフ','横棒ランキング','階層ツリー','課題→対策型','ダッシュボード','検索＋テーブル','カンバン','ステップフォーム','一覧＋詳細','カレンダ','承認ワークフロー','ステータス表示'];
 const QBANK = [
   {cat:'業務の流れ', q:'貸し出しの期限を過ぎたとき、誰に知らせますか？', opts:['借りた人','総務課の担当者','両方']},
@@ -1868,7 +1870,7 @@ class Component extends DCLogic {
       qFree, setQFree: (e) => { const v = e.target.value; this.setState(v.trim() ? {qFree:v, qPick:qPick.filter(x => x !== '未決事項にする')} : {qFree:v}); },
       qEmpty: !qAnswerText, qNextOpacity: qAnswerText ? 1 : 0.4,
       answerNext: () => { if (qAnswerText) answer(qAnswerText); },
-      designSystems: DS.map((d, i) => ({name:d.name, by:d.by, url:d.url, on: P.ds === i ? 'true' : 'false', bg: P.ds === i ? '#E7F5E9' : '#FFFFFF', border: P.ds === i ? '#298737' : '#D8D9DA',
+      designSystems: DS.map((d, i) => ({name:d.name, by:d.by, desc:d.desc, url:d.url, on: P.ds === i ? 'true' : 'false', bg: P.ds === i ? '#E7F5E9' : '#FFFFFF', border: P.ds === i ? '#298737' : '#D8D9DA',
         pick: () => this.upd(p => { p.ds = i; return p; })})),
       // B-169 押したらすぐ確かめ、開ければ新しいタブで開く（待たない。開けなければ理由をダイアログに出す。画面イメージでは開けたことにする）
       openProto: () => this.say('プロトタイプを別のタブで開きました（画面イメージでは開きません）'),
@@ -2022,7 +2024,7 @@ class Component extends DCLogic {
       // B-134 その他の修正「デザインシステムを選び直す」
       dsCurLabel: DS[P.dsApplied].name + '（' + DS[P.dsApplied].by + '）',
       dsDlgOpen: st.dsDlg != null, openDsDlg: () => this.setState({dsDlg: -1}), closeDsDlg: () => this.setState({dsDlg: null}), dsDlgOff: st.dsDlg == null || st.dsDlg < 0,
-      dsDlgChoices: DS.map((d, i) => { const isCur = i === P.dsApplied, on = st.dsDlg === i; return {name:d.name, by:d.by, url:d.url, isCur, on: on ? 'true' : 'false', op: isCur ? '0.6' : '1',
+      dsDlgChoices: DS.map((d, i) => { const isCur = i === P.dsApplied, on = st.dsDlg === i; return {name:d.name, by:d.by, desc:d.desc, url:d.url, isCur, on: on ? 'true' : 'false', op: isCur ? '0.6' : '1',
         bg: on ? '#E7F5E9' : '#FFFFFF', border: on ? '#298737' : '#D8D9DA', pick: () => { if (!isCur) this.setState({dsDlg: i}); }}; }),
       startDsImp: () => { const i = st.dsDlg; if (i == null || i < 0) return; this.setState({dsDlg: null});
         this.run('改善の計画の作成', ['デザインシステム「' + DS[i].name + '（' + DS[i].by + '）」を読んでいます','アプリの画面を確かめています','見た目を直す計画を立てています'],
