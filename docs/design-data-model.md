@@ -44,7 +44,7 @@ erDiagram
 | テストケースの結果 | `test_results` | `TestResult` | トランザクション | 読む・追加・削除 | 0 |
 | リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
-| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新（管理者） | プロバイダーごとに 1（最大 2。B-109） |
+| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新・削除（管理者） | 名前を付けた接続ごとに 1（いくつでも。数件の見込み。B-160） |
 | プロキシの設定 | `proxy_settings` | `ProxySetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-152） |
 | GitHub の設定 | `github_settings` | `GithubSetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-157） |
 
@@ -310,18 +310,21 @@ erDiagram
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| 生成 AI | `provider` | 文字列 | 必須 | 主キー。`foundry`（Microsoft Foundry）・`anthropic`。プロバイダーごとに 1 行持つ（B-109）。前に持っていた `aoai` の行と、その API キーのシークレットは、バックエンドを起動したときに消す（B-062） | anthropic |
-| 使うプロバイダー | `active` | 真偽 | 必須 | 1 つの行だけが真（BR-26。B-109） | true |
+| ID | `id` | 整数 | 必須 | 主キー（B-160） | 1 |
+| 接続名 | `name` | 文字列 | 必須 | 一意。前後の空白を除いて 1〜50 文字（B-160） | 社内ゲートウェイ（本番） |
+| 接続先 | `provider` | 文字列 | 必須 | `foundry`（Microsoft Foundry）・`anthropic`。保存した後は変えない（B-160） | anthropic |
+| 使う接続 | `active` | 真偽 | 必須 | 1 つの行だけが真（BR-26。B-109） | true |
 | エンドポイント | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる。末尾の `/` は外して持つ（B-149） | https://gateway.example.com |
 | モデル | `model` | 文字列 | 必須 | Anthropic: モデルの ID。Microsoft Foundry: 使うデプロイ（デプロイ名の一覧のどれか。B-149） | claude-opus-5-5 |
-| モデルの一覧 | `models` | 文字列の配列（JSON） | Microsoft Foundry のとき必須 | Anthropic: 保存してある情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま。保存し直しても残す（FR-07。B-109）。Microsoft Foundry: 入れたデプロイ名の一覧（コンマ区切りを分け、前後の空白を除き、重なりを除く。1 つ以上。B-149） | ["claude-opus-5-5","claude-sonnet-5-5"] |
+| モデルの一覧 | `models` | 文字列の配列（JSON） | Microsoft Foundry のとき必須 | Anthropic: 保存（作る・直す）と一覧の「接続を確かめる」で、保存する情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま（FR-07。B-109・B-160）。Microsoft Foundry: 入れたデプロイ名の一覧（コンマ区切りを分け、前後の空白を除き、重なりを除く。1 つ以上。B-149） | ["claude-opus-5-5","claude-sonnet-5-5"] |
 | API バージョン | `apiVersion` | 文字列 | 任意 | Microsoft Foundry だけ。`YYYY-MM-DD` か `YYYY-MM-DD-preview`。空は 2024-10-21 で問い合わせる。B-149 より前の Microsoft Foundry の行は、列を足したときに「未確認」に戻す（エンドポイントの形が変わったため。B-149） | 2024-02-01 |
-| API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前（`factory/ai/{provider}`。B-109 より前に保存した行は `factory/ai/factory` のまま）。API キーの値はデータベースに持たない | factory/ai/anthropic |
+| プロキシを通す | `useProxy` | 真偽 | 必須 | 真なら、タブ「プロキシ」のプロキシを保存してあるときに、この接続の問い合わせをプロキシに通す（B-160） | false |
+| API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前（`factory/ai/c{id}`。B-160）。API キーの値はデータベースに持たない。接続を削除すると消す | factory/ai/c1 |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users | 2・2026-12-01T09:00:00+09:00 |
-| 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存し直す・確かめて失敗すると空に戻す（空は「未確認」か「接続できませんでした」。BR-26） | 2026-12-01T09:05:00+09:00 |
+| 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存（作る・直す）は接続できたときだけなので、保存すると入る。確かめて失敗する・プロキシの設定を保存し直す（`useProxy` が真の接続）と空に戻す（空は「未確認」か「接続できませんでした」。BR-26。B-160） | 2026-12-01T09:05:00+09:00 |
 | 確かめて失敗した理由 | `verifyError` | 文字列 | 任意 | 自動の確かめ（起動・AI の処理の失敗の後）か「接続を確かめる」で失敗したときの理由。API キーを入れない | HTTP 401 |
 
-B-109 より前の `ai_settings`（主キーが `target`。`factory` の 1 行）は、バックエンドを起動したときに、プロバイダーごとの形に作り直し、`factory` の行をそのプロバイダーの使う行にする（`app` の行の API キーのシークレットは消す）。
+B-160 より前の `ai_settings`（主キーが `provider` のプロバイダーごとの形。さらに前の `target` の形と、B-062 より前の `deployment` の列がある形も）は、引き継がない（2026-12-25 の利用者の答え）。バックエンドを起動したときに、残っていれば、すべての行の API キーのシークレットを消してから、テーブルを作り直す。管理者は、ウィザードで接続を作り直す。
 
 B-076 で持っていた、プロジェクトの生成 AI の接続（`project_ai_settings`）は、B-082 でなくした。バックエンドを起動したときに、テーブルが残っていれば、`own` の行の API キーのシークレット（`factory/ai/p{projectId}`）を消してから、テーブルを消す。
 
@@ -340,10 +343,9 @@ B-152。ファクトリーのサーバーから AI サービスへの接続に�
 | ポート番号 | `port` | 整数 | 必須 | 1〜65535（B-155） | 8080 |
 | ユーザー ID | `username` | 文字列 | 任意 | 認証を使うときだけ。128 文字まで。`:` を含まない。空なら認証しない | factory-svc |
 | パスワードの置き場 | `secretRef` | 文字列 | 任意 | ID があるときだけ。Secrets Manager の名前（`factory/proxy`）。パスワードの値はデータベースに持たない | factory/proxy |
-| プロキシを使う接続 | `providers` | 文字列の配列（JSON） | 必須 | `foundry`・`anthropic` のうち、プロキシを通すもの（空の配列もよい）。GitHub は B-153 | ["foundry"] |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users。パスワードを読み直すかの目印にも使う | 2・2026-12-23T09:00:00+09:00 |
 
-B-155 より前の `proxy_settings`（`url` に `http://（ホスト）:（ポート）` で持っていた）は、バックエンドを起動したときに、`host` と `port` に分けて作り直す。
+B-155 より前の `proxy_settings`（`url` に `http://（ホスト）:（ポート）` で持っていた）は、バックエンドを起動したときに、`host` と `port` に分けて作り直す。B-160 より前の列 `providers`（プロキシを使う接続）は、バックエンドを起動したときに消す（プロキシを通すかは、接続ごとの `ai_settings.useProxy`。B-160）。
 
 ### GitHub の設定（github_settings）
 
@@ -578,17 +580,19 @@ CREATE TABLE proxy_settings (
   port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
   username TEXT,
   secret_ref TEXT,
-  providers TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL
 );
 CREATE TABLE ai_settings (
-  provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')),
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')),
   active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)),
   endpoint TEXT,
   model TEXT NOT NULL,
   models TEXT,
   api_version TEXT,
+  use_proxy INTEGER NOT NULL DEFAULT 0 CHECK (use_proxy IN (0, 1)),
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
@@ -646,7 +650,7 @@ export interface Job { id: number; projectId: number; kind: string; title: strin
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; }
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
-export interface AiSetting { provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; apiVersion: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+export interface AiSetting { id: number; name: string; provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; apiVersion: string | null; useProxy: boolean; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
@@ -684,7 +688,7 @@ export interface UsageCell { hours: number | null; inProgress: boolean; slow: bo
 export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
 export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
-export interface ProxySetting { host: string; port: number; username: string | null; providers: AiProvider[]; updatedBy: number; updatedAt: string; } // B-152
+export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-152。プロキシを通すかは接続ごとの useProxy（B-160）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
@@ -718,8 +722,8 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; deployments?: string; } // プロバイダーは URL の :provider（B-109）。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
-export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; providers?: AiProvider[]; } // B-152 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-155）。proxyPassword が空なら保存したものを使う
+export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; deployments?: string; useProxy?: boolean; } // B-160 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
+export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; } // B-152 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-155）。proxyPassword が空なら保存したものを使う
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 export type ReviewTarget = 'code' | 'security'; // B-092
 export type ReviewRange = 'release' | 'improvement' | 'all';

@@ -20,7 +20,7 @@
 | ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。社内のほかのアプリと共有の ALB・ホスト名・HTTPS のリスナーに、ルール（パス `/factory` と `/factory/*`）を 1 つだけ IT 部門に申請し、EC2 の 80 番（リバースプロキシ）に送る。ヘルスチェックは `/factory/__proxy/health`（リバースプロキシが自分で 200 を返す。ファクトリーを更新しているあいだも unhealthy にしない。B-059）。ALB のセキュリティグループの送信のルールがアプリごとに絞られている環境では、EC2 の 80 番への送信のルールも申請する（B-056） |
 | S3 のバケット | データベースのバックアップ（`backup/`） |
 | Amazon Data Lifecycle Manager | EC2 のボリュームのスナップショットを毎日取り、7 日分残す（公開中のアプリのデータを守る。B-039） |
-| Secrets Manager | 生成 AI の API キー（`factory/ai/factory`・`factory/ai/app`）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32）。B-157 から、Organization とトークンは、ファクトリーの設定のタブ「GitHub」でも入れられる（入れると `factory/github` を書き換える）。GitHub に届かない環境では、そのタブで「GitHub のリポジトリを使う」を外す |
+| Secrets Manager | 生成 AI の API キー（ファクトリーの設定の「接続設定（AIプロバイダー）」で作った接続ごとに `factory/ai/c{接続の ID}`。B-160）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32）。B-157 から、Organization とトークンは、ファクトリーの設定のタブ「GitHub」でも入れられる（入れると `factory/github` を書き換える）。GitHub に届かない環境では、そのタブで「GitHub のリポジトリを使う」を外す |
 | GitHub の Organization | プロジェクトごとのリポジトリ（検証用の環境では、検証用の Organization） |
 | CloudWatch Logs | バックエンドのログ（ロググループ `factory`）と、公開中のアプリのログ（ロググループ `factory-apps`。ストリームはアプリごとに `factory-app-p{プロジェクト ID}`。B-060）。どちらも 30 日残す |
 
@@ -193,7 +193,7 @@ infra/deploy-build.sh
    curl -sS -o /dev/null -w '%{http_code} %{http_connect}\n' --max-time 20 -x http://（プロキシ）:（ポート） https://（接続先）/   # プロキシを通す。CONNECT が 200 なら通り、407 なら ID とパスワードが要る
    ```
 
-   - 直接届かず、プロキシを通すと届くときは、`ProxyCidr`・`ProxyPort` を入れて流し直し、ファクトリーの設定のタブ「プロキシ」で、プロキシのアドレスと、プロキシを使う接続を入れる（ID とパスワードは、プロキシが求めるときだけ。共用のサーバーなので、個人の ID ではなくサービス用のアカウントにする）
+   - 直接届かず、プロキシを通すと届くときは、`ProxyCidr`・`ProxyPort` を入れて流し直し、ファクトリーの設定のタブ「プロキシ」で、プロキシのアドレスを入れ（ID とパスワードは、プロキシが求めるときだけ。共用のサーバーなので、個人の ID ではなくサービス用のアカウントにする）、「接続設定（AIプロバイダー）」の接続のウィザードで「プロキシを通す」を付ける（B-160）
    - どちらも届かないときは、ネットワークの担当に、接続元（EC2 の私的な IP アドレス）・接続先・ポート 443 の通信の許可を頼む
    - GitHub をプロキシに通すのは B-153（まだない）
 

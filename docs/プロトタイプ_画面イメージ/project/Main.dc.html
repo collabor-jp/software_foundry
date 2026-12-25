@@ -966,46 +966,40 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-for>
 </div>
 <sc-if value="{{adminAi}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 16px;color:#464D53">ファクトリーの設定の生成 AI の接続の情報を、プロバイダーごとに入れて、使うプロバイダーを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+<p style="margin:0 0 16px;color:#464D53">ファクトリーの設定の生成 AI の接続を、「AIプロバイダへ接続する」から作り、名前を付けて保存します。いくつでも作れて、そのうち 1 つを使います。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
 <div style="max-width:720px">
-<sc-for list="{{aiTargets}}" as="g" hint-placeholder-count="2">
-<!-- B-109 プロバイダーごとのタブ。接続の情報はプロバイダーごとに持ち、接続できたタブでだけ「このプロバイダーを使う」 -->
+<!-- B-160 名前を付けた接続の一覧。接続はウィザードで作り、接続できたものだけを「この接続を使う」にできる -->
 <section style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
-<div><h2 style="margin:0;font-size:16px">{{g.title}}</h2><div style="font-size:12px;color:#464D53;margin-top:4px">{{g.desc}}</div></div>
-<div role="tablist" aria-label="プロバイダー" style="display:flex;gap:4px;border-bottom:1px solid #D8D9DA">
-<sc-for list="{{g.provs}}" as="pv" hint-placeholder-count="2">
-<button role="tab" aria-selected="{{pv.selected}}" onClick="{{pv.pick}}" style="background:none;border:none;border-bottom:3px solid {{pv.line}};color:{{pv.fg}};padding:8px 12px;margin-bottom:-1px;cursor:pointer;font-size:14px;font-weight:bold;font-family:inherit;display:flex;gap:6px;align-items:center">{{pv.label}}<sc-if value="{{pv.active}}" hint-placeholder-val="{{ false }}"><span style="background:#E7F5E9;color:#237B31;border-radius:999px;padding:2px 8px;font-size:11px">使用中</span></sc-if></button>
+<div style="display:flex;align-items:flex-start;gap:12px"><div style="flex-grow:1"><h2 style="margin:0;font-size:16px">ファクトリーの設定</h2><div style="font-size:12px;color:#464D53;margin-top:4px">要件定義書・設計書やアプリを作るときに使います。</div></div>
+<button onClick="{{openWizard}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">AIプロバイダへ接続する</button></div>
+<sc-if value="{{aiEmpty}}" hint-placeholder-val="{{ false }}"><div style="font-size:14px;color:#686E73">まだ接続がありません。「AIプロバイダへ接続する」から作ってください。</div></sc-if>
+<sc-if value="{{aiAny}}" hint-placeholder-val="{{ true }}">
+<table style="width:100%;border-collapse:collapse;font-size:13px">
+<thead><tr style="text-align:left;color:#464D53;border-bottom:1px solid #D8D9DA"><th style="padding:8px 6px">接続名</th><th style="padding:8px 6px">接続先</th><th style="padding:8px 6px">モデル</th><th style="padding:8px 6px">状態</th><th style="padding:8px 6px;text-align:right">操作</th></tr></thead>
+<tbody>
+<sc-for list="{{aiConns}}" as="c" hint-placeholder-count="2">
+<tr style="border-bottom:1px solid #EBECED;vertical-align:middle">
+<td style="padding:10px 6px;font-weight:bold">{{c.name}}<sc-if value="{{c.active}}" hint-placeholder-val="{{ false }}"> <span style="background:#E7F5E9;color:#237B31;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:bold">使用中</span></sc-if></td>
+<td style="padding:10px 6px">{{c.provLabel}}<sc-if value="{{c.useProxy}}" hint-placeholder-val="{{ false }}"><div style="font-size:11px;color:#686E73">プロキシを通す</div></sc-if></td>
+<td style="padding:10px 6px">{{c.model}}</td>
+<td style="padding:10px 6px;font-weight:bold;color:{{c.statusFg}}">{{c.status}}</td>
+<td style="padding:10px 6px"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
+<sc-if value="{{c.canUse}}" hint-placeholder-val="{{ false }}"><button onClick="{{c.use}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:bold;min-height:32px">この接続を使う</button></sc-if>
+<button onClick="{{c.test}}" style="background:#FFFFFF;border:1px solid #B5B8BA;color:#08121A;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:bold;min-height:32px">接続を確かめる</button>
+<button onClick="{{c.edit}}" style="background:#FFFFFF;border:1px solid #B5B8BA;color:#08121A;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:bold;min-height:32px">直す</button>
+<sc-if value="{{c.canDelete}}" hint-placeholder-val="{{ true }}"><button onClick="{{c.remove}}" style="background:#FFFFFF;border:1px solid #CE2C31;color:#CE2C31;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:12px;font-weight:bold;min-height:32px">削除</button></sc-if>
+</div></td>
+</tr>
 </sc-for>
-</div>
-<sc-if value="{{g.isFoundry}}" hint-placeholder-val="{{ false }}">
-<!-- B-149 社内のゲートウェイ（Azure OpenAI の形）の接続の情報 -->
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">エンドポイント <input defaultValue="{{g.foundryUrl}}" placeholder="https://（ゲートウェイ）" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API バージョン <input defaultValue="2024-02-01" placeholder="空なら 2024-10-21" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">デプロイ名の一覧（コンマ区切り） <input defaultValue="claude-opus-5,claude-sonnet-5,claude-haiku-4-5" placeholder="claude-opus-5,claude-sonnet-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">使うデプロイ <select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5</option><option>claude-sonnet-5</option><option>claude-haiku-4-5</option></select></label>
+</tbody>
+</table>
 </sc-if>
-<sc-if value="{{g.isAnthropic}}" hint-placeholder-val="{{ true }}">
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="{{g.secret}}" autocomplete="off" placeholder="sk-ant-…" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
-<!-- B-087・B-109 接続できたら、Models API で取ったモデルの一覧を選択肢にする（開き直しても残す） -->
-<sc-if value="{{g.modelsLoaded}}" hint-placeholder-val="{{ true }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option><option>claude-fable-5-2</option><option>claude-opus-5</option><option>claude-sonnet-5</option></select></sc-if>
-<sc-if value="{{g.modelsDefault}}" hint-placeholder-val="{{ false }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select></sc-if>
-</label>
-</sc-if>
-<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:16px">
-<span role="status" style="font-size:12px;font-weight:bold;color:{{g.statusFg}};flex-grow:1">{{g.status}}</span>
-<button onClick="{{g.test}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>
-<button onClick="{{g.save}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button>
-<button onClick="{{g.use}}" disabled="{{g.cantUse}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;opacity:{{g.useOpacity}}">このプロバイダーを使う</button>
-</div>
 </section>
-</sc-for>
 </div>
 </sc-if>
-<!-- B-152 設定「プロキシ」（SC-22）。チェックした接続だけがプロキシ（HTTP の CONNECT）を通る -->
+<!-- B-152 設定「プロキシ」（SC-22）。プロキシ（HTTP の CONNECT）を通すかは、接続ごとにウィザードで選ぶ（B-160） -->
 <sc-if value="{{adminProxy}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 16px;color:#464D53">ファクトリーのサーバーから AI サービスにつなぐときに通すプロキシを入れます。チェックした接続だけがプロキシを通り、ほかは直接つなぎます。</p>
+<p style="margin:0 0 16px;color:#464D53">ファクトリーのサーバーから AI サービスにつなぐときに通すプロキシを入れます。プロキシを通すかどうかは、「接続設定（AIプロバイダー）」の接続ごとに選びます。</p>
 <section style="max-width:720px;box-sizing:border-box;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
 <h2 style="margin:0;font-size:16px">プロキシ</h2>
 <!-- B-155 ホストとポート番号を分け、認証を使うときだけユーザー ID とパスワードを入れる -->
@@ -1014,10 +1008,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold"><input type="checkbox">プロキシの認証を使う</label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">ユーザー ID <input defaultValue="" autocomplete="off" disabled="true" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">パスワード <input type="password" defaultValue="" autocomplete="off" disabled="true" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
-<fieldset style="border:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend style="font-size:13px;font-weight:bold;padding:0;margin-bottom:4px">プロキシを使う接続</legend>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" defaultChecked="true">Microsoft Foundry（Azure 上の Claude）</label>
-<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox">Anthropic（Claude）</label>
-</fieldset>
 <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:16px">
 <span role="status" style="font-size:12px;font-weight:bold;color:{{proxyStatusFg}};flex-grow:1">{{proxyStatus}}</span>
 <button onClick="{{saveProxy}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button>
@@ -1055,6 +1045,61 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;gap:8px;justify-content:flex-end">
 <button onClick="{{closeBlDlg}}" style="background:#FFFFFF;border:1px solid #B5B8BA;color:#08121A;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">やめる</button>
 <button onClick="{{addBacklog}}" disabled="{{blEmpty}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">追加する</button>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<!-- B-160 AI の接続のウィザード（1 接続先 › 2 接続の情報 › 3 接続の確認 › 4 接続名）。直すときは 2. から -->
+<sc-if value="{{wizOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:fixed;inset:0;z-index:50;background:rgba(8,18,26,.5);display:flex;align-items:center;justify-content:center;padding:24px">
+<div role="dialog" aria-modal="true" aria-labelledby="wiz-title" style="background:#FFFFFF;border-radius:16px;width:560px;max-width:100%;max-height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden">
+<div id="wiz-title" style="padding:14px 20px;border-bottom:1px solid #D8D9DA;background:#F5F6F6;font-size:16px;font-weight:bold">{{wizTitle}}</div>
+<div style="padding:20px 24px 24px;display:flex;flex-direction:column;gap:16px;overflow:auto">
+<ol aria-label="ウィザードの段階" style="list-style:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap;font-size:13px">
+<sc-for list="{{wizSteps}}" as="ws" hint-placeholder-count="4"><li style="color:{{ws.fg}};font-weight:{{ws.weight}}">{{ws.label}}</li></sc-for>
+</ol>
+<sc-if value="{{wizStep1}}" hint-placeholder-val="{{ true }}">
+<div role="radiogroup" aria-label="接続先" style="display:flex;gap:12px">
+<sc-for list="{{wizProvs}}" as="wp" hint-placeholder-count="2">
+<button role="radio" aria-checked="{{wp.checked}}" onClick="{{wp.pick}}" style="flex:1;text-align:left;background:{{wp.bg}};border:2px solid {{wp.line}};border-radius:12px;padding:14px;cursor:pointer;font-family:inherit"><div style="font-size:14px;font-weight:bold;color:#08121A">{{wp.label}}</div><div style="font-size:12px;color:#464D53;margin-top:4px">{{wp.desc}}</div></button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{wizStep2}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{wizFoundry}}" hint-placeholder-val="{{ false }}">
+<!-- B-149 社内のゲートウェイ（Azure OpenAI の形）の接続の情報 -->
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">エンドポイント <input defaultValue="https://gateway.example-corp.com" placeholder="https://（ゲートウェイ）" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="" placeholder="{{wizKeyHint}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API バージョン <input defaultValue="2024-02-01" placeholder="空なら 2024-10-21" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">デプロイ名の一覧（コンマ区切り） <input defaultValue="claude-opus-5,claude-sonnet-5,claude-haiku-4-5" placeholder="claude-opus-5,claude-sonnet-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">使うデプロイ <select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5</option><option>claude-sonnet-5</option><option>claude-haiku-4-5</option></select></label>
+</sc-if>
+<sc-if value="{{wizAnthropic}}" hint-placeholder-val="{{ true }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="" autocomplete="off" placeholder="{{wizKeyHint}}" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル
+<!-- B-087・B-109 接続できたら、Models API で取ったモデルの一覧を選択肢にする -->
+<sc-if value="{{wizModelsLoaded}}" hint-placeholder-val="{{ false }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option><option>claude-fable-5-2</option><option>claude-opus-5</option><option>claude-sonnet-5</option></select></sc-if>
+<sc-if value="{{wizModelsDefault}}" hint-placeholder-val="{{ true }}"><select style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal;background:#FFFFFF"><option>claude-opus-5-5</option><option>claude-sonnet-5-5</option><option>claude-haiku-5-5</option></select></sc-if>
+</label>
+</sc-if>
+<!-- B-160 プロキシを保存してあるときだけ。プロキシを通すかは接続ごとに選ぶ -->
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold"><input type="checkbox" defaultChecked="{{wizProxy}}">プロキシを通す</label>
+</sc-if>
+<sc-if value="{{wizStep3}}" hint-placeholder-val="{{ false }}">
+<div style="font-size:14px;color:#464D53">入れた情報で、{{wizProvName}} に短い問い合わせを送ります。接続できたら、次へ進めます。</div>
+<div style="display:flex;align-items:center;gap:12px"><button onClick="{{wizTest}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>
+<span role="status" style="font-size:13px;font-weight:bold;color:{{wizStatusFg}}">{{wizStatus}}</span></div>
+</sc-if>
+<sc-if value="{{wizStep4}}" hint-placeholder-val="{{ false }}">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">接続名 <input defaultValue="{{wizName}}" maxLength="50" placeholder="社内ゲートウェイ（本番）" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<div style="font-size:12px;color:#686E73">50 文字まで。ほかの接続と同じ名前は付けられません。</div>
+</sc-if>
+<div style="display:flex;gap:8px;justify-content:flex-end;border-top:1px solid #EBECED;padding-top:16px">
+<button onClick="{{wizCancel}}" style="background:#FFFFFF;border:1px solid #B5B8BA;color:#08121A;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">キャンセル</button>
+<sc-if value="{{wizCanBack}}" hint-placeholder-val="{{ false }}"><button onClick="{{wizBack}}" style="background:#FFFFFF;border:1px solid #B5B8BA;color:#08121A;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">← 前へ</button></sc-if>
+<button onClick="{{wizNext}}" disabled="{{wizNextOff}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;opacity:{{wizNextOpacity}}">{{wizNextLabel}}</button>
 </div>
 </div>
 </div>
@@ -1415,7 +1460,7 @@ class Component extends DCLogic {
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', confirmPwText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
       pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
-      aiTab:'anthropic', aiActive:'anthropic', aiCfg:{foundry:{status:'未確認', ok:false}, anthropic:{status:'接続できました（2026-12-15 10:00）', ok:true}},
+      wiz:null, aiActive:1, aiConns:[{id:1, name:'Anthropic（本番）', provider:'anthropic', model:'claude-opus-5-5', useProxy:false, ok:true, status:'接続できました（2026-12-15 10:00）'}, {id:2, name:'社内ゲートウェイ', provider:'foundry', model:'claude-opus-5', useProxy:true, ok:false, status:'未確認'}],
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
         mk({id:'p1', name:'備品管理アプリ', folder:'equipment_inventory', owner:'佐藤 美咲', started:'2026-12-15', cur:2, protoSub:3, hours:[0.3,1.4,null,null,null,null], hasData:true,
@@ -2013,8 +2058,8 @@ class Component extends DCLogic {
       adminTabs: [['usage','利用状況'],['console','コンソール']].map(t => ({label:t[1], selected: st.adminTab === t[0] ? 'true' : 'false', line: st.adminTab === t[0] ? '#298737' : 'transparent', fg: st.adminTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({adminTab:t[0]})})),
       settingsTabs: [['ai','接続設定（AIプロバイダー）'],['proxy','プロキシ'],['github','GitHub'],['users','利用者リスト']].map(t => ({label:t[1], selected: st.settingsTab === t[0] ? 'true' : 'false', line: st.settingsTab === t[0] ? '#298737' : 'transparent', fg: st.settingsTab === t[0] ? '#237B31' : '#464D53', pick: () => this.setState({settingsTab:t[0]})})),
       adminUsage: st.adminTab === 'usage', adminAi: st.settingsTab === 'ai',
-      // B-152 プロキシのタブ（アドレス 1 つ・ID とパスワード・使う接続のチェック）
-      adminProxy: st.settingsTab === 'proxy', proxyStatus: st.proxySaved ? '保存しました。プロキシを使う接続は、「接続設定（AIプロバイダー）」で接続を確かめ直してください。' : '保存しました（2026-12-23 09:00）',
+      // B-152 プロキシのタブ（アドレス 1 つ・ID とパスワード。使う接続は接続ごとに選ぶ。B-160）
+      adminProxy: st.settingsTab === 'proxy', proxyStatus: st.proxySaved ? '保存しました。プロキシを通す接続は、「接続設定（AIプロバイダー）」で接続を確かめ直してください。' : '保存しました（2026-12-23 09:00）',
       proxyStatusFg: st.proxySaved ? '#237B31' : '#464D53', saveProxy: () => this.setState({proxySaved: true}),
       // B-157 GitHub のタブ（使うかどうか・Organization・トークン）
       adminGithub: st.settingsTab === 'github', githubStatus: st.githubDone === 'test' ? '接続できました。' : (st.githubDone === 'save' ? '保存しました。' : '保存しました（2026-12-23 09:00）'),
@@ -2030,23 +2075,41 @@ class Component extends DCLogic {
       clearConsole: () => this.setState({consoleCleared: Object.assign({}, st.consoleCleared || {}, {[st.consoleTab || 'factory']: true})}),
       // B-139 フッターの「コンソールで見る」（プロジェクトの中ならそのアプリのタブ、外ならソフトウェアファクトリー）
       goConsole: () => this.setState({view:'admin', adminTab:'console', consoleTab: st.view === 'project' ? P.id : 'factory', historyOpen:false}),
-      aiTargets: [['factory','ファクトリーの設定','要件定義書・設計書やアプリを作るときに使います']].map(t => {
-        const tab = st.aiTab, c = st.aiCfg[tab], name = tab === 'foundry' ? 'Microsoft Foundry' : 'Anthropic';
-        const setCfg = (o) => { const n = Object.assign({}, st.aiCfg); n[tab] = Object.assign({}, c, o); this.setState({aiCfg:n}); };
-        const cantUse = !c.ok || st.aiActive === tab;
-        return {key:'ai-' + t[0], title:t[1], desc:t[2], isFoundry: tab === 'foundry', isAnthropic: tab === 'anthropic',
-          foundryUrl:'https://gateway.example-corp.com', secret:'••••••••••••',
-          status:c.status, statusFg: c.ok ? '#237B31' : '#464D53',
-          modelsLoaded: !!c.ok, modelsDefault: !c.ok, cantUse, useOpacity: cantUse ? '0.4' : '1',
-          provs: [['foundry','Microsoft Foundry（Azure 上の Claude）'],['anthropic','Anthropic（Claude）']].map(p => ({label:p[1], active: st.aiActive === p[0],
-            selected: tab === p[0] ? 'true' : 'false', line: tab === p[0] ? '#298737' : 'transparent', fg: tab === p[0] ? '#237B31' : '#464D53',
-            pick: () => this.setState({aiTab:p[0]})})),
-          test: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', name + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => setCfg({status:'接続できました（2026-12-20 10:00）', ok:true}))),
-          // B-087 保存した後、続けて接続を確かめる（パスワードは 1 回）
-          save: () => this.askPw(() => { setCfg({status:'接続できました（2026-12-20 10:00）', ok:true}); this.say(name + 'の設定を保存しました（画面イメージでは保存しません）'); }),
-          // B-109 接続できたプロバイダーだけ、使うプロバイダーにできる（次の AI の処理から）
-          use: () => { if (!cantUse) this.askPw(() => { this.setState({aiActive:tab}); this.say(name + 'を使います（次の AI の処理から）'); }); }};
-      }),
+      // B-160 名前を付けた接続の一覧とウィザード
+      aiEmpty: st.aiConns.length === 0, aiAny: st.aiConns.length > 0,
+      openWizard: () => this.setState({wiz:{step:1, provider:'anthropic', id:null, ok:false, status:'', name:''}}),
+      aiConns: st.aiConns.map(c => ({name:c.name, active: st.aiActive === c.id, useProxy: c.useProxy,
+        provLabel: c.provider === 'foundry' ? 'Microsoft Foundry（Azure 上の Claude）' : 'Anthropic（Claude）', model:c.model,
+        status:c.status, statusFg: c.ok ? '#237B31' : (c.error ? '#CE2C31' : '#464D53'),
+        canUse: c.ok && st.aiActive !== c.id, canDelete: st.aiActive !== c.id,
+        use: () => this.askPw(() => { this.setState({aiActive:c.id}); this.say(c.name + 'を使います（次の AI の処理から）'); }),
+        test: () => this.askPw(() => this.run('接続の確認', ['保存してある情報を読んでいます', c.name + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => this.setState({aiConns: st.aiConns.map(x => x.id === c.id ? Object.assign({}, x, {ok:true, error:false, status:'接続できました（2026-12-25 10:00）'}) : x)}))),
+        edit: () => this.setState({wiz:{step:2, provider:c.provider, id:c.id, ok:false, status:'', name:c.name, proxy:c.useProxy}}),
+        remove: () => this.setState({confirmPwText:'', confirm:{title:'パスワードの確認', body:'接続「' + c.name + '」を削除します。元に戻せません。', items:[], ok:'削除する', cancel:'キャンセル', pw:true,
+          run: () => { this.setState({aiConns: st.aiConns.filter(x => x.id !== c.id)}); this.say(c.name + 'を削除しました（画面イメージでは保存しません）'); }}})})),
+      ...(() => { const w = st.wiz; if (!w) return {wizOpen:false};
+        const set = (o) => this.setState({wiz: Object.assign({}, w, o)});
+        const first = w.id ? 2 : 1, provName = w.provider === 'foundry' ? 'Microsoft Foundry' : 'Anthropic';
+        const off = w.step === 3 && !w.ok;
+        return {wizOpen:true, wizTitle: w.id ? '接続を直す' : 'AIプロバイダへ接続する',
+          wizSteps: ['接続先','接続の情報','接続の確認','接続名'].map((l, i) => ({label: (i + 1) + ' ' + l + (i < 3 ? ' ›' : ''), fg: w.step === i + 1 ? '#237B31' : '#686E73', weight: w.step === i + 1 ? 'bold' : 'normal'})),
+          wizStep1: w.step === 1, wizStep2: w.step === 2, wizStep3: w.step === 3, wizStep4: w.step === 4,
+          wizProvs: [['anthropic','Anthropic（Claude）','Anthropic の Claude API に直接つなぎます'],['foundry','Microsoft Foundry（Azure 上の Claude）','社内のゲートウェイ（Azure OpenAI の形）につなぎます']].map(p => ({label:p[1], desc:p[2],
+            checked: w.provider === p[0] ? 'true' : 'false', line: w.provider === p[0] ? '#298737' : '#D8D9DA', bg: w.provider === p[0] ? '#F1F9F2' : '#FFFFFF', pick: () => set({provider:p[0]})})),
+          wizFoundry: w.provider === 'foundry', wizAnthropic: w.provider === 'anthropic', wizProvName: provName,
+          wizKeyHint: w.id ? '●●●●●●●●（保存済み）' : (w.provider === 'anthropic' ? 'sk-ant-…' : ''), wizProxy: w.proxy ? 'true' : 'false',
+          wizModelsLoaded: !!w.ok, wizModelsDefault: !w.ok, wizName: w.name,
+          wizStatus: w.status, wizStatusFg: w.ok ? '#237B31' : '#CE2C31',
+          wizTest: () => this.askPw(() => this.run('接続の確認', ['入れた情報を読んでいます', provName + ' に接続しています', '短い問いかけを送って、答えが返るかを確かめています'], () => this.setState({wiz: Object.assign({}, this.state.wiz, {ok:true, status:'接続できました'})}))),
+          wizCanBack: w.step > first, wizBack: () => set({step: w.step - 1, ok: w.step - 1 < 3 ? false : w.ok, status: w.step - 1 < 3 ? '' : w.status}),
+          wizNextOff: off ? 'true' : null, wizNextOpacity: off ? '0.4' : '1', wizNextLabel: w.step === 4 ? '保存する' : '次へ →',
+          wizCancel: () => this.setState({wiz:null}),
+          // B-160 保存はバックエンドが確かめ直し、接続できたときだけ（パスワードは 3. で入れたもの）
+          wizNext: () => { if (off) return; if (w.step < 4) { set({step: w.step + 1}); return; }
+            const conns = w.id ? st.aiConns.map(x => x.id === w.id ? Object.assign({}, x, {ok:true, error:false, status:'接続できました（2026-12-25 10:00）'}) : x)
+              : st.aiConns.concat([{id: Date.now(), name: w.name || provName, provider: w.provider, model: w.provider === 'foundry' ? 'claude-opus-5' : 'claude-opus-5-5', useProxy: !!w.proxy, ok:true, status:'接続できました（2026-12-25 10:00）'}]);
+            this.setState({wiz:null, aiConns: conns, aiActive: st.aiActive || conns[0].id}); this.say('接続を保存しました（画面イメージでは保存しません）'); }};
+      })(),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,
       adminRows
     };

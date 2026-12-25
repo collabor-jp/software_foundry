@@ -40,8 +40,8 @@ export interface Job { id: number; projectId: number; kind: string; title: strin
 export interface Finding { id: number; projectId: number; round: number; kind: FindingKind; code: string; text: string; why: string; isAcceptance: boolean; action: FindingAction; result: string | null; backlogNo: string | null; }
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; } // imageTag が空なら B-039 より前の配布版
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
-// B-109 プロバイダーごとに 1 つ。active はファクトリーが使うプロバイダー（1 つだけ）。作ったアプリの中で使う AI は持たない（B-028）
-export interface AiSetting { provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; apiVersion: string | null; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+// B-160 名前を付けた接続（いくつでも）。active はファクトリーが使う接続（1 つだけ。B-109）。作ったアプリの中で使う AI は持たない（B-028）
+export interface AiSetting { id: number; name: string; provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; apiVersion: string | null; useProxy: boolean; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
@@ -79,7 +79,7 @@ export interface UsageCell { hours: number | null; inProgress: boolean; slow: bo
 export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
 export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
-export interface ProxySetting { host: string; port: number; username: string | null; providers: AiProvider[]; updatedBy: number; updatedAt: string; } // B-152
+export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-152。プロキシを通すかは接続ごとの useProxy（B-160）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
 // B-157 GitHub の設定。まだ保存していなければ updatedAt が null（使う・.env の Organization）。トークンの値は返さない
 export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; updatedBy: number | null; updatedAt: string | null; }
@@ -117,9 +117,9 @@ export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
 // B-152 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-155）。proxyPassword が空なら保存したものを使う
-export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; providers?: AiProvider[]; }
+export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; }
 export interface GithubSettingInput extends ReauthInput { enabled?: boolean; org?: string; token?: string; } // B-157
-export interface AiSettingInput extends ReauthInput { endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; deployments?: string; } // プロバイダーは URL の :provider（B-109）。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
+export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; deployments?: string; useProxy?: boolean; } // B-160 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 // B-092 6. のレビューの対象と差分の範囲（BR-12）
 export type ReviewTarget = 'code' | 'security';
