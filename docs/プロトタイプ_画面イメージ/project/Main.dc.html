@@ -292,13 +292,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{hasFiles}}" hint-placeholder-val="{{ true }}">
 <div style="border:1px solid #D8D9DA;border-radius:8px">
 <table class="t">
-<thead><tr><th scope="col" style="width:12%">種別</th><th scope="col" style="width:28%">ファイル</th><th scope="col" style="width:14%">シート</th><th scope="col" style="width:34%">列の名前</th><th scope="col" style="width:12%">行の数</th></tr></thead>
+<!-- B-177 チェックで AI が作ったファイルごとの分析結果と、業務担当者が書く補足説明（シートが複数あるファイルはまとめて 1 つ） -->
+<thead><tr><th scope="col" style="width:8%">種別</th><th scope="col" style="width:16%">ファイル</th><th scope="col" style="width:8%">シート</th><th scope="col" style="width:20%">列の名前</th><th scope="col" style="width:6%">行の数</th><th scope="col" style="width:22%">分析結果</th><th scope="col" style="width:20%">補足説明</th></tr></thead>
 <tbody>
-<sc-for list="{{P.drafts}}" as="f" hint-placeholder-count="1"><tr><td>アプリ原案</td><td>{{f}}</td><td>—</td><td>—</td><td>—</td></tr></sc-for>
+<sc-for list="{{P.drafts}}" as="f" hint-placeholder-count="1"><tr><td>アプリ原案</td><td>{{f}}</td><td>—</td><td>—</td><td>—</td><td style="font-size:13px">備品の貸し出しと返却を Excel から画面に移すための、アプリの構想の資料です。</td><td><textarea rows="2" aria-label="補足説明" placeholder="例: 2025 年度の実績です" style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical"></textarea></td></tr></sc-for>
 <sc-if value="{{hasData}}" hint-placeholder-val="{{ true }}">
-<tr><td>業務データ</td><td>備品管理データ_マスタ.xlsx</td><td>備品</td><td>備品コード・備品名・カテゴリ・保管場所</td><td>[行数]</td></tr>
+<tr><td>業務データ</td><td>備品管理データ_マスタ.xlsx</td><td>備品</td><td>備品コード・備品名・カテゴリ・保管場所</td><td>[行数]</td><td rowspan="2" style="font-size:13px">備品と担当者のマスタです。備品はカテゴリと保管場所で分けて管理されています。</td><td rowspan="2"><textarea rows="2" aria-label="補足説明" placeholder="例: 2025 年度の実績です" style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical">2025 年度末の時点のデータです</textarea></td></tr>
 <tr><td>業務データ</td><td>備品管理データ_マスタ.xlsx</td><td>担当者</td><td>担当者コード・氏名・部署</td><td>[行数]</td></tr>
-<tr><td>業務データ</td><td>備品管理データ_トランザクション.xlsx</td><td>貸与履歴</td><td>備品コード・借りた人・貸出日・返却予定日・返却日</td><td>[行数]</td></tr>
+<tr><td>業務データ</td><td>備品管理データ_トランザクション.xlsx</td><td>貸与履歴</td><td>備品コード・借りた人・貸出日・返却予定日・返却日</td><td>[行数]</td><td style="font-size:13px">備品の貸し出しと返却の記録です。返却日が空の行は貸出中と読み取りました。</td><td><textarea rows="2" aria-label="補足説明" placeholder="例: 2025 年度の実績です" style="width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:13px;font-family:inherit;resize:vertical"></textarea></td></tr>
 </sc-if>
 </tbody>
 </table>

@@ -271,6 +271,7 @@ sequenceDiagram
 | 107 | `PUT /api/projects/:id/ai-model` | そのプロジェクトで使うモデルを記録する（作った人だけ。どのステップでも。使う接続のモデルの一覧にあるものだけ受け付ける。`null` なら接続のモデルに戻す。次に始める AI の処理から使い、動いている処理は変えない。FR-128。B-174） | `AiModelInput`（`model: string \| null`） | 200 `ProjectView`（`aiModel`: いま使うモデル、`aiModels`: 選択肢） | 400（一覧にない）・403・404 |
 | 72 | `POST /api/projects/:id/auto/stop` | 自動モードを止める。処理が動いていれば `stopping` にし、その処理が終わったら止める（FR-114。B-058） | — | 200 `ProjectView` | 403・422（自動モードで進めていない） |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
+| 108 | `PUT /api/projects/:id/files/:fileId/note` | アップロード済みファイルの補足説明を保存する（作った人だけ。1. にいるあいだだけ。1,000 文字まで。前後の空白を除き、空なら消す。チェック済みは外さない。FR-129。B-177） | `FileNoteInput`（`note: string`） | 200 `ProjectFileView[]` | 400・403・404・422（1. でない） |
 | 73 | `PUT /api/projects/:id/stage/current` | 1. の「前へ」「次へ」で、いまの段階（0〜2。自動モードのときは 0〜3）を記録する。先へ進む条件（BR-05）を満たさなければ断る（B-072・B-076・B-082） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422（MSG-E52） |
 | 10 | `POST /api/projects/:id/check` | 内容をチェックする（1. の段階「アプリ原案・業務データ」でだけ。BR-05。B-076） | — | 202 `JobRef` | 403・422 |
 | 11 | `POST /api/projects/:id/advance` | 次のステップへ進む（5.・6. ではリリース） | — | 200 `ProjectView` | 403・422 |
@@ -410,7 +411,7 @@ AI の処理の進み具合（成功）:
 
 | 処理 | 要る項目 |
 |---|---|
-| estimate（内容をチェックする） | `unknowns` |
+| estimate（内容をチェックする） | `unknowns`。ファイルごとの分析結果 `files`（`[{ name, summary }]`。`name` は置いたファイル名。置いたファイルにない名前と、空の `summary` は捨てる。なくても失敗にしない。B-177） |
 | questions（企画インタビューの質問） | `questions`（1 問以上） |
 | specsQuestions（足りない業務の判断） | `questions`（0 問でもよい） |
 | specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上。specs は「業務ルール」「機能要件」「受け入れ条件」「テスト項目」「未決事項・【推測】」の 5 つ。B-102） |
