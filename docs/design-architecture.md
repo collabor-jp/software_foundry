@@ -287,8 +287,8 @@ sequenceDiagram
 | 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
 | 18 | `POST /api/projects/:id/interview/start` | 質問を開始する | — | 200 `InterviewView` | 403・422 |
 | 19 | `POST /api/projects/:id/interview/answers` | 答える（選択肢は複数でもよい。BR-28。すべてに答える前は、答えた質問の答え直しを受け付ける。BR-30。最後に答えても企画書は作らない。B-129） | `AnswerInput` | 200 `InterviewView` | 400・403・422 |
-| 88 | `POST /api/projects/:id/interview/finish` | すべての質問に答えた後に、段階「企画書の作成」に進む（B-129） | — | 200 `ProjectView` | 403・422 |
-| 89 | `POST /api/projects/:id/interview/planning-docs` | 段階「企画書の作成」で、企画書の初期版とインタビュー記録を作る。作り終えると作業場所に `.factory/planning-docs.json` を書き、これがあるときだけ 2. を終えられる（BR-06。履歴から戻すと、作業場所と一緒に戻る。作った後は 422。B-129） | — | 202 `JobRef` | 403・409・422 |
+| 88 | `POST /api/projects/:id/interview/finish` | すべての質問に答えた後に、段階「プロトタイプ企画書の作成」に進む（B-129） | — | 200 `ProjectView` | 403・422 |
+| 89 | `POST /api/projects/:id/interview/planning-docs` | 段階「プロトタイプ企画書の作成」で、企画書の初期版とインタビュー記録を作る。作り終えると作業場所に `.factory/planning-docs.json` を書き、これがあるときだけ 2. を終えられる（BR-06。履歴から戻すと、作業場所と一緒に戻る。作った後は 422。B-129） | — | 202 `JobRef` | 403・409・422 |
 | 90 | `PUT /api/projects/:id/design-system` | 段階「デザインシステムの選択」で選んだものを保存して、段階「プロトタイプの作成」に進む。`designSystem: null` なら、プロトタイプを作る前だけ、段階「デザインシステムの選択」に戻る（B-131） | `DesignSystemInput`（`designSystem` は null でもよい） | 200 `ProjectView` | 400・403・422 |
 | 20 | `POST /api/projects/:id/prototype` | 段階「プロトタイプの作成」で、保存したデザインシステムでプロトタイプを作る（段階は変えない。B-131） | — | 202 `JobRef` | 403・409・422 |
 | 91 | `POST /api/projects/:id/prototype/next` | プロトタイプを作った後に、次の段階（「プロトタイプの動作確認」→「プロトタイプの修正」）に進む（B-131） | — | 200 `ProjectView` | 403・422 |
