@@ -268,6 +268,7 @@ sequenceDiagram
 | 62 | `POST /api/projects/:id/restore` | アーカイブから戻す（BR-27。B-003） | — | 200 `ProjectCard` | 403・404 |
 | 67 | `DELETE /api/projects/:id` | アーカイブしたプロジェクトを削除する。GitHub のリポジトリは名前を変えて残す（BR-32。B-051） | `ReauthInput`（BR-33） | 204 | 403（管理者）・404・409（アーカイブしていない・AI の処理中）・422（パスワード）・502（リポジトリの名前を変えられない） |
 | 8 | `PATCH /api/projects/:id` | プロジェクト名・アプリ名と、実行モード・事前設定（`auto`。1. でだけ。FR-113。B-058・B-097） | `ProjectNameInput` | 200 `ProjectView` | 400・403・422 |
+| 107 | `PUT /api/projects/:id/ai-model` | そのプロジェクトで使うモデルを記録する（作った人だけ。どのステップでも。使う接続のモデルの一覧にあるものだけ受け付ける。`null` なら接続のモデルに戻す。次に始める AI の処理から使い、動いている処理は変えない。FR-128。B-174） | `AiModelInput`（`model: string \| null`） | 200 `ProjectView`（`aiModel`: いま使うモデル、`aiModels`: 選択肢） | 400（一覧にない）・403・404 |
 | 72 | `POST /api/projects/:id/auto/stop` | 自動モードを止める。処理が動いていれば `stopping` にし、その処理が終わったら止める（FR-114。B-058） | — | 200 `ProjectView` | 403・422（自動モードで進めていない） |
 | 9 | `POST /api/projects/:id/files` | アプリ原案・業務データを置く | multipart（`kind`・`files`） | 201 `ProjectFileView[]` | 400・403・413・422 |
 | 73 | `PUT /api/projects/:id/stage/current` | 1. の「前へ」「次へ」で、いまの段階（0〜2。自動モードのときは 0〜3）を記録する。先へ進む条件（BR-05）を満たさなければ断る（B-072・B-076・B-082） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422（MSG-E52） |

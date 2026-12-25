@@ -130,6 +130,7 @@ erDiagram
 | 事前設定 | `autoInputs` | JSON | 任意 | 自動モードで 1. の段階「事前設定」に入れた `{ density }`。B-097 より前に入れた `designSystem`・`publicName`・`publicPath` は読まない。履歴の `snapshot` には入れない（B-058・B-097） | {"density":"std"} |
 | 自動モードの状態 | `autoStatus` | 文字列 | 任意 | 空（始めていない）・`running`（進めている）・`waiting`（質問の答えを待っている）・`stopping`（止めるように頼まれ、いまの処理の終わりを待っている）・`stopped`（止めた）・`done`（デプロイまで進めた）。履歴の `snapshot` には入れない（FR-114。B-058） | running |
 | 自動モードを止めた理由 | `autoReason` | 文字列 | 任意 | `stopped` のときの理由（`docs/design-features.md` の SC-02） | 止めるように頼まれました |
+| 使うモデル | `aiModel` | 文字列 | 任意 | 作った人がヘッダで選んだ、このプロジェクトの AI の処理で使うモデル（Microsoft Foundry はデプロイ名）。空なら使う接続のモデル。使う接続のモデルの一覧にないときも、接続のモデルを使う。履歴の `snapshot` には入れない（戻しても変えない。FR-128。B-174） | claude-sonnet-5-5 |
 | アーカイブした日時 | `archivedAt` | 日時 | 任意 | 空ならアーカイブしていない。空でなければ、一覧には「アーカイブしたプロジェクトを表示」のときだけ出し、開けない（BR-27。B-003・B-051） | 2026-12-18T10:20:00+09:00 |
 
 ### プロジェクトのファイル（project_files）・業務データのシート（data_sheets）
