@@ -20,19 +20,19 @@ function ResultPill({ f }: { f: FindingView }) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold ${color}`} data-testid="result-pill">{f.result}</span>;
 }
 
-// 対処（「修正」「修正しない」）。直した後は結果のピル。レビューとテストで共通
+// 対処のスイッチ（オンが「修正」、オフが「修正しない」。B-157）。直した後は結果のピル。レビューとテストで共通
 function ActionCell({ f, value, readOnly, onPick }: { f: FindingView; value: FindingAction; readOnly: boolean; onPick: (a: FindingAction) => void }) {
   if (f.result) return <ResultPill f={f} />;
+  const on = value === 'fix';
   return (
     <>
-      <div className="flex gap-1" role="radiogroup" aria-label={`${f.code} の対処`}>
-        {(['fix', 'skip'] as const).map((a) => (
-          <button key={a} type="button" role="radio" aria-checked={value === a} disabled={!f.editable || readOnly}
-            onClick={() => onPick(a)}
-            className={`h-8 cursor-pointer rounded-full px-3 text-[13px] font-bold disabled:cursor-not-allowed ${value === a ? 'bg-primary text-white' : 'bg-divider text-sub'} ${!f.editable ? 'opacity-60' : ''}`}>
-            {a === 'fix' ? '修正' : '修正しない'}
-          </button>
-        ))}
+      <div className="flex items-center gap-2">
+        <button type="button" role="switch" aria-checked={on} aria-label={`${f.code} の対処`} disabled={!f.editable || readOnly}
+          onClick={() => onPick(on ? 'skip' : 'fix')}
+          className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full border-0 p-0 disabled:cursor-not-allowed disabled:opacity-40 ${on ? 'bg-primary' : 'bg-divider'}`}>
+          <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white ${on ? 'left-[18px]' : 'left-0.5'}`} />
+        </button>
+        <span className="whitespace-nowrap text-[13px] font-bold">{on ? '修正' : '修正しない'}</span>
       </div>
       {f.isAcceptance && <div className="mt-1 text-[12px] text-sub">受け入れ条件は「修正」のまま変えられません</div>}
     </>

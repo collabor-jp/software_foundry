@@ -979,7 +979,7 @@ test.describe('5. アプリ作成', () => {
     await expect(current).toContainText('レビュー');
   });
 
-  test('AC-57・AC-58・AC-59・AC-60・AC-86・AC-154・AC-185・AC-195 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストはアプリの作成で作ってあり、タブで確かめてから流す', async ({ page }) => {
+  test('AC-229・AC-57・AC-58・AC-59・AC-60・AC-86・AC-154・AC-185・AC-195 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストはアプリの作成で作ってあり、タブで確かめてから流す', async ({ page }) => {
     await openAt(page, 'review');
     // AC-185 5. はいつもすべての対象で、チェックボックスではなく「含めるもの」の表示。範囲は選ばない（BR-10。B-092・B-123）
     await expect(page.getByTestId('review-targets-fixed')).toHaveText('含めるもの：コードのレビュー・セキュリティのレビュー');
@@ -993,8 +993,14 @@ test.describe('5. アプリ作成', () => {
     await expect(table.locator('thead th').first()).toHaveText('分類');
     await expect(table.locator('tr[data-code="SR-1"] td').first()).toHaveText('セキュリティレビュー');
     await expect(table.locator('tr[data-code="CR-2"] td').first()).toHaveText('コードレビュー');
-    await expect(table.getByRole('radio', { name: '修正', exact: true, checked: true })).toHaveCount(3);
-    await table.locator('tr[data-code="CR-5"]').getByRole('radio', { name: '修正しない' }).click();
+    await expect(table.getByRole('switch', { checked: true })).toHaveCount(3);
+    // AC-229 対処はスイッチで、押すとオンの「修正」とオフの「修正しない」が切り替わる（B-157）
+    await expect(table.getByRole('radio')).toHaveCount(0);
+    const cr5 = table.locator('tr[data-code="CR-5"]');
+    await expect(cr5).toContainText('修正');
+    await cr5.getByRole('switch', { name: 'CR-5 の対処' }).click();
+    await expect(cr5.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+    await expect(cr5).toContainText('修正しない');
     await page.getByRole('button', { name: '修正する' }).click();
     await modalGone(page);
     // BR-41 もう一度のレビューに指摘がなければ、前の回の結果の 1 行と、前の回の指摘の結果のピルと「次へ」だけ（B-101・B-133）
@@ -1020,7 +1026,7 @@ test.describe('5. アプリ作成', () => {
     await modalGone(page);
     await closeSummary(page);
     await expect(page.getByTestId('test-cases').locator('tbody tr')).toHaveCount(3);
-    await expect(page.getByTestId('test-cases').locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+    await expect(page.getByTestId('test-cases').locator('tr[data-code="AC-01"]').getByRole('switch')).toBeDisabled(); // AC-229 通らなかった受け入れ条件は「修正」のまま
   });
 
   test('AC-171・AC-196 指摘を残したまま「次へ」を押すと「修正できず」になり、リリースの段階のレビュー状況に残した指摘が出る', async ({ page }) => {
@@ -1037,7 +1043,7 @@ test.describe('5. アプリ作成', () => {
     }
     // B-133 直った指摘は結果のピルのまま残り、残った CR-2 は対処を選べる行で出る
     await expect(page.getByTestId('findings-review').locator('tbody tr')).toHaveCount(3);
-    await expect(page.getByTestId('findings-review').locator('tr[data-code="CR-2"]').getByRole('radio', { name: '修正', exact: true })).toBeVisible();
+    await expect(page.getByTestId('findings-review').locator('tr[data-code="CR-2"]').getByRole('switch')).toBeVisible();
     await expect(page.getByRole('button', { name: '修正する' })).toBeVisible();
     await page.getByRole('button', { name: '次へ' }).click();
     await expect(page.getByRole('button', { name: 'テストの実行' })).toBeVisible();
@@ -1077,7 +1083,7 @@ test.describe('5. アプリ作成', () => {
     await expect(table.locator('tr[data-code="CR-2"]')).toContainText('修正済み');
     await expect(table.locator('tr[data-code="CR-2"]').getByTestId('first-round')).toHaveText('1 回目');
     await expect(table.locator('tr[data-code="CR-9"]').getByTestId('first-round')).toHaveText('2 回目');
-    await expect(table.locator('tr[data-code="CR-9"]').getByRole('radio', { name: '修正', exact: true })).toBeVisible();
+    await expect(table.locator('tr[data-code="CR-9"]').getByRole('switch')).toBeVisible();
   });
 
   test('AC-153 指摘の表が枠より長いとき、見出しは枠の上端に、「修正する」の帯は枠の下端に見えたまま', async ({ page }) => {
@@ -1126,13 +1132,14 @@ test.describe('5. アプリ作成', () => {
     // AC-174 通過の行は対処がなく、通らない行とテストなしの行は理由と対処が出る（受け入れ条件は「修正」のまま）
     const rows = page.getByTestId('test-cases');
     await expect(rows.locator('tr[data-code="AC-02"]').getByTestId('status-pill')).toHaveText('通過');
-    await expect(rows.locator('tr[data-code="AC-02"]').getByRole('radio')).toHaveCount(0);
+    await expect(rows.locator('tr[data-code="AC-02"]').getByRole('switch')).toHaveCount(0);
     await expect(rows.locator('tr[data-code="AC-01"]').getByTestId('status-pill')).toHaveText('通らない');
-    await expect(rows.locator('tr[data-code="AC-01"]').getByRole('radio', { name: '修正しない' })).toBeDisabled();
+    await expect(rows.locator('tr[data-code="AC-01"]').getByRole('switch')).toBeDisabled();
+    await expect(rows.locator('tr[data-code="AC-01"]').getByRole('switch')).toHaveAttribute('aria-checked', 'true');
     await expect(rows.locator('tr[data-code="AC-03"]').getByTestId('status-pill')).toHaveText('テストなし');
     await expect(rows.locator('tr[data-code="AC-03"]')).toContainText('テストの結果にありません');
     await page.getByRole('tab', { name: 'スモークテスト（1）' }).click();
-    await expect(rows.locator('tr[data-code="ST-1"]').getByRole('radio', { name: '修正しない' })).toBeEnabled();
+    await expect(rows.locator('tr[data-code="ST-1"]').getByRole('switch')).toBeEnabled();
     // 「修正する」の後も、流し直した結果でまとめが出て、表の結果が書き換わる
     await page.getByRole('button', { name: '修正する' }).click();
     await modalGone(page);
@@ -1275,7 +1282,7 @@ test.describe('6. アプリ改善', () => {
     await expect(table.locator('tr[data-code="SR-1"]')).toBeVisible();
   });
 
-  test('AC-163 6. のリリースで版の番号を変えると、その番号で公開する。デプロイ先は選べない（B-108）', async ({ page }) => {
+  test('AC-163・AC-230 6. のリリースで版の番号を変えると、その番号で公開する。デプロイ先は選べない（B-108）。右下は「このバックログの修正を完了」', async ({ page }) => {
     test.setTimeout(240_000);
     const { api, id } = await openAt(page, 6);
     const imp = await improve(api, id, 'B-001');
@@ -1297,6 +1304,9 @@ test.describe('6. アプリ改善', () => {
     await expect(page.getByTestId('public-url')).toHaveText(url);
     await expect(page.getByTestId('deploy-info').locator('tr', { hasText: '版の番号' })).toContainText('v2.0.0'); // B-138 デプロイの情報の表
     await expect(version).toHaveCount(0);
+    // AC-230 6. のリリースの段階は「このバックログの修正を完了」で、「次のステップへ進む →」は出ない（B-157）
+    await expect(page.getByRole('button', { name: 'このバックログの修正を完了' })).toBeVisible();
+    await expect(advanceBtn(page)).toHaveCount(0);
   });
 
 
