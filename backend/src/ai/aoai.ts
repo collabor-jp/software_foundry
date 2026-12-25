@@ -4,7 +4,7 @@ import { log } from '../log.js';
 import type { AiConn } from './types.js';
 import { aiFetch } from './proxy.js';
 
-// B-149 Microsoft Foundry（社内のゲートウェイ）は Azure OpenAI の形（chat.completions。見出し api-key）でだけ受ける。
+// B-159 Microsoft Foundry（社内のゲートウェイ）は Azure OpenAI の形（chat.completions。見出し api-key）でだけ受ける。
 // SDK の CLI が中継に送る Messages API の問い合わせをここで chat.completions の形に変え、答えを Messages API の形に戻す
 // （docs/design-architecture.md「Microsoft Foundry の形の変換」）
 export const DEFAULT_API_VERSION = '2024-10-21';

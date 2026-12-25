@@ -44,9 +44,9 @@ erDiagram
 | テストケースの結果 | `test_results` | `TestResult` | トランザクション | 読む・追加・削除 | 0 |
 | リリース（デプロイした版） | `releases` | `Release` | トランザクション | 読む・追加・更新 | 2 |
 | 改善 | `improvements` | `Improvement` | トランザクション | 読む・追加・更新 | 1 |
-| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新・削除（管理者） | 名前を付けた接続ごとに 1（いくつでも。数件の見込み。B-160） |
-| プロキシの設定 | `proxy_settings` | `ProxySetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-152） |
-| GitHub の設定 | `github_settings` | `GithubSetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-157） |
+| AI サービスの設定（ファクトリーの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新・削除（管理者） | 名前を付けた接続ごとに 1（いくつでも。数件の見込み。B-170） |
+| プロキシの設定 | `proxy_settings` | `ProxySetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-162） |
+| GitHub の設定 | `github_settings` | `GithubSetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-167） |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
 - 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容のサマリと ✓ の状態だけを持ち、全文はリポジトリのファイルから読む
@@ -310,24 +310,24 @@ erDiagram
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| ID | `id` | 整数 | 必須 | 主キー（B-160） | 1 |
-| 接続名 | `name` | 文字列 | 必須 | 一意。前後の空白を除いて 1〜50 文字（B-160） | 社内ゲートウェイ（本番） |
-| 接続先 | `provider` | 文字列 | 必須 | `foundry`（Microsoft Foundry）・`anthropic`。保存した後は変えない（B-160） | anthropic |
+| ID | `id` | 整数 | 必須 | 主キー（B-170） | 1 |
+| 接続名 | `name` | 文字列 | 必須 | 一意。前後の空白を除いて 1〜50 文字（B-170） | 社内ゲートウェイ（本番） |
+| 接続先 | `provider` | 文字列 | 必須 | `foundry`（Microsoft Foundry）・`anthropic`。保存した後は変えない（B-170） | anthropic |
 | 使う接続 | `active` | 真偽 | 必須 | 1 つの行だけが真（BR-26。B-109） | true |
-| エンドポイント | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる。末尾の `/` は外して持つ（B-149） | https://gateway.example.com |
-| モデル | `model` | 文字列 | 必須 | Anthropic: モデルの ID。Microsoft Foundry: 使うデプロイ（デプロイ名の一覧のどれか。B-149） | claude-opus-5-5 |
-| モデルの一覧 | `models` | 文字列の配列（JSON） | Microsoft Foundry のとき必須 | Anthropic: 保存（作る・直す）と一覧の「接続を確かめる」で、保存する情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま（FR-07。B-109・B-160）。Microsoft Foundry: 保存するときに確かめて、デプロイの一覧の API（`{エンドポイント}/openai/deployments?api-version=2022-12-01`）で取ったデプロイ名の一覧。取れなければ入れたデプロイ名（コンマ区切りを分け、前後の空白を除き、重なりを除く）。1 つ以上（B-149・B-160） | ["claude-opus-5-5","claude-sonnet-5-5"] |
-| 接続方式 | `apiFormat` | 文字列 | 任意 | Microsoft Foundry だけ。`openai`（Azure OpenAI の形。chat.completions に形を変えて送る）か `anthropic`（Anthropic の形。`{エンドポイント}/v1/messages` にそのまま送る）。空は `openai`（B-160 で列を足す前の行） | anthropic |
-| API バージョン | `apiVersion` | 文字列 | 任意 | Microsoft Foundry だけ。`YYYY-MM-DD` か `YYYY-MM-DD-preview`。空は 2024-10-21 で問い合わせる。B-149 より前の Microsoft Foundry の行は、列を足したときに「未確認」に戻す（エンドポイントの形が変わったため。B-149） | 2024-02-01 |
-| プロキシを通す | `useProxy` | 真偽 | 必須 | 真なら、タブ「プロキシ」のプロキシを保存してあるときに、この接続の問い合わせをプロキシに通す（B-160） | false |
-| API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前（`factory/ai/c{id}`。B-160）。API キーの値はデータベースに持たない。接続を削除すると消す | factory/ai/c1 |
+| エンドポイント | `endpoint` | 文字列 | Microsoft Foundry のとき必須 | `https://` で始まる。末尾の `/` は外して持つ（B-159） | https://gateway.example.com |
+| モデル | `model` | 文字列 | 必須 | Anthropic: モデルの ID。Microsoft Foundry: 使うデプロイ（デプロイ名の一覧のどれか。B-159） | claude-opus-5-5 |
+| モデルの一覧 | `models` | 文字列の配列（JSON） | Microsoft Foundry のとき必須 | Anthropic: 保存（作る・直す）と一覧の「接続を確かめる」で、保存する情報で接続を確かめたときに Models API で取ったモデルの ID。取れなければ前のまま（FR-07。B-109・B-170）。Microsoft Foundry: 保存するときに確かめて、デプロイの一覧の API（`{エンドポイント}/openai/deployments?api-version=2022-12-01`）で取ったデプロイ名の一覧。取れなければ入れたデプロイ名（コンマ区切りを分け、前後の空白を除き、重なりを除く）。1 つ以上（B-159・B-170） | ["claude-opus-5-5","claude-sonnet-5-5"] |
+| 接続方式 | `apiFormat` | 文字列 | 任意 | Microsoft Foundry だけ。`openai`（Azure OpenAI の形。chat.completions に形を変えて送る）か `anthropic`（Anthropic の形。`{エンドポイント}/v1/messages` にそのまま送る）。空は `openai`（B-170 で列を足す前の行） | anthropic |
+| API バージョン | `apiVersion` | 文字列 | 任意 | Microsoft Foundry だけ。`YYYY-MM-DD` か `YYYY-MM-DD-preview`。空は 2024-10-21 で問い合わせる。B-159 より前の Microsoft Foundry の行は、列を足したときに「未確認」に戻す（エンドポイントの形が変わったため。B-159） | 2024-02-01 |
+| プロキシを通す | `useProxy` | 真偽 | 必須 | 真なら、タブ「プロキシ」のプロキシを保存してあるときに、この接続の問い合わせをプロキシに通す（B-170） | false |
+| API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前（`factory/ai/c{id}`。B-170）。API キーの値はデータベースに持たない。接続を削除すると消す | factory/ai/c1 |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users | 2・2026-12-01T09:00:00+09:00 |
-| 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存（作る・直す）は接続できたときだけなので、保存すると入る。確かめて失敗する・プロキシの設定を保存し直す（`useProxy` が真の接続）と空に戻す（空は「未確認」か「接続できませんでした」。BR-26。B-160） | 2026-12-01T09:05:00+09:00 |
+| 接続を確かめた日時 | `verifiedAt` | 日時 | 任意 | 接続できたときだけ入れる。保存（作る・直す）は接続できたときだけなので、保存すると入る。確かめて失敗する・プロキシの設定を保存し直す（`useProxy` が真の接続）と空に戻す（空は「未確認」か「接続できませんでした」。BR-26。B-170） | 2026-12-01T09:05:00+09:00 |
 | 確かめて失敗した理由 | `verifyError` | 文字列 | 任意 | 自動の確かめ（起動・AI の処理の失敗の後）か「接続を確かめる」で失敗したときの理由。API キーを入れない | HTTP 401 |
 
-B-160 の途中で作った `ai_settings` に `api_format` の列がなければ、バックエンドを起動したときに足す（空のままにし、Azure OpenAI の形として扱う）。
+B-170 の途中で作った `ai_settings` に `api_format` の列がなければ、バックエンドを起動したときに足す（空のままにし、Azure OpenAI の形として扱う）。
 
-B-160 より前の `ai_settings`（主キーが `provider` のプロバイダーごとの形。さらに前の `target` の形と、B-062 より前の `deployment` の列がある形も）は、引き継がない（2026-12-25 の利用者の答え）。バックエンドを起動したときに、残っていれば、すべての行の API キーのシークレットを消してから、テーブルを作り直す。管理者は、ウィザードで接続を作り直す。
+B-170 より前の `ai_settings`（主キーが `provider` のプロバイダーごとの形。さらに前の `target` の形と、B-062 より前の `deployment` の列がある形も）は、引き継がない（2026-12-25 の利用者の答え）。バックエンドを起動したときに、残っていれば、すべての行の API キーのシークレットを消してから、テーブルを作り直す。管理者は、ウィザードで接続を作り直す。
 
 B-076 で持っていた、プロジェクトの生成 AI の接続（`project_ai_settings`）は、B-082 でなくした。バックエンドを起動したときに、テーブルが残っていれば、`own` の行の API キーのシークレット（`factory/ai/p{projectId}`）を消してから、テーブルを消す。
 
@@ -337,22 +337,22 @@ B-091 で持っていた、管理者が登録したデプロイ先（`deploy_tar
 
 ### プロキシの設定（proxy_settings）
 
-B-152。ファクトリーのサーバーから AI サービスへの接続に使うプロキシ。1 行だけ持ち、プロキシを使わないときは行を持たない。
+B-162。ファクトリーのサーバーから AI サービスへの接続に使うプロキシ。1 行だけ持ち、プロキシを使わないときは行を持たない。
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
 | ID | `id` | 整数 | 必須 | 主キー。いつも 1 | 1 |
-| プロキシホスト | `host` | 文字列 | 必須 | 名前か IP アドレス（英数字・`.`・`-`。253 文字まで。B-155） | proxy.example.com |
-| ポート番号 | `port` | 整数 | 必須 | 1〜65535（B-155） | 8080 |
+| プロキシホスト | `host` | 文字列 | 必須 | 名前か IP アドレス（英数字・`.`・`-`。253 文字まで。B-165） | proxy.example.com |
+| ポート番号 | `port` | 整数 | 必須 | 1〜65535（B-165） | 8080 |
 | ユーザー ID | `username` | 文字列 | 任意 | 認証を使うときだけ。128 文字まで。`:` を含まない。空なら認証しない | factory-svc |
 | パスワードの置き場 | `secretRef` | 文字列 | 任意 | ID があるときだけ。Secrets Manager の名前（`factory/proxy`）。パスワードの値はデータベースに持たない | factory/proxy |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users。パスワードを読み直すかの目印にも使う | 2・2026-12-23T09:00:00+09:00 |
 
-B-155 より前の `proxy_settings`（`url` に `http://（ホスト）:（ポート）` で持っていた）は、バックエンドを起動したときに、`host` と `port` に分けて作り直す。B-160 より前の列 `providers`（プロキシを使う接続）は、バックエンドを起動したときに消す（プロキシを通すかは、接続ごとの `ai_settings.useProxy`。B-160）。
+B-165 より前の `proxy_settings`（`url` に `http://（ホスト）:（ポート）` で持っていた）は、バックエンドを起動したときに、`host` と `port` に分けて作り直す。B-170 より前の列 `providers`（プロキシを使う接続）は、バックエンドを起動したときに消す（プロキシを通すかは、接続ごとの `ai_settings.useProxy`。B-170）。
 
 ### GitHub の設定（github_settings）
 
-B-157。プロジェクトのファイルと履歴を置く GitHub の Organization と、使うかどうか。1 行だけ持つ。行がないときは、使う・Organization は `.env` の `GITHUB_ORG`・トークンは `factory/github` として動く（B-157 より前と同じ）。
+B-167。プロジェクトのファイルと履歴を置く GitHub の Organization と、使うかどうか。1 行だけ持つ。行がないときは、使う・Organization は `.env` の `GITHUB_ORG`・トークンは `factory/github` として動く（B-167 より前と同じ）。
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
@@ -364,7 +364,7 @@ B-157。プロジェクトのファイルと履歴を置く GitHub の Organizat
 
 GitHub を使わないあいだに作ったプロジェクトは、`projects.repoUrl` を持たない。使うに切り替えた後、次に履歴を残すときにリポジトリを作り、`repoUrl` を入れて、それまでの履歴をすべて push する。
 
-プロジェクトの作業場所の宛先（`git remote` の `origin`）には、トークンを書かない（`https://github.com/（Organization）/（フォルダ名）.git`）。B-157 より前に `https://x-access-token:（トークン）@github.com/…` を書いた作業場所は、バックエンドを起動したときに、トークンのない宛先に書き直す（B-147）。
+プロジェクトの作業場所の宛先（`git remote` の `origin`）には、トークンを書かない（`https://github.com/（Organization）/（フォルダ名）.git`）。B-167 より前に `https://x-access-token:（トークン）@github.com/…` を書いた作業場所は、バックエンドを起動したときに、トークンのない宛先に書き直す（B-157）。
 
 ### テーブルの作成
 
@@ -625,7 +625,7 @@ export type FindingKind = 'review' | 'test';
 export type FindingAction = 'fix' | 'skip';
 export type JobStatus = 'running' | 'done' | 'failed';
 export type AiProvider = 'foundry' | 'anthropic';
-export type AiFormat = 'openai' | 'anthropic'; // B-160 Microsoft Foundry の接続方式（Azure OpenAI の形・Anthropic の形）
+export type AiFormat = 'openai' | 'anthropic'; // B-170 Microsoft Foundry の接続方式（Azure OpenAI の形・Anthropic の形）
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
 
@@ -693,7 +693,7 @@ export interface UsageCell { hours: number | null; inProgress: boolean; slow: bo
 export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
 export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
-export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-152。プロキシを通すかは接続ごとの useProxy（B-160）
+export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
@@ -727,8 +727,8 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
-export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; apiFormat?: AiFormat; deployments?: string; useProxy?: boolean; } // B-160 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
-export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; } // B-152 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-155）。proxyPassword が空なら保存したものを使う
+export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; apiFormat?: AiFormat; deployments?: string; useProxy?: boolean; } // B-170 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-159）
+export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; } // B-162 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-165）。proxyPassword が空なら保存したものを使う
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 export type ReviewTarget = 'code' | 'security'; // B-092
 export type ReviewRange = 'release' | 'improvement' | 'all';
@@ -757,7 +757,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 データベースのバックアップと戻し方・引き継ぎ:
 
 - 毎日 1 回、`better-sqlite3` の `backup()` で `data/backup/app-YYYY-MM-DD.db` を作り、S3 に送る。S3 には 30 日分残す【推測】（PRD 1.10.）。アプリからバックアップを削除しない（S3 のライフサイクルで消す）
-- 社内の環境へのデプロイ（B-143）では、ファクトリーを入れ替える前に、同じ `backup()` で `data/backup/pre-deploy-YYYYMMDD-HHMMSS.db` を作る（S3 には送らない。EBS のスナップショットで守る）。`data/backup/` の 30 日より古いファイルは、毎日のバックアップのときに消える
+- 社内の環境へのデプロイ（B-153）では、ファクトリーを入れ替える前に、同じ `backup()` で `data/backup/pre-deploy-YYYYMMDD-HHMMSS.db` を作る（S3 には送らない。EBS のスナップショットで守る）。`data/backup/` の 30 日より古いファイルは、毎日のバックアップのときに消える
 - 戻すときは、ファクトリーを止めて、S3 のバックアップを `data/app.db` に置き換えてから起動する。プロジェクトのファイルは GitHub にあるので、作業場所は起動のときにリポジトリから複製し直す
 - 公開中のアプリのデータ（`data/apps/{publicName}/`。作ったアプリが SQLite などのファイルで持つ）は、データベースのバックアップに入れず、EC2 の EBS のスナップショットを毎日取って守る（Amazon Data Lifecycle Manager。7 日分【推測】）。戻すときは、スナップショットから作ったボリュームのそのフォルダを写し、そのアプリをデプロイし直す（B-039）
 - 業務担当者が異動・退職したときは、プロジェクトのリポジトリを引き継ぐ（企画書 6.）。ファクトリーの中で作った人を変える機能は作らない（B-002 の利用者の管理で扱う）

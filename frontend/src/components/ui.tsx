@@ -119,7 +119,7 @@ export function usePassword() {
   };
 }
 
-// 確認のダイアログがない操作（利用者の登録・生成 AI の接続の保存と削除・接続を確かめる）の前に出す。children は確かめる内容（B-160）
+// 確認のダイアログがない操作（利用者の登録・生成 AI の接続の保存と削除・接続を確かめる）の前に出す。children は確かめる内容（B-170）
 export function PasswordDialog({ onCancel, onSubmit, children }: { onCancel: () => void; onSubmit: (password: string) => Promise<void>; children?: ReactNode }) {
   const pw = usePassword();
   const [busy, setBusy] = useState(false);

@@ -20,7 +20,7 @@ function runner(): AiRunner {
 }
 
 type Saved = AiSetting & { secretRef: string };
-// ファクトリーの設定のうち、使う接続（どのプロジェクトもこれを使う。B-082・B-109・B-160）
+// ファクトリーの設定のうち、使う接続（どのプロジェクトもこれを使う。B-082・B-109・B-170）
 export function settingOf(): Saved {
   const s = data.findOne<Saved>('ai_settings', { active: true });
   if (!s) throw conflict(MSG.E42);
@@ -56,7 +56,7 @@ function readThenWrite(progress: Progress, aiLine: string): Progress {
   };
 }
 
-// BR-26 使う接続が、接続できたと記録されているか（B-082・B-109・B-160）
+// BR-26 使う接続が、接続できたと記録されているか（B-082・B-109・B-170）
 export function aiReady(): boolean {
   return !!data.findOne<AiSetting>('ai_settings', { active: true })?.verifiedAt;
 }
@@ -69,7 +69,7 @@ export function recordVerify(id: number, r: AiTestResult): void {
   data.update('ai_settings', { id }, { verifiedAt: r.ok ? nowIso() : null, verifyError: r.ok ? null : r.message, ...(r.ok && r.models ? { models: r.models } : {}) });
 }
 
-// FR-09 保存してあるすべての接続を確かめ直す（起動したとき・AI の処理が失敗したとき。B-109・B-160）
+// FR-09 保存してあるすべての接続を確かめ直す（起動したとき・AI の処理が失敗したとき。B-109・B-170）
 export async function verifyAll(): Promise<void> {
   for (const s of data.find<Saved>('ai_settings')) {
     let r: AiTestResult;
@@ -80,11 +80,11 @@ export async function verifyAll(): Promise<void> {
 }
 
 // B-028 作ったアプリの中で使う AI の設定はファクトリーで持たない。前に保存した行と API キーを、起動したときに消す
-// B-160 データベースを作り直すときに消した前の形の設定の API キーも、ここで消す（B-082 のプロジェクトの接続も）
+// B-170 データベースを作り直すときに消した前の形の設定の API キーも、ここで消す（B-082 のプロジェクトの接続も）
 export async function dropAppSetting(): Promise<void> {
   for (const ref of data.droppedAiSecrets.splice(0)) {
     await deleteSecret(ref);
-    log('前の形の生成 AI の設定を消しました。設定の「生成AIプロバイダ」で接続を作り直してください（B-160）');
+    log('前の形の生成 AI の設定を消しました。設定の「生成AIプロバイダ」で接続を作り直してください（B-170）');
   }
   // B-082 なくしたプロジェクトごとの生成 AI の接続（B-076）の API キーを消す
   for (const ref of data.droppedProjectAiSecrets.splice(0)) {
@@ -93,7 +93,7 @@ export async function dropAppSetting(): Promise<void> {
   }
 }
 
-// B-160 接続できなかったときは、理由をバックエンドのログ（コンソール）にも出す（理由に API キーは入れない。BR-20）
+// B-170 接続できなかったときは、理由をバックエンドのログ（コンソール）にも出す（理由に API キーは入れない。BR-20）
 export async function testConnection(s: AiConn, apiKey: string): Promise<AiTestResult> {
   const r = await runner().test(s, apiKey);
   if (!r.ok) log(`生成 AI に接続できませんでした provider=${s.provider}（${r.message}）`, 'error');

@@ -1,4 +1,4 @@
-# EC2 で root として流す、ファクトリーを新しいイメージに入れ替える手順（infra/README.md の「4.」「6.」。B-141・B-143）
+# EC2 で root として流す、ファクトリーを新しいイメージに入れ替える手順（infra/README.md の「4.」「6.」。B-141・B-153）
 # 単体では流さない。infra/ssm-run.sh が、先頭に build-images.sh の出力（FACTORY_IMAGE=… などの行）を付けて SSM で送る
 # .env はイメージの 4 行だけを書き換え、ほかの値（IT 部門や verify-up.sh が書いたもの）は変えない
 # FACTORY_DIR はテスト（e2e/deploy-remote.spec.ts）で一時のフォルダにするためだけに使う
@@ -8,27 +8,27 @@ DIR=${FACTORY_DIR:-/opt/factory}
 mkdir -p "$DIR/data" && cd "$DIR"
 touch .env
 IMAGE_KEYS="FACTORY_IMAGE SANDBOX_IMAGE PROXY_IMAGE APP_BASE_IMAGE"
-# B-146 入口のパス。build-images.sh の出力の BASE_PATH=… の行で渡る（イメージに入っているので .env には書かない）
+# B-156 入口のパス。build-images.sh の出力の BASE_PATH=… の行で渡る（イメージに入っているので .env には書かない）
 BASE=${BASE_PATH:-/factory}
 health() { curl -fs "http://127.0.0.1:3001$BASE/api/health" >/dev/null; }
 
-# B-143 書き忘れたまま起動すると、バックアップを既定のバケットに送るなど、気づけない動きになるので止める
+# B-153 書き忘れたまま起動すると、バックアップを既定のバケットに送るなど、気づけない動きになるので止める
 MISSING=""
-# B-157 GITHUB_ORG は任意（設定のタブ「GitHub」で入れられる）
+# B-167 GITHUB_ORG は任意（設定のタブ「GitHub」で入れられる）
 for KEY in RELEASE_BUCKET APP_REPOSITORY; do grep -q "^$KEY=." .env || MISSING="$MISSING $KEY"; done
 if [ -n "$MISSING" ]; then
   echo ".env に次の値がありません。infra/README.md の「5. 環境変数」のとおり書いてから流し直してください:$MISSING" >&2
   exit 1
 fi
 
-# B-143 いま動いているファクトリーが応答するときだけ、前の版の控えとデータベースのバックアップを作る
+# B-153 いま動いているファクトリーが応答するときだけ、前の版の控えとデータベースのバックアップを作る
 # （前のデプロイが失敗したまま流し直したとき、動かなかった版で .env.prev を上書きしないため）
 if [ -n "$(docker compose ps -q factory 2>/dev/null)" ] && health; then
   grep -E "^(${IMAGE_KEYS// /|})=" .env > .env.prev
   NAME=pre-deploy-$(date +%Y%m%d-%H%M%S).db
   DATA=$(sed -n 's/^FACTORY_DATA=//p' .env | tail -n 1)
   # 動いたまま一貫した写しを作る（毎日のバックアップと同じ backup()。docs/design-data-model.md）
-  # </dev/null: compose exec は標準入力を読むので、この手順を標準入力から流すと、残りの手順を読み込んで消してしまう（B-149 のデプロイで、入れ替えずに成功で終わった）
+  # </dev/null: compose exec は標準入力を読むので、この手順を標準入力から流すと、残りの手順を読み込んで消してしまう（B-159 のデプロイで、入れ替えずに成功で終わった）
   docker compose exec -T -e "BACKUP_NAME=$NAME" factory node -e "
     const p = require('path'), f = p.join(process.env.WORK_DIR, 'backup', process.env.BACKUP_NAME);
     require('fs').mkdirSync(p.dirname(f), { recursive: true });
@@ -56,7 +56,7 @@ if ! health; then
   exit 1
 fi
 curl -fs "http://127.0.0.1$BASE/__proxy/health" >/dev/null
-# B-143 社内の ALB を通した応答（リポジトリの変数 FACTORY_URL があるとき。EC2 から届くことを IT 部門に確かめてから入れる。B-057）
+# B-153 社内の ALB を通した応答（リポジトリの変数 FACTORY_URL があるとき。EC2 から届くことを IT 部門に確かめてから入れる。B-057）
 if [ -n "${FACTORY_URL:-}" ]; then
   curl -fs --max-time 30 "${FACTORY_URL%/}/api/health" >/dev/null || { echo "${FACTORY_URL%/}/api/health が応答しません（社内の ALB を通した確かめ）" >&2; exit 1; }
   echo "社内の ALB を通して応答しました（$FACTORY_URL）"

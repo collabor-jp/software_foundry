@@ -15,10 +15,10 @@ let containerUrl = '';
 export const foundryBase = (s: AiConn) => (s.endpoint ?? '').replace(/\/+$/, '');
 // 送り先。テストでは Messages API のモック（AI_UPSTREAM_URL。aws では起動しない）
 export const upstreamOf = (s: AiConn) => AI_UPSTREAM_URL || (s.provider === 'foundry' ? foundryBase(s) : 'https://api.anthropic.com');
-// Anthropic の API キーの見出し（Microsoft Foundry の Azure OpenAI の形は aoai.ts の chatHeaders。B-149）
-// B-160 Microsoft Foundry の Anthropic の形は、ゲートウェイの窓口によって見出しが違う（x-api-key か api-key）ので、両方に付ける
+// Anthropic の API キーの見出し（Microsoft Foundry の Azure OpenAI の形は aoai.ts の chatHeaders。B-159）
+// B-170 Microsoft Foundry の Anthropic の形は、ゲートウェイの窓口によって見出しが違う（x-api-key か api-key）ので、両方に付ける
 export const keyHeaders = (apiKey: string, s?: AiConn): Record<string, string> => (s?.provider === 'foundry' ? { 'x-api-key': apiKey, 'api-key': apiKey } : { 'x-api-key': apiKey });
-// B-160 Microsoft Foundry を Azure OpenAI の形（chat.completions に形を変える）で使うか
+// B-170 Microsoft Foundry を Azure OpenAI の形（chat.completions に形を変える）で使うか
 export const chatShape = (s: AiConn) => s.provider === 'foundry' && s.apiFormat !== 'anthropic';
 
 export function startRelay(): void {
@@ -56,11 +56,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
-  // B-149 Microsoft Foundry の Azure OpenAI の形は chat.completions の形に変えて送る
+  // B-159 Microsoft Foundry の Azure OpenAI の形は chat.completions の形に変えて送る
   if (chatShape(job.setting)) { await forwardChat(job.setting, job.apiKey, upstreamOf(job.setting), url.pathname, Buffer.concat(chunks), res); return; }
   let body = Buffer.concat(chunks);
   if (job.setting.provider === 'foundry') {
-    // B-160 Anthropic の形。count_tokens はゲートウェイにないことがあるので、文字数から見積もる
+    // B-170 Anthropic の形。count_tokens はゲートウェイにないことがあるので、文字数から見積もる
     if (url.pathname.startsWith('/v1/messages/count_tokens')) { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ input_tokens: Math.ceil(body.length / 3) })); return; }
     // モデルは問い合わせの値を使わず、いつも設定の使うデプロイにする（CLI が裏で別のモデルを指定しても同じデプロイで答える）
     body = Buffer.from(JSON.stringify({ ...(JSON.parse(body.toString('utf8') || '{}') as object), model: job.setting.model }));

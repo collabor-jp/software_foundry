@@ -15,7 +15,7 @@ export function servePreview(req: Request, res: Response): void {
   try {
     sendPrototype(req, res);
   } catch (e) {
-    logError(`プロトタイプを出せませんでした project=${req.params.id}`, e); // B-159 スタックトレースをコンソールに残す
+    logError(`プロトタイプを出せませんでした project=${req.params.id}`, e); // B-169 スタックトレースをコンソールに残す
     if (!res.headersSent) res.status(500).send('プロトタイプを出せませんでした');
   }
 }
@@ -58,7 +58,7 @@ const runner = {
   async start(projectId: number): Promise<number> {
     if (!ws.exists(projectId, 'app/package.json')) throw failed('作ったアプリに app/package.json がありません', 'app/package.json がありません');
     ws.ensureIgnore(projectId);
-    ws.shareWithSandbox(path.join(ws.dir(projectId), 'app')); // B-158
+    ws.shareWithSandbox(path.join(ws.dir(projectId), 'app')); // B-168
     const name = nameOf(projectId);
     try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
     // 作業場所の app/ だけを入れる。メモリ 512MB・CPU 1 つまで。ホストの 127.0.0.1 の空いた番号にだけ公開する（docs/security.md 7.4.）

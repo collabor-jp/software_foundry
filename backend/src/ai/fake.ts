@@ -132,7 +132,7 @@ export const FAKE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonne
 export const fake: AiRunner = {
   async test(setting: AiConn, apiKey: string) {
     if (!apiKey || apiKey.startsWith('bad')) return { ok: false, message: 'API キーが正しくありません' };
-    // B-160 Microsoft Foundry はデプロイ名の一覧も返す。エンドポイントのホストが nolist で始まるときは、一覧を取れないゲートウェイのふりをして、入れたデプロイ名を使う
+    // B-170 Microsoft Foundry はデプロイ名の一覧も返す。エンドポイントのホストが nolist で始まるときは、一覧を取れないゲートウェイのふりをして、入れたデプロイ名を使う
     if (setting.provider === 'foundry') {
       const names = /^https:\/\/nolist/.test(setting.endpoint ?? '') ? setting.models : FAKE_DEPLOYMENTS;
       if (!names?.length) return { ok: false, message: 'デプロイの一覧を取れませんでした（HTTP 404）。デプロイ名を入れてください' };

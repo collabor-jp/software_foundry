@@ -6,7 +6,7 @@ import type { ProxySetting } from '../../../shared/types.js';
 import * as data from '../db.js';
 import { getSecret } from '../aws.js';
 
-// B-152 AI サービスへの問い合わせを、設定のタブ「プロキシ」のプロキシに通す（「プロキシを通す」を付けた接続だけ。ほかは直接。B-160）
+// B-162 AI サービスへの問い合わせを、設定のタブ「プロキシ」のプロキシに通す（「プロキシを通す」を付けた接続だけ。ほかは直接。B-170）
 // Node.js の fetch はライブラリ（undici）を足さないとプロキシを使えないので、CONNECT で通り道を開き、その上で TLS をつなぐ
 // （プロキシは宛先の名前とポートだけを知り、中身は読めない。BR-24）。答えは fetch と同じ Response の形で返す
 export type SavedProxy = ProxySetting & { secretRef: string | null };

@@ -151,7 +151,7 @@ export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: bo
             {/* B-125 ボタンの帯。段階を移るボタンを右下に、その段階の操作を左端に置く。置くボタンがないときは出さない */}
             <div className="hidden items-center gap-2 border-t border-line px-6 py-3 has-[button]:flex" data-testid="action-bar">
               <div ref={setSlot} className="contents" />
-              {showAdvance && <Button nav className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>{p.step === 6 ? 'このバックログの修正を完了' : '次のステップへ進む →'}</Button>} {/* B-161 6. は次のステップがない */}
+              {showAdvance && <Button nav className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>{p.step === 6 ? 'このバックログの修正を完了' : '次のステップへ進む →'}</Button>} {/* B-171 6. は次のステップがない */}
             </div>
           </>
         )}
@@ -351,7 +351,7 @@ function IntroDialog({ intro, phase, ok, busy, onClose }: { intro: StepIntro; ph
 
 const PROTO_NOT_OPENED = 'プロトタイプを開けませんでした。'; // MSG-E53（後ろに理由を付ける）
 
-// FR-43 押したらすぐに開けるかを確かめ、開ければ新しいタブで開く。空のタブを先に開かず、待たない（プロトタイプは起動を待つものがないため。B-159）
+// FR-43 押したらすぐに開けるかを確かめ、開ければ新しいタブで開く。空のタブを先に開かず、待たない（プロトタイプは起動を待つものがないため。B-169）
 export function PrototypeLink({ p, reload }: StepProps) {
   const { fail } = useApp();
   const [error, setError] = useState<string | null>(null);

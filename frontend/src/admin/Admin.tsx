@@ -20,7 +20,7 @@ export function Admin({ tab, projectId }: { tab: string; projectId: number | nul
   );
 }
 
-// SC-22・SC-14・SC-23・SC-15 設定（タブは プロキシ・生成AIプロバイダ・GitHub・利用者リスト の順。B-160。B-028・B-152。デプロイ先は B-108 でなくした）
+// SC-22・SC-14・SC-23・SC-15 設定（タブは プロキシ・生成AIプロバイダ・GitHub・利用者リスト の順。B-170。B-028・B-162。デプロイ先は B-108 でなくした）
 export function Settings({ tab }: { tab: string }) {
   const { navigate } = useApp();
   const t = tab === 'users' || tab === 'proxy' || tab === 'github' ? tab : 'ai';
@@ -72,18 +72,18 @@ function Usage() {
   );
 }
 
-// SC-14 接続設定：名前を付けた接続の一覧。接続はウィザードで作り・直し、使う接続を選ぶ（FR-06〜FR-08・FR-121。B-109・B-160）
+// SC-14 接続設定：名前を付けた接続の一覧。接続はウィザードで作り・直し、使う接続を選ぶ（FR-06〜FR-08・FR-121。B-109・B-170）
 const PROVIDERS: [AiProvider, string, string][] = [
   ['anthropic', 'Anthropic（Claude）', 'Anthropic の Claude API に直接つなぎます'],
   ['foundry', 'Microsoft Foundry', '社内のゲートウェイにつなぎます（接続方式は次で選びます）'],
 ];
 const providerLabel = (p: AiProvider) => PROVIDERS.find((x) => x[0] === p)?.[1] ?? p;
-// B-160 状態は短い語にし、確かめた日時かエラーの理由は次の行に出す（列が横に長くならないように）
+// B-170 状態は短い語にし、確かめた日時かエラーの理由は次の行に出す（列が横に長くならないように）
 const statusOf = (s: AiSettingView) => (s.verifiedAt ? ['接続済み', dateTime(s.verifiedAt)] : s.verifyError ? ['接続エラー', s.verifyError] : ['未確認', '']);
 function AiSettings() {
   const { fail } = useApp();
   const [list, setList] = useState<AiSettingView[] | null>(null);
-  const [proxy, setProxy] = useState(false); // 「プロキシを通す」は、プロキシを保存してあるときだけ出す（B-160）
+  const [proxy, setProxy] = useState(false); // 「プロキシを通す」は、プロキシを保存してあるときだけ出す（B-170）
   const [wizard, setWizard] = useState<AiSettingView | 'new' | null>(null);
   const [asking, setAsking] = useState<{ kind: 'use' | 'test' | 'delete'; s: AiSettingView } | null>(null); // BR-33
   const load = useCallback(() => api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail), [fail]);
@@ -124,7 +124,7 @@ function AiSettings() {
                   <td>
                     <div className="flex justify-end gap-1.5 whitespace-nowrap">
                       {/* FR-121 接続できたと記録されていて、まだ使っていないときだけ（BR-26） */}
-                      {/* B-160 出さないボタンも場所を空けておき、行ごとに位置がずれないようにする */}
+                      {/* B-170 出さないボタンも場所を空けておき、行ごとに位置がずれないようにする */}
                       <Button variant="secondary" className={s.active ? 'invisible' : ''} onClick={() => setAsking({ kind: 'use', s })} disabled={!s.verifiedAt}>この接続を使う</Button>
                       <Button variant="gray" onClick={() => setAsking({ kind: 'test', s })}>接続確認</Button>
                       <Button variant="gray" onClick={() => setWizard(s)}>修正</Button>
@@ -148,23 +148,23 @@ function AiSettings() {
 // Anthropic で選べるモデル（接続を確かめて一覧を取るまで）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 const STEPS = ['接続先', '接続の情報', '接続の確認', '接続名'];
-// B-160 ウィザード（1 接続先 › 2 接続の情報 › 3 接続の確認 › 4 接続名）。直すときは接続先を変えずに 2. から
+// B-170 ウィザード（1 接続先 › 2 接続の情報 › 3 接続の確認 › 4 接続名）。直すときは接続先を変えずに 2. から
 function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; proxy: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
   const [step, setStep] = useState(s ? 2 : 1);
   const [provider, setProvider] = useState<AiProvider>(s?.provider ?? 'anthropic');
   const foundry = provider === 'foundry';
-  // B-149 Microsoft Foundry は、エンドポイントと API バージョンも入れる。デプロイ名は確かめるときに取り、取れないときだけ入れる（B-160）
+  // B-159 Microsoft Foundry は、エンドポイントと API バージョンも入れる。デプロイ名は確かめるときに取り、取れないときだけ入れる（B-170）
   const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s?.endpoint ?? '', model: s?.provider === 'anthropic' ? s.model : 'claude-opus-5-5', apiKey: '',
     apiVersion: s?.apiVersion ?? '', apiFormat: s?.apiFormat ?? 'openai', deployments: '', useProxy: s?.useProxy ?? false, name: s?.name ?? '' });
-  const chat = f.apiFormat !== 'anthropic'; // B-160 Microsoft Foundry の接続方式が Azure OpenAI の形か
-  const [dep, setDep] = useState(s?.provider === 'foundry' ? s.model : ''); // B-160 Microsoft Foundry の使うデプロイ（3. で、確かめて取った一覧から選ぶ）
+  const chat = f.apiFormat !== 'anthropic'; // B-170 Microsoft Foundry の接続方式が Azure OpenAI の形か
+  const [dep, setDep] = useState(s?.provider === 'foundry' ? s.model : ''); // B-170 Microsoft Foundry の使うデプロイ（3. で、確かめて取った一覧から選ぶ）
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
   const [checked, setChecked] = useState<{ r: AiTestResult; password: string } | null>(null); // 3. で確かめた結果と、そのときのパスワード（保存で使う。B-087）
   const [saveError, setSaveError] = useState<string[] | null>(null);
   const [loaded, setLoaded] = useState<string[] | null>(null); // 確かめて取った一覧（値を直しても残す。保存したものは s.models）
   const [busy, setBusy] = useState(false);
-  // 値を変えたら、確かめ直すまで 4. に進めない。エンドポイントかデプロイ名を変えたら、使うデプロイは確かめ直して選び直す（B-160）
+  // 値を変えたら、確かめ直すまで 4. に進めない。エンドポイントかデプロイ名を変えたら、使うデプロイは確かめ直して選び直す（B-170）
   const set = (k: keyof typeof f, v: string | boolean) => { setChecked(null); if (k === 'endpoint' || k === 'deployments' || k === 'apiFormat') setDep(''); setF((x) => ({ ...x, [k]: v })); };
   const models = loaded ?? (s?.provider === 'anthropic' ? s.models : null);
   const errs: Record<string, string> = foundry
@@ -181,7 +181,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
   async function test(password: string) {
     const r = await api.post<AiTestResult>('/admin/ai-settings/test', body(password));
     if (r.models) setLoaded(r.models); // B-087 取ってきた一覧を選択肢にする（選んでいるモデルが一覧になくても残す）
-    if (r.ok && foundry && r.model) setDep(r.model); // B-160 確かめたデプロイを選んでおく
+    if (r.ok && foundry && r.model) setDep(r.model); // B-170 確かめたデプロイを選んでおく
     setChecked({ r, password });
     setAsking(false);
   }
@@ -244,7 +244,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
           )}
           {step === 2 && (
             <>
-              {/* B-160 ゲートウェイの窓口に合わせて、接続方式を選ぶ */}
+              {/* B-170 ゲートウェイの窓口に合わせて、接続方式を選ぶ */}
               {foundry && field('接続方式', 'apiFormat',
                 <select aria-label="接続方式" className="w-full" value={f.apiFormat} onChange={(e) => set('apiFormat', e.target.value)} name="foundry-apiFormat">
                   <option value="openai">Azure OpenAI の形（/openai/deployments/…/chat/completions）</option>
@@ -269,7 +269,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
                 <Button variant="secondary" onClick={() => setAsking(true)} disabled={asking}>接続を確かめる</Button>
                 {checked && <span className={`text-[13px] font-bold ${checked.r.ok ? 'text-green' : 'text-error'}`} data-testid="ai-wizard-status" role="status">{checked.r.ok ? '接続できました' : checked.r.message}</span>}
               </div>
-              {/* B-160 Microsoft Foundry は、確かめて取ったデプロイ名の一覧から使うデプロイを選ぶ（保存するときにバックエンドが確かめ直す） */}
+              {/* B-170 Microsoft Foundry は、確かめて取ったデプロイ名の一覧から使うデプロイを選ぶ（保存するときにバックエンドが確かめ直す） */}
               {foundry && checked?.r.ok && (
                 <label className="block">
                   <span className="mb-1 block font-bold">使うデプロイ<Req /></span>
@@ -296,7 +296,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
   );
 }
 
-// SC-22 プロキシ：AI サービスにつなぐときに通すプロキシ（1 つだけ。通すかは接続ごとにウィザードで選ぶ。FR-126。B-152・B-160）
+// SC-22 プロキシ：AI サービスにつなぐときに通すプロキシ（1 つだけ。通すかは接続ごとにウィザードで選ぶ。FR-126。B-162・B-170）
 function ProxySettings() {
   const { fail } = useApp();
   const [p, setP] = useState<ProxySettingView | null | undefined>(undefined);
@@ -307,7 +307,7 @@ function ProxySettings() {
 }
 function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: boolean; onSaved: (p: ProxySettingView | null) => void }) {
   const [f, setF] = useState({ host: p?.host ?? '', port: p ? String(p.port) : '', username: p?.username ?? '', proxyPassword: '' });
-  const [useAuth, setUseAuth] = useState(!!p?.username); // B-155 認証を使うときだけ ID とパスワードを入れる
+  const [useAuth, setUseAuth] = useState(!!p?.username); // B-165 認証を使うときだけ ID とパスワードを入れる
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
   const host = f.host.trim();
@@ -358,7 +358,7 @@ function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: b
   );
 }
 
-// SC-23 GitHub：プロジェクトのリポジトリを置く Organization とトークン、使うかどうか（FR-127。B-157）
+// SC-23 GitHub：プロジェクトのリポジトリを置く Organization とトークン、使うかどうか（FR-127。B-167）
 function GithubSettings() {
   const { fail } = useApp();
   const [g, setG] = useState<GithubSettingView | undefined>(undefined);

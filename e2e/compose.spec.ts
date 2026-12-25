@@ -4,13 +4,13 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { done, driveTo, json, loginPage, publicNameOf, TEST_DIR } from './helpers';
 
-// AC-96・AC-117・AC-126・AC-209 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
+// AC-96・AC-117・AC-126・AC-222 ファクトリーを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
 // イメージのビルドに数分かかるので、COMPOSE_TEST=1 のときだけ流す（docs/implementation.md「テストの方針」）
 // EC2 と同じ Linux の Docker を、docker:dind のコンテナ（factory-linux）で作り、その中で compose.yaml を動かす。
 // Docker Desktop では、プレビューのコンテナを公開する 127.0.0.1 が Mac の側になり、host のネットワークのファクトリーから届かないため
 // ECR の代わりに、dind の中でローカルのレジストリ（localhost:5000）を動かす
 const PORT = 3101;
-// AC-209 既定（/factory）と違う入口のパスでイメージを作り、そのパスで動くことを確かめる（既定のパスは、いつものテストが確かめる。B-146）
+// AC-222 既定（/factory）と違う入口のパスでイメージを作り、そのパスで動くことを確かめる（既定のパスは、いつものテストが確かめる。B-156）
 const BASE_PATH = '/software_foundry';
 const ROOT = path.resolve('.');
 const DATA = path.join(TEST_DIR, 'compose');
@@ -23,7 +23,7 @@ const fromLinux = (script: string) => execFileSync('docker', ['exec', HOST, 'sh'
 const COMPOSE = `docker compose -p factory-test --project-directory ${ROOT} -f $FACTORY_DATA/compose.yaml -f e2e/compose.test.yaml`;
 let images: Record<string, string> = {};
 
-test.describe('AC-96・AC-117・AC-126・AC-136・AC-209 ファクトリーのコンテナ', () => {
+test.describe('AC-96・AC-117・AC-126・AC-136・AC-222 ファクトリーのコンテナ', () => {
   test.skip(!process.env.COMPOSE_TEST, 'COMPOSE_TEST=1 のときだけ流す');
   test.use({ baseURL: `http://localhost:${PORT}${BASE_PATH}/` });
   test.setTimeout(5 * 60_000);
@@ -81,10 +81,10 @@ test.describe('AC-96・AC-117・AC-126・AC-136・AC-209 ファクトリーの�
     try { execFileSync('docker', ['rm', '-f', HOST], { stdio: 'ignore' }); } catch { /* なければよい */ }
   });
 
-  test('AC-96・AC-117・AC-209 外への通信を止めても、レジストリのイメージを docker compose pull と up -d で起動でき、イメージを作ったときの入口のパスでログインでき、プレビューで作ったアプリの画面が出る', async ({ page, context }) => {
+  test('AC-96・AC-117・AC-222 外への通信を止めても、レジストリのイメージを docker compose pull と up -d で起動でき、イメージを作ったときの入口のパスでログインでき、プレビューで作ったアプリの画面が出る', async ({ page, context }) => {
     await page.addLocatorHandler(page.getByTestId('job-modal').getByRole('button', { name: 'OK' }), (b) => b.click());
     await loginPage(page, 'sato'); // 画面もコンテナから配る
-    // AC-209 画面・API・ヘルスチェック・クッキーが、イメージを作ったときのパスの下にある
+    // AC-222 画面・API・ヘルスチェック・クッキーが、イメージを作ったときのパスの下にある
     expect(new URL(page.url()).pathname.startsWith(`${BASE_PATH}/`)).toBe(true);
     expect((await context.cookies()).find((c) => c.name === 'factory_session')?.path).toBe(BASE_PATH);
     expect((await fetch(`http://localhost:${PORT}${BASE_PATH}/api/health`)).status).toBe(200);

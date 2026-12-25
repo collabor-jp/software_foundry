@@ -207,10 +207,10 @@ CREATE TABLE IF NOT EXISTS test_results (
   listed INTEGER NOT NULL DEFAULT 1 CHECK (listed IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS test_results_round ON test_results(project_id, round);
--- B-152 AI サービスへの接続に使うプロキシ（1 行だけ。使わないときは行がない）。パスワードは Secrets Manager（secret_ref）
+-- B-162 AI サービスへの接続に使うプロキシ（1 行だけ。使わないときは行がない）。パスワードは Secrets Manager（secret_ref）
 CREATE TABLE IF NOT EXISTS proxy_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  host TEXT NOT NULL, -- B-155 ホストとポート番号を分けて持つ
+  host TEXT NOT NULL, -- B-165 ホストとポート番号を分けて持つ
   port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
   username TEXT,
   secret_ref TEXT,
@@ -218,7 +218,7 @@ CREATE TABLE IF NOT EXISTS proxy_settings (
   updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS github_settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1), -- B-157 GitHub を使うかどうかと Organization。トークンの値は Secrets Manager
+  id INTEGER PRIMARY KEY CHECK (id = 1), -- B-167 GitHub を使うかどうかと Organization。トークンの値は Secrets Manager
   enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
   org TEXT,
   secret_ref TEXT,
@@ -226,16 +226,16 @@ CREATE TABLE IF NOT EXISTS github_settings (
   updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS ai_settings (
-  id INTEGER PRIMARY KEY, -- B-160 名前を付けた接続（いくつでも）
+  id INTEGER PRIMARY KEY, -- B-170 名前を付けた接続（いくつでも）
   name TEXT NOT NULL UNIQUE,
   provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす
   active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使う接続（1 行だけ。BR-26）
-  endpoint TEXT, -- Microsoft Foundry のエンドポイント（B-149）
+  endpoint TEXT, -- Microsoft Foundry のエンドポイント（B-159）
   model TEXT NOT NULL, -- Microsoft Foundry では使うデプロイ
-  models TEXT, -- B-109 接続を確かめたときに Models API で取ったモデルの ID（JSON の配列）。Microsoft Foundry は入れたデプロイ名の一覧（B-149）
-  api_version TEXT, -- B-149 Microsoft Foundry の api-version（空なら 2024-10-21）
-  api_format TEXT CHECK (api_format IN ('openai', 'anthropic')), -- B-160 Microsoft Foundry の接続方式（空は openai）
-  use_proxy INTEGER NOT NULL DEFAULT 0 CHECK (use_proxy IN (0, 1)), -- B-160 タブ「プロキシ」のプロキシに通す
+  models TEXT, -- B-109 接続を確かめたときに Models API で取ったモデルの ID（JSON の配列）。Microsoft Foundry は入れたデプロイ名の一覧（B-159）
+  api_version TEXT, -- B-159 Microsoft Foundry の api-version（空なら 2024-10-21）
+  api_format TEXT CHECK (api_format IN ('openai', 'anthropic')), -- B-170 Microsoft Foundry の接続方式（空は openai）
+  use_proxy INTEGER NOT NULL DEFAULT 0 CHECK (use_proxy IN (0, 1)), -- B-170 タブ「プロキシ」のプロキシに通す
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
@@ -255,7 +255,7 @@ if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pro
     db.exec('DROP TABLE project_ai_settings');
   })();
 }
-// B-155 B-152 の proxy_settings（url に http://ホスト:ポート）は、host と port に分けて作り直す
+// B-165 B-162 の proxy_settings（url に http://ホスト:ポート）は、host と port に分けて作り直す
 if ((db.prepare('PRAGMA table_info(proxy_settings)').all() as { name: string }[]).some((x) => x.name === 'url')) {
   db.transaction(() => {
     const old = db.prepare('SELECT * FROM proxy_settings').all() as { id: number; url: string; username: string | null; secret_ref: string | null; updated_by: number; updated_at: string }[];
@@ -322,7 +322,7 @@ if ((db.prepare('PRAGMA table_info(releases)').all() as { name: string }[]).some
   })();
   db.pragma('foreign_keys = ON');
 }
-// B-160 接続に名前を付けて複数持つ形にする。前の形（B-062 より前の deployment の列・B-109 より前の target・プロバイダーごと）は引き継がない
+// B-170 接続に名前を付けて複数持つ形にする。前の形（B-062 より前の deployment の列・B-109 より前の target・プロバイダーごと）は引き継がない
 // （2026-12-25 の利用者の答え）。API キーは起動したときに消す（ai/provider.ts の dropAppSetting）
 export const droppedAiSecrets: string[] = [];
 if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'name')) {
@@ -331,12 +331,12 @@ if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).
     db.exec(`DROP TABLE ai_settings; ${SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings'))}`);
   })();
 }
-// B-160 の途中で作ったテーブルに、接続方式の列を足す
+// B-170 の途中で作ったテーブルに、接続方式の列を足す
 if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'api_format')) {
   db.exec("ALTER TABLE ai_settings ADD COLUMN api_format TEXT CHECK (api_format IN ('openai', 'anthropic'))");
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ai_settings_active ON ai_settings(active) WHERE active = 1');
-// B-160 プロキシを通すかは接続ごと（ai_settings.use_proxy）。前のプロキシを使う接続（providers）の列は消す
+// B-170 プロキシを通すかは接続ごと（ai_settings.use_proxy）。前のプロキシを使う接続（providers）の列は消す
 if ((db.prepare('PRAGMA table_info(proxy_settings)').all() as { name: string }[]).some((x) => x.name === 'providers')) {
   db.exec('ALTER TABLE proxy_settings DROP COLUMN providers');
 }

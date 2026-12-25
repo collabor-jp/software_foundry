@@ -330,7 +330,7 @@ test.describe('ログインとシステム管理', () => {
     await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
-  test('AC-27・AC-29・AC-121・AC-28・AC-224・AC-227・AC-228 「新しいAIプロバイダの追加」で Microsoft Foundry は 5 項目・Anthropic は 2 項目。確かめて接続できるまで接続名に進めず、Microsoft Foundry は取ったデプロイから選び、名前を付けて保存すると一覧に並ぶ。「直す」で開くと伏せ字', async ({ page }) => {
+  test('AC-27・AC-29・AC-121・AC-28・AC-237・AC-240・AC-241 「新しいAIプロバイダの追加」で Microsoft Foundry は 5 項目・Anthropic は 2 項目。確かめて接続できるまで接続名に進めず、Microsoft Foundry は取ったデプロイから選び、名前を付けて保存すると一覧に並ぶ。「直す」で開くと伏せ字', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
@@ -350,20 +350,20 @@ test.describe('ログインとシステム管理', () => {
       const foundryLabels = ['接続方式', 'エンドポイント', 'API キー', 'API バージョン', 'デプロイ名'];
       for (const l of foundryLabels) await expect(wiz.getByLabel(l, { exact: true })).toBeVisible();
       await expect(wiz.locator('input, select')).toHaveCount(foundryLabels.length);
-      // AC-228 Anthropic の形では API バージョンを出さない
+      // AC-241 Anthropic の形では API バージョンを出さない
       await wiz.locator('select[name=foundry-apiFormat]').selectOption('anthropic');
       await expect(wiz.getByLabel('API バージョン', { exact: true })).toHaveCount(0);
       await wiz.locator('select[name=foundry-apiFormat]').selectOption('openai');
       await wiz.locator('input[name=foundry-endpoint]').fill('https://ui-test.example.com');
       await wiz.locator('input[name=foundry-apiKey]').fill('bad-ui-key');
-      // B-160 デプロイ名は入れなくてよい（確かめるときに取る）
+      // B-170 デプロイ名は入れなくてよい（確かめるときに取る）
       await wiz.locator('input[name=foundry-apiVersion]').fill('2024/02/01');
       await next.click();
       await expect(wiz).toContainText('2024-10-21 の形で入れてください');
       await wiz.locator('input[name=foundry-apiVersion]').fill('2024-02-01');
       await next.click();
       await expect(wiz.locator('select[name=foundry-model]')).toHaveCount(0); // 確かめるまで「使うデプロイ」は出さない
-      await expect(next).toBeDisabled(); // 確かめるまで接続名に進めない（B-160）
+      await expect(next).toBeDisabled(); // 確かめるまで接続名に進めない（B-170）
       await wiz.getByRole('button', { name: '接続を確かめる' }).click();
       // AC-121 パスワードを入れるまで「続ける」を押せず、誤ったパスワードではダイアログの中に出る（BR-33・FR-108）
       const pwDialog = page.getByRole('dialog', { name: 'パスワードの確認' });
@@ -383,12 +383,12 @@ test.describe('ログインとシステム管理', () => {
       await wiz.getByRole('button', { name: '接続を確かめる' }).click();
       await confirmPassword(page);
       await expect(wiz.getByTestId('ai-wizard-status')).toHaveText('接続できました');
-      // AC-227 取ったデプロイ名の一覧から選ぶ（はじめは確かめた先頭のデプロイ）
+      // AC-240 取ったデプロイ名の一覧から選ぶ（はじめは確かめた先頭のデプロイ）
       await expect(wiz.locator('select[name=foundry-model] option')).toHaveText(['claude-fake-dep-a', 'claude-fake-dep-b']);
       await expect(wiz.locator('select[name=foundry-model]')).toHaveValue('claude-fake-dep-a');
       await wiz.locator('select[name=foundry-model]').selectOption('claude-fake-dep-b');
       await next.click();
-      // AC-224 接続名は必須で、ほかの接続と同じ名前は付けられない
+      // AC-237 接続名は必須で、ほかの接続と同じ名前は付けられない
       const save = wiz.getByRole('button', { name: '保存する' });
       await save.click();
       await expect(wiz).toContainText('接続名を入れてください（50 文字まで）');
@@ -423,7 +423,7 @@ test.describe('ログインとシステム管理', () => {
     }
   });
 
-  test('AC-168・AC-225 「未確認」の接続では「この接続を使う」を押せず、確かめたあとに押してパスワードを入れると「使用中」が移る。使っている接続には「削除」を出さず、ほかの接続は削除できる', async ({ page }) => {
+  test('AC-168・AC-238 「未確認」の接続では「この接続を使う」を押せず、確かめたあとに押してパスワードを入れると「使用中」が移る。使っている接続には「削除」を出さず、ほかの接続は削除できる', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     const foundry = { endpoint: 'https://ui-168.example.com', deployments: 'claude-168', model: 'claude-168', apiKey: 'k-168', useProxy: true };
     try {
@@ -464,16 +464,16 @@ test.describe('ログインとシステム管理', () => {
     }
   });
 
-  test('AC-217 設定のタブは「生成AIプロバイダ」「プロキシ」「GitHub」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、プロキシを通す接続が「未確認」に戻る。プロキシを保存すると、ウィザードに「プロキシを通す」が出る', async ({ page }) => {
+  test('AC-230 設定のタブは「生成AIプロバイダ」「プロキシ」「GitHub」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、プロキシを通す接続が「未確認」に戻る。プロキシを保存すると、ウィザードに「プロキシを通す」が出る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true });
       await page.goto('settings/proxy');
-      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // B-157・B-160 プロキシは最初
+      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // B-167・B-170 プロキシは最初
       const card = page.getByTestId('proxy-card');
       await expect(page.getByTestId('proxy-status')).toHaveText('プロキシを使っていません');
-      await expect(card).not.toContainText('プロキシを使う接続'); // B-160 接続ごとにウィザードで選ぶ
-      await expect(card.getByLabel('ユーザー ID')).toBeDisabled(); // B-155 認証を使うまでは入れられない
+      await expect(card).not.toContainText('プロキシを使う接続'); // B-170 接続ごとにウィザードで選ぶ
+      await expect(card.getByLabel('ユーザー ID')).toBeDisabled(); // B-165 認証を使うまでは入れられない
       await expect(card.getByLabel('パスワード')).toBeDisabled();
       await card.getByLabel('プロキシホスト').fill('http://proxy.example.com');
       await card.getByLabel('ポート番号').fill('99999');
@@ -767,7 +767,7 @@ test.describe('3. プロトタイピング', () => {
       const pages = context.pages().length;
       await page.getByRole('button', { name: 'プロトタイプを開く ↗' }).click();
       const dialog = page.getByRole('dialog', { name: 'プロトタイプを開く' });
-      await expect(dialog).toContainText('プロトタイプを開けませんでした。（プロトタイプの画面のファイル（docs/プロトタイプ_画面イメージ/index.html）がありません。', { timeout: 3_000 }); // 待たない（B-159）
+      await expect(dialog).toContainText('プロトタイプを開けませんでした。（プロトタイプの画面のファイル（docs/プロトタイプ_画面イメージ/index.html）がありません。', { timeout: 3_000 }); // 待たない（B-169）
       expect(context.pages().length).toBe(pages); // 空のタブを開かない
       await dialog.getByRole('button', { name: '閉じる' }).click();
       fs.writeFileSync(file, html);
@@ -979,7 +979,7 @@ test.describe('5. アプリ作成', () => {
     await expect(current).toContainText('レビュー');
   });
 
-  test('AC-229・AC-57・AC-58・AC-59・AC-60・AC-86・AC-154・AC-185・AC-195 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストはアプリの作成で作ってあり、タブで確かめてから流す', async ({ page }) => {
+  test('AC-242・AC-57・AC-58・AC-59・AC-60・AC-86・AC-154・AC-185・AC-195 レビューの指摘はすべて修正、最初の列は分類、修正するで結果、テストはアプリの作成で作ってあり、タブで確かめてから流す', async ({ page }) => {
     await openAt(page, 'review');
     // AC-185 5. はいつもすべての対象で、チェックボックスではなく「含めるもの」の表示。範囲は選ばない（BR-10。B-092・B-123）
     await expect(page.getByTestId('review-targets-fixed')).toHaveText('含めるもの：コードのレビュー・セキュリティのレビュー');
@@ -994,7 +994,7 @@ test.describe('5. アプリ作成', () => {
     await expect(table.locator('tr[data-code="SR-1"] td').first()).toHaveText('セキュリティレビュー');
     await expect(table.locator('tr[data-code="CR-2"] td').first()).toHaveText('コードレビュー');
     await expect(table.getByRole('switch', { checked: true })).toHaveCount(3);
-    // AC-229 対処はスイッチで、押すとオンの「修正」とオフの「修正しない」が切り替わる（B-161）
+    // AC-242 対処はスイッチで、押すとオンの「修正」とオフの「修正しない」が切り替わる（B-171）
     await expect(table.getByRole('radio')).toHaveCount(0);
     const cr5 = table.locator('tr[data-code="CR-5"]');
     await expect(cr5).toContainText('修正');
@@ -1026,7 +1026,7 @@ test.describe('5. アプリ作成', () => {
     await modalGone(page);
     await closeSummary(page);
     await expect(page.getByTestId('test-cases').locator('tbody tr')).toHaveCount(3);
-    await expect(page.getByTestId('test-cases').locator('tr[data-code="AC-01"]').getByRole('switch')).toBeDisabled(); // AC-229 通らなかった受け入れ条件は「修正」のまま
+    await expect(page.getByTestId('test-cases').locator('tr[data-code="AC-01"]').getByRole('switch')).toBeDisabled(); // AC-242 通らなかった受け入れ条件は「修正」のまま
   });
 
   test('AC-171・AC-196 指摘を残したまま「次へ」を押すと「修正できず」になり、リリースの段階のレビュー状況に残した指摘が出る', async ({ page }) => {
@@ -1282,7 +1282,7 @@ test.describe('6. アプリ改善', () => {
     await expect(table.locator('tr[data-code="SR-1"]')).toBeVisible();
   });
 
-  test('AC-163・AC-230 6. のリリースで版の番号を変えると、その番号で公開する。デプロイ先は選べない（B-108）。右下は「このバックログの修正を完了」', async ({ page }) => {
+  test('AC-163・AC-243 6. のリリースで版の番号を変えると、その番号で公開する。デプロイ先は選べない（B-108）。右下は「このバックログの修正を完了」', async ({ page }) => {
     test.setTimeout(240_000);
     const { api, id } = await openAt(page, 6);
     const imp = await improve(api, id, 'B-001');
@@ -1304,7 +1304,7 @@ test.describe('6. アプリ改善', () => {
     await expect(page.getByTestId('public-url')).toHaveText(url);
     await expect(page.getByTestId('deploy-info').locator('tr', { hasText: '版の番号' })).toContainText('v2.0.0'); // B-138 デプロイの情報の表
     await expect(version).toHaveCount(0);
-    // AC-230 6. のリリースの段階は「このバックログの修正を完了」で、「次のステップへ進む →」は出ない（B-161）
+    // AC-243 6. のリリースの段階は「このバックログの修正を完了」で、「次のステップへ進む →」は出ない（B-171）
     await expect(page.getByRole('button', { name: 'このバックログの修正を完了' })).toBeVisible();
     await expect(advanceBtn(page)).toHaveCount(0);
   });
@@ -1699,7 +1699,7 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
   const admin = await login('yamamoto');
   const sato = await login('sato');
   const id = await driveTo(sato, 2);
-  // 使う接続を「未確認」にする（プロキシを通す接続は、プロキシを保存し直すと「未確認」に戻る。BR-26・B-160）
+  // 使う接続を「未確認」にする（プロキシを通す接続は、プロキシを保存し直すと「未確認」に戻る。BR-26・B-170）
   await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true });
   await json(await admin.put('api/admin/proxy', { data: { host: 'proxy-78.example.com', port: 8080, password: PASSWORD } }));
   try {
@@ -1742,7 +1742,7 @@ test('AC-94 管理者にだけ「システム管理」（利用状況・コン�
   await menu.getByRole('button', { name: '設定' }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
-  await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // デプロイ先のタブはない（B-108）。プロキシは最初（B-160）
+  await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // デプロイ先のタブはない（B-108）。プロキシは最初（B-170）
   await expect(page.getByRole('tab', { name: '生成AIプロバイダ' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId(/^ai-card-/)).toHaveCount(1);
   await expect(page.getByTestId('ai-card-factory')).toBeVisible();

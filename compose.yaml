@@ -39,7 +39,7 @@ services:
     restart: unless-stopped
     environment:
       FACTORY_PORT: ${PORT:-3001}
-      # 入口のパス（BASE_PATH）は渡さない。イメージに入っている値を使う（ファクトリーのイメージと同じ値。B-146）
+      # 入口のパス（BASE_PATH）は渡さない。イメージに入っている値を使う（ファクトリーのイメージと同じ値。B-156）
     volumes:
       # B-039 ファクトリーが書く、公開中のアプリへの振り分け
       - ${FACTORY_DATA:-/opt/factory/data}/proxy:/etc/nginx/apps:ro

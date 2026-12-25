@@ -1,4 +1,4 @@
-﻿# 利用企業の PC から、社内の環境にファクトリーをデプロイする（infra/README.md の「7.」。B-148）
+﻿# 利用企業の PC から、社内の環境にファクトリーをデプロイする（infra/README.md の「7.」。B-158）
 # GitHub への接続（CodeConnections）を作れない企業のためのやり方。GitHub の push で出すやり方（.github/workflows/deploy.yml）と同じ手順
 # （infra/deploy-build.sh）を、利用企業の AWS の CodeBuild（infra/deploy-pipeline.yaml の Source=s3）で流す
 #   1. main にいて、コミットしていない変更がなく、HEAD が origin の main と同じで、ビルドが動いていないことを確かめる（でなければ何もしない）
@@ -32,7 +32,7 @@ function Invoke-Tool([string]$Exe, [string[]]$ToolArgs) {
 }
 function Invoke-Aws([string[]]$AwsArgs) { return Invoke-Tool 'aws' ($AwsArgs + @('--region', $Region)) }
 
-# ===== 1. 出してよい状態かを確かめる（AC-213） =====
+# ===== 1. 出してよい状態かを確かめる（AC-226） =====
 $branch = (Invoke-Tool 'git' @('branch', '--show-current')) -join ''
 if ($branch -ne 'main') { Stop-Deploy "main にいません（いまは '$branch'）。git switch main で main にしてから流してください" }
 $dirty = Invoke-Tool 'git' @('status', '--porcelain')

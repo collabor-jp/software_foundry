@@ -14,10 +14,10 @@ COPY frontend/package.json frontend/package-lock.json frontend/
 RUN cd frontend && npm ci
 COPY shared/ shared/
 COPY backend/ backend/
-# B-143 バックエンドは tsx でそのまま動かすので、型の誤りがあればここでイメージを作らない（画面は npm run build で確かめる）
+# B-153 バックエンドは tsx でそのまま動かすので、型の誤りがあればここでイメージを作らない（画面は npm run build で確かめる）
 RUN cd backend && npx tsc --noEmit
 COPY frontend/ frontend/
-# B-146 入口のパス（infra/build-images.sh が GitHub の変数 FACTORY_BASE_PATH から渡す）。画面のビルド（vite）とバックエンドが同じ値を読む
+# B-156 入口のパス（infra/build-images.sh が GitHub の変数 FACTORY_BASE_PATH から渡す）。画面のビルド（vite）とバックエンドが同じ値を読む
 ARG BASE_PATH=/factory
 ENV BASE_PATH=$BASE_PATH
 RUN cd frontend && npm run build

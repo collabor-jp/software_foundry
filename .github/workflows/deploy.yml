@@ -1,14 +1,14 @@
-# 社内の環境へのデプロイ（B-141・B-143・infra/README.md の「7.」）
+# 社内の環境へのデプロイ（B-141・B-153・infra/README.md の「7.」）
 # main に push すると、利用企業の AWS の CodeBuild（infra/deploy-pipeline.yaml の Source=github）をランナーにして、
 # infra/deploy-build.sh で、イメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
-# GitHub への接続を作れない企業は、PC から infra/deploy.ps1 で出す（B-148）
+# GitHub への接続を作れない企業は、PC から infra/deploy.ps1 で出す（B-158）
 # リポジトリの変数 FACTORY_CODEBUILD_PROJECT がないリポジトリ（弊社のリポジトリ）では、ジョブを飛ばす
 name: deploy
 
 on:
   push:
     branches: [main]
-    # B-143 docs だけの変更では、ファクトリーを入れ替えない（入れ替えのあいだ使えなくなるため）
+    # B-153 docs だけの変更では、ファクトリーを入れ替えない（入れ替えのあいだ使えなくなるため）
     # **/*.md とまとめて外さない: backend/starter-kit/ の .md はイメージに入る
     paths-ignore:
       - 'docs/**'
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   deploy:
-    # B-143 main だけを出す（Run workflow でほかのブランチを選んでも飛ばす）
+    # B-153 main だけを出す（Run workflow でほかのブランチを選んでも飛ばす）
     if: vars.FACTORY_CODEBUILD_PROJECT != '' && github.ref == 'refs/heads/main'
     runs-on: codebuild-${{ vars.FACTORY_CODEBUILD_PROJECT }}-${{ github.run_id }}-${{ github.run_attempt }}
     timeout-minutes: 60
@@ -39,10 +39,10 @@ jobs:
       INSTANCE_ID: ${{ vars.FACTORY_INSTANCE_ID }}
       TARGET_GROUP_ARN: ${{ vars.FACTORY_TARGET_GROUP_ARN }}
       FACTORY_URL: ${{ vars.FACTORY_URL }}
-      # B-146 入口のパス（IT 部門が ALB に申請したもの。infra/company-env.yaml の BasePath と同じ値）。build-images.sh がイメージに入れる
+      # B-156 入口のパス（IT 部門が ALB に申請したもの。infra/company-env.yaml の BasePath と同じ値）。build-images.sh がイメージに入れる
       BASE_PATH: ${{ vars.FACTORY_BASE_PATH || '/factory' }}
     steps:
       - uses: actions/checkout@v4
-      # B-148 手順は、PC から出すとき（infra/deploy.ps1）と同じ infra/deploy-build.sh にまとめる
+      # B-158 手順は、PC から出すとき（infra/deploy.ps1）と同じ infra/deploy-build.sh にまとめる
       - name: イメージを作って EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
         run: infra/deploy-build.sh

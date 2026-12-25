@@ -13,14 +13,14 @@ import { aiFetch } from './proxy.js';
 export const anthropic: AiRunner = {
   async test(setting, apiKey) {
     try {
-      // B-160 Microsoft Foundry は、デプロイ名の一覧をデプロイの一覧の API から取り、取れなければ入れたデプロイ名を使う。使うデプロイがまだなければ先頭で確かめる
+      // B-170 Microsoft Foundry は、デプロイ名の一覧をデプロイの一覧の API から取り、取れなければ入れたデプロイ名を使う。使うデプロイがまだなければ先頭で確かめる
       if (setting.provider === 'foundry') {
         const listed = chatShape(setting) ? await listDeployments(setting, apiKey) : await listModels(setting, apiKey);
         const names = typeof listed !== 'string' ? listed : setting.models?.length ? setting.models : null;
         if (typeof listed === 'string' && names) log(`デプロイの一覧を取れませんでした（${listed}）。入れたデプロイ名を使います`, 'ai');
         if (!names) return { ok: false, message: `デプロイの一覧を取れませんでした（${listed}）。デプロイ名を入れてください` };
         const model = setting.model || names[0];
-        // B-149 Azure OpenAI の形は chat.completions に、B-160 Anthropic の形は /v1/messages に問い合わせる
+        // B-159 Azure OpenAI の形は chat.completions に、B-170 Anthropic の形は /v1/messages に問い合わせる
         const res = chatShape(setting)
           ? await aiFetch(setting.useProxy, chatUrl(upstreamOf(setting), { ...setting, model }), { method: 'POST', headers: chatHeaders(apiKey), body: JSON.stringify({ max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] }) })
           : await ping(setting, apiKey, model);
@@ -124,7 +124,7 @@ function sdkEnv(given: Record<string, string | undefined>, ours: Record<string, 
   return { ...out, ...ours };
 }
 
-// B-160 Azure OpenAI の形のデプロイの一覧（この API は古い版 2022-12-01 にだけある）。取れなければ理由の文字列
+// B-170 Azure OpenAI の形のデプロイの一覧（この API は古い版 2022-12-01 にだけある）。取れなければ理由の文字列
 async function listDeployments(setting: AiConn, apiKey: string): Promise<string[] | string> {
   try {
     const res = await aiFetch(setting.useProxy, `${upstreamOf(setting)}/openai/deployments?api-version=2022-12-01`, { headers: chatHeaders(apiKey) });
@@ -136,7 +136,7 @@ async function listDeployments(setting: AiConn, apiKey: string): Promise<string[
   }
 }
 
-// B-160 接続できなかった理由。HTTP の状態コードと、AI サービスが返したエラーの文（300 文字まで）。API キーは伏せる（BR-20）
+// B-170 接続できなかった理由。HTTP の状態コードと、AI サービスが返したエラーの文（300 文字まで）。API キーは伏せる（BR-20）
 const hide = (text: string, apiKey: string) => (apiKey ? text.split(apiKey).join('***') : text);
 async function httpReason(res: Response, apiKey: string): Promise<string> {
   const text = await res.text().catch(() => '');
@@ -166,7 +166,7 @@ async function listModels(setting: AiConn, apiKey: string): Promise<string[] | s
     return errReason(e, apiKey);
   }
 }
-// Messages API に短い問い合わせを送る（Anthropic と、Microsoft Foundry の Anthropic の形。B-160）
+// Messages API に短い問い合わせを送る（Anthropic と、Microsoft Foundry の Anthropic の形。B-170）
 const ping = (setting: AiConn, apiKey: string, model: string) => aiFetch(setting.useProxy, `${upstreamOf(setting)}/v1/messages`, {
   method: 'POST',
   headers: { ...keyHeaders(apiKey, setting), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },

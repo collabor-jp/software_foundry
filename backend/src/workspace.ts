@@ -165,9 +165,9 @@ export function restore(projectId: number, sha: string): void {
   git(projectId, ['restore', '--source', sha, '--staged', '--worktree', '--', '.']);
 }
 
-// ===== GitHub（B-157）。設定のタブ「GitHub」の値を store.ts が configureGithub で渡す =====
+// ===== GitHub（B-167）。設定のタブ「GitHub」の値を store.ts が configureGithub で渡す =====
 type GithubConfig = { enabled: boolean; org: string; secretRef: string; version: string };
-let github: GithubConfig = { enabled: true, org: GITHUB_ORG, secretRef: 'factory/github', version: '' }; // まだ保存していなければ .env の値（B-157 より前と同じ）
+let github: GithubConfig = { enabled: true, org: GITHUB_ORG, secretRef: 'factory/github', version: '' }; // まだ保存していなければ .env の値（B-167 より前と同じ）
 let token: { version: string; value: string } | null = null;
 export function configureGithub(c: GithubConfig): void {
   github = c;
@@ -185,7 +185,7 @@ export async function loadGithubToken(): Promise<void> {
   if (INFRA_MODE === 'aws' && github.enabled) await githubToken();
 }
 
-// BR-29・B-147 トークンは宛先にも .git/config にも書かず、push のときだけ環境変数で git に渡す（引数に出さないので、ログにも出ない）
+// BR-29・B-157 トークンは宛先にも .git/config にも書かず、push のときだけ環境変数で git に渡す（引数に出さないので、ログにも出ない）
 function authEnv(): NodeJS.ProcessEnv | null {
   if (INFRA_MODE !== 'aws') return process.env;
   if (!token?.value) return null;
@@ -240,7 +240,7 @@ export async function testGithub(org: string, value: string): Promise<{ ok: bool
   }
 }
 
-// B-147 B-157 より前に宛先にトークンを書いた作業場所は、トークンのない宛先に書き直す（起動したとき）
+// B-157 B-167 より前に宛先にトークンを書いた作業場所は、トークンのない宛先に書き直す（起動したとき）
 export function scrubRemoteTokens(): void {
   if (!fs.existsSync(WORKSPACES)) return;
   for (const name of fs.readdirSync(WORKSPACES)) {
@@ -343,7 +343,7 @@ export function writeSection(projectId: number, file: string, heading: string, b
 }
 
 // AI が動かすコマンドは、作業場所だけを入れた隔離のコンテナの中で動かす（docs/security.md 7.4.）
-// B-158 Linux の Docker は -v で入れたフォルダの持ち主をそのまま見せるので、root のファクトリーが作ったファイルに worker（10001）が書けない。
+// B-168 Linux の Docker は -v で入れたフォルダの持ち主をそのまま見せるので、root のファクトリーが作ったファイルに worker（10001）が書けない。
 // コンテナを動かす前に、中身を worker の持ち物にする。.git/ は root のまま（AI が置いたフックをファクトリーの git が root で動かさないように。BR-29）。
 // いちばん上のフォルダは root のまま、グループを worker にして書けるようにし、sticky で .git/ の名前を変えさせない。root でないとき（開発のパソコン）は何もしない
 export const SANDBOX_UID = 10001;

@@ -24,7 +24,7 @@ const MOCK_DEPLOYMENTS = ['claude-dep-a', 'claude-dep-b'];
 interface Seen { path: string; apiKey: string; azureKey: string; body: { model?: string; stream?: boolean; tools?: { name?: string; function?: { name: string } }[]; messages?: { role: string; content: unknown }[] } }
 
 // 決まった応答を返す Messages API のモック。道具に Bash があり、まだ道具の結果がなければ Bash を使わせ、あれば結果の JSON を返す
-// B-149 /openai/deployments/…/chat/completions は、同じ決まりで答える chat.completions（Azure OpenAI の形）のモック
+// B-159 /openai/deployments/…/chat/completions は、同じ決まりで答える chat.completions（Azure OpenAI の形）のモック
 function startMock(command: string): Promise<{ url: string; seen: Seen[]; close: () => void }> {
   const seen: Seen[] = [];
   const server = http.createServer((req, res) => {
@@ -43,7 +43,7 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
           choices: [{ index: 0, message, finish_reason: useBash ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
         return;
       }
-      // B-160 Azure OpenAI の形のデプロイの一覧（Microsoft Foundry の接続を確かめるときに取る）
+      // B-170 Azure OpenAI の形のデプロイの一覧（Microsoft Foundry の接続を確かめるときに取る）
       if (req.method === 'GET' && (req.url ?? '').startsWith('/openai/deployments?')) {
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ object: 'list', data: MOCK_DEPLOYMENTS.map((id) => ({ object: 'deployment', id, model: 'claude', status: 'succeeded' })) }));
         return;
@@ -83,7 +83,7 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
   }));
 }
 
-// B-152 CONNECT だけを受けるテストのプロキシ。宛先と Proxy-Authorization を記録し、通り道をそのままつなぐ
+// B-162 CONNECT だけを受けるテストのプロキシ。宛先と Proxy-Authorization を記録し、通り道をそのままつなぐ
 function startProxy(): Promise<{ url: string; seen: { target: string; auth: string }[]; close: () => void }> {
   const seen: { target: string; auth: string }[] = [];
   const server = http.createServer((_req, res) => res.writeHead(405).end());
@@ -152,7 +152,7 @@ test.describe('Messages API のモック', () => {
   const dbPath = path.join(DIR, 'app.db');
 
   test.beforeAll(async () => {
-    // B-158 作業場所に書けるか・.git/ に書けないか・git が読めるかも調べる（AC-221）
+    // B-168 作業場所に書けるか・.git/ に書けないか・git が読めるかも調べる（AC-234）
     mock = await startMock(`pwd; ls -R /work/data; env; ls ${dbPath} 2>&1; ls /work/.. 2>&1; mkdir -p /work/docs/w221 && echo x > /work/docs/w221/a.txt && echo W221_WROTE; touch /work/.git/g221 2>/dev/null && echo G221_WROTE; git -C /work log --oneline -1 >/dev/null 2>&1 && echo GIT221_READ`);
     backend = await startBackend({ AI_UPSTREAM_URL: mock.url });
   });
@@ -183,7 +183,7 @@ test.describe('Messages API のモック', () => {
     expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
   });
 
-  test('AC-221 ファクトリーを root で動かす Linux の Docker でも、AI が作業場所に書け、.git/ には書けず、git は読める', async () => {
+  test('AC-234 ファクトリーを root で動かす Linux の Docker でも、AI が作業場所に書け、.git/ には書けず、git は読める', async () => {
     // Docker Desktop はファイルの持ち主を見ないので、AWS の環境と同じ Linux の Docker で root のときだけ確かめられる（docs/implementation.md「テストの方針」）
     test.skip(!(process.platform === 'linux' && process.getuid?.() === 0), 'Linux の Docker でファクトリーを root で動かすときだけ');
     const out = toolResults(mock.seen); // AC-131 の「内容をチェックする」で AI が流した Bash の結果
@@ -221,7 +221,7 @@ test.describe('Messages API のモック', () => {
     expect(mock.seen.some((x) => x.path.startsWith('/v1/models') && x.apiKey === KEY)).toBe(true);
   });
 
-  test('AC-214 Microsoft Foundry では、中継が chat.completions の形に変えて使うデプロイと API バージョンで送り、道具の呼び出しが隔離のコンテナで動いて結果が届く', async () => {
+  test('AC-227 Microsoft Foundry では、中継が chat.completions の形に変えて使うデプロイと API バージョンで送り、道具の呼び出しが隔離のコンテナで動いて結果が届く', async () => {
     const admin = await loginAt('yamamoto');
     const foundryKey = 'foundry-key-214';
     try {
@@ -254,7 +254,7 @@ test.describe('Messages API のモック', () => {
     }
   });
 
-  test('AC-228 Microsoft Foundry の接続方式を「Anthropic の形」にすると、接続の確認も中継も、形を変えずに /v1/messages に、x-api-key と api-key に API キーを付け、モデルを使うデプロイにして送る', async () => {
+  test('AC-241 Microsoft Foundry の接続方式を「Anthropic の形」にすると、接続の確認も中継も、形を変えずに /v1/messages に、x-api-key と api-key に API キーを付け、モデルを使うデプロイにして送る', async () => {
     const admin = await loginAt('yamamoto');
     const foundryKey = 'foundry-key-228';
     try {
@@ -285,7 +285,7 @@ test.describe('Messages API のモック', () => {
     }
   });
 
-  test('AC-216 「プロキシを通す」を付けた接続は、接続を確かめるのも中継も、プロキシへの CONNECT（Proxy-Authorization 付き）を通り、外すと直接届く', async () => {
+  test('AC-229 「プロキシを通す」を付けた接続は、接続を確かめるのも中継も、プロキシへの CONNECT（Proxy-Authorization 付き）を通り、外すと直接届く', async () => {
     const proxy = await startProxy();
     const admin = await loginAt('yamamoto');
     const target = new URL(mock.url).host;
@@ -293,11 +293,11 @@ test.describe('Messages API のモック', () => {
     const p = new URL(proxy.url);
     try {
       await json(await admin.put('api/admin/proxy', { data: { host: p.hostname, port: Number(p.port), useAuth: true, username: 'svc-216', proxyPassword: 'proxy-pass-216', password: PASSWORD } }));
-      // Microsoft Foundry の「接続を確かめる」（ウィザードで「プロキシを通す」を付けた。B-160）
+      // Microsoft Foundry の「接続を確かめる」（ウィザードで「プロキシを通す」を付けた。B-170）
       const r = await json<{ ok: boolean }>(await admin.post('api/admin/ai-settings/test', {
         data: { provider: 'foundry', endpoint: 'https://gateway.example.com', deployments: 'claude-dep-a', model: 'claude-dep-a', apiKey: 'k-216', useProxy: true, password: PASSWORD } }));
       expect(r.ok).toBe(true);
-      expect(proxy.seen.length).toBeGreaterThan(0); // デプロイの一覧と短い問い合わせ（B-160）
+      expect(proxy.seen.length).toBeGreaterThan(0); // デプロイの一覧と短い問い合わせ（B-170）
       for (const s of proxy.seen) expect(s).toEqual({ target, auth });
       // Anthropic の中継（AI の作業）。「プロキシを通す」を付けて保存し直す（保存も確かめるのでプロキシを通る）
       await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY, useProxy: true });
@@ -321,7 +321,7 @@ test.describe('Messages API のモック', () => {
     }
   });
 
-  test('AC-215・AC-227 Microsoft Foundry でデプロイ名を入れずに確かめると、デプロイの一覧の API から一覧を取り、先頭のデプロイに、API バージョンが空なら api-version=2024-10-21 で問い合わせる', async () => {
+  test('AC-228・AC-240 Microsoft Foundry でデプロイ名を入れずに確かめると、デプロイの一覧の API から一覧を取り、先頭のデプロイに、API バージョンが空なら api-version=2024-10-21 で問い合わせる', async () => {
     const admin = await loginAt('yamamoto');
     const before = mock.seen.length;
     const r = await json<{ ok: boolean; models?: string[]; model?: string }>(await admin.post('api/admin/ai-settings/test', {

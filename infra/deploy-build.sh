@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 社内の環境へのデプロイを、利用企業の AWS の CodeBuild の中で流す手順（infra/README.md の「7.」。B-141・B-143・B-148）
+# 社内の環境へのデプロイを、利用企業の AWS の CodeBuild の中で流す手順（infra/README.md の「7.」。B-141・B-153・B-158）
 # イメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替え、ALB のターゲットが healthy になるのを確かめる
 # GitHub の push で出すとき（.github/workflows/deploy.yml）と、PC から出すとき（infra/deploy.ps1 → infra/deploy-pipeline.yaml の buildspec）の両方から流す
 # 環境変数: INSTANCE_ID・TARGET_GROUP_ARN（必ず）、AWS_REGION・BASE_PATH・FACTORY_URL・SOURCE_COMMIT（あれば）
@@ -17,7 +17,7 @@ infra/build-images.sh > "$TMP/images.env"
 echo "== EC2 のファクトリーを入れ替える"
 { cat "$TMP/images.env"; printf 'FACTORY_URL=%q\n' "${FACTORY_URL:-}"; cat infra/deploy-remote.sh; } > "$TMP/remote.sh"
 infra/ssm-run.sh "$INSTANCE_ID" "$TMP/remote.sh" | tee "$TMP/remote.out"
-# EC2 の手順が最後（新しいイメージで応答したこと）まで流れたかを確かめる。前の版が動いたままでも ALB は healthy になるため（B-149）
+# EC2 の手順が最後（新しいイメージで応答したこと）まで流れたかを確かめる。前の版が動いたままでも ALB は healthy になるため（B-159）
 NEW_IMAGE=$(sed -n 's/^FACTORY_IMAGE=//p' "$TMP/images.env")
 grep -qF "ファクトリーが応答しました（$NEW_IMAGE）" "$TMP/remote.out" || {
   echo "EC2 での入れ替えが最後まで流れませんでした（「ファクトリーが応答しました（$NEW_IMAGE）」が出ていません）。サーバーの /opt/factory/.env と docker ps を確かめてください" >&2

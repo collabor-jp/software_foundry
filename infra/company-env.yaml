@@ -1,12 +1,12 @@
 AWSTemplateFormatVersion: '2010-09-09'
-# 社内の環境の土台（B-144・infra/README.md の「7.0.」）
+# 社内の環境の土台（B-154・infra/README.md の「7.0.」）
 # 共有のサブネットと、社内のほかのアプリと共有の internal の ALB の下に、ファクトリーの分だけを作る。VPC・サブネット・ALB・NAT は作らない
 # 従前の社内のアプリの決まり（provision_app_infrastructure）に合わせる: 専用のセキュリティグループ・（名前）SSMRole・（名前）-tg・タグ Application と ManagedBy・SSH なし・公開の IP なし
 # 共有の ALB のルールと ALB のセキュリティグループの送信のルールは、IT 部門の承認の後に ListenerArn・AlbSecurityGroupId・RulePriority を入れて流し直して作る（空なら作らない）
 # 使い方（利用企業の PC）:
 #   aws cloudformation deploy --stack-name software-foundry --template-file infra/company-env.yaml --capabilities CAPABILITY_NAMED_IAM
 #     --parameter-overrides AppName=software-foundry VpcId=vpc-… SubnetId=subnet-… BasePath=/software_foundry
-Description: software factory company environment on the shared subnet and ALB (B-144)
+Description: software factory company environment on the shared subnet and ALB (B-154)
 
 Parameters:
   AppName:
@@ -24,7 +24,7 @@ Parameters:
     Type: String
     Default: /factory
     AllowedPattern: '^(/[A-Za-z0-9_-]+)+$'
-    Description: IT 部門に申請した入口のパス（例 /software_foundry）。GitHub の変数 FACTORY_BASE_PATH にも同じ値を入れる（B-146）
+    Description: IT 部門に申請した入口のパス（例 /software_foundry）。GitHub の変数 FACTORY_BASE_PATH にも同じ値を入れる（B-156）
   InstanceType:
     Type: String
     Default: r5.large # x86_64・メモリ 16GB（infra/README.md の「1.」）
@@ -50,12 +50,12 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '^$|^[0-9.]+/[0-9]+$'
-    Description: B-152 AI のサービス（社内のゲートウェイなど）に通す社内のプロキシの IP アドレス（例 10.0.0.1/32）。空なら、プロキシへの送信のルールを作らない
+    Description: B-162 AI のサービス（社内のゲートウェイなど）に通す社内のプロキシの IP アドレス（例 10.0.0.1/32）。空なら、プロキシへの送信のルールを作らない
   ProxyPort:
     Type: String
     Default: '8080'
     AllowedPattern: '^[0-9]{1,5}$'
-    Description: B-152 社内のプロキシのポート
+    Description: B-162 社内のプロキシのポート
 
 Conditions:
   HasAlb: !And
@@ -88,7 +88,7 @@ Resources:
       FromPort: 80
       ToPort: 80
       SourceSecurityGroupId: !Ref AlbSecurityGroupId
-  # B-152 設定のタブ「プロキシ」のプロキシへの送信（外への送信は 80 番と 443 番だけなので、プロキシのポートを足す）
+  # B-162 設定のタブ「プロキシ」のプロキシへの送信（外への送信は 80 番と 443 番だけなので、プロキシのポートを足す）
   InstanceEgressToProxy:
     Type: AWS::EC2::SecurityGroupEgress
     Condition: HasProxy
@@ -98,7 +98,7 @@ Resources:
       FromPort: !Ref ProxyPort
       ToPort: !Ref ProxyPort
       CidrIp: !Ref ProxyCidr
-      Description: !Sub ${AppName} to the company proxy (B-152)
+      Description: !Sub ${AppName} to the company proxy (B-162)
   # 共有の ALB のセキュリティグループは、アプリごとに送信のルールが絞られている。これがないとヘルスチェックが Target.Timeout になる
   AlbEgressToInstance:
     Type: AWS::EC2::SecurityGroupEgress
@@ -297,7 +297,7 @@ Outputs:
     Description: GitHub の変数 FACTORY_INSTANCE_ID と、deploy-pipeline.yaml の InstanceId に入れる
     Value: !Ref Instance
   TargetGroupArn:
-    Description: GitHub の変数 FACTORY_TARGET_GROUP_ARN に入れる（B-143）
+    Description: GitHub の変数 FACTORY_TARGET_GROUP_ARN に入れる（B-153）
     Value: !Ref TargetGroup
   InstanceSecurityGroupId:
     Description: EC2 の専用のセキュリティグループ（IT 部門への申請に使う）
@@ -309,7 +309,7 @@ Outputs:
     Description: .env の APP_REPOSITORY に書く（B-039）
     Value: !GetAtt AppsRepository.RepositoryUri
   BasePath:
-    Description: 入口のパス（GitHub の変数 FACTORY_BASE_PATH に入れる。B-146）
+    Description: 入口のパス（GitHub の変数 FACTORY_BASE_PATH に入れる。B-156）
     Value: !Ref BasePath
   AlbRule:
     Description: 共有の ALB のルール（空なら、まだ作っていない）

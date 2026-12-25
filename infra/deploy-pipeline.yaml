@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-# 社内の環境のデプロイの仕組み（B-141・B-148・infra/README.md の「7.」）
+# 社内の環境のデプロイの仕組み（B-141・B-158・infra/README.md の「7.」）
 # Source=github: 利用企業の GitHub のリポジトリの main に push すると、.github/workflows/deploy.yml のジョブを、この CodeBuild のプロジェクトが
 #   GitHub Actions のランナーとして受けて動かす
 # Source=s3: GitHub への接続を作れないとき。利用企業の PC の infra/deploy.ps1 が、ソースの zip を SourceBucket の deploy/ に置いてビルドを始める
@@ -18,7 +18,7 @@ Parameters:
     Type: String
     Default: github
     AllowedValues: [github, s3]
-    Description: github は GitHub の push で出す。s3 は利用企業の PC から infra/deploy.ps1 で出す（GitHub への接続を作れないとき。B-148）
+    Description: github は GitHub の push で出す。s3 は利用企業の PC から infra/deploy.ps1 で出す（GitHub への接続を作れないとき。B-158）
   ConnectionArn:
     Type: String
     Default: ''
@@ -114,7 +114,7 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetCommandInvocation
                 Resource: '*'
-              # B-143 デプロイの後に ALB のターゲットが healthy になるのを確かめる（読むだけ。この操作はリソースを絞れない）
+              # B-153 デプロイの後に ALB のターゲットが healthy になるのを確かめる（読むだけ。この操作はリソースを絞れない）
               - Effect: Allow
                 Action: elasticloadbalancing:DescribeTargetHealth
                 Resource: '*'
@@ -151,7 +151,7 @@ Resources:
           Auth:
             Type: CODECONNECTIONS
             Resource: !Ref ConnectionArn
-        # B-148 infra/deploy.ps1 が、SOURCE_KEY（zip の置き場）・SOURCE_SHA256・SOURCE_COMMIT を環境変数で渡してビルドを始める
+        # B-158 infra/deploy.ps1 が、SOURCE_KEY（zip の置き場）・SOURCE_SHA256・SOURCE_COMMIT を環境変数で渡してビルドを始める
         - Type: NO_SOURCE
           BuildSpec: |
             version: 0.2

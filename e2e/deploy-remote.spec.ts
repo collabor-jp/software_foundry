@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// B-143 社内の環境へのデプロイの手順（infra/deploy-remote.sh）を、一時のフォルダ（FACTORY_DIR）と docker・curl の偽物で流す
+// B-153 社内の環境へのデプロイの手順（infra/deploy-remote.sh）を、一時のフォルダ（FACTORY_DIR）と docker・curl の偽物で流す
 // AWS と本物の Docker は使わない（docs/implementation.md「テストの方針」）
 const IMAGES = { FACTORY_IMAGE: 'r/factory@sha256:new1', SANDBOX_IMAGE: 'r/factory-sandbox@sha256:new2',
   PROXY_IMAGE: 'r/factory-proxy@sha256:new3', APP_BASE_IMAGE: 'r/factory-app-base@sha256:new4' };
 const OLD = 'FACTORY_IMAGE=r/factory@sha256:old1\nSANDBOX_IMAGE=r/factory-sandbox@sha256:old2\nPROXY_IMAGE=r/factory-proxy@sha256:old3\nAPP_BASE_IMAGE=r/factory-app-base@sha256:old4\n';
 
 // 呼ばれた引数を記録する。compose ps は FAKE_RUNNING=1 のときだけ動いている扱い。compose exec はバックアップのファイルを作る
-// compose exec は、本物と同じく標準入力を読み切る（B-149 手順を標準入力から流すと、残りの手順を読んでしまうことを確かめる）
+// compose exec は、本物と同じく標準入力を読み切る（B-159 手順を標準入力から流すと、残りの手順を読んでしまうことを確かめる）
 const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$1 $2" in
@@ -22,7 +22,7 @@ esac
 exit 0
 `;
 
-// viaStdin: 手順を標準入力から bash に流す（B-149 より前の infra/ssm-run.sh の流し方）
+// viaStdin: 手順を標準入力から bash に流す（B-159 より前の infra/ssm-run.sh の流し方）
 function deploy(envFile: string, running: boolean, extra: Record<string, string> = {}, viaStdin = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-deploy-'));
   const bin = path.join(dir, 'bin');
@@ -46,7 +46,7 @@ function deploy(envFile: string, running: boolean, extra: Record<string, string>
 
 const BASE = 'FACTORY_DATA={DATA}\nAWS_REGION=ap-northeast-1\nGITHUB_ORG=example-org\nRELEASE_BUCKET=example-bucket\nAPP_REPOSITORY=r/factory-apps\n';
 
-test('AC-202 .env に RELEASE_BUCKET・APP_REPOSITORY のどれかがないと（GITHUB_ORG は任意。B-157）、ファクトリーを入れ替えずに止まり、足りない名前を出す', () => {
+test('AC-215 .env に RELEASE_BUCKET・APP_REPOSITORY のどれかがないと（GITHUB_ORG は任意。B-167）、ファクトリーを入れ替えずに止まり、足りない名前を出す', () => {
   const r = deploy('FACTORY_DATA={DATA}\nGITHUB_ORG=example-org\nRELEASE_BUCKET=\n' + OLD, true);
   expect(r.code).not.toBe(0);
   expect(r.out).toContain('RELEASE_BUCKET');
@@ -59,7 +59,7 @@ test('AC-202 .env に RELEASE_BUCKET・APP_REPOSITORY のどれかがないと�
   expect(r.backups).toEqual([]);
 });
 
-test('AC-203 入れ替える前に、データベースのバックアップ pre-deploy-（日時）.db を作り、前のイメージの 4 行を .env.prev に残す', () => {
+test('AC-216 入れ替える前に、データベースのバックアップ pre-deploy-（日時）.db を作り、前のイメージの 4 行を .env.prev に残す', () => {
   const r = deploy(BASE + OLD, true);
   expect(r.code, r.out).toBe(0);
   expect(r.backups).toHaveLength(1);
@@ -73,7 +73,7 @@ test('AC-203 入れ替える前に、データベースのバックアップ pre
   expect(lines.findIndex((l) => l.startsWith('compose exec'))).toBeLessThan(lines.indexOf('compose up -d'));
   expect(r.out).toContain(`ファクトリーが応答しました（${IMAGES.FACTORY_IMAGE}）`);
 
-  // B-149 手順を標準入力から流しても、バックアップの後の入れ替えまで最後まで流れる（compose exec が残りの手順を読まない）
+  // B-159 手順を標準入力から流しても、バックアップの後の入れ替えまで最後まで流れる（compose exec が残りの手順を読まない）
   const piped = deploy(BASE + OLD, true, {}, true);
   expect(piped.code, piped.out).toBe(0);
   expect(piped.backups).toHaveLength(1);
@@ -90,7 +90,7 @@ test('AC-203 入れ替える前に、データベースのバックアップ pre
   expect(first.env).toContain(`FACTORY_IMAGE=${IMAGES.FACTORY_IMAGE}`);
 });
 
-test('AC-210 渡した入口のパス（BASE_PATH）の api/health と __proxy/health で応答を確かめ、.env にはパスを書き足さない。渡さなければ /factory で確かめる', () => {
+test('AC-223 渡した入口のパス（BASE_PATH）の api/health と __proxy/health で応答を確かめ、.env にはパスを書き足さない。渡さなければ /factory で確かめる', () => {
   const r = deploy(BASE + OLD, true, { BASE_PATH: '/software_foundry' });
   expect(r.code, r.out).toBe(0);
   expect(r.curl).toContain('http://127.0.0.1:3001/software_foundry/api/health');
