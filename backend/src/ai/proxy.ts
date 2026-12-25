@@ -2,11 +2,11 @@ import http from 'node:http';
 import type net from 'node:net';
 import tls from 'node:tls';
 import { Readable } from 'node:stream';
-import type { AiProvider, ProxySetting } from '../../../shared/types.js';
+import type { ProxySetting } from '../../../shared/types.js';
 import * as data from '../db.js';
 import { getSecret } from '../aws.js';
 
-// B-152 AI サービスへの問い合わせを、設定のタブ「プロキシ」のプロキシに通す（チェックした接続だけ。ほかは直接）
+// B-152 AI サービスへの問い合わせを、設定のタブ「プロキシ」のプロキシに通す（「プロキシを通す」を付けた接続だけ。ほかは直接。B-160）
 // Node.js の fetch はライブラリ（undici）を足さないとプロキシを使えないので、CONNECT で通り道を開き、その上で TLS をつなぐ
 // （プロキシは宛先の名前とポートだけを知り、中身は読めない。BR-24）。答えは fetch と同じ Response の形で返す
 export type SavedProxy = ProxySetting & { secretRef: string | null };
@@ -16,9 +16,9 @@ interface Via { host: string; port: number; auth: string | null }
 // パスワードは、保存した日時が変わったときだけ読み直す（Secrets Manager に毎回問い合わせない）
 let cached: { at: string; password: string } | null = null;
 export function forgetProxyPassword(): void { cached = null; }
-async function viaFor(provider: AiProvider): Promise<Via | null> {
+async function viaFor(useProxy: boolean): Promise<Via | null> {
   const p = savedProxy();
-  if (!p || !p.providers.includes(provider)) return null;
+  if (!p || !useProxy) return null;
   let auth: string | null = null;
   if (p.username) {
     if (cached?.at !== p.updatedAt) cached = { at: p.updatedAt, password: p.secretRef ? await getSecret(p.secretRef) : '' };
@@ -28,8 +28,8 @@ async function viaFor(provider: AiProvider): Promise<Via | null> {
 }
 
 interface Init { method?: string; headers?: Record<string, string>; body?: string | Buffer; signal?: AbortSignal }
-export async function aiFetch(provider: AiProvider, url: string, init: Init = {}): Promise<Response> {
-  const via = await viaFor(provider);
+export async function aiFetch(useProxy: boolean, url: string, init: Init = {}): Promise<Response> {
+  const via = await viaFor(useProxy);
   return via ? viaProxy(via, new URL(url), init) : fetch(url, init as RequestInit);
 }
 

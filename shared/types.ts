@@ -9,6 +9,7 @@ export type FindingKind = 'review' | 'test';
 export type FindingAction = 'fix' | 'skip';
 export type JobStatus = 'running' | 'done' | 'failed';
 export type AiProvider = 'foundry' | 'anthropic';
+export type AiFormat = 'openai' | 'anthropic'; // B-160 Microsoft Foundry の接続方式（Azure OpenAI の形・Anthropic の形）
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
 
@@ -41,7 +42,7 @@ export interface Finding { id: number; projectId: number; round: number; kind: F
 export interface Release { id: number; projectId: number; version: string; imageTag: string | null; deployedAt: string | null; opened: boolean; checked: boolean; acceptanceAck: boolean; releasedAt: string | null; } // imageTag が空なら B-039 より前の配布版
 export interface Improvement { id: number; projectId: number; backlogNo: string; text: string; status: ImprovementStatus; planFull: string; planFixes: number; checked: boolean; next: ImprovementNext | null; releaseId: number | null; baseSha: string | null; }
 // B-160 名前を付けた接続（いくつでも）。active はファクトリーが使う接続（1 つだけ。B-109）。作ったアプリの中で使う AI は持たない（B-028）
-export interface AiSetting { id: number; name: string; provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; apiVersion: string | null; useProxy: boolean; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
+export interface AiSetting { id: number; name: string; provider: AiProvider; active: boolean; endpoint: string | null; model: string; models: string[] | null; apiVersion: string | null; apiFormat: AiFormat | null; useProxy: boolean; updatedBy: number; updatedAt: string; verifiedAt: string | null; verifyError: string | null; }
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
@@ -85,7 +86,7 @@ export interface ProxySettingView extends ProxySetting { hasPassword: boolean; }
 export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; updatedBy: number | null; updatedAt: string | null; }
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
-export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: 接続できたときに Models API で取ったモデルの ID の一覧（B-087・B-109）
+export interface AiTestResult { ok: boolean; message: string; models?: string[]; model?: string; } // models: 接続できたときに取ったモデルの ID の一覧（Anthropic は Models API、Microsoft Foundry はデプロイ名の一覧。B-087・B-109・B-160）。model: Microsoft Foundry で確かめたデプロイ（B-160）
 export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 
 // ===== 画面から送る型（〇〇Input） =====
@@ -119,7 +120,7 @@ export interface ReauthInput { password: string; }
 // B-152 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-155）。proxyPassword が空なら保存したものを使う
 export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; }
 export interface GithubSettingInput extends ReauthInput { enabled?: boolean; org?: string; token?: string; } // B-157
-export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; deployments?: string; useProxy?: boolean; } // B-160 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
+export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; apiFormat?: AiFormat; deployments?: string; useProxy?: boolean; } // B-160 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-149）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 // B-092 6. のレビューの対象と差分の範囲（BR-12）
 export type ReviewTarget = 'code' | 'security';

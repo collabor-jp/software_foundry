@@ -15,8 +15,11 @@ let containerUrl = '';
 export const foundryBase = (s: AiConn) => (s.endpoint ?? '').replace(/\/+$/, '');
 // 送り先。テストでは Messages API のモック（AI_UPSTREAM_URL。aws では起動しない）
 export const upstreamOf = (s: AiConn) => AI_UPSTREAM_URL || (s.provider === 'foundry' ? foundryBase(s) : 'https://api.anthropic.com');
-// Anthropic の API キーの見出し（Microsoft Foundry は aoai.ts の chatHeaders。B-149）
-export const keyHeaders = (apiKey: string): Record<string, string> => ({ 'x-api-key': apiKey });
+// Anthropic の API キーの見出し（Microsoft Foundry の Azure OpenAI の形は aoai.ts の chatHeaders。B-149）
+// B-160 Microsoft Foundry の Anthropic の形は、ゲートウェイの窓口によって見出しが違う（x-api-key か api-key）ので、両方に付ける
+export const keyHeaders = (apiKey: string, s?: AiConn): Record<string, string> => (s?.provider === 'foundry' ? { 'x-api-key': apiKey, 'api-key': apiKey } : { 'x-api-key': apiKey });
+// B-160 Microsoft Foundry を Azure OpenAI の形（chat.completions に形を変える）で使うか
+export const chatShape = (s: AiConn) => s.provider === 'foundry' && s.apiFormat !== 'anthropic';
 
 export function startRelay(): void {
   const addr = ws.relayAddress();
@@ -53,13 +56,20 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
-  // B-149 Microsoft Foundry は chat.completions の形に変えて送る
-  if (job.setting.provider === 'foundry') { await forwardChat(job.setting, job.apiKey, upstreamOf(job.setting), url.pathname, Buffer.concat(chunks), res); return; }
-  const headers: Record<string, string> = { 'content-type': 'application/json', ...keyHeaders(job.apiKey) };
+  // B-149 Microsoft Foundry の Azure OpenAI の形は chat.completions の形に変えて送る
+  if (chatShape(job.setting)) { await forwardChat(job.setting, job.apiKey, upstreamOf(job.setting), url.pathname, Buffer.concat(chunks), res); return; }
+  let body = Buffer.concat(chunks);
+  if (job.setting.provider === 'foundry') {
+    // B-160 Anthropic の形。count_tokens はゲートウェイにないことがあるので、文字数から見積もる
+    if (url.pathname.startsWith('/v1/messages/count_tokens')) { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ input_tokens: Math.ceil(body.length / 3) })); return; }
+    // モデルは問い合わせの値を使わず、いつも設定の使うデプロイにする（CLI が裏で別のモデルを指定しても同じデプロイで答える）
+    body = Buffer.from(JSON.stringify({ ...(JSON.parse(body.toString('utf8') || '{}') as object), model: job.setting.model }));
+  }
+  const headers: Record<string, string> = { 'content-type': 'application/json', ...keyHeaders(job.apiKey, job.setting) };
   for (const h of ['anthropic-version', 'anthropic-beta', 'accept']) if (req.headers[h]) headers[h] = String(req.headers[h]);
   const abort = new AbortController();
   res.on('close', () => abort.abort());
-  const up = await aiFetch(job.setting.provider, `${upstreamOf(job.setting)}${url.pathname}${url.search}`, { method: 'POST', headers, body: Buffer.concat(chunks), signal: abort.signal });
+  const up = await aiFetch(job.setting.useProxy, `${upstreamOf(job.setting)}${url.pathname}${url.search}`, { method: 'POST', headers, body, signal: abort.signal });
   if (!up.ok) log(`AI の中継 ${url.pathname} → ${up.status}`, 'ai');
   res.writeHead(up.status, { 'content-type': up.headers.get('content-type') ?? 'application/json' });
   if (!up.body) { res.end(); return; }

@@ -187,9 +187,13 @@ api.post('/projects/:id/improvements/:impId/next', h((u, req) => store.nextImpro
 api.get('/admin/usage', h(() => store.usage(), { admin: true }));
 api.get('/admin/console', h((_u, req) => store.consoleOf(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
 api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
-api.put('/admin/ai-settings/:provider', h((u, req) => store.saveAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));
-api.post('/admin/ai-settings/:provider/test', h((u, req) => store.testAiSetting(u, String(req.params.provider), req.body ?? {}), { admin: true }));
-api.post('/admin/ai-settings/:provider/activate', h((u, req) => store.activateAiSetting(u, String(req.params.provider), req.body?.password), { admin: true })); // FR-121（B-109）
+// B-160 名前を付けた接続を作る・直す・確かめる・使う・削除する（BR-26・BR-33）
+api.post('/admin/ai-settings', h((u, req) => store.saveAiSetting(u, null, req.body ?? {}), { admin: true, status: 201 }));
+api.post('/admin/ai-settings/test', h((u, req) => store.testAiSetting(u, req.body ?? {}), { admin: true }));
+api.put('/admin/ai-settings/:id', h((u, req) => store.saveAiSetting(u, req.params.id, req.body ?? {}), { admin: true }));
+api.post('/admin/ai-settings/:id/test', h((u, req) => store.verifyAiSetting(u, req.params.id, req.body?.password), { admin: true }));
+api.post('/admin/ai-settings/:id/activate', h((u, req) => store.activateAiSetting(u, req.params.id, req.body?.password), { admin: true })); // FR-121（B-109）
+api.delete('/admin/ai-settings/:id', h((u, req) => store.deleteAiSetting(u, req.params.id, req.body?.password), { admin: true })); // FR-08
 api.get('/admin/proxy', h(() => store.proxySetting(), { admin: true })); // FR-126（B-152）
 api.put('/admin/proxy', h((u, req) => store.saveProxySetting(u, req.body ?? {}), { admin: true }));
 api.get('/admin/github', h(() => store.githubSetting(), { admin: true })); // FR-127（B-157）

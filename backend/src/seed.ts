@@ -43,13 +43,13 @@ for (const u of seed.users) userIds.set(u.loginId, insert('users', { loginId: u.
 const admin = userIds.get('yamamoto') ?? 1;
 // サンプルに生成 AI の設定は入れない。テストは e2e/seed-ai.json を SEED_AI で渡す（BR-26）
 const aiSettings = process.env.SEED_AI ? (JSON.parse(fs.readFileSync(process.env.SEED_AI, 'utf8')) as typeof seed.aiSettings) ?? [] : seed.aiSettings ?? [];
-for (const s of aiSettings) {
-  const secretRef = `factory/ai/${s.provider}`;
+for (const [i, s] of aiSettings.entries()) {
+  const secretRef = `factory/ai/c${i + 1}`; // B-160 接続ごと
   await putSecret(secretRef, s.apiKey);
-  insert('ai_settings', { provider: s.provider, active: s.active ?? true, endpoint: s.endpoint ?? null, model: s.model, secretRef, updatedBy: admin, updatedAt: nowIso(), verifiedAt: process.env.SEED_AI ? nowIso() : null });
+  insert('ai_settings', { id: i + 1, name: s.name ?? `接続 ${i + 1}`, provider: s.provider, active: s.active ?? i === 0, useProxy: s.useProxy ?? false, endpoint: s.endpoint ?? null, model: s.model, secretRef, updatedBy: admin, updatedAt: nowIso(), verifiedAt: process.env.SEED_AI ? nowIso() : null });
 }
 
-const setting = { provider: 'anthropic', active: true, endpoint: null, model: 'fake', models: null, updatedBy: admin, updatedAt: '' } as AiSetting;
+const setting = { id: 0, name: 'fake', provider: 'anthropic', active: true, endpoint: null, model: 'fake', models: null, useProxy: false, updatedBy: admin, updatedAt: '' } as AiSetting;
 
 for (const sp of seed.projects) {
   let clock = new Date(`${sp.startedOn}T09:00:00+09:00`).getTime();

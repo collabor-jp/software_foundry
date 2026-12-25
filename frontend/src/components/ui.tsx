@@ -119,8 +119,8 @@ export function usePassword() {
   };
 }
 
-// 確認のダイアログがない操作（利用者の登録・生成 AI の設定の保存・接続を確かめる）の前に出す
-export function PasswordDialog({ onCancel, onSubmit }: { onCancel: () => void; onSubmit: (password: string) => Promise<void> }) {
+// 確認のダイアログがない操作（利用者の登録・生成 AI の接続の保存と削除・接続を確かめる）の前に出す。children は確かめる内容（B-160）
+export function PasswordDialog({ onCancel, onSubmit, children }: { onCancel: () => void; onSubmit: (password: string) => Promise<void>; children?: ReactNode }) {
   const pw = usePassword();
   const [busy, setBusy] = useState(false);
   async function go() {
@@ -134,6 +134,7 @@ export function PasswordDialog({ onCancel, onSubmit }: { onCancel: () => void; o
   }
   return (
     <Dialog title="パスワードの確認" actions={<><Button variant="gray" onClick={onCancel}>キャンセル</Button><Button onClick={go} disabled={busy || !pw.password}>続ける</Button></>}>
+      {children}
       {pw.field}
     </Dialog>
   );

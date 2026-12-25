@@ -149,7 +149,7 @@ export async function forwardChat(s: AiConn, apiKey: string, base: string, pathn
   };
   const timer = req.stream ? setTimeout(start, START_SSE_MS) : undefined;
   try {
-    const up = await aiFetch('foundry', chatUrl(base, s), { method: 'POST', headers: chatHeaders(apiKey), body: JSON.stringify(toChat(req)), signal: abort.signal });
+    const up = await aiFetch(s.useProxy, chatUrl(base, s), { method: 'POST', headers: chatHeaders(apiKey), body: JSON.stringify(toChat(req)), signal: abort.signal });
     const text = await up.text();
     if (!up.ok) {
       log(`AI の中継 chat.completions → ${up.status}`, 'ai');

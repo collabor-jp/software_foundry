@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import type { AiSettingView, ProjectView, UserCreated } from '../shared/types';
-import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR } from './helpers';
+import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, aiByName, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR } from './helpers';
 
 // BR-33・FR-108 確認のダイアログがない操作の前に出る「パスワードの確認」に入れて続ける（B-056）
 async function confirmPassword(page: Page): Promise<void> {
@@ -330,35 +330,41 @@ test.describe('ログインとシステム管理', () => {
     await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
-  test('AC-27・AC-29・AC-121 「Microsoft Foundry」のタブは 5 項目・「Anthropic」のタブは 2 項目で、使うプロバイダーに「使用中」。保存はパスワードを入れ直してから。保存後に開き直すと伏せ字', async ({ page }) => {
+  test('AC-27・AC-29・AC-121・AC-28・AC-224・AC-227・AC-228 「新しいAIプロバイダの追加」で Microsoft Foundry は 5 項目・Anthropic は 2 項目。確かめて接続できるまで接続名に進めず、Microsoft Foundry は取ったデプロイから選び、名前を付けて保存すると一覧に並ぶ。「直す」で開くと伏せ字', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
-      const card = page.getByTestId('ai-card-factory');
-      const tab = (name: string) => card.getByRole('tab', { name: new RegExp(name) });
-      await expect(tab('Anthropic')).toHaveAttribute('aria-selected', 'true'); // はじめは使うプロバイダーのタブ（B-109）
-      await expect(tab('Anthropic')).toContainText('使用中');
-      await expect(tab('Microsoft Foundry')).not.toContainText('使用中');
-      await expect(card.getByLabel('エンドポイント', { exact: true })).toHaveCount(0);
-      await expect(card.getByLabel('API キー', { exact: true })).toBeVisible();
-      await expect(card.getByLabel('モデル', { exact: true })).toBeVisible();
-      await tab('Microsoft Foundry').click();
-      const foundryLabels = ['エンドポイント', 'API キー', 'API バージョン', 'デプロイ名の一覧（コンマ区切り）', '使うデプロイ'];
-      for (const l of foundryLabels) await expect(card.getByLabel(l, { exact: true })).toBeVisible();
-      await expect(card.locator('input, select')).toHaveCount(foundryLabels.length);
-      await card.locator('input[name=foundry-endpoint]').fill('https://ui-test.example.com');
-      await card.locator('input[name=foundry-apiKey]').fill('ui-secret-key');
-      // B-149 一覧を入れないと保存できない。入れると「使うデプロイ」の選択肢になり、先頭が選ばれる
-      await card.getByRole('button', { name: '保存する' }).click();
-      await expect(card).toContainText('デプロイ名を 1 つ以上入れてください');
-      await card.locator('input[name=foundry-apiVersion]').fill('2024/02/01');
-      await card.locator('input[name=foundry-deployments]').fill('claude-ui-a, claude-ui-b');
-      await expect(card).toContainText('2024-10-21 の形で入れてください');
-      await card.locator('input[name=foundry-apiVersion]').fill('2024-02-01');
-      await expect(card.locator('select[name=foundry-model] option')).toHaveText(['claude-ui-a', 'claude-ui-b']);
-      await expect(card.locator('select[name=foundry-model]')).toHaveValue('claude-ui-a');
-      await card.locator('select[name=foundry-model]').selectOption('claude-ui-b');
-      await card.getByRole('button', { name: '保存する' }).click();
+      const row = (name: string) => page.getByTestId('ai-row').filter({ hasText: name });
+      await expect(row('Anthropic')).toContainText('使用中');
+      await page.getByRole('button', { name: '新しいAIプロバイダの追加' }).click();
+      const wiz = page.getByRole('dialog', { name: '新しいAIプロバイダの追加' });
+      const next = wiz.getByRole('button', { name: '次へ →' });
+      await expect(wiz.getByRole('radio', { name: /Anthropic/ })).toHaveAttribute('aria-checked', 'true'); // はじめは Anthropic
+      await next.click();
+      await expect(wiz.getByLabel('API キー', { exact: true })).toBeVisible();
+      await expect(wiz.getByLabel('モデル', { exact: true })).toBeVisible();
+      await expect(wiz.locator('input, select')).toHaveCount(2); // プロキシを保存していなければ「プロキシを通す」は出さない
+      await wiz.getByRole('button', { name: '← 前へ' }).click();
+      await wiz.getByRole('radio', { name: /Microsoft Foundry/ }).click();
+      await next.click();
+      const foundryLabels = ['接続方式', 'エンドポイント', 'API キー', 'API バージョン', 'デプロイ名'];
+      for (const l of foundryLabels) await expect(wiz.getByLabel(l, { exact: true })).toBeVisible();
+      await expect(wiz.locator('input, select')).toHaveCount(foundryLabels.length);
+      // AC-228 Anthropic の形では API バージョンを出さない
+      await wiz.locator('select[name=foundry-apiFormat]').selectOption('anthropic');
+      await expect(wiz.getByLabel('API バージョン', { exact: true })).toHaveCount(0);
+      await wiz.locator('select[name=foundry-apiFormat]').selectOption('openai');
+      await wiz.locator('input[name=foundry-endpoint]').fill('https://ui-test.example.com');
+      await wiz.locator('input[name=foundry-apiKey]').fill('bad-ui-key');
+      // B-160 デプロイ名は入れなくてよい（確かめるときに取る）
+      await wiz.locator('input[name=foundry-apiVersion]').fill('2024/02/01');
+      await next.click();
+      await expect(wiz).toContainText('2024-10-21 の形で入れてください');
+      await wiz.locator('input[name=foundry-apiVersion]').fill('2024-02-01');
+      await next.click();
+      await expect(wiz.locator('select[name=foundry-model]')).toHaveCount(0); // 確かめるまで「使うデプロイ」は出さない
+      await expect(next).toBeDisabled(); // 確かめるまで接続名に進めない（B-160）
+      await wiz.getByRole('button', { name: '接続を確かめる' }).click();
       // AC-121 パスワードを入れるまで「続ける」を押せず、誤ったパスワードではダイアログの中に出る（BR-33・FR-108）
       const pwDialog = page.getByRole('dialog', { name: 'パスワードの確認' });
       await expect(pwDialog.getByRole('button', { name: '続ける' })).toBeDisabled();
@@ -368,57 +374,105 @@ test.describe('ログインとシステム管理', () => {
       await expect(notice(page)).toBeEmpty(); // フッターには出さない
       await confirmPassword(page);
       await expect(pwDialog).toHaveCount(0);
-      await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（'); // 保存した後に続けて確かめる（BR-26）
+      // AC-28 誤った API キーでは「接続できませんでした」と理由が出て、進めない
+      await expect(wiz.getByTestId('ai-wizard-status')).toContainText('接続できませんでした。（API キーが正しくありません）');
+      await expect(next).toBeDisabled();
+      await wiz.getByRole('button', { name: '← 前へ' }).click();
+      await wiz.locator('input[name=foundry-apiKey]').fill('ui-secret-key');
+      await next.click();
+      await wiz.getByRole('button', { name: '接続を確かめる' }).click();
+      await confirmPassword(page);
+      await expect(wiz.getByTestId('ai-wizard-status')).toHaveText('接続できました');
+      // AC-227 取ったデプロイ名の一覧から選ぶ（はじめは確かめた先頭のデプロイ）
+      await expect(wiz.locator('select[name=foundry-model] option')).toHaveText(['claude-fake-dep-a', 'claude-fake-dep-b']);
+      await expect(wiz.locator('select[name=foundry-model]')).toHaveValue('claude-fake-dep-a');
+      await wiz.locator('select[name=foundry-model]').selectOption('claude-fake-dep-b');
+      await next.click();
+      // AC-224 接続名は必須で、ほかの接続と同じ名前は付けられない
+      const save = wiz.getByRole('button', { name: '保存する' });
+      await save.click();
+      await expect(wiz).toContainText('接続名を入れてください（50 文字まで）');
+      await wiz.getByLabel('接続名').fill('Anthropic');
+      await save.click();
+      await expect(wiz.getByTestId('ai-save-error')).toContainText('同じ名前の接続があります');
+      await wiz.getByLabel('接続名').fill('UI の Foundry');
+      await save.click(); // パスワードは「接続を確かめる」で入れたものを使う（B-087）
+      await expect(wiz).toHaveCount(0);
+      await expect(pwDialog).toHaveCount(0);
+      await expect(row('UI の Foundry')).toContainText('Microsoft Foundry');
+      await expect(row('UI の Foundry')).toContainText('claude-fake-dep-b');
+      await expect(row('UI の Foundry').getByTestId('ai-status')).toContainText('接続済み'); // BR-26 保存するときに確かめ直して記録する
+      await expect(row('UI の Foundry')).not.toContainText('使用中'); // 使う接続は変わらない（B-109）
       await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッターに出さない（B-042）
       await page.reload();
-      await expect(tab('Anthropic')).toContainText('使用中'); // 保存しても使うプロバイダーは変わらない（B-109）
-      await tab('Microsoft Foundry').click();
-      await expect(card.locator('input[name=foundry-endpoint]')).toHaveValue('https://ui-test.example.com');
-      await expect(card.locator('input[name=foundry-apiVersion]')).toHaveValue('2024-02-01');
-      await expect(card.locator('input[name=foundry-deployments]')).toHaveValue('claude-ui-a,claude-ui-b');
-      await expect(card.locator('select[name=foundry-model]')).toHaveValue('claude-ui-b');
-      await expect(card.locator('input[name=foundry-apiKey]')).toHaveValue('');
-      await expect(card.locator('input[name=foundry-apiKey]')).toHaveAttribute('placeholder', /●/);
+      await row('UI の Foundry').getByRole('button', { name: '修正' }).click();
+      const edit = page.getByRole('dialog', { name: '接続を直す' });
+      await expect(edit.getByRole('radio')).toHaveCount(0); // 接続先は変えられない
+      await expect(edit.locator('input[name=foundry-endpoint]')).toHaveValue('https://ui-test.example.com');
+      await expect(edit.locator('input[name=foundry-apiVersion]')).toHaveValue('2024-02-01');
+      await expect(edit.locator('input[name=foundry-deployments]')).toHaveValue('');
+      await expect(edit.locator('input[name=foundry-apiKey]')).toHaveValue('');
+      await expect(edit.locator('input[name=foundry-apiKey]')).toHaveAttribute('placeholder', /●/);
       await expect(page.locator('body')).not.toContainText('ui-secret-key');
+      await edit.getByRole('button', { name: 'キャンセル' }).click();
+      await expect(edit).toHaveCount(0);
     } finally {
+      const made = await aiByName(admin, 'UI の Foundry');
+      if (made) await json(await admin.delete(`api/admin/ai-settings/${made.id}`, { data: { password: PASSWORD } }));
       await saveAi(admin, 'anthropic', SAMPLE_AI);
     }
   });
 
-  test('AC-168 接続を確かめていないタブでは「このプロバイダーを使う」を押せず、確かめたあとに押してパスワードを入れると「使用中」が移る', async ({ page }) => {
+  test('AC-168・AC-225 「未確認」の接続では「この接続を使う」を押せず、確かめたあとに押してパスワードを入れると「使用中」が移る。使っている接続には「削除」を出さず、ほかの接続は削除できる', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
-    const foundry = { endpoint: 'https://ui-168.example.com', deployments: 'claude-168', model: 'claude-168', apiKey: 'k-168' };
+    const foundry = { endpoint: 'https://ui-168.example.com', deployments: 'claude-168', model: 'claude-168', apiKey: 'k-168', useProxy: true };
     try {
-      await json(await admin.put('api/admin/ai-settings/foundry', { data: { ...foundry, password: PASSWORD } })); // 保存しただけ（未確認）
+      await saveAi(admin, 'foundry', foundry, false, 'UI 168');
+      // プロキシを保存し直すと、プロキシを通す接続は「未確認」に戻る（BR-26）
+      await json(await admin.put('api/admin/proxy', { data: { host: 'proxy-168.example.com', port: 8080, password: PASSWORD } }));
       await page.goto('settings/ai');
-      const card = page.getByTestId('ai-card-factory');
-      const tab = (name: string) => card.getByRole('tab', { name: new RegExp(name) });
-      const use = card.getByRole('button', { name: 'このプロバイダーを使う' });
-      await expect(use).toBeDisabled(); // 使っているタブ（Anthropic）では押せない
-      await tab('Microsoft Foundry').click();
-      await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認');
+      const row = (name: string) => page.getByTestId('ai-row').filter({ hasText: name });
+      await expect(row('Anthropic').getByRole('button', { name: 'この接続を使う' })).toHaveCount(0); // 使っている接続には出さない
+      await expect(row('Anthropic').getByRole('button', { name: '削除' })).toHaveCount(0);
+      const use = row('UI 168').getByRole('button', { name: 'この接続を使う' });
+      await expect(row('UI 168').getByTestId('ai-status')).toHaveText('未確認');
+      await expect(row('UI 168')).toContainText('プロキシを通す');
       await expect(use).toBeDisabled();
-      await card.getByRole('button', { name: '接続を確かめる' }).click();
+      await row('UI 168').getByRole('button', { name: '接続確認' }).click();
       await confirmPassword(page);
-      await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
+      await expect(row('UI 168').getByTestId('ai-status')).toContainText('接続済み');
       await expect(use).toBeEnabled();
       await use.click();
       await confirmPassword(page); // BR-33
-      await expect(tab('Microsoft Foundry')).toContainText('使用中');
-      await expect(tab('Anthropic')).not.toContainText('使用中');
-      await expect(use).toBeDisabled();
+      await expect(row('UI 168')).toContainText('使用中');
+      await expect(row('Anthropic')).not.toContainText('使用中');
+      await expect(row('UI 168').getByRole('button', { name: '削除' })).toHaveCount(0);
+      // 使っていない接続（Anthropic に戻してから UI 168）を削除する
+      await row('Anthropic').getByRole('button', { name: 'この接続を使う' }).click();
+      await confirmPassword(page);
+      await expect(row('Anthropic')).toContainText('使用中');
+      await row('UI 168').getByRole('button', { name: '削除' }).click();
+      const pw = page.getByRole('dialog', { name: 'パスワードの確認' });
+      await expect(pw).toContainText('接続「UI 168」を削除します。元に戻せません。');
+      await confirmPassword(page);
+      await expect(row('UI 168')).toHaveCount(0);
     } finally {
+      await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
       await saveAi(admin, 'anthropic', SAMPLE_AI);
+      const made = await aiByName(admin, 'UI 168');
+      if (made) await json(await admin.delete(`api/admin/ai-settings/${made.id}`, { data: { password: PASSWORD } }));
     }
   });
 
-  test('AC-217 設定のタブは「接続設定（AIプロバイダー）」「プロキシ」「GitHub」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、チェックした接続が「未確認」に戻る', async ({ page }) => {
+  test('AC-217 設定のタブは「生成AIプロバイダ」「プロキシ」「GitHub」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、プロキシを通す接続が「未確認」に戻る。プロキシを保存すると、ウィザードに「プロキシを通す」が出る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
+      await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true });
       await page.goto('settings/proxy');
-      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', 'プロキシ', 'GitHub', '利用者リスト']); // B-157
+      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // B-157・B-160 プロキシは最初
       const card = page.getByTestId('proxy-card');
       await expect(page.getByTestId('proxy-status')).toHaveText('プロキシを使っていません');
+      await expect(card).not.toContainText('プロキシを使う接続'); // B-160 接続ごとにウィザードで選ぶ
       await expect(card.getByLabel('ユーザー ID')).toBeDisabled(); // B-155 認証を使うまでは入れられない
       await expect(card.getByLabel('パスワード')).toBeDisabled();
       await card.getByLabel('プロキシホスト').fill('http://proxy.example.com');
@@ -434,49 +488,60 @@ test.describe('ログインとシステム管理', () => {
       await expect(card).toContainText('パスワードを入れてください');
       await card.getByLabel('ユーザー ID').fill('svc-217');
       await card.getByLabel('パスワード').fill('proxy-pass-217');
-      await card.getByLabel('Anthropic（Claude）').check();
       await card.getByRole('button', { name: '保存する' }).click();
       await confirmPassword(page); // BR-33
-      await expect(page.getByTestId('proxy-status')).toContainText('保存しました。プロキシを使う接続は');
+      await expect(page.getByTestId('proxy-status')).toContainText('保存しました。プロキシを通す接続は');
       await page.reload();
       await expect(card.getByLabel('プロキシホスト')).toHaveValue('proxy.example.com');
       await expect(card.getByLabel('ポート番号')).toHaveValue('8080');
       await expect(card.getByLabel('プロキシの認証を使う')).toBeChecked();
       await expect(card.getByLabel('パスワード')).toHaveValue('');
       await expect(card.getByLabel('パスワード')).toHaveAttribute('placeholder', '●●●●●●●●（保存済み）');
-      await expect(card.getByLabel('Anthropic（Claude）')).toBeChecked();
       await page.goto('settings/ai');
-      await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認'); // BR-26 使っている Anthropic
+      const row = page.getByTestId('ai-row').filter({ hasText: 'Anthropic' });
+      await expect(row.getByTestId('ai-status')).toHaveText('未確認'); // BR-26 プロキシを通す接続
+      await expect(row).toContainText('プロキシを通す');
+      await row.getByRole('button', { name: '修正' }).click();
+      await expect(page.getByRole('dialog', { name: '接続を直す' }).getByLabel('プロキシを通す')).toBeChecked(); // AC-27 プロキシを保存してあれば出す
     } finally {
       await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
-      await saveAi(admin, 'anthropic', SAMPLE_AI);
+      await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: false });
     }
   });
 
-  test('AC-151 Anthropic で「接続を確かめる」が成功すると、「モデル」の選択肢が AI サービスから取った一覧になり、開き直しても残る。選び直して保存すると続けて確かめる', async ({ page }) => {
+  test('AC-151 Anthropic で「接続を確かめる」が成功すると、「モデル」の選択肢が AI サービスから取った一覧になり、保存して「直す」で開き直しても残る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
-      const card = page.getByTestId('ai-card-factory');
-      const model = card.getByLabel('モデル', { exact: true });
-      await card.getByRole('button', { name: '接続を確かめる' }).click();
+      await page.getByTestId('ai-row').filter({ hasText: 'Anthropic' }).getByRole('button', { name: '修正' }).click();
+      const wiz = page.getByRole('dialog', { name: '接続を直す' });
+      const next = wiz.getByRole('button', { name: '次へ →' });
+      await next.click();
+      await wiz.getByRole('button', { name: '接続を確かめる' }).click();
       await confirmPassword(page);
+      await expect(wiz.getByTestId('ai-wizard-status')).toHaveText('接続できました');
+      await wiz.getByRole('button', { name: '← 前へ' }).click();
       // 偽の AI が返す一覧（本物は Models API。e2e/sandbox-ai.spec.ts）
       const listed = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5'];
+      const model = wiz.getByLabel('モデル', { exact: true });
       await expect(model.locator('option')).toHaveText(listed);
       await model.selectOption('claude-fable-5-2');
-      await card.getByRole('button', { name: '保存する' }).click();
-      await confirmPassword(page); // パスワードは 1 回だけ（FR-08。B-087）
-      await expect(page.getByRole('dialog', { name: 'パスワードの確認' })).toHaveCount(0);
-      await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
-      await expect(card.getByLabel('モデル', { exact: true })).toHaveValue('claude-fable-5-2');
-      const saved = (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((x) => x.provider === 'anthropic')!;
+      await next.click();
+      await expect(next).toBeDisabled(); // 値を変えたら確かめ直す
+      await wiz.getByRole('button', { name: '接続を確かめる' }).click();
+      await confirmPassword(page);
+      await next.click();
+      await wiz.getByRole('button', { name: '保存する' }).click();
+      await expect(wiz).toHaveCount(0);
+      await expect(page.getByTestId('ai-row').filter({ hasText: 'Anthropic' })).toContainText('claude-fable-5-2');
+      const saved = (await aiByName(admin, 'Anthropic'))!;
       expect(saved.model).toBe('claude-fable-5-2');
       expect(saved.verifiedAt).not.toBeNull();
       expect(saved.models).toEqual(listed);
       // B-109 開き直しても、取った一覧が選択肢に出る
       await page.reload();
-      await expect(card.getByLabel('モデル', { exact: true }).locator('option')).toHaveText(listed);
+      await page.getByTestId('ai-row').filter({ hasText: 'Anthropic' }).getByRole('button', { name: '修正' }).click();
+      await expect(page.getByRole('dialog', { name: '接続を直す' }).getByLabel('モデル', { exact: true }).locator('option')).toHaveText(listed);
     } finally {
       await saveAi(admin, 'anthropic', SAMPLE_AI);
     }
@@ -1624,13 +1689,16 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
   const admin = await login('yamamoto');
   const sato = await login('sato');
   const id = await driveTo(sato, 2);
-  await json(await admin.put('api/admin/ai-settings/anthropic', { data: { ...SAMPLE_AI, password: PASSWORD } }));
+  // 使う接続を「未確認」にする（プロキシを通す接続は、プロキシを保存し直すと「未確認」に戻る。BR-26・B-160）
+  await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true });
+  await json(await admin.put('api/admin/proxy', { data: { host: 'proxy-78.example.com', port: 8080, password: PASSWORD } }));
   try {
-    // 管理者はログインすると設定の「接続設定（AIプロバイダー）」が開く。ほかの画面にも移れる（B-082）
+    // 管理者はログインすると設定の「生成AIプロバイダ」が開く。ほかの画面にも移れる（B-082）
     await loginPage(page, 'yamamoto', PASSWORD, false); // 一覧は出ないので、一覧の見出しを待たない（B-110）
     await expect(page).toHaveURL(/\/settings\/ai$/);
     await expect(page.getByTestId('ai-setup')).toHaveText('接続を確かめると、プロジェクトで AI を使えるようになります。');
-    await expect(page.getByTestId('ai-status-factory')).toHaveText('未確認');
+    const row = page.getByTestId('ai-row').filter({ hasText: 'Anthropic' });
+    await expect(row.getByTestId('ai-status')).toHaveText('未確認');
     await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
 
     // 業務担当者は一覧と「＋ 新しいプロジェクト」が出て、プロジェクトの中に知らせが出る
@@ -1642,12 +1710,13 @@ test('AC-78 ファクトリーの設定の接続が確認できていないと�
     await expect(other.getByTestId('ai-not-ready')).toHaveText('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
     await other.close();
 
-    await page.getByTestId('ai-card-factory').getByRole('button', { name: '接続を確かめる' }).click();
+    await row.getByRole('button', { name: '接続確認' }).click();
     await confirmPassword(page); // BR-33
-    await expect(page.getByTestId('ai-status-factory')).toContainText('接続できました（');
+    await expect(row.getByTestId('ai-status')).toContainText('接続済み');
     await expect(page.getByTestId('ai-setup')).toHaveCount(0);
   } finally {
-    await saveAi(admin, 'anthropic', SAMPLE_AI);
+    await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
+    await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: false });
   }
 });
 
@@ -1663,8 +1732,8 @@ test('AC-94 管理者にだけ「システム管理」（利用状況・コン�
   await menu.getByRole('button', { name: '設定' }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
-  await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['接続設定（AIプロバイダー）', '利用者リスト']); // デプロイ先のタブはない（B-108）
-  await expect(page.getByRole('tab', { name: '接続設定（AIプロバイダー）' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // デプロイ先のタブはない（B-108）。プロキシは最初（B-160）
+  await expect(page.getByRole('tab', { name: '生成AIプロバイダ' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId(/^ai-card-/)).toHaveCount(1);
   await expect(page.getByTestId('ai-card-factory')).toBeVisible();
   await page.getByRole('tab', { name: '利用者リスト' }).click();

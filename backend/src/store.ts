@@ -1577,22 +1577,26 @@ export function usage(): UsageView {
   };
 }
 
-// B-109 プロバイダーごとの設定（ファクトリーが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
+// B-160 名前を付けた接続（いくつでも。ファクトリーが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
 const PROVIDERS: AiProvider[] = ['foundry', 'anthropic'];
+const NAME_MAX = 50;
 type SavedAi = AiSetting & { secretRef: string };
-const savedAi = (provider: AiProvider) => data.findOne<SavedAi>('ai_settings', { provider });
+const viewOf = ({ secretRef: _ref, ...rest }: SavedAi): AiSettingView => ({ ...rest, hasKey: true });
 export function aiSettings(): AiSettingView[] {
-  return PROVIDERS.map((provider) => {
-    const s = savedAi(provider);
-    const { secretRef: _ref, ...rest } = s ?? { provider, active: false, endpoint: null, model: 'claude-opus-5-5', models: null, apiVersion: null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
-    return { ...rest, hasKey: !!s };
-  });
+  return data.find<SavedAi>('ai_settings', {}, 'id').map(viewOf);
 }
-function providerOf(name: string): AiProvider {
-  if (!(PROVIDERS as string[]).includes(name)) throw notFound(MSG.E06); // B-028 作ったアプリの中で使う AI（app）などは持たない
+function savedAi(raw: unknown): SavedAi {
+  const id = Number(raw);
+  const s = Number.isInteger(id) ? data.findOne<SavedAi>('ai_settings', { id }) : undefined;
+  if (!s) throw notFound(MSG.E06);
+  return s;
+}
+// B-028 作ったアプリの中で使う AI（app）などは持たない
+function providerOf(name: unknown): AiProvider {
+  if (!(PROVIDERS as unknown[]).includes(name)) throw bad(MSG.E10, ['接続先を選んでください']);
   return name as AiProvider;
 }
-// B-149 入れたデプロイ名の一覧（コンマ区切り）を分ける。前後の空白と重なりは除く
+// B-149 入れたデプロイ名の一覧（コンマ区切り）を分ける。前後の空白と重なりは除く（B-160 デプロイの一覧を取れないときだけ使う）
 const deploymentsOf = (text: unknown) => [...new Set((typeof text === 'string' ? text : '').split(',').map((x) => x.trim()).filter(Boolean))];
 // 入れた接続の情報を、保存・問い合わせに使う形にする（Microsoft Foundry のエンドポイントは末尾の / を外す。B-149）
 function connOf(provider: AiProvider, input: AiSettingInput) {
@@ -1601,63 +1605,98 @@ function connOf(provider: AiProvider, input: AiSettingInput) {
     provider,
     endpoint: foundry ? (input.endpoint ?? '').trim().replace(/\/+$/, '') : null,
     model: input.model?.trim() ?? '',
-    apiVersion: foundry ? input.apiVersion?.trim() || null : null,
+    apiFormat: foundry ? (input.apiFormat === 'anthropic' ? 'anthropic' as const : 'openai' as const) : null, // B-160 接続方式（空は Azure OpenAI の形）
+    apiVersion: foundry && input.apiFormat !== 'anthropic' ? input.apiVersion?.trim() || null : null, // Anthropic の形では使わない
+    useProxy: input.useProxy === true, // B-160 接続ごとにプロキシを通すか
     models: foundry ? deploymentsOf(input.deployments) : undefined,
   };
 }
-function checkConnInput(provider: AiProvider, input: AiSettingInput, needKey: boolean): void {
+function connErrors(provider: AiProvider, input: AiSettingInput, needKey: boolean): string[] {
   const d: string[] = [];
   if (provider === 'foundry') {
-    const list = deploymentsOf(input.deployments);
+    if (input.apiFormat !== undefined && input.apiFormat !== null && !['openai', 'anthropic'].includes(input.apiFormat)) d.push('接続方式を選んでください');
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
     if (input.apiVersion?.trim() && !/^\d{4}-\d{2}-\d{2}(-preview)?$/.test(input.apiVersion.trim())) d.push('2024-10-21 の形で入れてください');
-    if (!list.length) d.push('デプロイ名を 1 つ以上入れてください');
-    else if (!list.includes(input.model?.trim() ?? '')) d.push('使うデプロイを選んでください');
   } else if (!input.model?.trim()) d.push('モデルを選んでください');
   if (needKey && !input.apiKey) d.push('API キーを入れてください');
+  return d;
+}
+// B-160 接続名は必須・50 文字まで・ほかの接続と同じ名前でない
+function nameErrors(name: string, selfId: number | null): string[] {
+  if (!name || name.length > NAME_MAX) return [`接続名を入れてください（${NAME_MAX} 文字まで）`];
+  const same = data.findOne<SavedAi>('ai_settings', { name });
+  return same && same.id !== selfId ? ['同じ名前の接続があります'] : [];
+}
+const failed = (r: AiTestResult): AiTestResult => (r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` });
+
+// FR-07 保存する前の接続を確かめる（ウィザード。結果は記録しない。直すときは id の接続の API キーと接続先を使う。B-160）
+export async function testAiSetting(user: User, input: AiSettingInput): Promise<AiTestResult> {
+  const existing = input.id !== undefined && input.id !== null ? savedAi(input.id) : undefined;
+  const provider = existing?.provider ?? providerOf(input.provider);
+  const d = connErrors(provider, input, !existing);
   if (d.length) throw bad(MSG.E10, d);
-}
-export async function saveAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiSettingView> {
-  const provider = providerOf(name);
-  const existing = savedAi(provider);
-  checkConnInput(provider, input, !existing);
-  requireReauth(user, input.password); // BR-33
-  const secretRef = existing?.secretRef ?? `factory/ai/${provider}`;
-  if (input.apiKey) await putSecret(secretRef, input.apiKey);
-  // BR-26 まだどのプロバイダーも使っていなければ、初めて保存したプロバイダーを使う（B-109）
-  const active = existing?.active ?? !data.findOne<AiSetting>('ai_settings', { active: true });
-  // 保存し直すと「未確認」に戻る（BR-26）。Anthropic の取ったモデルの一覧は残し、Microsoft Foundry は入れたデプロイ名の一覧にする（B-149）
-  const { models, ...conn } = connOf(provider, input);
-  data.upsertAiSetting({ ...conn, active, ...(models ? { models } : {}), secretRef, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: null, verifyError: null });
-  return aiSettings().find((s) => s.provider === provider) as AiSettingView;
-}
-export async function testAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiTestResult> {
-  const provider = providerOf(name);
-  const existing = savedAi(provider);
-  checkConnInput(provider, input, !existing);
   requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない
-  const savedKey = existing ? await getSecret(existing.secretRef) : '';
-  const key = input.apiKey || savedKey;
-  const { models, ...conn } = connOf(provider, input);
-  const r = await testConnection(conn, key);
-  const out = r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
-  // 保存してある設定と同じ情報で確かめたときだけ、結果とモデルの一覧を記録する（BR-26・B-109）
-  const same = existing && key === savedKey && existing.endpoint === conn.endpoint && existing.model === conn.model
-    && (existing.apiVersion ?? null) === conn.apiVersion && (!models || JSON.stringify(existing.models ?? []) === JSON.stringify(models));
-  if (same) recordVerify(provider, r);
-  return out;
+  const key = input.apiKey || (existing ? await getSecret(existing.secretRef) : '');
+  return failed(await testConnection(connOf(provider, input), key));
 }
-// FR-121 使うプロバイダーを切り替える。接続できたと記録されているものだけ。動いている処理は前のまま、次に始める処理から使う（BR-26・BR-33。B-109）
-export function activateAiSetting(user: User, name: string, password: unknown): AiSettingView[] {
-  const provider = providerOf(name);
+// FR-08 接続を作る（id が null）・直す。同じ情報で確かめ、接続できたときだけ保存して、接続できたと記録する（BR-26・BR-33。B-160）
+export async function saveAiSetting(user: User, id: unknown, input: AiSettingInput): Promise<AiSettingView> {
+  const existing = id === null ? undefined : savedAi(id);
+  const provider = existing?.provider ?? providerOf(input.provider);
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const d = [...connErrors(provider, input, !existing), ...nameErrors(name, existing?.id ?? null)];
+  if (provider === 'foundry' && !input.model?.trim()) d.push('使うデプロイを選んでください'); // B-160 確かめて取った一覧から選ぶ
+  if (d.length) throw bad(MSG.E10, d);
+  requireReauth(user, input.password); // BR-33
+  const key = input.apiKey || (existing ? await getSecret(existing.secretRef) : '');
+  const { models: _given, ...conn } = connOf(provider, input);
+  const r = await testConnection({ ...conn, models: _given }, key);
+  if (!r.ok) throw rule(MSG.E41, [r.message]); // BR-26 確かめていない接続の情報を残さない
+  // 取ったモデル（Microsoft Foundry はデプロイ名）の一覧。取れなければ前のまま（B-109・B-149・B-160）
+  const row = { ...conn, name, models: r.models ?? existing?.models ?? null, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: nowIso(), verifyError: null };
+  let saved: number;
+  if (existing) {
+    if (input.apiKey) await putSecret(existing.secretRef, input.apiKey);
+    data.update('ai_settings', { id: existing.id }, row);
+    saved = existing.id;
+  } else {
+    saved = data.maxOf('ai_settings', 'id') + 1;
+    const secretRef = `factory/ai/c${saved}`;
+    await putSecret(secretRef, key);
+    // BR-26 まだ使う接続がなければ、初めて保存した接続を使う（B-109）
+    data.insert('ai_settings', { ...row, id: saved, active: !data.findOne<AiSetting>('ai_settings', { active: true }), secretRef });
+  }
+  log(`生成 AI の接続を保存しました connection=${saved} provider=${provider}`); // BR-24 API キー・エンドポイントはログに出さない
+  return viewOf(savedAi(saved));
+}
+// FR-07 保存してある接続を確かめ直し、結果と取ったモデルの一覧を記録する（プロキシの保存で「未確認」に戻った接続など。B-160）
+export async function verifyAiSetting(user: User, id: unknown, password: unknown): Promise<AiTestResult> {
+  const s = savedAi(id);
   requireReauth(user, password); // BR-33
-  const s = savedAi(provider);
-  if (!s?.verifiedAt) throw rule(MSG.E23, ['接続を確かめて、接続できたプロバイダーだけを使えます']);
+  const r = await testConnection(s, await getSecret(s.secretRef));
+  recordVerify(s.id, r);
+  return failed(r);
+}
+// FR-121 使う接続を切り替える。接続できたと記録されているものだけ。動いている処理は前のまま、次に始める処理から使う（BR-26・BR-33。B-109・B-160）
+export function activateAiSetting(user: User, id: unknown, password: unknown): AiSettingView[] {
+  const s = savedAi(id);
+  requireReauth(user, password); // BR-33
+  if (!s.verifiedAt) throw rule(MSG.E23, ['接続を確かめて、接続できた接続だけを使えます']);
   data.tx(() => {
     data.update('ai_settings', { active: true }, { active: false });
-    data.update('ai_settings', { provider }, { active: true });
+    data.update('ai_settings', { id: s.id }, { active: true });
   });
-  log(`使うプロバイダーを切り替えました provider=${provider}`);
+  log(`使う接続を切り替えました connection=${s.id} provider=${s.provider}`);
+  return aiSettings();
+}
+// FR-08 接続を削除する。使っている接続は消せない（BR-26・BR-33。B-160）
+export async function deleteAiSetting(user: User, id: unknown, password: unknown): Promise<AiSettingView[]> {
+  const s = savedAi(id);
+  requireReauth(user, password); // BR-33
+  if (s.active) throw rule(MSG.E23, ['使っている接続は削除できません。先にほかの接続を使う接続にしてください']);
+  data.remove('ai_settings', { id: s.id });
+  await deleteSecret(s.secretRef);
+  log(`生成 AI の接続を削除しました connection=${s.id}`);
   return aiSettings();
 }
 
@@ -1665,7 +1704,7 @@ export function activateAiSetting(user: User, name: string, password: unknown): 
 const PROXY_SECRET = 'factory/proxy';
 export function proxySetting(): ProxySettingView | null {
   const p = savedProxy();
-  return p ? { host: p.host, port: p.port, username: p.username, providers: p.providers, updatedBy: p.updatedBy, updatedAt: p.updatedAt, hasPassword: !!p.secretRef } : null;
+  return p ? { host: p.host, port: p.port, username: p.username, updatedBy: p.updatedBy, updatedAt: p.updatedAt, hasPassword: !!p.secretRef } : null;
 }
 export async function saveProxySetting(user: User, input: ProxySettingInput): Promise<ProxySettingView | null> {
   const existing = savedProxy();
@@ -1676,7 +1715,6 @@ export async function saveProxySetting(user: User, input: ProxySettingInput): Pr
   const useAuth = !!host && input.useAuth === true;
   const username = useAuth && typeof input.username === 'string' ? input.username.trim() : '';
   const password = useAuth && typeof input.proxyPassword === 'string' ? input.proxyPassword : '';
-  const providers = PROVIDERS.filter((p) => Array.isArray(input.providers) && input.providers.includes(p));
   const d: string[] = [];
   if (host) {
     if (host.length > 253 || !/^[A-Za-z0-9.-]+$/.test(host)) d.push('ホスト名か IP アドレスを入れてください');
@@ -1689,14 +1727,13 @@ export async function saveProxySetting(user: User, input: ProxySettingInput): Pr
   if (useAuth && password) await putSecret(PROXY_SECRET, password);
   if (!useAuth && existing?.secretRef) await deleteSecret(existing.secretRef);
   forgetProxyPassword();
-  // BR-26 保存の前か後にプロキシを使っていた接続は、通り道が変わるので「未確認」に戻す
-  const touched = [...new Set([...(existing?.providers ?? []), ...(host ? providers : [])])];
   data.tx(() => {
     data.remove('proxy_settings', { id: 1 });
-    if (host) data.insert('proxy_settings', { id: 1, host, port, username: useAuth ? username : null, secretRef: useAuth ? (existing?.secretRef ?? PROXY_SECRET) : null, providers, updatedBy: user.id, updatedAt: nowIso() });
-    for (const provider of touched) data.update('ai_settings', { provider }, { verifiedAt: null, verifyError: null });
+    if (host) data.insert('proxy_settings', { id: 1, host, port, username: useAuth ? username : null, secretRef: useAuth ? (existing?.secretRef ?? PROXY_SECRET) : null, updatedBy: user.id, updatedAt: nowIso() });
+    // BR-26 プロキシを通す接続は、通り道が変わるので「未確認」に戻す（B-160）
+    data.update('ai_settings', { useProxy: true }, { verifiedAt: null, verifyError: null });
   });
-  log(`プロキシの設定を保存しました 使う接続=${host ? providers.join(',') || 'なし' : 'プロキシなし'} 認証=${useAuth ? 'あり' : 'なし'}`); // BR-24 ホスト・ID・パスワードはログに出さない
+  log(`プロキシの設定を保存しました プロキシ=${host ? 'あり' : 'なし'} 認証=${useAuth ? 'あり' : 'なし'}`); // BR-24 ホスト・ID・パスワードはログに出さない
   return proxySetting();
 }
 

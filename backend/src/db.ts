@@ -214,7 +214,6 @@ CREATE TABLE IF NOT EXISTS proxy_settings (
   port INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
   username TEXT,
   secret_ref TEXT,
-  providers TEXT NOT NULL, -- プロキシを使う接続（JSON の配列。foundry・anthropic）
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL
 );
@@ -227,12 +226,16 @@ CREATE TABLE IF NOT EXISTS github_settings (
   updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS ai_settings (
-  provider TEXT PRIMARY KEY CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす。B-109 プロバイダーごとに 1 行
-  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使うプロバイダー（1 行だけ。BR-26）
+  id INTEGER PRIMARY KEY, -- B-160 名前を付けた接続（いくつでも）
+  name TEXT NOT NULL UNIQUE,
+  provider TEXT NOT NULL CHECK (provider IN ('foundry', 'anthropic')), -- B-062 どちらも Claude Agent SDK で動かす
+  active INTEGER NOT NULL DEFAULT 0 CHECK (active IN (0, 1)), -- B-109 ファクトリーが使う接続（1 行だけ。BR-26）
   endpoint TEXT, -- Microsoft Foundry のエンドポイント（B-149）
   model TEXT NOT NULL, -- Microsoft Foundry では使うデプロイ
   models TEXT, -- B-109 接続を確かめたときに Models API で取ったモデルの ID（JSON の配列）。Microsoft Foundry は入れたデプロイ名の一覧（B-149）
   api_version TEXT, -- B-149 Microsoft Foundry の api-version（空なら 2024-10-21）
+  api_format TEXT CHECK (api_format IN ('openai', 'anthropic')), -- B-160 Microsoft Foundry の接続方式（空は openai）
+  use_proxy INTEGER NOT NULL DEFAULT 0 CHECK (use_proxy IN (0, 1)), -- B-160 タブ「プロキシ」のプロキシに通す
   secret_ref TEXT NOT NULL,
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL,
@@ -255,19 +258,15 @@ if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pro
 // B-155 B-152 の proxy_settings（url に http://ホスト:ポート）は、host と port に分けて作り直す
 if ((db.prepare('PRAGMA table_info(proxy_settings)').all() as { name: string }[]).some((x) => x.name === 'url')) {
   db.transaction(() => {
-    const old = db.prepare('SELECT * FROM proxy_settings').all() as { id: number; url: string; username: string | null; secret_ref: string | null; providers: string; updated_by: number; updated_at: string }[];
+    const old = db.prepare('SELECT * FROM proxy_settings').all() as { id: number; url: string; username: string | null; secret_ref: string | null; updated_by: number; updated_at: string }[];
     db.exec('DROP TABLE proxy_settings');
     db.exec(SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS proxy_settings'), SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS github_settings')));
     for (const r of old) {
       const u = new URL(r.url);
-      db.prepare('INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(r.id, u.hostname, Number(u.port) || 80, r.username, r.secret_ref, r.providers, r.updated_by, r.updated_at);
+      db.prepare('INSERT INTO proxy_settings (id, host, port, username, secret_ref, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(r.id, u.hostname, Number(u.port) || 80, r.username, r.secret_ref, r.updated_by, r.updated_at);
     }
   })();
-}
-// 列を足す前に作ったデータベースにも、生成 AI の接続を確かめた結果の列を足す（BR-26）
-for (const c of ['verified_at', 'verify_error']) {
-  if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === c)) db.exec(`ALTER TABLE ai_settings ADD COLUMN ${c} TEXT`);
 }
 // 列を足す前に作ったデータベースにも、アーカイブした日時の列を足す（B-003）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'archived_at')) db.exec('ALTER TABLE projects ADD COLUMN archived_at TEXT');
@@ -323,36 +322,23 @@ if ((db.prepare('PRAGMA table_info(releases)').all() as { name: string }[]).some
   })();
   db.pragma('foreign_keys = ON');
 }
-// AOAI の自前のエージェントをやめた（B-062）。前のデータベースの ai_settings を作り直し、AOAI の行を消す。その API キーは起動したときに消す（ai/provider.ts）
+// B-160 接続に名前を付けて複数持つ形にする。前の形（B-062 より前の deployment の列・B-109 より前の target・プロバイダーごと）は引き継がない
+// （2026-12-25 の利用者の答え）。API キーは起動したときに消す（ai/provider.ts の dropAppSetting）
 export const droppedAiSecrets: string[] = [];
-if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'deployment')) {
+if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'name')) {
   db.transaction(() => {
-    for (const r of db.prepare("SELECT secret_ref FROM ai_settings WHERE provider <> 'anthropic' OR model IS NULL").all() as { secret_ref: string }[]) droppedAiSecrets.push(r.secret_ref);
-    // B-109 より前の形（target が主キー）に作り直す。この後の B-109 の作り直しで、プロバイダーごとの形にする
-    db.exec(`CREATE TABLE ai_settings_new (target TEXT PRIMARY KEY, provider TEXT NOT NULL, endpoint TEXT, model TEXT NOT NULL, secret_ref TEXT NOT NULL,
-        updated_by INTEGER NOT NULL REFERENCES users(id), updated_at TEXT NOT NULL, verified_at TEXT, verify_error TEXT);
-      INSERT INTO ai_settings_new (target, provider, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error)
-        SELECT target, provider, NULL, model, secret_ref, updated_by, updated_at, verified_at, verify_error FROM ai_settings WHERE provider = 'anthropic' AND model IS NOT NULL;
-      DROP TABLE ai_settings;
-      ALTER TABLE ai_settings_new RENAME TO ai_settings;`);
+    for (const r of db.prepare('SELECT secret_ref FROM ai_settings').all() as { secret_ref: string }[]) droppedAiSecrets.push(r.secret_ref);
+    db.exec(`DROP TABLE ai_settings; ${SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings'))}`);
   })();
 }
-// B-109 接続の情報をプロバイダーごとに持つ。前の形（target が主キー）の factory の行は、そのプロバイダーの使う行にする。
-// app の行（B-028）の API キーは、起動したときに消す（ai/provider.ts の dropAppSetting）
-if ((db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'target')) {
-  db.transaction(() => {
-    for (const r of db.prepare("SELECT secret_ref FROM ai_settings WHERE target <> 'factory'").all() as { secret_ref: string }[]) droppedAiSecrets.push(r.secret_ref);
-    db.exec(`${SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS ai_settings')).replace('CREATE TABLE IF NOT EXISTS ai_settings', 'CREATE TABLE ai_settings_new')};
-      INSERT INTO ai_settings_new (provider, active, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error)
-        SELECT provider, 1, endpoint, model, secret_ref, updated_by, updated_at, verified_at, verify_error FROM ai_settings WHERE target = 'factory';
-      DROP TABLE ai_settings;
-      ALTER TABLE ai_settings_new RENAME TO ai_settings;`);
-  })();
+// B-160 の途中で作ったテーブルに、接続方式の列を足す
+if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'api_format')) {
+  db.exec("ALTER TABLE ai_settings ADD COLUMN api_format TEXT CHECK (api_format IN ('openai', 'anthropic'))");
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ai_settings_active ON ai_settings(active) WHERE active = 1');
-// B-149 Microsoft Foundry を社内のゲートウェイ（Azure OpenAI の形）でつなぐ。前の行はエンドポイントの形が違うので「未確認」に戻す（BR-26）
-if (!(db.prepare('PRAGMA table_info(ai_settings)').all() as { name: string }[]).some((x) => x.name === 'api_version')) {
-  db.exec("ALTER TABLE ai_settings ADD COLUMN api_version TEXT; UPDATE ai_settings SET verified_at = NULL WHERE provider = 'foundry'");
+// B-160 プロキシを通すかは接続ごと（ai_settings.use_proxy）。前のプロキシを使う接続（providers）の列は消す
+if ((db.prepare('PRAGMA table_info(proxy_settings)').all() as { name: string }[]).some((x) => x.name === 'providers')) {
+  db.exec('ALTER TABLE proxy_settings DROP COLUMN providers');
 }
 // 自動モードの列を足す（B-058）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'auto_mode')) {
@@ -380,8 +366,8 @@ if ((db.pragma('user_version', { simple: true }) as number) < 1) {
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
-const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice', 'providers']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled']);
+const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled', 'useProxy']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
@@ -467,7 +453,7 @@ export function jobSummaries(projectId: number): JobSummary[] {
 // 新しい ID は既存の最大値 + 1（BR-21）
 export function insert(table: Table, obj: Row): number {
   const row = toDb(obj);
-  if (table !== 'sessions' && table !== 'ai_settings' && row.id === undefined) row.id = maxOf(table, 'id') + 1;
+  if (table !== 'sessions' && row.id === undefined) row.id = maxOf(table, 'id') + 1;
   const keys = Object.keys(row);
   db.prepare(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...keys.map((k) => row[k]));
   return Number(row.id ?? 0);
@@ -505,13 +491,6 @@ export function deleteProjectRows(projectId: number): void {
       'DELETE FROM projects WHERE id = ?',
     ]) db.prepare(sql).run(projectId);
   });
-}
-
-export function upsertAiSetting(row: Row): void {
-  const r = toDb(row);
-  const keys = Object.keys(r);
-  db.prepare(`INSERT INTO ai_settings (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})
-    ON CONFLICT(provider) DO UPDATE SET ${keys.filter((k) => k !== 'provider').map((k) => `${k} = excluded.${k}`).join(', ')}`).run(...keys.map((k) => r[k]));
 }
 
 export function deleteExpiredSessions(now: string): void {
