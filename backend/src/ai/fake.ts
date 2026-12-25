@@ -11,7 +11,7 @@ export interface FakeOptions { unknowns: number; specsQuestions: number; failing
 // noCaseLists: 次の N 回の build で、テストケースの一覧を書かない（AC-183。B-121）
 // omit: この処理では、結果の項目を何も返さない（AC-99。本物の AI が項目を欠かしたときに、補わずに失敗にすることを確かめる）。fix では、npm test が JUnit XML を出さないアプリにする（AC-146）
 export const fakeOptions: FakeOptions = { unknowns: 7, specsQuestions: 0, failingAfterFix: 0, fail: null, omit: null, dropCategory: false, brokenBuilds: 0, delayMs: 0, reviewLeft: [], noCaseLists: 0, notInXml: [], extraXml: [], connFail: false, appTestDelayMs: 0, brokenByFix: [], skippedInXml: [] };
-export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
+export const fakeCalls: { kind: string; provider: string; endpoint: string; model: string; apiVersion: string; prompt: string; staged?: string[] }[] = []; // staged: 6. のレビューで AI に見えた変更（B-092）
 
 const DS_NAME: Record<string, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 const QBANK = [
@@ -127,18 +127,24 @@ function edit(section: string, ask: string): string {
   return lines.join('\n');
 }
 
+export const FAKE_DEPLOYMENTS = ['claude-fake-dep-a', 'claude-fake-dep-b'];
 export const FAKE_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5'];
 
 export const fake: AiRunner = {
   async test(setting: AiConn, apiKey: string) {
     if (!apiKey || apiKey.startsWith('bad') || fakeOptions.connFail) return { ok: false, message: 'API キーが正しくありません' };
-    if (setting.provider === 'foundry') return { ok: true, message: 'Microsoft Foundry に接続できました' };
+    // B-170 Microsoft Foundry はデプロイ名の一覧も返す。エンドポイントのホストが nolist で始まるときは、一覧を取れないゲートウェイのふりをして、入れたデプロイ名を使う
+    if (setting.provider === 'foundry') {
+      const names = /^https:\/\/nolist/.test(setting.endpoint ?? '') ? setting.models : FAKE_DEPLOYMENTS;
+      if (!names?.length) return { ok: false, message: 'デプロイの一覧を取れませんでした（HTTP 404）。デプロイ名を入れてください' };
+      return { ok: true, message: 'Microsoft Foundry に接続できました', models: names, model: setting.model || names[0] };
+    }
     // B-087 Anthropic は使えるモデルの一覧も返す（本物は Models API から取る）
     return { ok: true, message: 'Anthropic に接続できました', models: FAKE_MODELS };
   },
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {
-    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, prompt, ...(task.kind === 'review' && task.kinds ? { staged: ws.stagedFiles(p.id) } : {}) });
+    fakeCalls.push({ kind: task.kind, provider: setting.provider, endpoint: setting.endpoint ?? '', model: setting.model, apiVersion: setting.apiVersion ?? '', prompt, ...(task.kind === 'review' && task.kinds ? { staged: ws.stagedFiles(p.id) } : {}) });
     // 本物の AI のように道具を 3 回使う（FR-101。1 回ごとに処理数を 1 つ数える）
     for (const a of ['読んでいます: docs/PRD.md', '探しています: **/*.ts', '編集しています: app/server.js']) { await progress.activity(a); await wait(); }
     await progress.edited('app/server.js');

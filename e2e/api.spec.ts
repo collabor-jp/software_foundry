@@ -5,7 +5,7 @@ import { expect, request, test, type APIRequestContext } from '@playwright/test'
 import type { AiSettingView, ConsoleLine, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated } from '../shared/types';
 import { BACKEND_PORT, TEST_NAMES } from './ports';
 import { cleanupTestDocker } from './cleanup';
-import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, toCheckStage, toLastStage1, makePrototype, makePlanningDocs } from './helpers';
+import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, aiByName, breakAiKey, toCheckStage, toLastStage1, makePrototype, makePlanningDocs } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -787,58 +787,156 @@ test('AC-18 AI の処理が動いているあいだに別の処理を始める�
 test('AC-19 業務担当者のシステム管理と設定の API は 403。設定の応答に API キーの値は入らない', async () => {
   const sato = await login('sato');
   for (const url of ['api/admin/usage', 'api/admin/console', 'api/admin/ai-settings', 'api/admin/users']) expect((await sato.get(url)).status()).toBe(403);
-  expect((await sato.post('api/admin/ai-settings/anthropic/activate', { data: { model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
+  expect((await sato.put('api/admin/ai-settings/1', { data: { model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
+  expect((await sato.post('api/admin/ai-settings', { data: { provider: 'anthropic', name: 'x', model: 'claude-opus-5-5', apiKey: 'x' } })).status()).toBe(403);
   const admin = await login('yamamoto');
   try {
     await saveAi(admin, 'anthropic', { model: 'claude-sonnet-5-5', apiKey: 'secret-key-value-123' });
     const text = await (await admin.get('api/admin/ai-settings')).text();
     expect(text).not.toContain('secret-key-value-123');
     expect(text).not.toContain('sample-key');
-    expect((JSON.parse(text) as AiSettingView[]).find((s) => s.provider === 'anthropic')?.hasKey).toBe(true); // B-109 保存していないプロバイダは false
+    expect((JSON.parse(text) as AiSettingView[]).find((s) => s.name === 'Anthropic')?.hasKey).toBe(true);
   } finally {
     await saveAi(admin, 'anthropic', SAMPLE_AI);
   }
 });
 
-test('AC-95 生成 AI の設定は Microsoft Foundry と Anthropic の 2 つで、使うプロバイダは 1 つだけ。ほかの名前（app など）は 404', async () => {
+test('AC-95 生成 AI の接続は保存したものがすべて返り、使う接続は 1 つだけ。接続先が foundry・anthropic でなければ 400、ない接続は 404', async () => {
   const admin = await login('yamamoto');
   const list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
-  expect(list.map((s) => s.provider)).toEqual(['foundry', 'anthropic']);
-  expect(list.filter((s) => s.active).map((s) => s.provider)).toEqual(['anthropic']);
-  const app = { model: 'claude-opus-5-5', apiKey: 'app-key', password: PASSWORD };
-  for (const name of ['app', 'factory']) {
-    expect((await admin.post(`api/admin/ai-settings/${name}/test`, { data: app })).status()).toBe(404);
-    expect((await admin.post(`api/admin/ai-settings/${name}/activate`, { data: app })).status()).toBe(404);
+  expect(list.map((s) => s.name)).toContain('Anthropic');
+  expect(list.filter((s) => s.active)).toHaveLength(1);
+  const app = { name: 'app の接続', model: 'claude-opus-5-5', apiKey: 'app-key', password: PASSWORD };
+  for (const provider of ['app', 'factory', undefined]) {
+    expect((await admin.post('api/admin/ai-settings', { data: { ...app, provider } })).status()).toBe(400); // B-028 作ったアプリの中で使う AI などは持たない
+    expect((await admin.post('api/admin/ai-settings/test', { data: { ...app, provider } })).status()).toBe(400);
   }
+  for (const id of ['9999', 'anthropic']) {
+    expect((await admin.put(`api/admin/ai-settings/${id}`, { data: app })).status()).toBe(404);
+    expect((await admin.post(`api/admin/ai-settings/${id}/test`, { data: { password: PASSWORD } })).status()).toBe(404);
+    expect((await admin.post(`api/admin/ai-settings/${id}/activate`, { data: { password: PASSWORD } })).status()).toBe(404);
+    expect((await admin.delete(`api/admin/ai-settings/${id}`, { data: { password: PASSWORD } })).status()).toBe(404);
+  }
+  expect((await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).length).toBe(list.length);
 });
 
-test('AC-167 接続できない情報で「このプロバイダを使う」と 422 で何も変わらない。接続できると保存されて、次に始めた AI の処理からそれを使い、もう一方の設定は残る', async () => {
+test('AC-167 「未確認」の接続は使えず 422。接続できた接続にすると、次に始めた AI の処理からそれを使い、ほかの接続は残る（同じ接続先の接続を 2 つ持っても同じ）', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
-  const foundry = { endpoint: 'https://contoso-167.services.ai.azure.com/anthropic', model: 'claude-167', apiKey: 'k-167' };
-  try {
-    // 接続できない情報では、保存も切り替えもしない（B-143）
-    const before = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
-    const bad = await admin.post('api/admin/ai-settings/foundry/activate', { data: { ...foundry, apiKey: 'bad-167', password: PASSWORD } });
-    expect(bad.status()).toBe(422);
-    expect((await bad.json()).error).toContain('接続できませんでした。');
-    let list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
-    expect(list).toEqual(before);
-    expect(list.find((s) => s.active)?.provider).toBe('anthropic');
-    // 接続できる情報なら保存して切り替え、次の処理から Microsoft Foundry を使う
-    await saveAi(admin, 'foundry', foundry);
-    list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
-    expect(list.find((s) => s.active)?.provider).toBe('foundry');
-    expect(list.find((s) => s.provider === 'anthropic')).toMatchObject({ hasKey: true, model: 'claude-opus-5-5' });
+  const foundry = { endpoint: 'https://gateway-167.example.com', deployments: 'claude-167', model: 'claude-167', apiKey: 'k-167' };
+  const run = async () => {
     await api.delete('api/test/fake/calls');
     const id = await driveTo(api, 2);
     await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
     const calls = (await (await api.get('api/test/fake/calls')).json()) as { provider: string; model: string }[];
     expect(calls.length).toBeGreaterThan(0);
-    expect(calls.every((c) => c.provider === 'foundry' && c.model === 'claude-167')).toBe(true);
+    return calls;
+  };
+  try {
+    const f = await saveAi(admin, 'foundry', foundry, false);
+    const second = await saveAi(admin, 'anthropic', { model: 'claude-sonnet-5-5', apiKey: 'k-167b' }, false, 'Anthropic 167'); // B-170 同じ接続先の 2 つ目
+    // 「未確認」（確かめ直して接続できなかった）の接続は使えない
+    await breakAiKey(admin, second.id);
+    expect((await admin.post(`api/admin/ai-settings/${second.id}/activate`, { data: { password: PASSWORD } })).status()).toBe(422);
+    expect((await aiByName(admin, 'Anthropic'))?.active).toBe(true);
+    // 接続できた Microsoft Foundry にすると、次の処理から使う
+    await json(await admin.post(`api/admin/ai-settings/${f.id}/activate`, { data: { password: PASSWORD } }));
+    expect((await aiByName(admin, 'Anthropic'))).toMatchObject({ active: false, hasKey: true, model: 'claude-opus-5-5' });
+    expect((await run()).every((c) => c.provider === 'foundry' && c.model === 'claude-167')).toBe(true);
+    // 2 つ目の Anthropic を直して（確かめ直して）使うと、そのモデルで動く
+    await saveAi(admin, 'anthropic', { model: 'claude-sonnet-5-5', apiKey: 'k-167b' }, true, 'Anthropic 167');
+    expect((await run()).every((c) => c.provider === 'anthropic' && c.model === 'claude-sonnet-5-5')).toBe(true);
   } finally {
     await saveAi(admin, 'anthropic', SAMPLE_AI);
+    const second = await aiByName(admin, 'Anthropic 167');
+    if (second) await json(await admin.delete(`api/admin/ai-settings/${second.id}`, { data: { password: PASSWORD } }));
   }
+});
+
+test('AC-236 接続できない情報では接続を作れず直せず 422 で、接続は増えも変わりもしない。接続できれば「接続できました」と記録して保存する', async () => {
+  const admin = await login('yamamoto');
+  const before = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
+  const bad = { provider: 'anthropic', name: '作れない接続', model: 'claude-opus-5-5', apiKey: 'bad-key-223', password: PASSWORD };
+  const r = await admin.post('api/admin/ai-settings', { data: bad });
+  expect(r.status()).toBe(422);
+  expect((await r.json()).error).toBe('接続できませんでした。');
+  const first = before.find((s) => s.name === 'Anthropic') as AiSettingView;
+  expect((await admin.put(`api/admin/ai-settings/${first.id}`, { data: { ...bad, name: 'Anthropic', model: 'claude-haiku-5-5' } })).status()).toBe(422);
+  expect(await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).toEqual(before);
+  try {
+    const made = await json<AiSettingView>(await admin.post('api/admin/ai-settings', { data: { ...bad, apiKey: 'k-223' } }), 201);
+    expect(made).toMatchObject({ name: '作れない接続', provider: 'anthropic', active: false, hasKey: true, verifyError: null });
+    expect(made.verifiedAt).not.toBeNull();
+    expect(made.models?.length).toBeGreaterThan(0); // FR-07 取ったモデルの一覧も記録する
+  } finally {
+    const made = await aiByName(admin, '作れない接続');
+    if (made) await json(await admin.delete(`api/admin/ai-settings/${made.id}`, { data: { password: PASSWORD } }));
+  }
+});
+
+test('AC-240 Microsoft Foundry はデプロイ名を入れなくても、確かめると取ったデプロイ名の一覧が返り、選んだデプロイで保存できる。一覧を取れなければ入れたデプロイ名を使い、それもなければ接続できない', async () => {
+  const admin = await login('yamamoto');
+  const test = (d: Record<string, unknown>) => admin.post('api/admin/ai-settings/test', { data: { provider: 'foundry', apiKey: 'k-227', model: '', password: PASSWORD, ...d } })
+    .then((r) => json<{ ok: boolean; message: string; models?: string[]; model?: string }>(r));
+  const listed = ['claude-fake-dep-a', 'claude-fake-dep-b']; // 偽の AI が返すデプロイの一覧
+  expect(await test({ endpoint: 'https://gw-227.example.com' })).toMatchObject({ ok: true, models: listed, model: listed[0] });
+  // 一覧を取れないゲートウェイ（偽の AI では、ホストが nolist で始まる）
+  const none = await test({ endpoint: 'https://nolist-227.example.com' });
+  expect(none.ok).toBe(false);
+  expect(none.message).toContain('デプロイ名を入れてください');
+  expect(await test({ endpoint: 'https://nolist-227.example.com', deployments: ' d-1, d-2,d-1' })).toMatchObject({ ok: true, models: ['d-1', 'd-2'], model: 'd-1' });
+  // AC-241 接続方式は Azure OpenAI の形か Anthropic の形だけ
+  const fmt = await admin.post('api/admin/ai-settings/test', { data: { provider: 'foundry', apiFormat: 'gemini', endpoint: 'https://gw-227.example.com', apiKey: 'k-227', password: PASSWORD } });
+  expect(fmt.status()).toBe(400);
+  expect((await fmt.json()).details).toContain('接続方式を選んでください');
+  const base = { provider: 'foundry', name: 'Foundry 227', endpoint: 'https://gw-227.example.com', apiKey: 'k-227', password: PASSWORD };
+  try {
+    const r = await admin.post('api/admin/ai-settings', { data: { ...base, model: '' } });
+    expect(r.status()).toBe(400);
+    expect((await r.json()).details).toContain('使うデプロイを選んでください');
+    const made = await json<AiSettingView>(await admin.post('api/admin/ai-settings', { data: { ...base, model: listed[1] } }), 201);
+    expect(made).toMatchObject({ model: listed[1], models: listed });
+  } finally {
+    const made = await aiByName(admin, 'Foundry 227');
+    if (made) await json(await admin.delete(`api/admin/ai-settings/${made.id}`, { data: { password: PASSWORD } }));
+  }
+});
+
+test('AC-237 接続名が空・51 文字以上・ほかの接続と同じなら 400 で保存しない', async () => {
+  const admin = await login('yamamoto');
+  const before = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
+  const base = { provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'k-224', password: PASSWORD };
+  for (const [name, detail] of [['', '接続名を入れてください（50 文字まで）'], ['あ'.repeat(51), '接続名を入れてください（50 文字まで）'], ['Anthropic', '同じ名前の接続があります'], [' Anthropic ', '同じ名前の接続があります']]) {
+    const r = await admin.post('api/admin/ai-settings', { data: { ...base, name } });
+    expect(r.status()).toBe(400);
+    expect((await r.json()).details).toContain(detail);
+  }
+  expect(await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).toEqual(before);
+  // 自分の名前のまま直すのはよい（50 文字ちょうども通る）
+  const first = before.find((s) => s.name === 'Anthropic') as AiSettingView;
+  await json(await admin.put(`api/admin/ai-settings/${first.id}`, { data: { ...base, ...SAMPLE_AI, name: 'Anthropic' } }));
+  const long = await json<AiSettingView>(await admin.post('api/admin/ai-settings', { data: { ...base, name: 'あ'.repeat(50) } }), 201);
+  await json(await admin.delete(`api/admin/ai-settings/${long.id}`, { data: { password: PASSWORD } }));
+});
+
+test('AC-238・AC-29 使っている接続は削除できず 422。使っていない接続は削除すると一覧と API キーの置き場から消える。直すときに API キーを空にすると保存したもので確かめる', async () => {
+  const admin = await login('yamamoto');
+  const active = (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((s) => s.active) as AiSettingView;
+  const r = await admin.delete(`api/admin/ai-settings/${active.id}`, { data: { password: PASSWORD } });
+  expect(r.status()).toBe(422);
+  expect((await r.json()).details).toContain('使っている接続は削除できません。先にほかの接続を使う接続にしてください');
+  const made = await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: 'k-225' }, false, '消す接続');
+  const secrets = () => JSON.parse(fs.readFileSync(path.join(TEST_DIR, 'secrets.local.json'), 'utf8')) as Record<string, string>;
+  expect(secrets()[`factory/ai/c${made.id}`]).toBe('k-225');
+  // AC-29 API キーを空のまま直すと、保存してある API キーで確かめて保存する
+  const edited = await json<AiSettingView>(await admin.put(`api/admin/ai-settings/${made.id}`, { data: { name: '消す接続', model: 'claude-haiku-5-5', password: PASSWORD } }));
+  expect(edited).toMatchObject({ model: 'claude-haiku-5-5', provider: 'anthropic', hasKey: true });
+  expect(secrets()[`factory/ai/c${made.id}`]).toBe('k-225');
+  // 接続先は直すときに変えられない（送っても保存したもの）
+  expect((await json<AiSettingView>(await admin.put(`api/admin/ai-settings/${made.id}`, { data: { provider: 'foundry', name: '消す接続', model: 'claude-haiku-5-5', password: PASSWORD } }))).provider).toBe('anthropic');
+  const list = await json<AiSettingView[]>(await admin.delete(`api/admin/ai-settings/${made.id}`, { data: { password: PASSWORD } }));
+  expect(list.find((s) => s.id === made.id)).toBeUndefined();
+  expect(secrets()[`factory/ai/c${made.id}`]).toBeUndefined();
 });
 
 test('AC-20 同じログイン ID の利用者は 422', async () => {
@@ -862,26 +960,197 @@ test('AC-21 1. に入って 30 分後に 2. へ進むと、利用状況の 1. �
   expect(row?.cells[1].inProgress).toBe(true);
 });
 
-test('AC-74・AC-130 AI への問い合わせは設定した接続先（Microsoft Foundry のベース URL とデプロイ名）にだけ送られ、業務データの中身が入る', async () => {
+test('AC-74・AC-130 AI への問い合わせは設定した接続先（Microsoft Foundry のエンドポイントと使うデプロイと API バージョン）にだけ送られ、業務データの中身が入る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
-  await saveAi(admin, 'foundry', { endpoint: 'https://contoso-ai.services.ai.azure.com/anthropic', model: 'claude-factory', apiKey: 'k-74' });
+  await saveAi(admin, 'foundry', { endpoint: 'https://gateway-74.example.com/', apiVersion: '2024-02-01', deployments: 'claude-other, claude-factory', model: 'claude-factory', apiKey: 'k-74' });
   try {
     await api.delete('api/test/fake/calls');
     const id = await driveTo(api, 2);
     await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
-    const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; provider: string; endpoint: string; model: string; prompt: string }[];
+    const calls = (await (await api.get('api/test/fake/calls')).json()) as { kind: string; provider: string; endpoint: string; model: string; apiVersion: string; prompt: string }[];
     expect(calls.length).toBeGreaterThan(0);
     for (const c of calls) {
       expect(c.provider).toBe('foundry');
-      expect(c.endpoint).toBe('https://contoso-ai.services.ai.azure.com/anthropic');
+      expect(c.endpoint).toBe('https://gateway-74.example.com'); // 末尾の / は外して持つ（B-159）
       expect(c.model).toBe('claude-factory');
+      expect(c.apiVersion).toBe('2024-02-01');
     }
     const q = calls.find((c) => c.kind === 'questions');
     expect(q?.prompt).toContain('プロジェクター 01,AV 機器,会議室 3,在庫');
     expect(q?.prompt).toContain('L-002,E-005,田中 健');
   } finally {
     await saveAi(admin, 'anthropic', SAMPLE_AI);
+  }
+});
+
+test('AC-230 プロキシの設定は管理者だけが扱い、ホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを要し、パスワードを入れ直したときだけ保存し、パスワードの値を返さず、プロキシを通す接続を「未確認」に戻す', async () => {
+  const admin = await login('yamamoto');
+  const member = await login('sato');
+  const put = (data: Record<string, unknown>) => admin.put('api/admin/proxy', { data: { password: PASSWORD, ...data } });
+  const base = { host: 'proxy.example.com', port: 8080 };
+  const direct = await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: 'k-217' }, false, 'プロキシを通さない 217');
+  await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true }); // B-170 プロキシを通す接続
+  try {
+    expect((await member.get('api/admin/proxy')).status()).toBe(403); // BR-20
+    expect(await json(await admin.get('api/admin/proxy'))).toBeNull();
+    expect((await put({ ...base, host: 'http://proxy.example.com' })).status()).toBe(400);
+    expect((await put({ ...base, port: 99999 })).status()).toBe(400);
+    expect((await put({ ...base, port: '' })).status()).toBe(400);
+    expect((await put({ ...base, useAuth: true, username: '', proxyPassword: 'x' })).status()).toBe(400); // B-165 認証を使うなら ID が要る
+    expect((await put({ ...base, useAuth: true, username: 'svc' })).status()).toBe(400); // パスワードがない
+    expect((await put({ ...base, password: 'wrong-password' })).status()).toBe(422); // BR-33
+    expect(await json(await admin.get('api/admin/proxy'))).toBeNull();
+    // 認証を使わないときは、ID とパスワードを送っても持たない
+    expect(await json(await put({ ...base, useAuth: false, username: 'svc', proxyPassword: 'ignored' }))).toMatchObject({ host: 'proxy.example.com', port: 8080, username: null, hasPassword: false });
+    const saved = await json<Record<string, unknown>>(await put({ ...base, port: '3128', useAuth: true, username: 'svc', proxyPassword: 'proxy-pass-217' }));
+    expect(saved).toMatchObject({ host: 'proxy.example.com', port: 3128, username: 'svc', hasPassword: true });
+    expect(saved.providers).toBeUndefined(); // B-170 プロキシを使う接続はタブ「プロキシ」で持たない
+    expect(await (await admin.get('api/admin/proxy')).text()).not.toContain('proxy-pass-217');
+    // 保存済みのパスワードは、空のまま保存し直しても残る
+    expect(await json(await put({ ...base, useAuth: true, username: 'svc' }))).toMatchObject({ hasPassword: true });
+    expect((await aiByName(admin, 'Anthropic'))?.verifiedAt).toBeNull(); // BR-26 プロキシを通す接続だけ「未確認」に戻る（B-170）
+    expect((await aiByName(admin, direct.name))?.verifiedAt).not.toBeNull();
+    // 認証を外すと ID とパスワードが消え、ホストを空にすると設定がなくなる（B-165）
+    expect(await json(await put({ ...base, useAuth: false }))).toMatchObject({ username: null, hasPassword: false });
+    expect(await json(await put({ host: '' }))).toBeNull();
+  } finally {
+    await json(await put({ host: '' }));
+    await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: false });
+    await json(await admin.delete(`api/admin/ai-settings/${direct.id}`, { data: { password: PASSWORD } }));
+  }
+});
+
+test('AC-232 GitHub の設定は管理者だけが扱い、使うときは Organization とトークンを要し、パスワードを入れ直したときだけ保存し、トークンの値を返さない', async () => {
+  const admin = await login('yamamoto');
+  const member = await login('sato');
+  const put = (data: Record<string, unknown>) => admin.put('api/admin/github', { data: { password: PASSWORD, ...data } });
+  try {
+    expect((await member.get('api/admin/github')).status()).toBe(403); // BR-20
+    expect((await member.put('api/admin/github', { data: { enabled: false, password: PASSWORD } })).status()).toBe(403);
+    expect(await json(await admin.get('api/admin/github'))).toMatchObject({ enabled: true, hasToken: false, updatedAt: null }); // まだ保存していなければ使う（B-167 より前と同じ）
+    expect((await put({ enabled: true, org: '-bad', token: 't' })).status()).toBe(400);
+    expect((await put({ enabled: true, org: 'a'.repeat(40), token: 't' })).status()).toBe(400);
+    expect((await put({ enabled: true, org: 'example-corp' })).status()).toBe(400); // トークンがない
+    expect((await put({ enabled: true, org: 'example-corp', token: 'ghp-219', password: 'wrong-password' })).status()).toBe(422); // BR-33
+    expect((await admin.post('api/admin/github/test', { data: { org: 'example-corp', token: 'ghp-219', password: 'wrong-password' } })).status()).toBe(422);
+    expect(await json(await admin.post('api/admin/github/test', { data: { org: 'example-corp', token: 'ghp-219', password: PASSWORD } }))).toMatchObject({ ok: true });
+    expect(await json(await admin.get('api/admin/github'))).toMatchObject({ updatedAt: null }); // 確かめても保存しない
+    expect(await json(await put({ enabled: true, org: 'example-corp', token: 'ghp-219' }))).toMatchObject({ enabled: true, org: 'example-corp', hasToken: true });
+    expect(await (await admin.get('api/admin/github')).text()).not.toContain('ghp-219');
+    // 保存済みのトークンは、空のまま保存し直しても残る。外しても Organization とトークンは残す
+    expect(await json(await put({ enabled: true, org: 'example-corp' }))).toMatchObject({ hasToken: true });
+    expect(await json(await put({ enabled: false, org: 'example-corp' }))).toMatchObject({ enabled: false, org: 'example-corp', hasToken: true });
+  } finally {
+    await json(await put({ enabled: true, org: 'example-corp' }));
+  }
+});
+
+test('AC-231 GitHub を使わないと、内容のチェックでリポジトリを作らず push もしない。使うに切り替えると、次に履歴を残したときにリポジトリを作り、それまでの履歴をすべて送る', async () => {
+  const admin = await login('yamamoto');
+  const api = await login('sato');
+  const put = (data: Record<string, unknown>) => admin.put('api/admin/github', { data: { password: PASSWORD, org: 'example-corp', token: 'ghp-218', ...data } });
+  try {
+    await json(await put({ enabled: false }));
+    const id = await driveTo(api, 2);
+    const p = await project(api, id);
+    expect(p.checked).toBe(true);
+    expect(p.refs.repoName).toBeNull();
+    expect(fs.existsSync(remote(p.folder))).toBe(false);
+    const wsDir = path.join(TEST_DIR, 'workspaces', `p${id}`);
+    expect(git(wsDir, ['remote']).trim()).toBe(''); // 宛先もない
+    expect((await json<HistoryView[]>(await api.get(`api/projects/${id}/history`))).length).toBeGreaterThan(0); // 履歴は残る
+    // 使うに切り替えて、次に履歴を残すと、リポジトリができてすべての履歴が入る
+    await json(await put({ enabled: true }));
+    await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+    await expect.poll(() => fs.existsSync(remote(p.folder)) && git(remote(p.folder), ['rev-list', '--count', 'main']).trim(), { timeout: 15_000 })
+      .toBe(git(wsDir, ['rev-list', '--count', 'main']).trim());
+    expect((await project(api, id)).refs.repoName).toBe(p.folder);
+  } finally {
+    await json(await put({ enabled: true }));
+  }
+});
+
+test('AC-233 リポジトリの宛先と .git/config にトークンが入らない。前に宛先に書いたトークンは書き直される', async () => {
+  const admin = await login('yamamoto');
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  const wsDir = path.join(TEST_DIR, 'workspaces', `p${id}`);
+  const bare = git(wsDir, ['remote', 'get-url', 'origin']).trim();
+  expect(fs.readFileSync(path.join(wsDir, '.git', 'config'), 'utf8')).not.toContain('x-access-token');
+  // B-167 より前の形の宛先にしておき、設定を読み直す（起動したときと同じ処理）と、トークンが消える
+  git(wsDir, ['remote', 'set-url', 'origin', 'https://x-access-token:ghp-old-220@github.com/example-corp/app.git']);
+  try {
+    await json(await admin.put('api/admin/github', { data: { password: PASSWORD, enabled: true, org: 'example-corp' } }));
+    expect(git(wsDir, ['remote', 'get-url', 'origin']).trim()).toBe('https://github.com/example-corp/app.git');
+    expect(fs.readFileSync(path.join(wsDir, '.git', 'config'), 'utf8')).not.toContain('ghp-old-220');
+  } finally {
+    git(wsDir, ['remote', 'set-url', 'origin', bare]);
+  }
+});
+
+test('AC-235 AI が作るはずのファイルを作らずに終わると、企画書の作成・プロトタイプの作成と修正は失敗し、段階・版・履歴は変わらない', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  await json(await api.post(`api/projects/${id}/interview/start`));
+  for (;;) {
+    const iv = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
+    const q = iv.questions.find((x) => x.answer === null);
+    if (!q) break;
+    await json(await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: q.id, choices: [q.options[0]], free: '' } }));
+  }
+  await json(await api.post(`api/projects/${id}/interview/finish`));
+  const count = async () => (await json<HistoryView[]>(await api.get(`api/projects/${id}/history`))).length;
+  const h0 = await count();
+  const fails = async (kind: string, res: ReturnType<typeof api.post>, file: string) => {
+    await omit(api, kind); // 偽の AI が何も書かずに成功で終わる（B-168 の本物の AI と同じ）
+    try {
+      const j = await waitJob(api, await res);
+      expect(j.status).toBe('failed');
+      expect(j.error).toContain(`AI が ${file}`);
+      expect(j.error).toContain('を作りませんでした');
+    } finally {
+      await omit(api, null);
+    }
+  };
+  await fails('planningDocs', api.post(`api/projects/${id}/interview/planning-docs`), 'docs/プロトタイプ_企画書（備品管理アプリ）.md・docs/プロトタイプ_インタビュー記録.md');
+  expect(await count()).toBe(h0);
+  await done(api, await api.post(`api/projects/${id}/interview/planning-docs`));
+  await json(await api.post(`api/projects/${id}/advance`));
+  await json(await api.post(`api/projects/${id}/intro`));
+  await json(await api.put(`api/projects/${id}/design-system`, { data: { designSystem: 'spindle' } }));
+  const h1 = await count();
+  await fails('prototype', api.post(`api/projects/${id}/prototype`), 'docs/プロトタイプ_画面イメージ/index.html');
+  expect((await project(api, id)).protoVersion).toBe(0);
+  expect(await count()).toBe(h1);
+  await done(api, await api.post(`api/projects/${id}/prototype`));
+  await json(await api.post(`api/projects/${id}/prototype/next`));
+  await json(await api.post(`api/projects/${id}/prototype/next`));
+  // 直すときは、画面のファイルを変えずに終わると失敗にする
+  await fails('prototype', api.post(`api/projects/${id}/prototype/fixes`, { data: { text: '返却予定日を過ぎた行を赤くする' } }), 'docs/プロトタイプ_画面イメージ/index.html');
+  expect((await project(api, id)).protoVersion).toBe(1);
+});
+
+test('AC-189 プロトタイプのファイルがないと、開けるかの確かめが理由を返し、コンソールにエラーの行が残る。あれば開ける', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 3);
+  await makePrototype(api, id);
+  expect(await json(await api.get(`api/projects/${id}/prototype/check`))).toEqual({ ok: true });
+  expect(await json(await admin.get(`api/projects/${id}/prototype/check`))).toEqual({ ok: true }); // 管理者は読むだけで開ける（BR-02）
+  expect((await (await login('tanaka')).get(`api/projects/${id}/prototype/check`)).status()).toBe(404); // ほかの人には見せない
+  const file = path.join(TEST_DIR, 'workspaces', `p${id}`, 'docs/プロトタイプ_画面イメージ/index.html');
+  const html = fs.readFileSync(file, 'utf8');
+  fs.rmSync(file);
+  try {
+    const r = await json<{ ok: boolean; reason: string }>(await api.get(`api/projects/${id}/prototype/check`));
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('プロトタイプの画面のファイル（docs/プロトタイプ_画面イメージ/index.html）がありません');
+    const lines = JSON.stringify(await json(await admin.get('api/admin/console')));
+    expect(lines).toContain(`プロトタイプを開けません project=${id}`);
+  } finally {
+    fs.writeFileSync(file, html);
   }
 });
 
@@ -896,10 +1165,10 @@ test('AC-22 ログインしないと 401。正しい ID とパスワードで一
   expect(list.length).toBeGreaterThan(0);
 });
 
-test('AC-28 誤った API キーの接続の確かめは失敗し、設定は保存されない', async () => {
+test('AC-28 誤った API キーの接続の確かめは失敗し、接続は保存されない', async () => {
   const admin = await login('yamamoto');
   const before = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
-  const r = await json<{ ok: boolean; message: string }>(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://x.services.ai.azure.com/anthropic', model: 'd', apiKey: 'bad-key', password: PASSWORD } }));
+  const r = await json<{ ok: boolean; message: string }>(await admin.post('api/admin/ai-settings/test', { data: { provider: 'foundry', endpoint: 'https://x.example.com', deployments: 'd', model: 'd', apiKey: 'bad-key', password: PASSWORD } }));
   expect(r.ok).toBe(false);
   expect(r.message).toContain('接続できませんでした。');
   expect(await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).toEqual(before);
@@ -1183,24 +1452,24 @@ test('UserCreated の仮のパスワードで登録した人は、変えるま�
   expect((await ctx.get('api/projects')).status()).toBe(200);
 });
 
-test('AC-76 使うプロバイダが接続できないと記録されているあいだは AI を使う操作が 409、「このプロバイダを使う」で接続できると通る', async () => {
+test('AC-76 使う接続が「未確認」（プロキシの設定を保存し直した後）のあいだは AI を使う操作が 409、その接続を確かめると通る', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   const id = await driveTo(api, 1);
+  const s = await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true });
   try {
-    await json(await api.post('api/test/fake', { data: { connFail: true } }));
-    await json(await api.post('api/test/verify-all'));
-    await json(await api.post('api/test/fake', { data: { connFail: false } }));
+    await json(await admin.put('api/admin/proxy', { data: { host: 'proxy-76.example.com', port: 8080, password: PASSWORD } }));
     const blocked = await api.post(`api/projects/${id}/check`);
     expect(blocked.status()).toBe(409);
     expect((await blocked.json()).error).toBe('生成 AI の接続が確認できていません。管理者に設定を頼んでください');
     expect((await project(api, id)).aiReady).toBe(false);
-    await saveAi(admin, 'anthropic', SAMPLE_AI);
+    const r = await json<{ ok: boolean }>(await admin.post(`api/admin/ai-settings/${s.id}/test`, { data: { password: PASSWORD } }));
+    expect(r.ok).toBe(true);
     await done(api, await api.post(`api/projects/${id}/check`));
     expect((await project(api, id)).checked).toBe(true);
   } finally {
-    await json(await api.post('api/test/fake', { data: { connFail: false } }));
-    await saveAi(admin, 'anthropic', SAMPLE_AI);
+    await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
+    await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: false });
   }
 });
 
@@ -1209,9 +1478,7 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   const admin = await login('yamamoto');
   const id = await driveTo(api, 1);
   try {
-    await json(await api.post('api/test/fake', { data: { connFail: true } })); // 保存してある API キーで接続できなくなった（B-143 で保存だけする口はない）
-    await json(await api.post('api/test/verify-all'));
-    await json(await api.post('api/test/fake', { data: { connFail: false } }));
+    await breakAiKey(admin, (await aiByName(admin, 'Anthropic'))?.id ?? 0); // 保存した後に API キーが使えなくなった
     const factory = (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((s) => s.active);
     expect(factory?.verifiedAt).toBeNull();
     expect(factory?.verifyError).toContain('API キーが正しくありません');
@@ -1224,7 +1491,7 @@ test('AC-77 接続できない API キーが保存されていると、起動時
   expect((await project(api, id)).aiReady).toBe(true);
 });
 
-test('AC-205 生成 AI の接続が確かめられていないあいだは、プロジェクトの作成が 409（MSG-E53）で断られ、接続できると作れる', async () => {
+test('AC-205 生成 AI の接続が確かめられていないあいだは、プロジェクトの作成が 409（MSG-E54）で断られ、接続できると作れる', async () => {
   const api = await login('sato');
   const admin = await login('yamamoto');
   try {
@@ -1541,9 +1808,9 @@ test('AC-100 決まった値でない環境変数と、偽の AI と AWS の組�
   expect(fs.existsSync(path.join(B038, 'workspaces'))).toBe(false);
 });
 
-test('AC-206 AWS の環境で GITHUB_ORG・APP_REPOSITORY・PROXY_CONTAINER のどれかが空だと、足りない名前を出して起動しない', () => {
+test('AC-206 AWS の環境で APP_REPOSITORY・PROXY_CONTAINER のどれかが空だと、足りない名前を出して起動しない（GITHUB_ORG は任意）', () => {
   fs.rmSync(B038, { recursive: true, force: true });
-  const r = runBackend('src/index.ts', { AI_PROVIDER: 'real', INFRA_MODE: 'aws', ...AWS_SET, APP_REPOSITORY: '', PROXY_CONTAINER: '' });
+  const r = runBackend('src/index.ts', { AI_PROVIDER: 'real', INFRA_MODE: 'aws', ...AWS_SET, GITHUB_ORG: '', APP_REPOSITORY: '', PROXY_CONTAINER: '' });
   expect(r.status, r.out).toBe(1);
   expect(r.out).toContain('起動できません: AWS の環境（INFRA_MODE=aws）では APP_REPOSITORY・PROXY_CONTAINER を入れてください');
 });
@@ -1597,6 +1864,43 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
     const me = await json<{ role: string; mustChangePassword: boolean }>(await ctx.post('api/auth/login', { data: { loginId: 'first_admin', password: pw } }));
     expect([me.role, me.mustChangePassword]).toEqual(['admin', true]);
     expect((await ctx.post('api/auth/login', { data: { loginId: 'second_admin', password: pw } })).status()).toBe(401);
+  } finally {
+    server.kill();
+  }
+});
+
+test('AC-239 B-170 より前のプロバイダごとの形の生成 AI の設定は、起動したときにプロバイダの名前を付けた接続として引き継がれ、API キーも使う接続も残る', async () => {
+  const B160 = path.join(TEST_DIR, 'b160');
+  fs.rmSync(B160, { recursive: true, force: true });
+  const env = { DB_PATH: path.join(B160, 'app.db'), WORK_DIR: B160, PORT: '3996', AI_RELAY_PORT: '13996', SEED_AI: path.resolve('e2e/seed-ai.json') };
+  const seeded = runBackend('src/seed.ts', env);
+  expect(seeded.status, seeded.out).toBe(0);
+  // プロバイダごとの形（B-109〜B-169）の ai_settings と、プロキシを使う接続の列に作り直す
+  const script = `const D=require('better-sqlite3');const db=new D(process.argv[1]);db.exec(\`DROP TABLE ai_settings;
+CREATE TABLE ai_settings (provider TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 0, endpoint TEXT, model TEXT NOT NULL, models TEXT, api_version TEXT, secret_ref TEXT NOT NULL,
+  updated_by INTEGER NOT NULL, updated_at TEXT NOT NULL, verified_at TEXT, verify_error TEXT);
+INSERT INTO ai_settings VALUES ('anthropic', 1, NULL, 'claude-opus-5-5', NULL, NULL, 'factory/ai/anthropic', 1, '2026-12-01T09:00:00+09:00', '2026-12-01T09:00:00+09:00', NULL);
+ALTER TABLE proxy_settings ADD COLUMN providers TEXT NOT NULL DEFAULT '[]';
+INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, updated_by, updated_at) VALUES (1, 'proxy.example.com', 8080, NULL, NULL, '["anthropic"]', 1, '2026-12-01T09:00:00+09:00');\`);`;
+  execFileSync('node', ['-e', script, env.DB_PATH], { cwd: path.resolve('backend') });
+  const secrets = path.join(B160, 'secrets.local.json');
+  fs.writeFileSync(secrets, JSON.stringify({ 'factory/ai/anthropic': 'old-key-226' }));
+  const server = spawn(tsx, ['src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
+  try {
+    const admin = await request.newContext({ baseURL: 'http://127.0.0.1:3996/factory/' });
+    for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
+      try { if ((await admin.get('api/health')).ok()) break; } catch { /* まだ起動していない */ }
+      if (Date.now() > until) throw new Error('バックエンドが起動しません');
+    }
+    await json(await admin.post('api/auth/login', { data: { loginId: 'yamamoto', password: PASSWORD } }));
+    const list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ name: 'Anthropic', provider: 'anthropic', active: true, model: 'claude-opus-5-5', hasKey: true, useProxy: false });
+    expect(JSON.parse(fs.readFileSync(secrets, 'utf8'))['factory/ai/anthropic']).toBe('old-key-226'); // API キーの置き場は消さない
+    expect(await json(await admin.get('api/admin/proxy'))).toMatchObject({ host: 'proxy.example.com', port: 8080 }); // プロキシの設定は残す
+    const sato = await request.newContext({ baseURL: 'http://127.0.0.1:3996/factory/' });
+    await json(await sato.post('api/auth/login', { data: { loginId: 'sato', password: PASSWORD } }));
+    await expect.poll(async () => (await json<{ aiReady: boolean }>(await sato.get('api/auth/me'))).aiReady, { timeout: 10_000 }).toBe(true); // BR-26 起動したときの確かめ直しの後も使える
   } finally {
     server.kill();
   }
@@ -1702,9 +2006,14 @@ test('AC-120 パスワードを付けない・誤ったときは、元に戻せ�
   // 付けないとき（失敗には数えない）
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`));
   await refused(await admin.post('api/admin/users', { data: newUser }));
+  const ai = before.find((s) => s.name === 'Anthropic') as AiSettingView;
+  await refused(await admin.put(`api/admin/ai-settings/${ai.id}`, { data: { ...SAMPLE_AI, name: 'Anthropic' } }));
+  await refused(await admin.post('api/admin/ai-settings', { data: { ...SAMPLE_AI, provider: 'anthropic', name: '120 の接続' } }));
   // 保存した API キーを、入れ替えた接続先に送らせない
-  await refused(await admin.post('api/admin/ai-settings/foundry/test', { data: { endpoint: 'https://attacker.example.com', model: 'd' } }));
-  await refused(await admin.post('api/admin/ai-settings/anthropic/activate', { data: SAMPLE_AI })); // B-109 使うプロバイダの切り替え（B-143 設定の保存を兼ねる）
+  await refused(await admin.post('api/admin/ai-settings/test', { data: { id: ai.id, endpoint: 'https://attacker.example.com', model: 'claude-opus-5-5' } }));
+  await refused(await admin.post(`api/admin/ai-settings/${ai.id}/test`, { data: {} }));
+  await refused(await admin.post(`api/admin/ai-settings/${ai.id}/activate`, { data: {} })); // B-109 使う接続の切り替え
+  await refused(await admin.delete(`api/admin/ai-settings/${ai.id}`, { data: {} })); // B-170 削除（パスワードを先に確かめる）
   // 誤ったとき
   await refused(await api.post(`api/projects/${id}/history/${oldest.id}/restore`, { data: { password: 'wrong-password' } }));
   await refused(await admin.post('api/admin/users', { data: { ...newUser, password: 'wrong-password' } }));

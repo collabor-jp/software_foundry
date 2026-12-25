@@ -18,3 +18,5 @@ data/secrets.local.json
 .env
 import/
 .DS_Store
+# 利用企業ごとの Claude Code の手順と値（Git に入れない。infra/README.md の「7.6.」）
+CLAUDE.local.md

@@ -1,10 +1,10 @@
 import type {
-  AiProvider, AiSettingInput, AiSettingView, AiTestResult, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
+  AiProvider, AiSettingInput, AiSettingView, AiTestResult, GithubSettingInput, GithubSettingView, ProxySettingInput, ProxySettingView, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
   ConsoleLine, RepoFile, ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, FixNeedsLayout,
 } from '../../shared/types.js';
-import { BASE_PATH, MAX_SPEC_QUESTIONS, SLOW_HOURS, UNDECIDED } from './config.js';
+import { BASE_PATH, GITHUB_ORG, MAX_SPEC_QUESTIONS, SLOW_HOURS, UNDECIDED } from './config.js';
 import * as data from './db.js';
 import { display, hoursBetween, nowIso, today } from './dates.js';
 import { bad, conflict, forbidden, notFound, rule, upstream } from './errors.js';
@@ -17,7 +17,8 @@ import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
 import { DEPLOY_LINES, appLogs, deploy, retireApp, startApp, stopApp, urlOf } from './apps.js';
 import { aiReady, recordVerify, requireAiReady, runAi, testConnection } from './ai/provider.js';
-import { putSecret, getSecret } from './aws.js';
+import { putSecret, getSecret, deleteSecret } from './aws.js';
+import { forgetProxyPassword, savedProxy } from './ai/proxy.js';
 import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
 
@@ -40,7 +41,7 @@ const GUIDES: string[][] = [['プロジェクト名とアプリ名を入れま�
   ['作るアプリのデザインシステムを選び、「次へ」を押します。', '「プロトタイプの作成」を押すと、AI がプロトタイプを作ります。できたら「次へ」を押します。', '「プロトタイプを開く ↗」で別のタブで触って確かめ、「次へ」を押します。', 'プロトタイプを別のタブで触り、直したいことを書いて「プロトタイプの修正」を押します。直すたびに版が上がり、履歴に残ります。満足したら、次のステップへ進めます。'],
   [SPEC_ASK_GUIDE, ...specGuides(SPEC_TITLES)],
   ['AI が立てた実装計画の、作る機能・作らないもの・未決事項の扱いを順に読みます。直したいところがあれば「直接編集」か「生成AIで編集」で直します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。', '「アプリの作成」を押すと、AI が承認した実装計画から初版を作ります。', '「プレビューを開く ↗」で別のタブで開いて触ります。よければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くと付けられます）、「次へ」を押します。', '動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめてチェックを付けます。直すことがなければ、そのまま「次へ」を押します。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE],
-  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて「プレビューで動きを確かめた」に ✓ を付け（開くと付けられます）、「次へ」を押します。', '動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめて ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE]];
+  ['バックログから取り組む 1 件を選びます。新しい要望は「＋ バックログの追加」で足します。', '計画の全文と表示を確かめます。直したいことがあれば「直接編集」か「生成AIで編集」で直します。よければ「この計画で進める」を押します。', '「プレビューを開く ↗」で動きを確かめて「プレビューで動きを確かめた」に ✓ を付け（開くと付けられます）、「次へ」を押します。', '動きに問題があれば、直したいことを書いて「アプリの修正」を押します。直したら、もう一度「プレビューを開く ↗」で確かめて ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選べます。', REVIEW_GUIDE, TEST_GUIDE, RELEASE_GUIDE.replace('「次のステップへ進む →」', '「このバックログの修正を完了」')]]; // B-171 6. は次のステップがない
 // ステップのはじめの説明（FR-103。文は docs/design-features.md の SC-02）
 const SAME_AS_5 = '5. と同じです';
 const INTROS: Omit<StepIntro, 'title'>[] = [
@@ -117,7 +118,25 @@ function record(projectId: number, text: string): void {
   const now = nowIso();
   data.insert('history', { projectId, at: now, step: p.step, stage: p.stage, text, commitSha: sha, snapshot });
   data.update('projects', { id: projectId }, { updatedAt: now }); // 一覧の最終更新（FR-11。B-042）
-  ws.push(projectId);
+  // FR-127 GitHub を使わないあいだにチェックしたプロジェクトは、使うに切り替えた後の最初の保存でリポジトリを作り、すべての履歴を送る
+  if (p.checked && !p.repoUrl && ws.githubEnabled()) void ensureRemote(projectId);
+  else ws.push(projectId);
+}
+const creating = new Set<number>(); // 同じプロジェクトでリポジトリを 2 つ作らない
+async function ensureRemote(projectId: number): Promise<void> {
+  if (creating.has(projectId)) return;
+  creating.add(projectId);
+  try {
+    const p = data.findOne<Project>('projects', { id: projectId });
+    if (!p || p.repoUrl) return;
+    const repoUrl = await ws.createRemote(projectId, p.folder);
+    data.update('projects', { id: projectId }, { repoUrl });
+    log(`リポジトリを作り、履歴を送りました project=${projectId}`);
+  } catch (e) {
+    logError(`リポジトリを作れませんでした project=${projectId}`, e); // 次の保存で作り直す
+  } finally {
+    creating.delete(projectId);
+  }
 }
 
 // ===== ステップの時間（BR-23・BR-25） =====
@@ -344,7 +363,7 @@ export async function deleteProject(user: User, id: number, password: unknown): 
 }
 
 export function createProject(user: User): ProjectView {
-  if (!aiReady()) throw conflict(MSG.E53); // BR-43 設定が済むまで作らせない（B-099）
+  if (!aiReady()) throw conflict(MSG.E54); // BR-43 設定が済むまで作らせない（B-099）
   const id = data.tx(() => {
     const pid = data.insert('projects', { ownerId: user.id, startedAt: nowIso(), updatedAt: nowIso() });
     startTime(pid, 1);
@@ -431,7 +450,8 @@ export function check(user: User, id: number): number {
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'estimate' }, progress, CHECK_LINE);
       ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns }));
-      const repoUrl = p.repoUrl ?? await ws.createRemote(id, p.folder);
+      // FR-127 GitHub を使わないときは、リポジトリを作らない（作業場所の git だけ。B-167）
+      const repoUrl = p.repoUrl ?? (ws.githubEnabled() ? await ws.createRemote(id, p.folder) : null);
       patch(p, { checked: true, repoUrl });
       record(id, '内容をチェックしました');
       return {};
@@ -680,7 +700,10 @@ export function makePlanningDocs(user: User, id: number): number {
   return startJob({ projectId: id, kind: 'planningDocs', scale: scaleOf(p, 'planningDocs'), title: '企画書の作成',
     lines: [counted('インタビューの答えの読み取り'), ...planningFiles(p)],
     run: async (progress) => {
+      const files = [`docs/プロトタイプ_企画書（${p.appName}）.md`, 'docs/プロトタイプ_インタビュー記録.md'];
+      const before = snapshot(id, files);
       await runAi(aiProject(p), { kind: 'planningDocs', answers: qs.map((q) => ({ q: q.text, a: q.answer ?? '' })) }, progress, 'インタビューの答えの読み取り');
+      mustHaveWritten(id, files, before); // B-169
       ws.write(id, PLANNING_MARK, JSON.stringify({ at: nowIso() }));
       record(id, `企画インタビューに答えました（${qs.length} 問）。企画書の初期版とインタビュー記録を作りました`);
       return {};
@@ -688,6 +711,13 @@ export function makePlanningDocs(user: User, id: number): number {
 }
 
 // ===== 3. プロトタイピング（FR-41〜FR-47） =====
+const PROTO_FILE = 'docs/プロトタイプ_画面イメージ/index.html';
+// B-169 AI が作るはずのファイルを作らずに（直すときは変えずに）終わったら、処理を失敗にする（書けないまま成功で終わっていたため。B-168）
+const snapshot = (id: number, files: string[]) => files.map((f) => (ws.exists(id, f) ? ws.read(id, f) : null));
+function mustHaveWritten(id: number, files: string[], before: (string | null)[]): void {
+  const missing = files.filter((f, i) => !ws.exists(id, f) || ws.read(id, f) === before[i]);
+  if (missing.length) throw new Error(`AI が ${missing.join('・')} を作りませんでした`);
+}
 // B-053 企画書とインタビュー記録のファイルの行（企画書の作成・プロトタイプの作成で AI が書く）
 function planningFiles(p: Project): JobLine[] {
   return [fileLine(`docs/プロトタイプ_企画書（${p.appName}）.md`, '企画書'), fileLine('docs/プロトタイプ_インタビュー記録.md', 'インタビュー記録')];
@@ -698,7 +728,9 @@ function protoJob(p: Project, ds: DesignSystem, text: string, fix?: string, layo
   return startJob({ projectId: p.id, kind: 'prototype', scale: scaleOf(p, 'prototype'), title: p.protoVersion ? 'プロトタイプの修正' : 'プロトタイプの作成',
     lines: [counted(read), fileLine('docs/プロトタイプ_画面イメージ/index.html', '画面イメージ'), ...planningFiles(p)],
     run: async (progress) => {
+      const before = snapshot(p.id, [PROTO_FILE]);
       await runAi(aiProject(p), { kind: 'prototype', designSystem: ds, version, fix, layout }, progress, read);
+      mustHaveWritten(p.id, [PROTO_FILE], before); // B-169
       patch(p, { protoVersion: version, designSystem: ds, previewOpened: false }); // FR-47 新しい版は、まだ開いていない。段階は変えない（B-131）
       record(p.id, `プロトタイプの版 ${version}（${text}）`);
       return {};
@@ -760,6 +792,15 @@ export function markIntro(user: User, id: number): ProjectView {
   return getProjectView(user, id);
 }
 
+// FR-43 プロトタイプを開けるか。開けなければ理由を返し、コンソールにエラーを残す（待たない。B-169）
+export function checkPrototype(user: User, id: number): { ok: boolean; reason?: string } {
+  const p = getProject(user, id, false);
+  const reason = !p.protoVersion ? 'まだプロトタイプを作っていません'
+    : !ws.exists(id, PROTO_FILE) ? `プロトタイプの画面のファイル（${PROTO_FILE}）がありません。「プロトタイプの修正」で作り直すか、履歴から戻してください` : '';
+  if (!reason) return { ok: true };
+  log(`プロトタイプを開けません project=${id} 理由=${reason}`, 'error');
+  return { ok: false, reason };
+}
 export function openPrototype(user: User, id: number): ProjectView {
   const p = own(user, id);
   at(p, 3);
@@ -1114,7 +1155,7 @@ function insertReview(projectId: number, found: FindingDraft[]): void {
   for (const f of found) data.insert('findings', { projectId, round, kind: 'review', code: f.code, text: f.text, why: f.why, isAcceptance: false, action: 'fix' });
   data.update('projects', { id: projectId }, { reviewRound: round });
 }
-const RE_REVIEW_LINE = 'もう一度のレビュー';
+const RE_REVIEW_LINE = '再レビュー'; // B-171 処理中のダイアログの行の名前
 // BR-12 6. のレビューは、始める前ならスキップしてテストに進める。テストと 5. のレビューは省けない（B-095）
 export function skipReview(user: User, id: number): ProjectView {
   const p = own(user, id);
@@ -1564,69 +1605,214 @@ export function usage(): UsageView {
   };
 }
 
-// B-109 プロバイダごとの設定（ソフトウェアファウンドリが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
+// B-170 名前を付けた接続（いくつでも。ソフトウェアファウンドリが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
 const PROVIDERS: AiProvider[] = ['foundry', 'anthropic'];
+const NAME_MAX = 50;
 type SavedAi = AiSetting & { secretRef: string };
-const savedAi = (provider: AiProvider) => data.findOne<SavedAi>('ai_settings', { provider });
+const viewOf = ({ secretRef: _ref, ...rest }: SavedAi): AiSettingView => ({ ...rest, hasKey: true });
 export function aiSettings(): AiSettingView[] {
-  return PROVIDERS.map((provider) => {
-    const s = savedAi(provider);
-    const { secretRef: _ref, ...rest } = s ?? { provider, active: false, endpoint: null, model: 'claude-opus-5-5', models: null, updatedBy: 0, updatedAt: '', verifiedAt: null, verifyError: null };
-    return { ...rest, hasKey: !!s };
-  });
+  return data.find<SavedAi>('ai_settings', {}, 'id').map(viewOf);
 }
-function providerOf(name: string): AiProvider {
-  if (!(PROVIDERS as string[]).includes(name)) throw notFound(MSG.E06); // B-028 作ったアプリの中で使う AI（app）などは持たない
+function savedAi(raw: unknown): SavedAi {
+  const id = Number(raw);
+  const s = Number.isInteger(id) ? data.findOne<SavedAi>('ai_settings', { id }) : undefined;
+  if (!s) throw notFound(MSG.E06);
+  return s;
+}
+// B-028 作ったアプリの中で使う AI（app）などは持たない
+function providerOf(name: unknown): AiProvider {
+  if (!(PROVIDERS as unknown[]).includes(name)) throw bad(MSG.E10, ['接続先を選んでください']);
   return name as AiProvider;
 }
-// B-143 Anthropic のモデルは接続できるまで画面に出さないので、確かめのときはなくてよい（保存してあるモデルか既定で問い合わせる）。保存するときは要る
-function checkConnInput(provider: AiProvider, input: { endpoint?: string; apiKey?: string; model?: string }, needKey: boolean, needModel: boolean): void {
+// B-159 入れたデプロイ名の一覧（コンマ区切り）を分ける。前後の空白と重なりは除く（B-170 デプロイの一覧を取れないときだけ使う）
+const deploymentsOf = (text: unknown) => [...new Set((typeof text === 'string' ? text : '').split(',').map((x) => x.trim()).filter(Boolean))];
+// 入れた接続の情報を、保存・問い合わせに使う形にする（Microsoft Foundry のエンドポイントは末尾の / を外す。B-159）
+function connOf(provider: AiProvider, input: AiSettingInput) {
+  const foundry = provider === 'foundry';
+  return {
+    provider,
+    endpoint: foundry ? (input.endpoint ?? '').trim().replace(/\/+$/, '') : null,
+    model: input.model?.trim() ?? '',
+    apiFormat: foundry ? (input.apiFormat === 'anthropic' ? 'anthropic' as const : 'openai' as const) : null, // B-170 接続方式（空は Azure OpenAI の形）
+    apiVersion: foundry && input.apiFormat !== 'anthropic' ? input.apiVersion?.trim() || null : null, // Anthropic の形では使わない
+    useProxy: input.useProxy === true, // B-170 接続ごとにプロキシを通すか
+    models: foundry ? deploymentsOf(input.deployments) : undefined,
+  };
+}
+function connErrors(provider: AiProvider, input: AiSettingInput, needKey: boolean): string[] {
   const d: string[] = [];
   if (provider === 'foundry') {
+    if (input.apiFormat !== undefined && input.apiFormat !== null && !['openai', 'anthropic'].includes(input.apiFormat)) d.push('接続方式を選んでください');
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
-    if (!input.model?.trim()) d.push('モデル（デプロイ名）を入れてください');
-  } else if (needModel && !input.model?.trim()) d.push('モデルを選んでください');
+    if (input.apiVersion?.trim() && !/^\d{4}-\d{2}-\d{2}(-preview)?$/.test(input.apiVersion.trim())) d.push('2024-10-21 の形で入れてください');
+  } else if (!input.model?.trim()) d.push('モデルを選んでください');
   if (needKey && !input.apiKey) d.push('API キーを入れてください');
+  return d;
+}
+// B-170 接続名は必須・50 文字まで・ほかの接続と同じ名前でない
+function nameErrors(name: string, selfId: number | null): string[] {
+  if (!name || name.length > NAME_MAX) return [`接続名を入れてください（${NAME_MAX} 文字まで）`];
+  const same = data.findOne<SavedAi>('ai_settings', { name });
+  return same && same.id !== selfId ? ['同じ名前の接続があります'] : [];
+}
+const failed = (r: AiTestResult): AiTestResult => (r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` });
+
+// FR-07 保存する前の接続を確かめる（ウィザード。結果は記録しない。直すときは id の接続の API キーと接続先を使う。B-170）
+export async function testAiSetting(user: User, input: AiSettingInput): Promise<AiTestResult> {
+  const existing = input.id !== undefined && input.id !== null ? savedAi(input.id) : undefined;
+  const provider = existing?.provider ?? providerOf(input.provider);
+  const d = connErrors(provider, input, !existing);
   if (d.length) throw bad(MSG.E10, d);
-}
-// 入れた情報（API キーは入れなければ保存してあるもの）で接続を確かめる
-async function tryConn(provider: AiProvider, input: AiSettingInput, existing: SavedAi | undefined) {
-  const savedKey = existing ? await getSecret(existing.secretRef) : '';
-  const key = input.apiKey || savedKey;
-  const conn = { provider, endpoint: provider === 'foundry' ? input.endpoint ?? null : null, model: input.model?.trim() || existing?.model || 'claude-opus-5-5' };
-  const r = await testConnection(conn, key);
-  const same = !!existing && key === savedKey && existing.endpoint === conn.endpoint && existing.model === conn.model;
-  return { r, conn, same };
-}
-export async function testAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiTestResult> {
-  const provider = providerOf(name);
-  const existing = savedAi(provider);
-  checkConnInput(provider, input, !existing, false);
   requireReauth(user, input.password); // BR-33 保存した API キーを、入れ替えた接続先に送らせない
-  const { r, same } = await tryConn(provider, input, existing);
-  // 保存してある設定と同じ情報で確かめたときだけ、結果とモデルの一覧を記録する（BR-26・B-109）。保存前の入力の結果は記録しない（B-143）
-  if (same) recordVerify(provider, r);
-  return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
+  const key = input.apiKey || (existing ? await getSecret(existing.secretRef) : '');
+  return failed(await testConnection(connOf(provider, input), key));
 }
-// FR-08・FR-121 入れた情報で確かめ直し、接続できたら保存して使うプロバイダにする。接続できなければ何も変えない（画面で確かめた結果は信じない。BR-26・BR-33。B-109・B-143）
-// 動いている処理は前のまま、次に始める処理から使う
-export async function activateAiSetting(user: User, name: string, input: AiSettingInput): Promise<AiSettingView[]> {
-  const provider = providerOf(name);
-  const existing = savedAi(provider);
-  checkConnInput(provider, input, !existing, true);
+// FR-08 接続を作る（id が null）・直す。同じ情報で確かめ、接続できたときだけ保存して、接続できたと記録する（BR-26・BR-33。B-170）
+export async function saveAiSetting(user: User, id: unknown, input: AiSettingInput): Promise<AiSettingView> {
+  const existing = id === null ? undefined : savedAi(id);
+  const provider = existing?.provider ?? providerOf(input.provider);
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const d = [...connErrors(provider, input, !existing), ...nameErrors(name, existing?.id ?? null)];
+  if (provider === 'foundry' && !input.model?.trim()) d.push('使うデプロイを選んでください'); // B-170 確かめて取った一覧から選ぶ
+  if (d.length) throw bad(MSG.E10, d);
   requireReauth(user, input.password); // BR-33
-  const { r, conn } = await tryConn(provider, input, existing);
-  if (!r.ok) throw rule(`${MSG.E41}（${r.message}）`);
-  const secretRef = existing?.secretRef ?? `factory/ai/${provider}`;
-  if (input.apiKey) await putSecret(secretRef, input.apiKey);
-  const now = nowIso();
+  const key = input.apiKey || (existing ? await getSecret(existing.secretRef) : '');
+  const { models: _given, ...conn } = connOf(provider, input);
+  const r = await testConnection({ ...conn, models: _given }, key);
+  if (!r.ok) throw rule(MSG.E41, [r.message]); // BR-26 確かめていない接続の情報を残さない
+  // 取ったモデル（Microsoft Foundry はデプロイ名）の一覧。取れなければ前のまま（B-109・B-159・B-170）
+  const row = { ...conn, name, models: r.models ?? existing?.models ?? null, updatedBy: user.id, updatedAt: nowIso(), verifiedAt: nowIso(), verifyError: null };
+  let saved: number;
+  if (existing) {
+    if (input.apiKey) await putSecret(existing.secretRef, input.apiKey);
+    data.update('ai_settings', { id: existing.id }, row);
+    saved = existing.id;
+  } else {
+    saved = data.maxOf('ai_settings', 'id') + 1;
+    const secretRef = `factory/ai/c${saved}`;
+    await putSecret(secretRef, key);
+    // BR-26 まだ使う接続がなければ、初めて保存した接続を使う（B-109）
+    data.insert('ai_settings', { ...row, id: saved, active: !data.findOne<AiSetting>('ai_settings', { active: true }), secretRef });
+  }
+  log(`生成 AI の接続を保存しました connection=${saved} provider=${provider}`); // BR-24 API キー・エンドポイントはログに出さない
+  return viewOf(savedAi(saved));
+}
+// FR-07 保存してある接続を確かめ直し、結果と取ったモデルの一覧を記録する（プロキシの保存で「未確認」に戻った接続など。B-170）
+export async function verifyAiSetting(user: User, id: unknown, password: unknown): Promise<AiTestResult> {
+  const s = savedAi(id);
+  requireReauth(user, password); // BR-33
+  const r = await testConnection(s, await getSecret(s.secretRef));
+  recordVerify(s.id, r);
+  return failed(r);
+}
+// FR-121 使う接続を切り替える。接続できたと記録されているものだけ。動いている処理は前のまま、次に始める処理から使う（BR-26・BR-33。B-109・B-170）
+export function activateAiSetting(user: User, id: unknown, password: unknown): AiSettingView[] {
+  const s = savedAi(id);
+  requireReauth(user, password); // BR-33
+  if (!s.verifiedAt) throw rule(MSG.E23, ['接続を確かめて、接続できた接続だけを使えます']);
   data.tx(() => {
     data.update('ai_settings', { active: true }, { active: false });
-    data.upsertAiSetting({ provider, active: true, endpoint: conn.endpoint, model: conn.model, secretRef, updatedBy: user.id, updatedAt: now, verifiedAt: now, verifyError: null,
-      ...(r.models ? { models: r.models } : {}) }); // 取れなければモデルの一覧は前のまま
+    data.update('ai_settings', { id: s.id }, { active: true });
   });
-  log(`使うプロバイダを切り替えました provider=${provider}`);
+  log(`使う接続を切り替えました connection=${s.id} provider=${s.provider}`);
   return aiSettings();
+}
+// FR-08 接続を削除する。使っている接続は消せない（BR-26・BR-33。B-170）
+export async function deleteAiSetting(user: User, id: unknown, password: unknown): Promise<AiSettingView[]> {
+  const s = savedAi(id);
+  requireReauth(user, password); // BR-33
+  if (s.active) throw rule(MSG.E23, ['使っている接続は削除できません。先にほかの接続を使う接続にしてください']);
+  data.remove('ai_settings', { id: s.id });
+  await deleteSecret(s.secretRef);
+  log(`生成 AI の接続を削除しました connection=${s.id}`);
+  return aiSettings();
+}
+
+// FR-126 プロキシの設定（1 つだけ。チェックした接続の AI の問い合わせを通す。パスワードの値は返さない。BR-20。B-162）
+const PROXY_SECRET = 'factory/proxy';
+export function proxySetting(): ProxySettingView | null {
+  const p = savedProxy();
+  return p ? { host: p.host, port: p.port, username: p.username, updatedBy: p.updatedBy, updatedAt: p.updatedAt, hasPassword: !!p.secretRef } : null;
+}
+export async function saveProxySetting(user: User, input: ProxySettingInput): Promise<ProxySettingView | null> {
+  const existing = savedProxy();
+  const host = (typeof input.host === 'string' ? input.host : '').trim();
+  const portText = String(input.port ?? '').trim();
+  const port = /^\d{1,5}$/.test(portText) ? Number(portText) : 0;
+  // B-165 認証は「プロキシの認証を使う」を付けたときだけ。外すと ID とパスワードを消す
+  const useAuth = !!host && input.useAuth === true;
+  const username = useAuth && typeof input.username === 'string' ? input.username.trim() : '';
+  const password = useAuth && typeof input.proxyPassword === 'string' ? input.proxyPassword : '';
+  const d: string[] = [];
+  if (host) {
+    if (host.length > 253 || !/^[A-Za-z0-9.-]+$/.test(host)) d.push('ホスト名か IP アドレスを入れてください');
+    if (port < 1 || port > 65535) d.push('1〜65535 のポート番号を入れてください');
+    if (useAuth && (!username || username.length > 128 || username.includes(':'))) d.push('ユーザ ID を入れてください（: を含まない 128 文字まで）');
+    if (useAuth && !password && !existing?.secretRef) d.push('パスワードを入れてください');
+  }
+  if (d.length) throw bad(MSG.E10, d);
+  requireReauth(user, input.password); // BR-33 問い合わせの通り道を変えられるため
+  if (useAuth && password) await putSecret(PROXY_SECRET, password);
+  if (!useAuth && existing?.secretRef) await deleteSecret(existing.secretRef);
+  forgetProxyPassword();
+  data.tx(() => {
+    data.remove('proxy_settings', { id: 1 });
+    if (host) data.insert('proxy_settings', { id: 1, host, port, username: useAuth ? username : null, secretRef: useAuth ? (existing?.secretRef ?? PROXY_SECRET) : null, updatedBy: user.id, updatedAt: nowIso() });
+    // BR-26 プロキシを通す接続は、通り道が変わるので「未確認」に戻す（B-170）
+    data.update('ai_settings', { useProxy: true }, { verifiedAt: null, verifyError: null });
+  });
+  log(`プロキシの設定を保存しました プロキシ=${host ? 'あり' : 'なし'} 認証=${useAuth ? 'あり' : 'なし'}`); // BR-24 ホスト・ID・パスワードはログに出さない
+  return proxySetting();
+}
+
+// FR-127 GitHub の設定（1 つだけ。トークンの値は返さない。BR-20。B-167）
+const GITHUB_SECRET = 'factory/github';
+const ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+type GithubRow = { enabled: boolean; org: string | null; secretRef: string | null; updatedBy: number; updatedAt: string };
+const savedGithub = () => data.findOne<GithubRow>('github_settings', { id: 1 });
+export function githubSetting(): GithubSettingView {
+  const g = savedGithub();
+  return g ? { enabled: g.enabled, org: g.org, hasToken: !!g.secretRef, updatedBy: g.updatedBy, updatedAt: g.updatedAt }
+    : { enabled: true, org: GITHUB_ORG || null, hasToken: false, updatedBy: null, updatedAt: null }; // まだ保存していなければ .env の値（B-167 より前と同じ）
+}
+// 保存した設定を作業場所に渡し、トークンを読んでおく（起動したときと保存したとき）
+export async function applyGithub(): Promise<void> {
+  const g = savedGithub();
+  ws.configureGithub(g ? { enabled: g.enabled, org: g.org ?? '', secretRef: g.secretRef ?? GITHUB_SECRET, version: g.updatedAt } : { enabled: true, org: GITHUB_ORG, secretRef: GITHUB_SECRET, version: '' });
+  ws.scrubRemoteTokens(); // B-157
+  await ws.loadGithubToken();
+}
+function githubInput(input: GithubSettingInput): { enabled: boolean; org: string; token: string } {
+  const enabled = input.enabled === true;
+  const org = (typeof input.org === 'string' ? input.org : '').trim();
+  const token = (typeof input.token === 'string' ? input.token : '').trim();
+  const d: string[] = [];
+  if ((enabled || org) && !ORG_RE.test(org)) d.push('Organization の名前を入れてください（英数字と - の 39 文字まで）');
+  if (enabled && !token && !savedGithub()?.secretRef) d.push('トークンを入れてください');
+  if (d.length) throw bad(MSG.E10, d);
+  return { enabled, org, token };
+}
+export async function saveGithubSetting(user: User, input: GithubSettingInput): Promise<GithubSettingView> {
+  const v = githubInput(input);
+  requireReauth(user, input.password); // BR-33 リポジトリの置き場所とトークンを変えられるため
+  const existing = savedGithub();
+  if (v.token) await putSecret(GITHUB_SECRET, v.token);
+  data.tx(() => {
+    data.remove('github_settings', { id: 1 });
+    data.insert('github_settings', { id: 1, enabled: v.enabled, org: v.org || null, secretRef: v.token ? GITHUB_SECRET : (existing?.secretRef ?? null), updatedBy: user.id, updatedAt: nowIso() });
+  });
+  log(`GitHub の設定を保存しました 使う=${v.enabled ? 'はい' : 'いいえ'} トークン=${v.token ? '入れ替えた' : 'そのまま'}`); // BR-24 Organization とトークンはログに出さない
+  await applyGithub().catch((e) => logError('GitHub のトークンの読み込み', e));
+  return githubSetting();
+}
+export async function testGithubSetting(user: User, input: GithubSettingInput): Promise<{ ok: boolean; message: string }> {
+  const v = githubInput({ ...input, enabled: true });
+  requireReauth(user, input.password); // BR-33
+  const g = savedGithub();
+  const value = v.token || (g?.secretRef ? (await getSecret(g.secretRef)).trim() : '');
+  const r = await ws.testGithub(v.org, value);
+  log(`GitHub の接続を確かめました ok=${r.ok}`);
+  return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
 }
 
 export function users(): UserView[] {

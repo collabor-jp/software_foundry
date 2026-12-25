@@ -71,7 +71,7 @@ export function App() {
   }, [fail, setError]);
 
   const jobOpen = job !== null;
-  // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときに設定の「接続設定（AIプロバイダ）」を開く。
+  // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときに設定の「生成AIプロバイダ」を開く。
   // 止めはしない（ほかの画面にも移れる）。業務担当者は一覧を出し、プロジェクトの中で MSG-E43 を出す（B-076・B-082）
   const loggedIn = useCallback((m: Me) => { setMe(m); navigate(m.role === 'admin' && !m.mustChangePassword && !m.aiReady ? '/settings/ai' : '/'); }, [navigate]);
   const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, jobOpen } : null), [me, showError, fail, run, navigate, jobOpen]);

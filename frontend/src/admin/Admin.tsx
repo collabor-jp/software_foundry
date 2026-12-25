@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
-import { api, BASE } from '../api';
-import { Button, Card, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
+import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, GithubSettingInput, GithubSettingView, ProxySettingInput, ProxySettingView, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
+import { api, ApiError, BASE } from '../api';
+import { Button, Card, Check, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 初期設定・情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
@@ -20,15 +20,15 @@ export function Admin({ tab, projectId }: { tab: string; projectId: number | nul
   );
 }
 
-// SC-14・SC-15 設定（タブは 接続設定・利用者リスト の順。B-028。デプロイ先は B-108 でなくした）
+// SC-22・SC-14・SC-23・SC-15 設定（タブは プロキシ・生成AIプロバイダ・GitHub・利用者リスト の順。B-170。B-028・B-162。デプロイ先は B-108 でなくした）
 export function Settings({ tab }: { tab: string }) {
   const { navigate } = useApp();
-  const t = tab === 'users' ? tab : 'ai';
+  const t = tab === 'users' || tab === 'proxy' || tab === 'github' ? tab : 'ai';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
-      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'ai', label: '接続設定（AIプロバイダ）' }, { key: 'users', label: '利用者リスト' }]} />
-      <div className="mt-4">{t === 'ai' ? <AiSettings /> : <Users />}</div>
+      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'proxy', label: 'プロキシ' }, { key: 'ai', label: '生成AIプロバイダ' }, { key: 'github', label: 'GitHub' }, { key: 'users', label: '利用者リスト' }]} />
+      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'proxy' ? <ProxySettings /> : t === 'github' ? <GithubSettings /> : <Users />}</div>
     </section>
   );
 }
@@ -72,112 +72,363 @@ function Usage() {
   );
 }
 
-// SC-14 接続設定：プロバイダごとのタブで接続の情報を入れて確かめ、使うプロバイダを選ぶ（FR-06〜FR-08・FR-121。B-109）
-const PROVIDERS: [AiProvider, string][] = [['foundry', 'Microsoft Foundry（Azure 上の Claude）'], ['anthropic', 'Anthropic（Claude）']];
+// SC-14 接続設定：名前を付けた接続の一覧。接続はウィザードで作り・直し、使う接続を選ぶ（FR-06〜FR-08・FR-121。B-109・B-170）
+const PROVIDERS: [AiProvider, string, string][] = [
+  ['anthropic', 'Anthropic（Claude）', 'Anthropic の Claude API に直接つなぎます'],
+  ['foundry', 'Microsoft Foundry', '社内のゲートウェイにつなぎます（接続方式は次で選びます）'],
+];
+const providerLabel = (p: AiProvider) => PROVIDERS.find((x) => x[0] === p)?.[1] ?? p;
+// B-170 状態は短い語にし、確かめた日時かエラーの理由は次の行に出す（列が横に長くならないように）
+const statusOf = (s: AiSettingView) => (s.verifiedAt ? ['接続済み', dateTime(s.verifiedAt)] : s.verifyError ? ['接続エラー', s.verifyError] : ['未確認', '']);
 function AiSettings() {
   const { fail } = useApp();
   const [list, setList] = useState<AiSettingView[] | null>(null);
-  const [tab, setTab] = useState<AiProvider | null>(null);
+  const [proxy, setProxy] = useState(false); // 「プロキシを通す」は、プロキシを保存してあるときだけ出す（B-170）
+  const [wizard, setWizard] = useState<AiSettingView | 'new' | null>(null);
+  const [asking, setAsking] = useState<{ kind: 'use' | 'test' | 'delete'; s: AiSettingView } | null>(null); // BR-33
   const load = useCallback(() => api.get<AiSettingView[]>('/admin/ai-settings').then(setList, fail), [fail]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); api.get<ProxySettingView | null>('/admin/proxy').then((p) => setProxy(!!p), fail); }, [load, fail]);
   if (!list) return null;
   const active = list.find((s) => s.active);
-  const open = tab ?? active?.provider ?? 'anthropic'; // はじめは使うプロバイダのタブ
-  const s = list.find((x) => x.provider === open) as AiSettingView;
+  async function send(kind: 'use' | 'test' | 'delete', s: AiSettingView, password: string) {
+    if (kind === 'use') await api.post(`/admin/ai-settings/${s.id}/activate`, { password }); // FR-121 次に始める AI の処理から使う
+    else if (kind === 'delete') await api.delete(`/admin/ai-settings/${s.id}`, { password });
+    else await api.post<AiTestResult>(`/admin/ai-settings/${s.id}/test`, { password }); // 結果は記録され、状態の列に出る
+    setAsking(null);
+    await load();
+  }
   return (
     <div>
       {!active?.verifiedAt && <div className="mb-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="ai-setup">接続を確かめると、プロジェクトで AI を使えるようになります。</div>}
-      <p className="mb-4 mt-0 text-sub">ソフトウェアファウンドリの設定の生成 AI の接続の情報を、プロバイダごとに入れて、使うプロバイダを選びます。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
-      <Card testId="ai-card-factory" className="flex max-w-[720px] flex-col gap-4">
-        <div>
-          <h3 className="m-0 text-[16px]">ソフトウェアファウンドリの設定</h3>
-          <p className="mb-0 mt-1 text-[13px] text-sub">要件定義書・設計書やアプリを作るときに使います</p>
+      <p className="mb-4 mt-0 text-sub">ソフトウェアファウンドリの設定の生成 AI の接続を、「新しいAIプロバイダの追加」から作り、名前を付けて保存します。いくつでも作れて、そのうち 1 つを使います。どのプロジェクトもこれを使います。作ったアプリの中で使う AI は、作ったアプリの側で設定します。</p>
+      <Card testId="ai-card-factory" className="flex flex-col gap-4">
+        <div className="flex items-start gap-3">
+          <div className="flex-1">
+            <h3 className="m-0 text-[16px]">接続するAIプロバイダ</h3>
+          </div>
+          <Button onClick={() => setWizard('new')}>新しいAIプロバイダの追加</Button>
         </div>
-        <Tabs label="プロバイダ" value={open} onChange={setTab} tabs={PROVIDERS.map(([k, l]) => ({ key: k, label: (
-          <span className="flex items-center gap-1.5">{l}{list.find((x) => x.provider === k)?.active && <span className="rounded-full bg-[#E7F5E9] px-2 py-px text-[11px] font-bold text-green" data-testid="ai-active">使用中</span>}</span>
-        ) }))} />
-        <AiForm key={s.provider} s={s} onSaved={load} /> {/* 作り直すのはタブを切り替えたときだけ（読み直しで、入れかけの値を捨てない） */}
+        {list.length === 0 ? <p className="m-0 text-faint">まだ接続がありません。「新しいAIプロバイダの追加」から作ってください。</p> : (
+          <table data-testid="ai-list" className="w-full">
+            <thead><tr><th>接続名</th><th>接続先</th><th>モデル</th><th>状態</th><th className="text-right">操作</th></tr></thead>
+            <tbody>
+              {list.map((s) => (
+                <tr key={s.id} data-testid="ai-row">
+                  <td className="font-bold"><span data-testid="ai-name">{s.name}</span>{s.active && <span className="ml-1.5 rounded-full bg-[#E7F5E9] px-2 py-px text-[11px] font-bold text-green" data-testid="ai-active">使用中</span>}</td>
+                  <td>{providerLabel(s.provider)}{s.apiFormat === 'anthropic' && <div className="text-[11px] text-faint">Anthropic の形</div>}{s.useProxy && <div className="text-[11px] text-faint">プロキシを通す</div>}</td>
+                  <td>{s.model}</td>
+                  <td data-testid="ai-status">
+                    {/* B-148 状態はピルで出す（接続済み＝緑、接続エラー＝赤、未確認＝灰色） */}
+                    <span data-testid="ai-status-pill" className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-bold ${s.verifiedAt ? 'bg-selected text-green' : s.verifyError ? 'bg-[#FDECEA] text-error' : 'bg-divider text-sub'}`}>{statusOf(s)[0]}</span>
+                    {statusOf(s)[1] && <div className="text-[11px] text-faint">{statusOf(s)[1]}</div>}
+                  </td>
+                  <td>
+                    <div className="flex justify-end gap-1.5 whitespace-nowrap">
+                      {/* FR-121 接続できたと記録されていて、まだ使っていないときだけ（BR-26） */}
+                      {/* B-170 出さないボタンも場所を空けておき、行ごとに位置がずれないようにする */}
+                      <Button variant="secondary" className={s.active ? 'invisible' : ''} onClick={() => setAsking({ kind: 'use', s })} disabled={!s.verifiedAt}>この接続を使う</Button>
+                      <Button variant="gray" onClick={() => setAsking({ kind: 'test', s })}>接続確認</Button>
+                      <Button variant="gray" onClick={() => setWizard(s)}>修正</Button>
+                      <Button variant="gray" className={s.active ? 'invisible' : ''} onClick={() => setAsking({ kind: 'delete', s })}>削除</Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </Card>
+      {wizard && <AiWizard s={wizard === 'new' ? null : wizard} proxy={proxy} onClose={() => setWizard(null)} onSaved={async () => { setWizard(null); await load(); }} />}
+      {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking.kind, asking.s, pw)}>
+        {asking.kind === 'delete' && <p className="m-0">接続「{asking.s.name}」を削除します。元に戻せません。</p>}
+      </PasswordDialog>}
     </div>
   );
 }
 
 // Anthropic で選べるモデル（接続できたと記録されていて、一覧を取れていないとき）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
-// B-143 「保存する」は置かず、「このプロバイダを使う」で保存と切り替えを兼ねる。「モデル」は接続できるまで出さない（Microsoft Foundry のデプロイ名は確かめの問い合わせ先なので出す）
-function AiForm({ s, onSaved }: { s: AiSettingView; onSaved: () => Promise<void> }) {
-  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s.endpoint ?? '', model: s.model || 'claude-opus-5-5', apiKey: '' });
-  const [status, setStatus] = useState<AiTestResult | null>(null); // いまの入れた情報で確かめた結果（入れた情報を変えると捨てる）
-  const [loaded, setLoaded] = useState<string[] | null>(null); // 保存していない情報で確かめて取った一覧（保存したものは s.models）
+const STEPS = ['接続先', '接続の情報', '接続の確認', '接続名'];
+// B-170 ウィザード（1 接続先 › 2 接続の情報 › 3 接続の確認 › 4 接続名）。直すときは接続先を変えずに 2. から
+function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; proxy: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [step, setStep] = useState(s ? 2 : 1);
+  const [provider, setProvider] = useState<AiProvider>(s?.provider ?? 'anthropic');
+  const foundry = provider === 'foundry';
+  // B-159 Microsoft Foundry は、エンドポイントと API バージョンも入れる。デプロイ名は確かめるときに取り、取れないときだけ入れる（B-170）
+  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s?.endpoint ?? '', model: s?.provider === 'anthropic' ? s.model : 'claude-opus-5-5', apiKey: '',
+    apiVersion: s?.apiVersion ?? '', apiFormat: s?.apiFormat ?? 'openai', deployments: '', useProxy: s?.useProxy ?? false, name: s?.name ?? '' });
+  const chat = f.apiFormat !== 'anthropic'; // B-170 Microsoft Foundry の接続方式が Azure OpenAI の形か
+  const [dep, setDep] = useState(s?.provider === 'foundry' ? s.model : ''); // B-170 Microsoft Foundry の使うデプロイ（3. で、確かめて取った一覧から選ぶ）
   const [tried, setTried] = useState(false);
-  const [asking, setAsking] = useState<'test' | 'use' | null>(null); // BR-33 パスワードを入れ直してから送る
-  const foundry = s.provider === 'foundry';
-  // 接続の情報の文字を変えると、確かめた結果を捨てる。一覧からモデルを選び直したときは捨てない（同じ接続の情報で取った一覧のため）
-  const set = (k: keyof typeof f, v: string, keep = false) => { setF({ ...f, [k]: v }); if (!keep) setStatus(null); };
-  const models = loaded ?? s.models;
-  // Microsoft Foundry のデプロイ名は、一覧にないものを入れたら接続の情報を変えたことになる
-  const connEdited = !!f.apiKey || (foundry && (f.endpoint !== (s.endpoint ?? '') || (f.model !== s.model && !(models ?? []).includes(f.model ?? ''))));
-  const connected = status ? status.ok : !connEdited && !!s.verifiedAt;
-  const edited = connEdited || f.model !== s.model;
+  const [asking, setAsking] = useState(false);
+  const [checked, setChecked] = useState<{ r: AiTestResult; password: string } | null>(null); // 3. で確かめた結果と、そのときのパスワード（保存で使う。B-087）
+  const [saveError, setSaveError] = useState<string[] | null>(null);
+  const [loaded, setLoaded] = useState<string[] | null>(null); // 確かめて取った一覧（値を直しても残す。保存したものは s.models）
+  const [busy, setBusy] = useState(false);
+  // 値を変えたら、確かめ直すまで 4. に進めない。エンドポイントかデプロイ名を変えたら、使うデプロイは確かめ直して選び直す（B-170）
+  const set = (k: keyof typeof f, v: string | boolean) => { setChecked(null); if (k === 'endpoint' || k === 'deployments' || k === 'apiFormat') setDep(''); setF((x) => ({ ...x, [k]: v })); };
+  const models = loaded ?? (s?.provider === 'anthropic' ? s.models : null);
   const errs: Record<string, string> = foundry
-    ? { endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください', model: f.model?.trim() ? '' : 'モデル（デプロイ名）を入れてください' }
+    ? {
+        endpoint: /^https:\/\//.test(f.endpoint ?? '') ? '' : 'https:// で始まる URL を入れてください',
+        apiVersion: !chat || !f.apiVersion?.trim() || /^\d{4}-\d{2}-\d{2}(-preview)?$/.test(f.apiVersion.trim()) ? '' : '2024-10-21 の形で入れてください',
+      }
     : {};
-  errs.apiKey = s.hasKey || f.apiKey ? '' : 'API キーを入れてください';
-  const ok = Object.values(errs).every((e) => !e);
-  // FR-121 いまの入れた情報で接続できたときだけ押せる。使用中のタブは、入れた情報を変えたときだけ（B-143）
-  const canUse = connected && ok && !(s.active && !edited);
-  const base = `/admin/ai-settings/${s.provider}`;
-
-  function ask(kind: 'test' | 'use') {
+  errs.apiKey = s || f.apiKey ? '' : 'API キーを入れてください';
+  const name = (f.name ?? '').trim();
+  const nameErr = name && name.length <= 50 ? '' : '接続名を入れてください（50 文字まで）';
+  const body = (password: string): AiSettingInput => ({ ...f, provider, apiKey: f.apiKey || undefined, name, password, ...(foundry ? { model: dep } : {}),
+    ...(foundry ? (chat ? {} : { apiVersion: undefined }) : { endpoint: undefined, apiVersion: undefined, apiFormat: undefined, deployments: undefined }), ...(s ? { id: s.id } : {}) });
+  async function test(password: string) {
+    const r = await api.post<AiTestResult>('/admin/ai-settings/test', body(password));
+    if (r.models) setLoaded(r.models); // B-087 取ってきた一覧を選択肢にする（選んでいるモデルが一覧になくても残す）
+    if (r.ok && foundry && r.model) setDep(r.model); // B-170 確かめたデプロイを選んでおく
+    setChecked({ r, password });
+    setAsking(false);
+  }
+  // FR-08 バックエンドが同じ情報で確かめ直し、接続できたときだけ保存する（BR-26）
+  async function save() {
     setTried(true);
-    if (ok) setAsking(kind);
-  }
-  async function send(kind: 'test' | 'use', password: string) {
-    const body: AiSettingInput = { ...f, apiKey: f.apiKey || undefined, password };
-    if (kind === 'test') {
-      // Anthropic のモデルは接続できるまで出さないので、出す前は送らない（保存してあるモデルか既定で確かめる）
-      const r = await api.post<AiTestResult>(`${base}/test`, foundry || connected ? body : { ...body, model: undefined });
+    if (nameErr || !checked) return;
+    setBusy(true);
+    try {
+      if (s) await api.put(`/admin/ai-settings/${s.id}`, body(checked.password));
+      else await api.post('/admin/ai-settings', body(checked.password));
       await onSaved();
-      if (r.models) setLoaded(r.models); // B-087 接続できたら、取ってきた一覧を選択肢にする
-      setStatus(r);
-    } else {
-      await api.post(`${base}/activate`, body); // FR-08・FR-121 確かめ直して、保存して使う。次に始める AI の処理から使う（B-143）
-      await onSaved();
-      setF((x) => ({ ...x, apiKey: '' })); setStatus(null); setLoaded(null); setTried(false); // 保存した API キーは伏せ字に戻す
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      if (e.status === 422 && e.field !== 'password') { setChecked({ r: { ok: false, message: `${e.message}（${e.details.join('、')}）` }, password: checked.password }); setStep(3); }
+      else setSaveError([e.message, ...e.details]);
     }
-    setAsking(null);
+    setBusy(false);
   }
-  const field = (label: string, k: keyof typeof f, control: ReactNode) => (
+  function next() {
+    if (step === 2) { setTried(true); if (!Object.values(errs).every((e) => !e)) return; setTried(false); }
+    if (step === 3 && !checked?.r.ok) return;
+    if (step === 4) { void save(); return; }
+    setStep(step + 1);
+  }
+  const field = (label: string, k: string, control: ReactNode, required = true) => (
     <label className="block">
-      <span className="mb-1 block font-bold">{label}<Req /></span>
+      <span className="mb-1 block font-bold">{label}{required && <Req />}</span>
       {control}
       {tried && errs[k] && <span className="text-[13px] text-error">{errs[k]}</span>}
     </label>
   );
-  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => field(label, k,
-    <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${s.provider}-${k}`} />);
-  // B-087・B-109 一覧を取れていれば選ぶ（いま選んでいるモデルが一覧になくても残す）。Microsoft Foundry で取れていなければデプロイ名を入れる
+  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '', required = true) => field(label, k,
+    <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${provider}-${k}`} />, required);
+  // B-087・B-109 一覧を取れていれば選ぶ（いま選んでいるモデルが一覧になくても残す）
   const select = (label: string) => field(label, 'model',
-    <select aria-label={label} className="w-full" value={f.model} onChange={(e) => set('model', e.target.value, true)} name={`${s.provider}-model`}>
+    <select aria-label={label} className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${provider}-model`}>
       {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
     </select>);
   return (
     <>
-      {foundry && input('ベース URL', 'endpoint', 'text', 'https://（リソース名）.services.ai.azure.com/anthropic')}
-      {input('API キー', 'apiKey', 'password', s.hasKey ? '●●●●●●●●（保存済み）' : '')}
-      {foundry ? (models && connected ? select('モデル（デプロイ名）') : input('モデル（デプロイ名）', 'model')) : connected && select('モデル')}
-      <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
-        {/* B-148 状態はピルで出す（接続できました＝緑、接続できませんでした＝赤、未設定・未確認＝灰色） */}
-        <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-bold ${connected ? 'bg-selected text-green' : (status || (!connEdited && s.verifyError)) ? 'bg-[#FDECEA] text-error' : 'bg-divider text-sub'}`} data-testid="ai-status-factory">{status ? (status.ok ? (edited || !s.verifiedAt ? '接続できました（「このプロバイダを使う」で保存して使います）' : `接続できました（${dateTime(s.verifiedAt)}）`) : status.message)
-          : connEdited ? '未確認' : s.verifiedAt ? `接続できました（${dateTime(s.verifiedAt)}）` : s.verifyError ? `接続できませんでした（${s.verifyError}）` : s.hasKey ? '未確認' : '未設定'}</span>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={() => ask('test')} disabled={!!asking}>接続を確かめる</Button>
-          <span aria-hidden="true" className="text-[#B5B8BA]">|</span>
-          <Button onClick={() => ask('use')} disabled={!!asking || !canUse}>このプロバイダを使う</Button>
+      <Dialog title={s ? '接続を直す' : '新しいAIプロバイダの追加'} width={560} actions={<>
+        <Button variant="gray" onClick={onClose}>キャンセル</Button>
+        {step > (s ? 2 : 1) && <Button variant="gray" onClick={() => setStep(step - 1)}>← 前へ</Button>}
+        <Button onClick={next} disabled={busy || (step === 3 && !checked?.r.ok)}>{step === 4 ? '保存する' : '次へ →'}</Button>
+      </>}>
+        <div className="flex flex-col gap-4">
+          <ol aria-label="ウィザードの段階" className="m-0 flex list-none flex-wrap gap-2 p-0 text-[13px]">
+            {STEPS.map((l, i) => <li key={l} aria-current={step === i + 1 ? 'step' : undefined} className={step === i + 1 ? 'font-bold text-green' : 'text-faint'}>{i + 1} {l}{i < 3 ? ' ›' : ''}</li>)}
+          </ol>
+          {step === 1 && (
+            <div role="radiogroup" aria-label="接続先" className="flex gap-3">
+              {PROVIDERS.map(([k, l, d]) => (
+                <button key={k} type="button" role="radio" aria-checked={provider === k} onClick={() => { setProvider(k); setChecked(null); }}
+                  className={`flex-1 cursor-pointer rounded-xl border-2 p-3.5 text-left ${provider === k ? 'border-primary bg-[#F1F9F2]' : 'border-line bg-white'}`}>
+                  <div className="text-[14px] font-bold">{l}</div><div className="mt-1 text-[12px] text-sub">{d}</div>
+                </button>
+              ))}
+            </div>
+          )}
+          {step === 2 && (
+            <>
+              {/* B-170 ゲートウェイの窓口に合わせて、接続方式を選ぶ */}
+              {foundry && field('接続方式', 'apiFormat',
+                <select aria-label="接続方式" className="w-full" value={f.apiFormat} onChange={(e) => set('apiFormat', e.target.value)} name="foundry-apiFormat">
+                  <option value="openai">Azure OpenAI の形（/openai/deployments/…/chat/completions）</option>
+                  <option value="anthropic">Anthropic の形（/v1/messages）</option>
+                </select>)}
+              {foundry && input('エンドポイント', 'endpoint', 'text', chat ? 'https://（ゲートウェイ）' : 'https://（ゲートウェイ）/proxyanthropic')}
+              {input('API キー', 'apiKey', 'password', s ? '●●●●●●●●（保存済み）' : foundry ? '' : 'sk-ant-…', !s)}
+              {foundry ? (
+                <>
+                  {chat && input('API バージョン', 'apiVersion', 'text', '空なら 2024-10-21', false)}
+                  {input('デプロイ名', 'deployments', 'text', 'claude-opus-5,claude-sonnet-5', false)}
+                  <span className="-mt-3 block text-[12px] text-faint">デプロイの一覧を取れないときだけ入れます（コンマ区切り）</span>
+                </>
+              ) : select('モデル')}
+              {proxy && <Check label={<span className="font-bold">プロキシを通す</span>} checked={!!f.useProxy} onChange={(v) => set('useProxy', v)} />}
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <p className="m-0 text-sub">入れた情報で、{foundry ? 'Microsoft Foundry' : 'Anthropic'} に短い問い合わせを送ります。接続できたら、次へ進めます。</p>
+              <div className="flex items-center gap-3">
+                <Button variant="secondary" onClick={() => setAsking(true)} disabled={asking}>接続を確かめる</Button>
+                {checked && <span className={`text-[13px] font-bold ${checked.r.ok ? 'text-green' : 'text-error'}`} data-testid="ai-wizard-status" role="status">{checked.r.ok ? '接続できました' : checked.r.message}</span>}
+              </div>
+              {/* B-170 Microsoft Foundry は、確かめて取ったデプロイ名の一覧から使うデプロイを選ぶ（保存するときにバックエンドが確かめ直す） */}
+              {foundry && checked?.r.ok && (
+                <label className="block">
+                  <span className="mb-1 block font-bold">使うデプロイ<Req /></span>
+                  <select aria-label="使うデプロイ" className="w-full" value={dep} onChange={(e) => setDep(e.target.value)} name="foundry-model">
+                    {[...new Set([...(loaded ?? []), ...(dep ? [dep] : [])])].map((m) => <option key={m}>{m}</option>)}
+                  </select>
+                </label>
+              )}
+            </>
+          )}
+          {step === 4 && (
+            <label className="block">
+              <span className="mb-1 block font-bold">接続名<Req /></span>
+              <input aria-label="接続名" className="w-full" value={f.name ?? ''} maxLength={50} placeholder="社内ゲートウェイ（本番）" onChange={(e) => { setSaveError(null); setF((x) => ({ ...x, name: e.target.value })); }} aria-invalid={tried && !!nameErr} name="ai-name" />
+              {tried && nameErr && <span className="text-[13px] text-error">{nameErr}</span>}
+              {saveError && <span className="block text-[13px] text-error" data-testid="ai-save-error">{saveError.join('　')}</span>}
+              <span className="block text-[12px] text-faint">50 文字まで。ほかの接続と同じ名前は付けられません。</span>
+            </label>
+          )}
         </div>
-      </div>
-      {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
+      </Dialog>
+      {asking && <PasswordDialog onCancel={() => setAsking(false)} onSubmit={test} />}
     </>
+  );
+}
+
+// SC-22 プロキシ：AI サービスにつなぐときに通すプロキシ（1 つだけ。通すかは接続ごとにウィザードで選ぶ。FR-126。B-162・B-170）
+function ProxySettings() {
+  const { fail } = useApp();
+  const [p, setP] = useState<ProxySettingView | null | undefined>(undefined);
+  const [saved, setSaved] = useState(false); // 保存すると入力欄を作り直すので、知らせはここで持つ
+  useEffect(() => { api.get<ProxySettingView | null>('/admin/proxy').then(setP, fail); }, [fail]);
+  if (p === undefined) return null;
+  return <ProxyForm key={p?.updatedAt ?? 'none'} p={p} saved={saved} onSaved={(r) => { setSaved(true); setP(r); }} />;
+}
+function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: boolean; onSaved: (p: ProxySettingView | null) => void }) {
+  const [f, setF] = useState({ host: p?.host ?? '', port: p ? String(p.port) : '', username: p?.username ?? '', proxyPassword: '' });
+  const [useAuth, setUseAuth] = useState(!!p?.username); // B-165 認証を使うときだけ ID とパスワードを入れる
+  const [tried, setTried] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const host = f.host.trim();
+  const port = /^\d{1,5}$/.test(f.port.trim()) ? Number(f.port.trim()) : 0;
+  const user = f.username.trim();
+  const errs: Record<keyof typeof f, string> = {
+    host: !host || (host.length <= 253 && /^[A-Za-z0-9.-]+$/.test(host)) ? '' : 'ホスト名か IP アドレスを入れてください',
+    port: !host || (port >= 1 && port <= 65535) ? '' : '1〜65535 のポート番号を入れてください',
+    username: !host || !useAuth || (user && user.length <= 128 && !user.includes(':')) ? '' : 'ユーザ ID を入れてください（: を含まない 128 文字まで）',
+    proxyPassword: !host || !useAuth || f.proxyPassword || p?.hasPassword ? '' : 'パスワードを入れてください',
+  };
+  const ok = Object.values(errs).every((e) => !e);
+  async function send(password: string) {
+    const body: ProxySettingInput = { host, port, useAuth, username: useAuth ? user : undefined, proxyPassword: useAuth && f.proxyPassword ? f.proxyPassword : undefined, password };
+    const r = await api.put<ProxySettingView | null>('/admin/proxy', body);
+    setAsking(false);
+    onSaved(r);
+  }
+  const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '', disabled = false, className = 'block') => (
+    <label className={className}>
+      <span className="mb-1 block font-bold">{label}</span>
+      <input type={type} aria-label={label} className="w-full" value={f[k]} placeholder={placeholder} autoComplete="off" name={`proxy-${k}`} disabled={disabled}
+        inputMode={k === 'port' ? 'numeric' : undefined} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} aria-invalid={tried && !!errs[k]} />
+      {tried && errs[k] && <span className="text-[13px] text-error">{errs[k]}</span>}
+    </label>
+  );
+  return (
+    <div>
+      <p className="mb-4 mt-0 text-sub">ソフトウェアファウンドリのサーバから AI サービスにつなぐときに通すプロキシを入れます。プロキシを通すかどうかは、「生成AIプロバイダ」の接続ごとに選びます。</p>
+      <Card testId="proxy-card" className="flex max-w-[720px] flex-col gap-4">
+        <h3 className="m-0 text-[16px]">プロキシ</h3>
+        <div className="flex gap-3">
+          {input('プロキシホスト', 'host', 'text', 'proxy.example-corp.com', false, 'block flex-1')}
+          {input('ポート番号', 'port', 'text', '8080', false, 'block w-[140px]')}
+        </div>
+        <Check label={<span className="font-bold">プロキシの認証を使う</span>} checked={useAuth} onChange={setUseAuth} />
+        {input('ユーザ ID', 'username', 'text', '', !useAuth)}
+        {input('パスワード', 'proxyPassword', 'password', useAuth && p?.hasPassword ? '●●●●●●●●（保存済み）' : '', !useAuth)}
+        <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
+          <span className={`text-[13px] font-bold ${saved ? 'text-green' : 'text-sub'}`} data-testid="proxy-status">
+            {saved ? '保存しました。プロキシを通す接続は、「生成AIプロバイダ」で接続を確かめ直してください。' : p ? `保存しました（${dateTime(p.updatedAt)}）` : 'プロキシを使っていません'}
+          </span>
+          <Button onClick={() => { setTried(true); if (ok) setAsking(true); }} disabled={asking}>保存する</Button>
+        </div>
+      </Card>
+      {asking && <PasswordDialog onCancel={() => setAsking(false)} onSubmit={send} />}
+    </div>
+  );
+}
+
+// SC-23 GitHub：プロジェクトのリポジトリを置く Organization とトークン、使うかどうか（FR-127。B-167）
+function GithubSettings() {
+  const { fail } = useApp();
+  const [g, setG] = useState<GithubSettingView | undefined>(undefined);
+  const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null); // 保存すると入力欄を作り直すので、知らせはここで持つ
+  useEffect(() => { api.get<GithubSettingView>('/admin/github').then(setG, fail); }, [fail]);
+  if (g === undefined) return null;
+  return <GithubForm key={g.updatedAt ?? 'none'} g={g} status={status} onDone={(r, s) => { setStatus(s); if (r) setG(r); }} />;
+}
+const ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+function GithubForm({ g, status, onDone }: { g: GithubSettingView; status: { ok: boolean; message: string } | null; onDone: (g: GithubSettingView | null, s: { ok: boolean; message: string }) => void }) {
+  const [enabled, setEnabled] = useState(g.enabled);
+  const [f, setF] = useState({ org: g.org ?? '', token: '' });
+  const [tried, setTried] = useState(false);
+  const [asking, setAsking] = useState<'test' | 'save' | null>(null);
+  const org = f.org.trim();
+  const errs = (kind: 'test' | 'save'): Record<keyof typeof f, string> => {
+    const on = kind === 'test' || enabled;
+    return {
+      org: (on || org) && !ORG_RE.test(org) ? 'Organization の名前を入れてください（英数字と - の 39 文字まで）' : '',
+      token: on && !f.token.trim() && !g.hasToken ? 'トークンを入れてください' : '',
+    };
+  };
+  const [shown, setShown] = useState<'test' | 'save'>('save');
+  const e = errs(shown);
+  function ask(kind: 'test' | 'save') {
+    setTried(true); setShown(kind);
+    if (Object.values(errs(kind)).every((x) => !x)) setAsking(kind);
+  }
+  async function send(kind: 'test' | 'save', password: string) {
+    const body: GithubSettingInput = { enabled, org, token: f.token.trim() || undefined, password };
+    if (kind === 'test') {
+      const r = await api.post<{ ok: boolean; message: string }>('/admin/github/test', body);
+      setAsking(null);
+      onDone(null, r);
+    } else {
+      const r = await api.put<GithubSettingView>('/admin/github', body);
+      setAsking(null);
+      onDone(r, { ok: true, message: '保存しました。' });
+    }
+  }
+  const input = (label: string, k: keyof typeof f, type: string, placeholder: string) => (
+    <label className="block">
+      <span className="mb-1 block font-bold">{label}{enabled && <Req />}</span>
+      <input type={type} aria-label={label} className="w-full" value={f[k]} placeholder={placeholder} autoComplete="off" name={`github-${k}`} disabled={!enabled}
+        onChange={(ev) => setF((x) => ({ ...x, [k]: ev.target.value }))} aria-invalid={tried && !!e[k]} />
+      {tried && e[k] && <span className="text-[13px] text-error">{e[k]}</span>}
+    </label>
+  );
+  return (
+    <div>
+      <p className="mb-4 mt-0 text-sub">プロジェクトのファイルと履歴を置く GitHub のリポジトリの接続を入れます。使わないときは、ファイルと履歴はソフトウェアファウンドリのサーバにだけ残り、GitHub からは引き継げません。</p>
+      <Card testId="github-card" className="flex max-w-[720px] flex-col gap-4">
+        <h3 className="m-0 text-[16px]">GitHub</h3>
+        <Check label={<span className="font-bold">GitHub のリポジトリを使う</span>} checked={enabled} onChange={setEnabled} />
+        {input('Organization', 'org', 'text', 'example-corp')}
+        {input('トークン', 'token', 'password', g.hasToken ? '●●●●●●●●（保存済み）' : '')}
+        <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
+          <span className={`text-[13px] font-bold ${status ? (status.ok ? 'text-green' : 'text-error') : 'text-sub'}`} data-testid="github-status">
+            {status ? status.message : !g.updatedAt ? 'まだ保存していません（.env の Organization を使っています）'
+              : !g.enabled ? 'GitHub を使っていません。ファイルと履歴はソフトウェアファウンドリのサーバにだけ残ります。' : `保存しました（${dateTime(g.updatedAt)}）`}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => ask('test')} disabled={!!asking || !enabled}>接続を確かめる</Button>
+            <Button onClick={() => ask('save')} disabled={!!asking}>保存する</Button>
+          </div>
+        </div>
+      </Card>
+      {asking && <PasswordDialog onCancel={() => setAsking(null)} onSubmit={(pw) => send(asking, pw)} />}
+    </div>
   );
 }
 

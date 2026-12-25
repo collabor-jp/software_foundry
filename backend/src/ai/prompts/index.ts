@@ -1,3 +1,4 @@
+import { BASE_PATH } from '../../config.js';
 import * as ws from '../../workspace.js';
 import { dataAsText, draftAsText } from '../../files.js';
 import { usesJson, type AiProject, type AiTask } from '../types.js';
@@ -54,7 +55,7 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   // B-121 テストとテストケースの一覧は、アプリと一緒にここで作る（テストの段階では作らない）
   build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件とテスト項目のとおりのテストと、テストケースの一覧も作る（直したら合わせる）。タスクの note があれば、それに合わせて直す。' + APP_RULES,
   // B-039 公開中のアプリはソフトウェアファウンドリと同じオリジンで社内の誰でも開くので、ソフトウェアファウンドリの API を呼んでいないかを確かめる（docs/security.md 7.1.）
-  review: 'コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ソフトウェアファウンドリの /factory/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。',
+  review: `コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ソフトウェアファウンドリの ${BASE_PATH}/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。`,
   fix: `タスクの findings を直す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）`,
   improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
 };
@@ -62,7 +63,7 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
 
 // B-092 6. のレビュー。選んだ対象のコマンドを先に流し（まだコミットしていない変更が、選んだ範囲の差分）、その結果を指摘にまとめさせる
 export const reviewCommands = (kinds: ('code' | 'security')[]): string[] => [...(kinds.includes('security') ? ['/security-review'] : []), ...(kinds.includes('code') ? ['/code-review'] : [])];
-const REVIEW_SUMMARY = 'ここまでに流したレビューのコマンド（/security-review・/code-review）の結果を、指摘にまとめる。番号は、コードのレビューの指摘が CR-n、セキュリティのレビューの指摘が SR-n。タスクの kinds にない対象の指摘は入れない。セキュリティのレビューを流したときは、作ったアプリが自分の BASE_PATH の外（ソフトウェアファウンドリの /factory/api など）を呼んでいないかも確かめる。指摘がなければ findings は空にする。ファイルは直さない。';
+const REVIEW_SUMMARY = `ここまでに流したレビューのコマンド（/security-review・/code-review）の結果を、指摘にまとめる。番号は、コードのレビューの指摘が CR-n、セキュリティのレビューの指摘が SR-n。タスクの kinds にない対象の指摘は入れない。セキュリティのレビューを流したときは、作ったアプリが自分の BASE_PATH の外（ソフトウェアファウンドリの ${BASE_PATH}/api など）を呼んでいないかも確かめる。指摘がなければ findings は空にする。ファイルは直さない。`;
 
 // BR-41 もう一度のレビュー。前の回の指摘と同じ番号で返させ、直ったかどうかを番号で突き合わせる（B-101）
 const RE_REVIEW = '\nこれは指摘を直した後の、もう一度のレビュー。タスクの previous は前の回の指摘。まだ直っていない問題は previous と同じ番号で返し、新しい問題は previous にない番号で返す。直った問題は返さない。';

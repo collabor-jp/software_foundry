@@ -1,6 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
 import type { AddressInfo } from 'node:net';
@@ -18,10 +19,12 @@ const RELAY_PORT = 3012;
 const DIR = path.resolve('data/test-ai');
 
 const MOCK_MODELS = ['claude-mock-a', 'claude-mock-b'];
+const MOCK_DEPLOYMENTS = ['claude-dep-a', 'claude-dep-b'];
 
-interface Seen { path: string; apiKey: string; body: { stream?: boolean; tools?: { name: string }[]; messages?: { role: string; content: unknown }[] } }
+interface Seen { path: string; apiKey: string; azureKey: string; body: { model?: string; stream?: boolean; tools?: { name?: string; function?: { name: string } }[]; messages?: { role: string; content: unknown }[] } }
 
 // 決まった応答を返す Messages API のモック。道具に Bash があり、まだ道具の結果がなければ Bash を使わせ、あれば結果の JSON を返す
+// B-159 /openai/deployments/…/chat/completions は、同じ決まりで答える chat.completions（Azure OpenAI の形）のモック
 function startMock(command: string): Promise<{ url: string; seen: Seen[]; close: () => void }> {
   const seen: Seen[] = [];
   const server = http.createServer((req, res) => {
@@ -29,7 +32,22 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
     req.on('data', (d) => { raw += d; });
     req.on('end', () => {
       const body = raw ? JSON.parse(raw) as Seen['body'] : {};
-      seen.push({ path: req.url ?? '', apiKey: String(req.headers['x-api-key'] ?? ''), body });
+      seen.push({ path: req.url ?? '', apiKey: String(req.headers['x-api-key'] ?? ''), azureKey: String(req.headers['api-key'] ?? ''), body });
+      if ((req.url ?? '').startsWith('/openai/deployments/')) {
+        const answered = (body.messages ?? []).some((m) => m.role === 'tool');
+        const useBash = !answered && (body.tools ?? []).some((t) => t.function?.name === 'Bash');
+        const message = useBash
+          ? { role: 'assistant', content: null, tool_calls: [{ id: 'call_01', type: 'function', function: { name: 'Bash', arguments: JSON.stringify({ command }) } }] }
+          : { role: 'assistant', content: '```json\n{"unknowns":3}\n```' };
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: 'chatcmpl-01', object: 'chat.completion', model: 'mock',
+          choices: [{ index: 0, message, finish_reason: useBash ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
+        return;
+      }
+      // B-170 Azure OpenAI の形のデプロイの一覧（Microsoft Foundry の接続を確かめるときに取る）
+      if (req.method === 'GET' && (req.url ?? '').startsWith('/openai/deployments?')) {
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ object: 'list', data: MOCK_DEPLOYMENTS.map((id) => ({ object: 'deployment', id, model: 'claude', status: 'succeeded' })) }));
+        return;
+      }
       // B-087 Models API（接続できたときにモデルの一覧を取る）
       if (req.method === 'GET' && (req.url ?? '').startsWith('/v1/models')) {
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: MOCK_MODELS.map((id) => ({ type: 'model', id, display_name: id, created_at: '2026-01-01T00:00:00Z' })), has_more: false, first_id: MOCK_MODELS[0], last_id: MOCK_MODELS.at(-1) }));
@@ -59,6 +77,27 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
       ev('message_stop', {});
       res.end();
     });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() });
+  }));
+}
+
+// B-162 CONNECT だけを受けるテストのプロキシ。宛先と Proxy-Authorization を記録し、通り道をそのままつなぐ
+function startProxy(): Promise<{ url: string; seen: { target: string; auth: string }[]; close: () => void }> {
+  const seen: { target: string; auth: string }[] = [];
+  const server = http.createServer((_req, res) => res.writeHead(405).end());
+  server.on('connect', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
+    seen.push({ target: req.url ?? '', auth: String(req.headers['proxy-authorization'] ?? '') });
+    const [host, port] = (req.url ?? '').split(':');
+    const up = net.connect(Number(port), host, () => {
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      up.write(head);
+      up.pipe(socket);
+      socket.pipe(up);
+    });
+    up.on('error', () => socket.destroy());
+    socket.on('error', () => up.destroy());
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
     resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() });
@@ -113,7 +152,8 @@ test.describe('Messages API のモック', () => {
   const dbPath = path.join(DIR, 'app.db');
 
   test.beforeAll(async () => {
-    mock = await startMock(`pwd; ls -R /work/data; env; ls ${dbPath} 2>&1; ls /work/.. 2>&1`);
+    // B-168 作業場所に書けるか・.git/ に書けないか・git が読めるかも調べる（AC-234）
+    mock = await startMock(`pwd; ls -R /work/data; env; ls ${dbPath} 2>&1; ls /work/.. 2>&1; mkdir -p /work/docs/w221 && echo x > /work/docs/w221/a.txt && echo W221_WROTE; touch /work/.git/g221 2>/dev/null && echo G221_WROTE; git -C /work log --oneline -1 >/dev/null 2>&1 && echo GIT221_READ`);
     backend = await startBackend({ AI_UPSTREAM_URL: mock.url });
   });
   test.afterAll(() => { backend?.kill(); mock?.close(); });
@@ -143,6 +183,18 @@ test.describe('Messages API のモック', () => {
     expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
   });
 
+  test('AC-234 ソフトウェアファウンドリを root で動かす Linux の Docker でも、AI が作業場所に書け、.git/ には書けず、git は読める', async () => {
+    // Docker Desktop はファイルの持ち主を見ないので、AWS の環境と同じ Linux の Docker で root のときだけ確かめられる（docs/implementation.md「テストの方針」）
+    test.skip(!(process.platform === 'linux' && process.getuid?.() === 0), 'Linux の Docker でソフトウェアファウンドリを root で動かすときだけ');
+    const out = toolResults(mock.seen); // AC-131 の「内容をチェックする」で AI が流した Bash の結果
+    expect(out).toContain('W221_WROTE');
+    expect(out).not.toContain('G221_WROTE');
+    expect(out).toContain('GIT221_READ');
+    const ws = fs.readdirSync(path.join(DIR, 'workspaces')).map((d) => path.join(DIR, 'workspaces', d)).find((d) => fs.existsSync(path.join(d, 'docs/w221/a.txt')));
+    expect(ws).toBeTruthy();
+    expect(fs.existsSync(path.join(ws as string, '.git/g221'))).toBe(false);
+  });
+
   test('AC-135 AI は作業場所の CLAUDE.md とスターターキットのスキルを読む', async () => {
     // AC-131 の「内容をチェックする」でモックが受けた問い合わせ（システムプロンプト・道具・会話）
     const sent = mock.seen.filter((s) => (s.body.tools ?? []).some((t) => t.name === 'Bash')).map((s) => JSON.stringify(s.body)).join('\n');
@@ -163,10 +215,121 @@ test.describe('Messages API のモック', () => {
 
   test('AC-151 Anthropic で接続できると、Models API で取ったモデルの一覧が返る', async () => {
     const admin = await loginAt('yamamoto');
-    const r = await json<{ ok: boolean; models?: string[] }>(await admin.post('api/admin/ai-settings/anthropic/test', { data: { model: 'claude-opus-5-5', password: PASSWORD } }));
+    const r = await json<{ ok: boolean; models?: string[] }>(await admin.post('api/admin/ai-settings/test', { data: { id: 1, model: 'claude-opus-5-5', password: PASSWORD } }));
     expect(r.ok).toBe(true);
     expect(r.models).toEqual(MOCK_MODELS);
     expect(mock.seen.some((x) => x.path.startsWith('/v1/models') && x.apiKey === KEY)).toBe(true);
+  });
+
+  test('AC-227 Microsoft Foundry では、中継が chat.completions の形に変えて使うデプロイと API バージョンで送り、道具の呼び出しが隔離のコンテナで動いて結果が届く', async () => {
+    const admin = await loginAt('yamamoto');
+    const foundryKey = 'foundry-key-214';
+    try {
+      await saveAi(admin, 'foundry', { endpoint: 'https://gateway.example.com', apiVersion: '2024-02-01', deployments: 'claude-dep-a,claude-dep-b', model: 'claude-dep-b', apiKey: foundryKey });
+      const before = mock.seen.length;
+      const api = await loginAt('sato');
+      const id = await driveTo(api, 1);
+      const job = waitJob(api, await api.post(`api/projects/${id}/check`));
+      const env = await containerEnv(id, job);
+      const j = await job;
+      expect(j.status, j.error ?? '').toBe('done');
+      expect(env).not.toContain(foundryKey);
+      const sent = mock.seen.slice(before);
+      // Messages API の口には送らず、chat.completions の口に、設定の API キーを api-key の見出しで付けて送った
+      expect(sent.filter((s) => s.path.startsWith('/v1/'))).toEqual([]);
+      const chats = sent.filter((s) => (s.body.tools ?? []).some((t) => t.function?.name === 'Bash'));
+      expect(chats.length).toBeGreaterThan(1);
+      for (const s of chats) {
+        expect(s.path).toBe('/openai/deployments/claude-dep-b/chat/completions?api-version=2024-02-01');
+        expect(s.azureKey).toBe(foundryKey);
+        expect(s.body.stream).toBeUndefined();
+      }
+      // Bash の結果が tool のメッセージで返り、結果の JSON がソフトウェアファウンドリに届いた
+      const toolOut = chats.flatMap((s) => (s.body.messages ?? []).filter((m) => m.role === 'tool').map((m) => String(m.content))).join('\n');
+      expect(toolOut).toContain('/work');
+      expect(toolOut).toContain('備品台帳.csv');
+      expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
+    } finally {
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
+    }
+  });
+
+  test('AC-241 Microsoft Foundry の接続方式を「Anthropic の形」にすると、接続の確認も中継も、形を変えずに /v1/messages に、x-api-key と api-key に API キーを付け、モデルを使うデプロイにして送る', async () => {
+    const admin = await loginAt('yamamoto');
+    const foundryKey = 'foundry-key-228';
+    try {
+      const before = mock.seen.length;
+      const r = await json<{ ok: boolean; models?: string[]; model?: string }>(await admin.post('api/admin/ai-settings/test', {
+        data: { provider: 'foundry', apiFormat: 'anthropic', endpoint: 'https://gateway.example.com/proxyanthropic', model: '', apiKey: foundryKey, password: PASSWORD } }));
+      expect(r).toMatchObject({ ok: true, models: MOCK_MODELS, model: MOCK_MODELS[0] }); // デプロイ名の一覧は /v1/models から取る
+      const tested = mock.seen.slice(before);
+      expect(tested.map((s) => s.path)).toEqual(['/v1/models?limit=1000', '/v1/messages']);
+      for (const s of tested) expect([s.apiKey, s.azureKey]).toEqual([foundryKey, foundryKey]);
+      const saved = await saveAi(admin, 'foundry', { apiFormat: 'anthropic', endpoint: 'https://gateway.example.com/proxyanthropic', apiVersion: '2024-02-01', model: 'claude-mock-b', apiKey: foundryKey });
+      expect(saved).toMatchObject({ apiFormat: 'anthropic', apiVersion: null, model: 'claude-mock-b' });
+      const from = mock.seen.length;
+      const api = await loginAt('sato');
+      const id = await driveTo(api, 1);
+      const job = waitJob(api, await api.post(`api/projects/${id}/check`));
+      const env = await containerEnv(id, job);
+      const j = await job;
+      expect(j.status, j.error ?? '').toBe('done');
+      expect(env).not.toContain(foundryKey);
+      const sent = mock.seen.slice(from).filter((s) => s.path.startsWith('/v1/messages'));
+      expect(sent.length).toBeGreaterThan(1);
+      expect(mock.seen.slice(from).filter((s) => s.path.startsWith('/openai/'))).toEqual([]);
+      for (const s of sent) expect([s.apiKey, s.azureKey, s.body.model]).toEqual([foundryKey, foundryKey, 'claude-mock-b']);
+      expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
+    } finally {
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY });
+    }
+  });
+
+  test('AC-229 「プロキシを通す」を付けた接続は、接続を確かめるのも中継も、プロキシへの CONNECT（Proxy-Authorization 付き）を通り、外すと直接届く', async () => {
+    const proxy = await startProxy();
+    const admin = await loginAt('yamamoto');
+    const target = new URL(mock.url).host;
+    const auth = `Basic ${Buffer.from('svc-216:proxy-pass-216').toString('base64')}`;
+    const p = new URL(proxy.url);
+    try {
+      await json(await admin.put('api/admin/proxy', { data: { host: p.hostname, port: Number(p.port), useAuth: true, username: 'svc-216', proxyPassword: 'proxy-pass-216', password: PASSWORD } }));
+      // Microsoft Foundry の「接続を確かめる」（ウィザードで「プロキシを通す」を付けた。B-170）
+      const r = await json<{ ok: boolean }>(await admin.post('api/admin/ai-settings/test', {
+        data: { provider: 'foundry', endpoint: 'https://gateway.example.com', deployments: 'claude-dep-a', model: 'claude-dep-a', apiKey: 'k-216', useProxy: true, password: PASSWORD } }));
+      expect(r.ok).toBe(true);
+      expect(proxy.seen.length).toBeGreaterThan(0); // デプロイの一覧と短い問い合わせ（B-170）
+      for (const s of proxy.seen) expect(s).toEqual({ target, auth });
+      // Anthropic の中継（AI の作業）。「プロキシを通す」を付けて保存し直す（保存も確かめるのでプロキシを通る）
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY, useProxy: true });
+      const before = proxy.seen.length;
+      const api = await loginAt('sato');
+      const id = await driveTo(api, 1);
+      const j = await waitJob(api, await api.post(`api/projects/${id}/check`));
+      expect(j.status, j.error ?? '').toBe('done');
+      expect(proxy.seen.length).toBeGreaterThan(before);
+      for (const s of proxy.seen) expect(s).toEqual({ target, auth });
+      // 「プロキシを通す」を外すと直接届く
+      const n = proxy.seen.length;
+      const seenBefore = mock.seen.length;
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY, useProxy: false });
+      expect(mock.seen.length).toBeGreaterThan(seenBefore);
+      expect(proxy.seen.length).toBe(n);
+    } finally {
+      await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
+      await saveAi(admin, 'anthropic', { model: 'claude-opus-5-5', apiKey: KEY, useProxy: false });
+      proxy.close();
+    }
+  });
+
+  test('AC-228・AC-240 Microsoft Foundry でデプロイ名を入れずに確かめると、デプロイの一覧の API から一覧を取り、先頭のデプロイに、API バージョンが空なら api-version=2024-10-21 で問い合わせる', async () => {
+    const admin = await loginAt('yamamoto');
+    const before = mock.seen.length;
+    const r = await json<{ ok: boolean; models?: string[]; model?: string }>(await admin.post('api/admin/ai-settings/test', {
+      data: { provider: 'foundry', endpoint: 'https://gateway.example.com', apiVersion: '', model: '', apiKey: 'k-215', password: PASSWORD } }));
+    expect(r).toMatchObject({ ok: true, models: MOCK_DEPLOYMENTS, model: 'claude-dep-a' });
+    const sent = mock.seen.slice(before);
+    expect(sent.map((s) => s.path)).toEqual(['/openai/deployments?api-version=2022-12-01', '/openai/deployments/claude-dep-a/chat/completions?api-version=2024-10-21']);
+    for (const s of sent) expect(s.azureKey).toBe('k-215');
   });
 });
 

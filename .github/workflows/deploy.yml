@@ -1,12 +1,23 @@
-# 社内の環境へのデプロイ（B-141・infra/README.md の「7.」）
-# main に push すると、利用企業の AWS の CodeBuild（infra/deploy-pipeline.yaml）をランナーにして、
-# イメージを作って ECR に置き、SSM で EC2 のファクトリーを入れ替える
+# 社内の環境へのデプロイ（B-141・B-153・infra/README.md の「7.」）
+# main に push すると、利用企業の AWS の CodeBuild（infra/deploy-pipeline.yaml の Source=github）をランナにして、
+# infra/deploy-build.sh で、イメージを作って ECR に置き、SSM で EC2 のソフトウェアファウンドリを入れ替え、ALB のターゲットが healthy になるのを確かめる
+# GitHub への接続を作れない企業は、PC から infra/deploy.ps1 で出す（B-158）
 # リポジトリの変数 FACTORY_CODEBUILD_PROJECT がないリポジトリ（弊社のリポジトリ）では、ジョブを飛ばす
 name: deploy
 
 on:
   push:
     branches: [main]
+    # B-153 docs だけの変更では、ソフトウェアファウンドリを入れ替えない（入れ替えのあいだ使えなくなるため）
+    # **/*.md とまとめて外さない: backend/starter-kit/ の .md はイメージに入る
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'CLAUDE.md'
+      - 'infra/README.md'
+      - 'e2e/**'
+      - '.claude/**'
+      - 'data/**'
   workflow_dispatch:
 
 # デプロイを重ねて流さない（後から来たものは前のものが終わるまで待つ）
@@ -19,18 +30,19 @@ permissions:
 
 jobs:
   deploy:
-    if: vars.FACTORY_CODEBUILD_PROJECT != ''
+    # B-153 main だけを出す（Run workflow でほかのブランチを選んでも飛ばす）
+    if: vars.FACTORY_CODEBUILD_PROJECT != '' && github.ref == 'refs/heads/main'
     runs-on: codebuild-${{ vars.FACTORY_CODEBUILD_PROJECT }}-${{ github.run_id }}-${{ github.run_attempt }}
     timeout-minutes: 60
     env:
       AWS_REGION: ${{ vars.FACTORY_AWS_REGION || 'ap-northeast-1' }}
       INSTANCE_ID: ${{ vars.FACTORY_INSTANCE_ID }}
+      TARGET_GROUP_ARN: ${{ vars.FACTORY_TARGET_GROUP_ARN }}
+      FACTORY_URL: ${{ vars.FACTORY_URL }}
+      # B-156 入口のパス（IT 部門が ALB に申請したもの。infra/company-env.yaml の BasePath と同じ値）。build-images.sh がイメージに入れる
+      BASE_PATH: ${{ vars.FACTORY_BASE_PATH || '/factory' }}
     steps:
       - uses: actions/checkout@v4
-      - name: イメージを作って ECR に置く
-        run: infra/build-images.sh > "$RUNNER_TEMP/images.env"
-      - name: EC2 のファクトリーを入れ替える
-        run: |
-          : "${INSTANCE_ID:?リポジトリの変数 FACTORY_INSTANCE_ID にファクトリーの EC2 のインスタンス ID を入れてください}"
-          cat "$RUNNER_TEMP/images.env" infra/deploy-remote.sh > "$RUNNER_TEMP/remote.sh"
-          infra/ssm-run.sh "$INSTANCE_ID" "$RUNNER_TEMP/remote.sh"
+      # B-158 手順は、PC から出すとき（infra/deploy.ps1）と同じ infra/deploy-build.sh にまとめる
+      - name: イメージを作って EC2 のソフトウェアファウンドリを入れ替え、ALB のターゲットが healthy になるのを確かめる
+        run: infra/deploy-build.sh

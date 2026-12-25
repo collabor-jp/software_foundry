@@ -151,7 +151,7 @@ export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: bo
             {/* B-125 ボタンの帯。段階を移るボタンを右下に、その段階の操作を左端に置く。置くボタンがないときは出さない */}
             <div className="hidden items-center gap-2 border-t border-line px-6 py-3 has-[button]:flex" data-testid="action-bar">
               <div ref={setSlot} className="contents" />
-              {showAdvance && <Button nav className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>次のステップへ進む →</Button>}
+              {showAdvance && <Button nav className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>{p.step === 6 ? 'このバックログの修正を完了' : '次のステップへ進む →'}</Button>} {/* B-171 6. は次のステップがない */}
             </div>
           </>
         )}
@@ -349,55 +349,37 @@ function IntroDialog({ intro, phase, ok, busy, onClose }: { intro: StepIntro; ph
   );
 }
 
-const PROTO_WAIT_MS = 60_000;
-const PROTO_NOT_OPENED = 'プロトタイプを開けませんでした。少し待ってから、もう一度「プロトタイプを開く ↗」を押してください'; // MSG-E53（画面で判断する）
+const PROTO_NOT_OPENED = 'プロトタイプを開けませんでした。'; // MSG-E53（後ろに理由を付ける）
 
-// FR-43 押したときに空のタブを開き（後から開くとポップアップとして止められるため）、開けるようになるまで処理中のモーダルで待つ（B-132）
+// FR-43 押したらすぐに開けるかを確かめ、開ければ新しいタブで開く。空のタブを先に開かず、待たない（プロトタイプは起動を待つものがないため。B-169）
 export function PrototypeLink({ p, reload }: StepProps) {
   const { fail } = useApp();
-  const [waiting, setWaiting] = useState<{ started: number; error: boolean } | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // StrictMode の付け直しでも true に戻す
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   if (!p.prototypeUrl) return null;
   const url = p.prototypeUrl;
 
   async function open() {
-    const tab = window.open('about:blank', '_blank');
-    if (tab) tab.opener = null;
-    const started = Date.now();
-    const ready = () => fetch(url, { method: 'HEAD', credentials: 'same-origin' }).then((r) => r.ok, () => false);
-    let shown = false;
-    while (!(await ready())) {
-      if (!alive.current) { tab?.close(); return; }
-      if (Date.now() - started >= PROTO_WAIT_MS) { tab?.close(); setWaiting({ started, error: true }); return; }
-      if (!shown) { shown = true; setWaiting({ started, error: false }); }
-      setNow(Date.now());
-      await new Promise((r) => setTimeout(r, 1000));
+    setBusy(true);
+    try {
+      const r = await api.get<{ ok: boolean; reason?: string }>(`/projects/${p.id}/prototype/check`);
+      if (!r.ok) { setError(r.reason ?? ''); return; }
+      window.open(url, '_blank', 'noopener'); // 確かめるのは一瞬なので、押したことによるポップアップの許可のうちに開ける
+      if (!p.readOnly) api.post(`/projects/${p.id}/prototype/opened`).then(reload, fail);
+    } catch (e) {
+      console.error('プロトタイプを開けませんでした', e); // ブラウザの開発者ツールの Console に残す
+      setError(e instanceof TypeError || !(e instanceof Error) ? 'ソフトウェアファウンドリに接続できませんでした' : e.message); // fetch が届かないときは TypeError
+    } finally {
+      setBusy(false);
     }
-    if (tab) tab.location.href = url;
-    else window.open(url, '_blank', 'noopener');
-    setWaiting(null);
-    if (!p.readOnly) api.post(`/projects/${p.id}/prototype/opened`).then(reload, fail);
   }
 
-  const sec = waiting ? Math.floor((now - waiting.started) / 1000) : 0;
   return (
     <>
-      <button type="button" onClick={open} disabled={!!waiting && !waiting.error} className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full border-0 bg-selected px-4 font-bold text-green">プロトタイプを開く ↗</button>
-      {waiting && (
-        <Dialog title="プロトタイプを開く" actions={waiting.error ? <Button onClick={() => setWaiting(null)}>閉じる</Button> : undefined}>
-          <div className="flex flex-col items-center gap-3 py-2" data-testid="proto-waiting">
-            {waiting.error
-              ? <p className="m-0 font-bold text-error">{PROTO_NOT_OPENED}</p>
-              : (
-                <>
-                  <span aria-hidden="true" className="h-12 w-12 animate-spin rounded-full border-4 border-selected border-t-primary" />
-                  <span className="text-[14px] text-sub">経過 {Math.floor(sec / 60)} 分 {sec % 60} 秒</span>
-                  <span className="font-bold text-green">プロトタイプを準備しています</span>
-                </>
-              )}
-          </div>
+      <button type="button" onClick={open} disabled={busy} className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full border-0 bg-selected px-4 font-bold text-green">プロトタイプを開く ↗</button>
+      {error !== null && (
+        <Dialog title="プロトタイプを開く" actions={<Button onClick={() => setError(null)}>閉じる</Button>}>
+          <p className="m-0 py-2 font-bold text-error" data-testid="proto-error">{PROTO_NOT_OPENED}{error && `（${error}）`}</p>
         </Dialog>
       )}
     </>

@@ -416,6 +416,9 @@ Outputs:
     Value: !GetAtt AppsRepository.RepositoryUri
   ReleaseBucket:
     Value: !Ref ReleaseBucket
+  TargetGroupArn:
+    Description: GitHub の変数 FACTORY_TARGET_GROUP_ARN に入れる（infra/README.md の「7.5.」。B-153）
+    Value: !Ref TargetGroup
   SessionCommand:
     Value: !Sub aws ssm start-session --target ${Instance}
   PortForwardCommand:

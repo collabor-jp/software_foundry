@@ -13,6 +13,7 @@ import { uploadBackup } from './aws.js';
 import { dropAppSetting, verifyAll } from './ai/provider.js';
 import { startRelay } from './ai/relay.js';
 import { stopAllAiInSandbox } from './workspace.js';
+import { applyGithub } from './store.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -71,6 +72,8 @@ if (AI_PROVIDER === 'real') {
 }
 // FR-09 起動したときに、生成 AI の接続を確かめ直す
 void dropAppSetting().then(verifyAll).catch((e) => logError('生成 AI の接続の確かめ', e));
+// FR-127 GitHub の設定を作業場所に渡し、宛先に残ったトークンを消す（B-167・B-157）
+void applyGithub().catch((e) => logError('GitHub の設定の読み込み', e));
 
 // 1 日に 1 回、期限が切れたログインを消し、データベースのバックアップを作る（docs/design-data-model.md）
 async function daily(): Promise<void> {

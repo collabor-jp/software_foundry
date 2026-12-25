@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
-import type { FindingView, JobView, ProjectView, ReviewItemView, InterviewView, BacklogView, ReleaseView } from '../shared/types';
+import type { AiSettingView, FindingView, JobView, ProjectView, ReviewItemView, InterviewView, BacklogView, ReleaseView } from '../shared/types';
 
 import { APP_PORT_BASE, FRONTEND_PORT } from './ports';
 
@@ -68,9 +68,25 @@ export async function makePrototype(api: APIRequestContext, id: number, designSy
   await json(await api.post(`api/projects/${id}/prototype/next`));
 }
 
-// 生成 AI の設定を「このプロバイダを使う」で保存して使うプロバイダにする（接続を確かめ直し、接続できたときだけ保存する。BR-26・BR-33。B-143）
-export async function saveAi(admin: APIRequestContext, provider: 'foundry' | 'anthropic', data: Record<string, string>): Promise<void> {
-  await json(await admin.post(`api/admin/ai-settings/${provider}/activate`, { data: { ...data, password: PASSWORD } }));
+// 生成 AI の接続を保存する（名前の接続があれば直し、なければ作る。保存はバックエンドが確かめ直す。BR-26・B-170）。use で使う接続にする（B-109）
+// 名前の既定は、接続先ごとに 1 つ（Anthropic は e2e/seed-ai.json の接続）
+export const AI_NAME = { anthropic: 'Anthropic', foundry: 'Microsoft Foundry' } as const;
+export async function saveAi(admin: APIRequestContext, provider: 'foundry' | 'anthropic', data: Record<string, unknown>, use = true, name: string = AI_NAME[provider]): Promise<AiSettingView> {
+  const list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
+  const existing = list.find((s) => s.name === name);
+  const body = { data: { ...data, provider, name, password: PASSWORD } }; // BR-33
+  const s = existing ? await json<AiSettingView>(await admin.put(`api/admin/ai-settings/${existing.id}`, body)) : await json<AiSettingView>(await admin.post('api/admin/ai-settings', body), 201);
+  if (use && !s.active) await json(await admin.post(`api/admin/ai-settings/${s.id}/activate`, { data: { password: PASSWORD } }));
+  return s;
+}
+export const aiByName = async (admin: APIRequestContext, name: string) => (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((s) => s.name === name);
+// 保存した後に API キーが使えなくなった（取り消された）ときの代わりに、ローカルの Secrets Manager の値を誤ったものにして、起動したときの確かめ直しを動かす（AC-77。B-170）
+export async function breakAiKey(admin: APIRequestContext, id: number): Promise<void> {
+  const file = path.join(TEST_DIR, 'secrets.local.json');
+  const all = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, string>;
+  all[`factory/ai/c${id}`] = 'bad-key-broken';
+  fs.writeFileSync(file, JSON.stringify(all));
+  await json(await admin.post('api/test/verify-all'));
 }
 // テストのはじめの設定（e2e/seed-ai.json と同じ。Anthropic を使う）
 export const SAMPLE_AI = { model: 'claude-opus-5-5', apiKey: 'sample-key' };

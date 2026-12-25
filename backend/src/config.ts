@@ -17,8 +17,8 @@ export const LOG_FILE = path.join(WORK_DIR, 'backend.log');
 export const AI_PROVIDER = process.env.AI_PROVIDER ?? 'real';
 export const INFRA_MODE = process.env.INFRA_MODE ?? 'local';
 export const AWS_REGION = process.env.AWS_REGION ?? 'ap-northeast-1';
-// BR-43 AWS の環境で、プロジェクトのリポジトリ・公開中のアプリに要る設定。空なら起動しない（B-099）
-const AWS_REQUIRED = ['GITHUB_ORG', 'APP_REPOSITORY', 'PROXY_CONTAINER'];
+// BR-43 AWS の環境で、公開中のアプリに要る設定。空なら起動しない（B-099）。GITHUB_ORG は任意（設定のタブ「GitHub」で入れられ、GitHub を使わないこともできる。B-167）
+const AWS_REQUIRED = ['APP_REPOSITORY', 'PROXY_CONTAINER'];
 // BR-29 書き間違いで開発やテストの動き（偽の AI・ローカルの代わり）にならないよう、決まった値でなければ起動しない
 const envError = !['real', 'fake'].includes(AI_PROVIDER) ? `AI_PROVIDER は real か fake にしてください（いまは ${AI_PROVIDER}）`
   : !['local', 'aws'].includes(INFRA_MODE) ? `INFRA_MODE は local か aws にしてください（いまは ${INFRA_MODE}）`

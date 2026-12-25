@@ -4,12 +4,14 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { done, driveTo, json, loginPage, publicNameOf, TEST_DIR } from './helpers';
 
-// AC-96・AC-117・AC-126 ソフトウェアファウンドリを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
+// AC-96・AC-117・AC-126・AC-222 ソフトウェアファウンドリを、レジストリに置いたイメージから Docker Compose のコンテナで動かす（B-027・B-055）
 // イメージのビルドに数分かかるので、COMPOSE_TEST=1 のときだけ流す（docs/implementation.md「テストの方針」）
 // EC2 と同じ Linux の Docker を、docker:dind のコンテナ（factory-linux）で作り、その中で compose.yaml を動かす。
 // Docker Desktop では、プレビューのコンテナを公開する 127.0.0.1 が Mac の側になり、host のネットワークのソフトウェアファウンドリから届かないため
 // ECR の代わりに、dind の中でローカルのレジストリ（localhost:5000）を動かす
 const PORT = 3101;
+// AC-222 既定（/factory）と違う入口のパスでイメージを作り、そのパスで動くことを確かめる（既定のパスは、いつものテストが確かめる。B-156）
+const BASE_PATH = '/software_foundry';
 const ROOT = path.resolve('.');
 const DATA = path.join(TEST_DIR, 'compose');
 const HOST = 'factory-linux';
@@ -21,9 +23,9 @@ const fromLinux = (script: string) => execFileSync('docker', ['exec', HOST, 'sh'
 const COMPOSE = `docker compose -p factory-test --project-directory ${ROOT} -f $FACTORY_DATA/compose.yaml -f e2e/compose.test.yaml`;
 let images: Record<string, string> = {};
 
-test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウンドリのコンテナ', () => {
+test.describe('AC-96・AC-117・AC-126・AC-136・AC-222 ソフトウェアファウンドリのコンテナ', () => {
   test.skip(!process.env.COMPOSE_TEST, 'COMPOSE_TEST=1 のときだけ流す');
-  test.use({ baseURL: `http://localhost:${PORT}/factory/` });
+  test.use({ baseURL: `http://localhost:${PORT}${BASE_PATH}/` });
   test.setTimeout(5 * 60_000);
 
   test.beforeAll(async () => {
@@ -44,9 +46,9 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウン�
       docker image prune -f >/dev/null
       docker builder prune -f --max-used-space 10gb >/dev/null
       docker run -d --name factory-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
-      docker build -q -f infra/factory.Dockerfile -t ${REGISTRY}/factory:test .
+      docker build -q --build-arg BASE_PATH=${BASE_PATH} -f infra/factory.Dockerfile -t ${REGISTRY}/factory:test .
       docker build -q -f infra/sandbox.Dockerfile -t ${REGISTRY}/factory-sandbox:test .
-      docker build -q -f infra/proxy.Dockerfile -t ${REGISTRY}/factory-proxy:test .
+      docker build -q --build-arg BASE_PATH=${BASE_PATH} -f infra/proxy.Dockerfile -t ${REGISTRY}/factory-proxy:test .
       docker push -q ${REGISTRY}/factory:test
       docker push -q ${REGISTRY}/factory-sandbox:test
       docker push -q ${REGISTRY}/factory-proxy:test
@@ -71,7 +73,7 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウン�
       $C exec -T factory npm run seed`, images);
     for (const until = Date.now() + 60_000; ; await new Promise((r) => setTimeout(r, 1000))) {
       // B-056 リバースプロキシを通して、ソフトウェアファウンドリが応答するまで待つ
-      try { if ((await fetch(`http://localhost:${PORT}/factory/api/health`)).ok) break; } catch { /* まだ起動していない */ }
+      try { if ((await fetch(`http://localhost:${PORT}${BASE_PATH}/api/health`)).ok) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('ソフトウェアファウンドリのコンテナが応答しません');
     }
   });
@@ -79,9 +81,15 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウン�
     try { execFileSync('docker', ['rm', '-f', HOST], { stdio: 'ignore' }); } catch { /* なければよい */ }
   });
 
-  test('AC-96・AC-117 外への通信を止めても、レジストリのイメージを docker compose pull と up -d で起動でき、ログインでき、プレビューで作ったアプリの画面が出る', async ({ page, context }) => {
+  test('AC-96・AC-117・AC-222 外への通信を止めても、レジストリのイメージを docker compose pull と up -d で起動でき、イメージを作ったときの入口のパスでログインでき、プレビューで作ったアプリの画面が出る', async ({ page, context }) => {
     await page.addLocatorHandler(page.getByTestId('job-modal').getByRole('button', { name: 'OK' }), (b) => b.click());
     await loginPage(page, 'sato'); // 画面もコンテナから配る
+    // AC-222 画面・API・ヘルスチェック・クッキーが、イメージを作ったときのパスの下にある
+    expect(new URL(page.url()).pathname.startsWith(`${BASE_PATH}/`)).toBe(true);
+    expect((await context.cookies()).find((c) => c.name === 'factory_session')?.path).toBe(BASE_PATH);
+    expect((await fetch(`http://localhost:${PORT}${BASE_PATH}/api/health`)).status).toBe(200);
+    expect((await fetch(`http://localhost:${PORT}${BASE_PATH}/__proxy/health`)).status).toBe(200);
+    expect((await fetch(`http://localhost:${PORT}/factory/`)).status).toBe(404);
     const api = page.request;
     const id = await driveTo(api, 5);
     await done(api, await api.post(`api/projects/${id}/plan`));
@@ -89,7 +97,7 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウン�
     await done(api, await api.post(`api/projects/${id}/build`)); // AI の作業とプレビューのコンテナを、ホストの Docker で起動する
     await page.goto(`projects/${id}`);
     const [tab] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'プレビューを開く ↗' }).click()]);
-    await tab.waitForURL(`http://localhost:${PORT}/factory/preview/p${id}/`);
+    await tab.waitForURL(`http://localhost:${PORT}${BASE_PATH}/preview/p${id}/`);
     await expect(tab.getByText('作ったアプリのプレビュー')).toBeVisible();
   });
 
@@ -97,7 +105,7 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウン�
     await loginPage(page, 'sato');
     const api = page.request;
     const id = await driveTo(api, 6); // リリースの段階でデプロイする（ベースのイメージも、外に出ずにレジストリから取る）
-    const url = `http://localhost:${PORT}/factory/apps/${publicNameOf(id)}/`;
+    const url = `http://localhost:${PORT}${BASE_PATH}/apps/${publicNameOf(id)}/`;
     const echo = await fetch(`${url}echo`, { headers: { cookie: 'factory_session=secret-session; inner=1' } });
     expect(echo.status).toBe(200);
     const body = await echo.text();
@@ -106,17 +114,17 @@ test.describe('AC-96・AC-117・AC-126・AC-136 ソフトウェアファウン�
     expect(echo.headers.get('service-worker-allowed')).toBeNull();
     expect(echo.headers.get('clear-site-data')).toBeNull();
     // ソフトウェアファウンドリを止めても応答し、起動し直した後も応答する
-    const proxyHealth = `http://localhost:${PORT}/factory/__proxy/health`; // B-059 ALB のヘルスチェック
+    const proxyHealth = `http://localhost:${PORT}${BASE_PATH}/__proxy/health`; // B-059 ALB のヘルスチェック
     expect((await fetch(proxyHealth)).status).toBe(200);
     inLinux(`${COMPOSE} stop factory`, images);
     try {
       expect((await fetch(url)).status).toBe(200);
       expect((await fetch(proxyHealth)).status).toBe(200);
-      expect((await fetch(`http://localhost:${PORT}/factory/api/health`)).ok).toBe(false);
+      expect((await fetch(`http://localhost:${PORT}${BASE_PATH}/api/health`)).ok).toBe(false);
     } finally {
       inLinux(`${COMPOSE} start factory`, images);
     }
-    await expect.poll(async () => { try { return (await fetch(`http://localhost:${PORT}/factory/api/health`)).status; } catch { return 0; } }, { timeout: 60_000 }).toBe(200);
+    await expect.poll(async () => { try { return (await fetch(`http://localhost:${PORT}${BASE_PATH}/api/health`)).status; } catch { return 0; } }, { timeout: 60_000 }).toBe(200);
     expect((await fetch(url)).status).toBe(200);
   });
 

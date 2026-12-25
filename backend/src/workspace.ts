@@ -1,7 +1,7 @@
 import { log, run, runAsync } from './log.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Octokit } from '@octokit/rest';
 import type { BacklogItem, RepoFile } from '../../shared/types.js';
 import { CONTAINER_PREFIX, GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, STARTER_KIT, WORKSPACES } from './config.js';
@@ -165,25 +165,57 @@ export function restore(projectId: number, sha: string): void {
   git(projectId, ['restore', '--source', sha, '--staged', '--worktree', '--', '.']);
 }
 
+// ===== GitHub（B-167）。設定のタブ「GitHub」の値を store.ts が configureGithub で渡す =====
+type GithubConfig = { enabled: boolean; org: string; secretRef: string; version: string };
+let github: GithubConfig = { enabled: true, org: GITHUB_ORG, secretRef: 'factory/github', version: '' }; // まだ保存していなければ .env の値（B-167 より前と同じ）
+let token: { version: string; value: string } | null = null;
+export function configureGithub(c: GithubConfig): void {
+  github = c;
+  if (token && token.version !== c.version) token = null; // 保存し直したらトークンを読み直す
+}
+export const githubEnabled = (): boolean => github.enabled;
+async function githubToken(): Promise<string> {
+  if (token?.version === github.version) return token.value;
+  const value = (await getSecret(github.secretRef)).trim();
+  token = { version: github.version, value };
+  return value;
+}
+// 起動したときなどに、push より先にトークンを読んでおく（push は同期で動くため）
+export async function loadGithubToken(): Promise<void> {
+  if (INFRA_MODE === 'aws' && github.enabled) await githubToken();
+}
+
+// BR-29・B-157 トークンは宛先にも .git/config にも書かず、push のときだけ環境変数で git に渡す（引数に出さないので、ログにも出ない）
+function authEnv(): NodeJS.ProcessEnv | null {
+  if (INFRA_MODE !== 'aws') return process.env;
+  if (!token?.value) return null;
+  const basic = Buffer.from(`x-access-token:${token.value}`).toString('base64');
+  return { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}` };
+}
+
 export function push(projectId: number): void {
+  if (!github.enabled) return; // FR-127 GitHub を使わないときは、作業場所のコミットだけ
+  const env = authEnv();
+  if (!env) { log(`GitHub のトークンを読めていないので push しませんでした project=${projectId}`); return; }
   try {
-    git(projectId, ['push', '-q', 'origin', 'main']);
+    run('git', ['push', '-q', 'origin', 'main'], { cwd: dir(projectId), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env });
   } catch {
     // push に失敗しても作業場所のコミットは残し、次の操作で push し直す
   }
 }
 
-// FR-19 プロジェクト名と同じ名前のリポジトリを作る
+const githubUrl = (folder: string) => `https://github.com/${github.org}/${folder}.git`;
+
+// FR-19 プロジェクト名と同じ名前のリポジトリを作り、それまでの履歴をすべて push する（GitHub を使うときだけ呼ぶ。FR-127）
 export async function createRemote(projectId: number, folder: string): Promise<string> {
   const remotes = git(projectId, ['remote']);
   if (INFRA_MODE === 'aws') {
-    const token = await getSecret('factory/github');
-    const octokit = new Octokit({ auth: token });
-    const repo = await octokit.repos.createInOrg({ org: GITHUB_ORG, name: folder, private: true });
-    const url = repo.data.html_url;
-    if (!remotes.includes('origin')) git(projectId, ['remote', 'add', 'origin', `https://x-access-token:${token}@github.com/${GITHUB_ORG}/${folder}.git`]);
+    const octokit = new Octokit({ auth: await githubToken() });
+    const repo = await octokit.repos.createInOrg({ org: github.org, name: folder, private: true });
+    if (remotes.includes('origin')) git(projectId, ['remote', 'set-url', 'origin', githubUrl(folder)]);
+    else git(projectId, ['remote', 'add', 'origin', githubUrl(folder)]);
     push(projectId);
-    return url;
+    return repo.data.html_url;
   }
   const bare = path.join(REMOTES, `${folder}.git`);
   if (!remotes.includes('origin')) setAside(bare); // BR-29 このプロジェクトのものではない
@@ -196,11 +228,39 @@ export async function createRemote(projectId: number, folder: string): Promise<s
   return bare;
 }
 
-// BR-32 プロジェクトを削除するとき、リポジトリは消さずに名前を変えて残し、同じプロジェクト名を空ける（B-051）
+// FR-127 接続を確かめる（トークンで Organization を読めるか）。ローカルの代わりでは、いつも接続できたとする
+export async function testGithub(org: string, value: string): Promise<{ ok: boolean; message: string }> {
+  if (INFRA_MODE !== 'aws') return { ok: true, message: '接続できました。' };
+  try {
+    await new Octokit({ auth: value }).orgs.get({ org });
+    return { ok: true, message: '接続できました。' };
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    return { ok: false, message: status ? `GitHub が ${status} を返しました` : (e instanceof Error ? e.message : String(e)) };
+  }
+}
+
+// B-157 B-167 より前に宛先にトークンを書いた作業場所は、トークンのない宛先に書き直す（起動したとき）
+export function scrubRemoteTokens(): void {
+  if (!fs.existsSync(WORKSPACES)) return;
+  for (const name of fs.readdirSync(WORKSPACES)) {
+    const m = /^p(\d+)$/.exec(name);
+    if (!m) continue;
+    const cfg = path.join(WORKSPACES, name, '.git', 'config');
+    if (!fs.existsSync(cfg) || !fs.readFileSync(cfg, 'utf8').includes('x-access-token:')) continue;
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: dir(Number(m[1])), encoding: 'utf8' }).trim(); // 値はログに出さない
+    const clean = url.replace(/^https:\/\/x-access-token:[^@]*@/, 'https://');
+    git(Number(m[1]), ['remote', 'set-url', 'origin', clean]);
+    log(`宛先からトークンを消しました ${name}`);
+  }
+}
+
+// BR-32 プロジェクトを削除するとき、リポジトリは消さずに名前を変えて残し、同じプロジェクト名を空ける（B-051）。GitHub を使わないときは何もしない（FR-127）
 export async function retireRemote(folder: string, newName: string): Promise<void> {
+  if (!github.enabled) return;
   if (INFRA_MODE === 'aws') {
-    const octokit = new Octokit({ auth: await getSecret('factory/github') });
-    await octokit.repos.update({ owner: GITHUB_ORG, repo: folder, name: newName });
+    const octokit = new Octokit({ auth: await githubToken() });
+    await octokit.repos.update({ owner: github.org, repo: folder, name: newName });
     return;
   }
   const bare = path.join(REMOTES, `${folder}.git`);
@@ -283,9 +343,33 @@ export function writeSection(projectId: number, file: string, heading: string, b
 }
 
 // AI が動かすコマンドは、作業場所だけを入れた隔離のコンテナの中で動かす（docs/security.md 7.4.）
+// B-168 Linux の Docker は -v で入れたフォルダの持ち主をそのまま見せるので、root のソフトウェアファウンドリが作ったファイルに worker（10001）が書けない。
+// コンテナを動かす前に、中身を worker の持ち物にする。.git/ は root のまま（AI が置いたフックをソフトウェアファウンドリの git が root で動かさないように。BR-29）。
+// いちばん上のフォルダは root のまま、グループを worker にして書けるようにし、sticky で .git/ の名前を変えさせない。root でないとき（開発のパソコン）は何もしない
+export const SANDBOX_UID = 10001;
+export function shareWithSandbox(target: string): void {
+  if (process.getuid?.() !== 0 || !fs.existsSync(target)) return;
+  const walk = (p: string): void => {
+    for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+      const child = path.join(p, e.name);
+      fs.lchownSync(child, SANDBOX_UID, SANDBOX_UID);
+      if (e.isDirectory()) walk(child);
+    }
+  };
+  for (const e of fs.readdirSync(target, { withFileTypes: true })) {
+    if (e.name === '.git') continue;
+    const child = path.join(target, e.name);
+    fs.lchownSync(child, SANDBOX_UID, SANDBOX_UID);
+    if (e.isDirectory()) walk(child);
+  }
+  fs.chownSync(target, 0, SANDBOX_UID);
+  fs.chmodSync(target, 0o1775);
+}
+
 // 最長 15 分かかるので、待つあいだもほかの要求に答えるように非同期で流す（B-119）
 export function runInSandbox(projectId: number, command: string[]): Promise<string> {
   ensureIgnore(projectId);
+  shareWithSandbox(dir(projectId));
   return runAsync('docker', ['run', '--rm', '--memory', '1g', '--cpus', '1', '--network', 'factory-sandbox', '-v', `${dir(projectId)}:/work`, '-w', '/work', SANDBOX_IMAGE, ...command], {
     timeout: 15 * 60_000,
   });
@@ -296,6 +380,7 @@ export function runInSandbox(projectId: number, command: string[]): Promise<stri
 const aiName = (projectId: number) => `${CONTAINER_PREFIX}-ai-p${projectId}`;
 export function spawnAiInSandbox(projectId: number, args: string[], env: Record<string, string>): ChildProcessWithoutNullStreams {
   ensureIgnore(projectId);
+  shareWithSandbox(dir(projectId));
   stopAiInSandbox(projectId);
   const names = Object.keys(env);
   const dockerArgs = ['run', '-i', '--rm', '--init', '--name', aiName(projectId), '--memory', '2g', '--cpus', '1', '--network', 'factory-sandbox',

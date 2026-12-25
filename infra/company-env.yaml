@@ -1,0 +1,323 @@
+AWSTemplateFormatVersion: '2010-09-09'
+# 社内の環境の土台（B-154・infra/README.md の「7.0.」）
+# 共有のサブネットと、社内のほかのアプリと共有の internal の ALB の下に、ソフトウェアファウンドリの分だけを作る。VPC・サブネット・ALB・NAT は作らない
+# 従前の社内のアプリの決まり（provision_app_infrastructure）に合わせる: 専用のセキュリティグループ・（名前）SSMRole・（名前）-tg・タグ Application と ManagedBy・SSH なし・公開の IP なし
+# 共有の ALB のルールと ALB のセキュリティグループの送信のルールは、IT 部門の承認の後に ListenerArn・AlbSecurityGroupId・RulePriority を入れて流し直して作る（空なら作らない）
+# 使い方（利用企業の PC）:
+#   aws cloudformation deploy --stack-name software-foundry --template-file infra/company-env.yaml --capabilities CAPABILITY_NAMED_IAM
+#     --parameter-overrides AppName=software-foundry VpcId=vpc-… SubnetId=subnet-… BasePath=/software_foundry
+Description: software factory company environment on the shared subnet and ALB (B-154)
+
+Parameters:
+  AppName:
+    Type: String
+    Default: software-foundry
+    AllowedPattern: '^[a-z][a-z0-9-]{1,27}$'
+    Description: タグ・IAM のロール（AppName + SSMRole）・ターゲットグループ（AppName-tg）・S3 のバケットの名前の元
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: 共有の VPC（ALB と同じ）
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: ほかのアプリの EC2 と同じ共有のサブネット（新しく作らない）
+  BucketPrefix:
+    Type: String
+    Default: poc-s3-apne1
+    AllowedPattern: '^[a-z0-9][a-z0-9-]{0,20}$'
+    Description: S3 のバケットの名前の頭（社内の名前の決まりに合わせる。名前は （頭）-（AppName）-release-（アカウント ID））。既定は、この仕組みを最初に入れた企業の決まり。作った後に変えるとバケットが作り直されるので変えない
+  BasePath:
+    Type: String
+    Default: /factory
+    AllowedPattern: '^(/[A-Za-z0-9_-]+)+$'
+    Description: IT 部門に申請した入口のパス（例 /software_foundry）。GitHub の変数 FACTORY_BASE_PATH にも同じ値を入れる（B-156）
+  InstanceType:
+    Type: String
+    Default: r5.large # x86_64・メモリ 16GB（infra/README.md の「1.」）
+  VolumeSize:
+    Type: Number
+    Default: 100
+  UbuntuAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+  ListenerArn:
+    Type: String
+    Default: ''
+    Description: 共有の ALB の HTTPS（443）のリスナの ARN。IT 部門の承認が出るまでは空（ALB を変えない）
+  AlbSecurityGroupId:
+    Type: String
+    Default: ''
+    Description: 共有の ALB のセキュリティグループ。EC2 の 80 番への送信のルールを 1 つだけ足す。承認が出るまでは空
+  RulePriority:
+    Type: String
+    Default: ''
+    Description: 共有の ALB のリスナの、空いている優先度（ほかのアプリのルールとぶつけない）。承認が出るまでは空
+  ProxyCidr:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[0-9.]+/[0-9]+$'
+    Description: B-162 AI のサービス（社内のゲートウェイなど）に通す社内のプロキシの IP アドレス（例 10.0.0.1/32）。空なら、プロキシへの送信のルールを作らない
+  ProxyPort:
+    Type: String
+    Default: '8080'
+    AllowedPattern: '^[0-9]{1,5}$'
+    Description: B-162 社内のプロキシのポート
+
+Conditions:
+  HasAlb: !And
+    - !Not [!Equals [!Ref ListenerArn, '']]
+    - !Not [!Equals [!Ref AlbSecurityGroupId, '']]
+    - !Not [!Equals [!Ref RulePriority, '']]
+  HasProxy: !Not [!Equals [!Ref ProxyCidr, '']]
+
+Resources:
+  # EC2 の専用のセキュリティグループ: 受けるのは ALB からの 80 番（リバースプロキシ）だけ。SSH は開けない
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub ${AppName}-sg
+      GroupDescription: !Sub ${AppName} EC2 - reverse proxy port 80 from the shared ALB only
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+      Tags:
+        - { Key: Name, Value: !Sub '${AppName}-sg' }
+        - { Key: Application, Value: !Ref AppName }
+        - { Key: ManagedBy, Value: company-env }
+  InstanceIngressFromAlb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasAlb
+    Properties:
+      GroupId: !Ref InstanceSecurityGroup
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref AlbSecurityGroupId
+  # B-162 設定のタブ「プロキシ」のプロキシへの送信（外への送信は 80 番と 443 番だけなので、プロキシのポートを足す）
+  InstanceEgressToProxy:
+    Type: AWS::EC2::SecurityGroupEgress
+    Condition: HasProxy
+    Properties:
+      GroupId: !Ref InstanceSecurityGroup
+      IpProtocol: tcp
+      FromPort: !Ref ProxyPort
+      ToPort: !Ref ProxyPort
+      CidrIp: !Ref ProxyCidr
+      Description: !Sub ${AppName} to the company proxy (B-162)
+  # 共有の ALB のセキュリティグループは、アプリごとに送信のルールが絞られている。これがないとヘルスチェックが Target.Timeout になる
+  AlbEgressToInstance:
+    Type: AWS::EC2::SecurityGroupEgress
+    Condition: HasAlb
+    Properties:
+      GroupId: !Ref AlbSecurityGroupId
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      DestinationSecurityGroupId: !Ref InstanceSecurityGroup
+      Description: !Sub ${AppName} target only
+
+  FactoryRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory
+      EmptyOnDelete: true
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  SandboxRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-sandbox
+      EmptyOnDelete: true
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  ProxyRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-proxy
+      EmptyOnDelete: true
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  AppBaseRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-app-base
+      EmptyOnDelete: true
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  AppsRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: factory-apps
+      EmptyOnDelete: true
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+
+  # データベースのバックアップ。スタックを消しても残す（業務のデータを守る）。名前は社内のほかのアプリと同じ形
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub ${BucketPrefix}-${AppName}-release-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: factory
+      RetentionInDays: 30
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: factory-apps
+      RetentionInDays: 30
+
+  # EC2 の IAM ロール: SSM で入る・ECR から取る（push は factory-apps だけ）・S3・Secrets Manager・CloudWatch Logs だけ（infra/README.md の「1.」）
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}SSMRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: factory
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: '*' }
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: [!GetAtt FactoryRepository.Arn, !GetAtt SandboxRepository.Arn, !GetAtt ProxyRepository.Arn, !GetAtt AppBaseRepository.Arn, !GetAtt AppsRepository.Arn]
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:InitiateLayerUpload, ecr:UploadLayerPart, ecr:CompleteLayerUpload, ecr:PutImage]
+                Resource: !GetAtt AppsRepository.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub ${ReleaseBucket.Arn}/*
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue, secretsmanager:PutSecretValue, secretsmanager:CreateSecret, secretsmanager:DeleteSecret]
+                Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:factory/*
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:factory*
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub ${AppName}SSMInstanceProfile
+      Roles: [!Ref InstanceRole]
+
+  # EC2: Ubuntu 24.04・x86_64・公開の IP なし。infra/README.md の「4.」のソフトウェアを UserData で入れる
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref UbuntuAmi
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      MetadataOptions: { HttpTokens: required }
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref SubnetId
+          GroupSet: [!Ref InstanceSecurityGroup]
+          AssociatePublicIpAddress: false
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: !Ref VolumeSize, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: !Ref AppName }
+        - { Key: Application, Value: !Ref AppName }
+        - { Key: ManagedBy, Value: company-env }
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -e
+          apt-get update
+          apt-get install -y docker.io docker-compose-v2 amazon-ecr-credential-helper
+          systemctl enable --now docker
+          mkdir -p /root/.docker && echo '{"credsStore":"ecr-login"}' > /root/.docker/config.json
+          mkdir -p /opt/factory/data
+          # メモリの小さいインスタンス（t3.medium など）でも止まらないよう、スワップを 4GB 足す（大きくしても害はない）
+          if ! swapon --show | grep -q /swapfile; then
+            fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+            echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          fi
+
+  # B-039 公開中のアプリのデータ（EBS の上の data/apps/）を守るため、EC2 のボリュームのスナップショットを毎日取り、7 日分残す
+  SnapshotRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - { Effect: Allow, Principal: { Service: dlm.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  SnapshotPolicy:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: !Sub ${AppName} daily snapshot B-039 # DLM の説明は英数字・空白・_・- だけ
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt SnapshotRole.Arn
+      PolicyDetails:
+        PolicyType: EBS_SNAPSHOT_MANAGEMENT
+        ResourceTypes: [INSTANCE]
+        TargetTags: [{ Key: Application, Value: !Ref AppName }]
+        Schedules:
+          - Name: daily
+            CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ['18:00'] } # UTC。日本時間の 3 時
+            RetainRule: { Count: 7 }
+            CopyTags: true
+
+  # ターゲットグループ: EC2 の 80 番（リバースプロキシ）。ヘルスチェックはリバースプロキシ自身が答える（B-059）
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub ${AppName}-tg
+      VpcId: !Ref VpcId
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      HealthCheckPath: !Sub ${BasePath}/__proxy/health
+      Targets: [{ Id: !Ref Instance, Port: 80 }]
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+  # 共有の ALB の HTTPS のリスナに、入口のパスのルールを 1 つだけ足す（IT 部門の承認の後）
+  ListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: HasAlb
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: !Ref RulePriority
+      Conditions: [{ Field: path-pattern, PathPatternConfig: { Values: [!Ref BasePath, !Sub '${BasePath}/*'] } }]
+      Actions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+      Tags: [{ Key: Application, Value: !Ref AppName }, { Key: ManagedBy, Value: company-env }]
+
+Outputs:
+  InstanceId:
+    Description: GitHub の変数 FACTORY_INSTANCE_ID と、deploy-pipeline.yaml の InstanceId に入れる
+    Value: !Ref Instance
+  TargetGroupArn:
+    Description: GitHub の変数 FACTORY_TARGET_GROUP_ARN に入れる（B-153）
+    Value: !Ref TargetGroup
+  InstanceSecurityGroupId:
+    Description: EC2 の専用のセキュリティグループ（IT 部門への申請に使う）
+    Value: !Ref InstanceSecurityGroup
+  ReleaseBucket:
+    Description: .env の RELEASE_BUCKET に書く
+    Value: !Ref ReleaseBucket
+  AppsRepositoryUri:
+    Description: .env の APP_REPOSITORY に書く（B-039）
+    Value: !GetAtt AppsRepository.RepositoryUri
+  BasePath:
+    Description: 入口のパス（GitHub の変数 FACTORY_BASE_PATH に入れる。B-156）
+    Value: !Ref BasePath
+  AlbRule:
+    Description: 共有の ALB のルール（空なら、まだ作っていない）
+    Value: !If [HasAlb, !Ref ListenerRule, '']
+  SessionCommand:
+    Value: !Sub aws ssm start-session --target ${Instance}

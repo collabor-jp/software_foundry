@@ -21,7 +21,8 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
   for (let i = have; i < 100; i++) await api.post('api/projects');
   const base = (await json<unknown[]>(await api.get(`api/projects/${id}/history`))).length;
   addHistory(id, 1000);
-  expect((await json<ProjectCard[]>(await api.get('api/projects'))).length).toBeGreaterThanOrEqual(100);
+  const total = (await json<ProjectCard[]>(await api.get('api/projects'))).length; // ほかのテストが作った分で 100 件を超えることがある
+  expect(total).toBeGreaterThanOrEqual(100);
 
   const timed = async (label: string, fn: () => Promise<void>) => {
     const t = Date.now();
@@ -34,7 +35,7 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
   await page.goto('admin');
   await timed('プロジェクトの一覧の表示', async () => {
     await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' }).click();
-    await expect(page.getByTestId('project-card')).toHaveCount(100, { timeout: 1000 });
+    await expect(page.getByTestId('project-card')).toHaveCount(total, { timeout: 1000 });
   });
   await page.goto(`projects/${id}`);
   await expect(page.getByLabel('フェーズとステップ')).toBeVisible();
