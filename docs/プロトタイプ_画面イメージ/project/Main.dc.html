@@ -38,7 +38,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-weight:bold;font-size:15px;white-space:nowrap;flex-shrink:0">業務アプリ作成ソフトウェアファウンドリ</div>
 <nav aria-label="パンくずリスト" style="min-width:0;display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;overflow:hidden;margin-left:8px">
 <span aria-hidden="true" style="color:#686E73">›</span>
-<button onClick="{{goProjects}}" aria-current="{{crumbCurrent}}" style="border:none;background:{{crumbBg}};color:{{crumbFg}};padding:6px 12px;border-radius:999px;font-size:13px;font-weight:bold;cursor:pointer;min-height:32px">プロジェクト</button>
+<button onClick="{{goProjects}}" aria-current="{{crumbCurrent}}" style="border:none;background:{{crumbBg}};color:{{crumbFg}};padding:6px 12px;border-radius:999px;font-size:13px;font-weight:bold;cursor:pointer;min-height:32px"><span aria-hidden="true" style="margin-right:4px">🏠</span>ホーム</button><!-- B-176 -->
 <sc-if value="{{isProject}}" hint-placeholder-val="{{ false }}">
 <span aria-hidden="true" style="color:#686E73">›</span>
 <h1 style="margin:0;font-size:14px;font-weight:bold;overflow:hidden;text-overflow:ellipsis">{{P.displayName}}</h1>
@@ -64,7 +64,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{isProjects}}" hint-placeholder-val="{{ true }}">
 <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:20px">
 <div style="flex-grow:1">
-<h1 style="margin:0;font-size:24px">プロジェクト</h1>
+<h1 style="margin:0;font-size:24px">ホーム</h1>
 <p style="margin:4px 0 0;color:#464D53">アプリ原案と業務データから、業務アプリを作ります。プロジェクトを開くと、いまのステップから続けられます。</p>
 </div>
 <label style="display:flex;align-items:center;gap:6px;font-size:14px;min-height:40px;cursor:pointer"><input type="checkbox" checked="{{showArchived}}" onChange="{{toggleArchived}}" style="width:20px;height:20px;accent-color:#298737">アーカイブしたプロジェクトを表示</label>
