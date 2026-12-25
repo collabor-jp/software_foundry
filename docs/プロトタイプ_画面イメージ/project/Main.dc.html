@@ -681,7 +681,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-for list="{{rvRows}}" as="r" hint-placeholder-count="3">
 <tr><td>{{r.category}}</td><td><b>{{r.id}}</b></td><td style="white-space:nowrap">{{r.roundLabel}}</td><td>{{r.text}}</td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
 <td><sc-if value="{{r.done}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;font-weight:bold;background:{{r.resBg}};color:{{r.resFg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{r.result}}</span></sc-if>
-<sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px"><!-- B-157 対処はスイッチ（オンが「修正」、オフが「修正しない」） -->
+<sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px"><!-- B-161 対処はスイッチ（オンが「修正」、オフが「修正しない」） -->
 <button onClick="{{r.sw.toggle}}" disabled="{{r.sw.disabled}}" role="switch" aria-checked="{{r.sw.on}}" style="position:relative;width:36px;height:20px;border:0;border-radius:999px;background:{{r.sw.bg}};opacity:{{r.sw.opacity}};cursor:pointer;padding:0;flex-shrink:0"><span style="position:absolute;top:2px;left:{{r.sw.knob}};width:16px;height:16px;border-radius:999px;background:#FFFFFF"></span></button>
 <span style="font-size:13px;font-weight:bold;white-space:nowrap">{{r.sw.label}}</span>
 </div></sc-if></td></tr>
@@ -724,7 +724,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <tr><td><b>{{r.code}}</b></td><td>{{r.text}}</td><td><span style="font-size:12px;font-weight:bold;background:{{r.st.bg}};color:{{r.st.fg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{r.st.label}}</span></td><td style="font-size:12px;color:#464D53">{{r.why}}</td>
 <td><sc-if value="{{r.noAction}}" hint-placeholder-val="{{ false }}"><span style="color:#686E73">—</span></sc-if>
 <sc-if value="{{r.done}}" hint-placeholder-val="{{ false }}"><span style="font-size:12px;font-weight:bold;background:{{r.res.bg}};color:{{r.res.fg}};border-radius:999px;padding:2px 10px;white-space:nowrap">{{r.res.label}}</span></sc-if>
-<sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px"><!-- B-157 対処はスイッチ（オンが「修正」、オフが「修正しない」） -->
+<sc-if value="{{r.editable}}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px"><!-- B-161 対処はスイッチ（オンが「修正」、オフが「修正しない」） -->
 <button onClick="{{r.sw.toggle}}" disabled="{{r.sw.disabled}}" role="switch" aria-checked="{{r.sw.on}}" style="position:relative;width:36px;height:20px;border:0;border-radius:999px;background:{{r.sw.bg}};opacity:{{r.sw.opacity}};cursor:pointer;padding:0;flex-shrink:0"><span style="position:absolute;top:2px;left:{{r.sw.knob}};width:16px;height:16px;border-radius:999px;background:#FFFFFF"></span></button>
 <span style="font-size:13px;font-weight:bold;white-space:nowrap">{{r.sw.label}}</span>
 </div></sc-if></td></tr>
@@ -1402,7 +1402,7 @@ const PLAN_ITEMS = [
 ];
 const ACCEPT = '受け入れテスト（いつも含める）';
 const CHOICES = ['修正','修正しない'];
-// B-157 対処のスイッチ。on: 「修正」、disabled: 通らなかった受け入れ条件（「修正」のまま）
+// B-161 対処のスイッチ。on: 「修正」、disabled: 通らなかった受け入れ条件（「修正」のまま）
 const swOf = (on, disabled, toggle) => ({on: on ? 'true' : 'false', label: CHOICES[on ? 0 : 1], bg: on ? '#298737' : '#EBECED', knob: on ? '18px' : '2px', disabled, opacity: disabled ? '0.4' : '1', toggle});
 const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました'];
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
@@ -1999,7 +1999,7 @@ class Component extends DCLogic {
       approveImp: () => this.run(P.impId + ' に取り組んでいます', ['要件定義書・設計書を直しています','直した文書を履歴に残しています','アプリを直しています','プレビューを起動しています'],
         () => this.upd(p => { p.imp = 'built'; return this.addHist(p, p.impId + ' の要件・設計を直して作った'); }, {fullOpen:false})),
       needCheck: vs === 0 && (P.s1Sub || 0) === 1, // B-076 段階「アプリ原案・業務データ」でチェックする
-      showNext: showNext, nextLabel: vs === 5 ? 'このバックログの修正を完了' : '次のステップへ進む →', // B-157 6. は次のステップがないので、バックログの修正を終える名前にする
+      showNext: showNext, nextLabel: vs === 5 ? 'このバックログの修正を完了' : '次のステップへ進む →', // B-161 6. は次のステップがないので、バックログの修正を終える名前にする
       showActionBar: !st.historyOpen && (showNext || vs <= 1 && !(vs === 1 && !['list','asking','answered'].includes(P.iv)) || vs === 2 || vs === 3
         || (vs === 4 && P.stage === 'build' && (P.build === 'plan' || P.build === 'done' || P.build === 'fix')) || (vs === 5 && P.stage === 'build' && (P.imp === 'plan' || P.imp === 'built'))
         || ((vs === 4 || vs === 5) && ((P.stage === 'review' && P.rv === 'triage') || (P.stage === 'test' && ['cases','triage','fixed'].includes(P.review))))), // B-125 段階を移るボタンはすべてこの帯に置く

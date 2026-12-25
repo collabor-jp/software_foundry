@@ -994,7 +994,7 @@ test.describe('5. アプリ作成', () => {
     await expect(table.locator('tr[data-code="SR-1"] td').first()).toHaveText('セキュリティレビュー');
     await expect(table.locator('tr[data-code="CR-2"] td').first()).toHaveText('コードレビュー');
     await expect(table.getByRole('switch', { checked: true })).toHaveCount(3);
-    // AC-229 対処はスイッチで、押すとオンの「修正」とオフの「修正しない」が切り替わる（B-157）
+    // AC-229 対処はスイッチで、押すとオンの「修正」とオフの「修正しない」が切り替わる（B-161）
     await expect(table.getByRole('radio')).toHaveCount(0);
     const cr5 = table.locator('tr[data-code="CR-5"]');
     await expect(cr5).toContainText('修正');
@@ -1304,7 +1304,7 @@ test.describe('6. アプリ改善', () => {
     await expect(page.getByTestId('public-url')).toHaveText(url);
     await expect(page.getByTestId('deploy-info').locator('tr', { hasText: '版の番号' })).toContainText('v2.0.0'); // B-138 デプロイの情報の表
     await expect(version).toHaveCount(0);
-    // AC-230 6. のリリースの段階は「このバックログの修正を完了」で、「次のステップへ進む →」は出ない（B-157）
+    // AC-230 6. のリリースの段階は「このバックログの修正を完了」で、「次のステップへ進む →」は出ない（B-161）
     await expect(page.getByRole('button', { name: 'このバックログの修正を完了' })).toBeVisible();
     await expect(advanceBtn(page)).toHaveCount(0);
   });

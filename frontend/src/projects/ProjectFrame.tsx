@@ -151,7 +151,7 @@ export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: bo
             {/* B-125 ボタンの帯。段階を移るボタンを右下に、その段階の操作を左端に置く。置くボタンがないときは出さない */}
             <div className="hidden items-center gap-2 border-t border-line px-6 py-3 has-[button]:flex" data-testid="action-bar">
               <div ref={setSlot} className="contents" />
-              {showAdvance && <Button nav className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>{p.step === 6 ? 'このバックログの修正を完了' : '次のステップへ進む →'}</Button>} {/* B-157 6. は次のステップがない */}
+              {showAdvance && <Button nav className="ml-auto" onClick={onAdvance} disabled={p.readOnly || !p.canAdvance || busy}>{p.step === 6 ? 'このバックログの修正を完了' : '次のステップへ進む →'}</Button>} {/* B-161 6. は次のステップがない */}
             </div>
           </>
         )}

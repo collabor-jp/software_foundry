@@ -20,7 +20,7 @@ function ResultPill({ f }: { f: FindingView }) {
   return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold ${color}`} data-testid="result-pill">{f.result}</span>;
 }
 
-// 対処のスイッチ（オンが「修正」、オフが「修正しない」。B-157）。直した後は結果のピル。レビューとテストで共通
+// 対処のスイッチ（オンが「修正」、オフが「修正しない」。B-161）。直した後は結果のピル。レビューとテストで共通
 function ActionCell({ f, value, readOnly, onPick }: { f: FindingView; value: FindingAction; readOnly: boolean; onPick: (a: FindingAction) => void }) {
   if (f.result) return <ResultPill f={f} />;
   const on = value === 'fix';
