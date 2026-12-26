@@ -172,6 +172,22 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <dt style="color:#464D53">アプリ名</dt><dd style="margin:0">{{P.displayName}}</dd>
 <dt style="color:#464D53">作った人</dt><dd style="margin:0">{{me}}</dd>
 </dl>
+<!-- B-194 「生成 AI の利用」を選んだプロジェクトだけ。2. 以降も入れ直せる -->
+<sc-if value="{{appAiOn}}" hint-placeholder-val="{{ false }}">
+<div style="margin:0 0 20px">
+<div style="border:1px solid #D8D9DA;border-radius:12px;padding:16px 20px;background:#FFFFFF;margin:12px 0 0">
+<div style="font-size:15px;font-weight:bold">作ったアプリの生成 AI の接続</div>
+<div style="font-size:13px;color:#464D53;margin:4px 0 12px">作ったアプリの中で使う生成 AI の接続です。プレビューと公開中のアプリに渡します。ソフトウェアファウンドリが使う接続とは別です。</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">接続先 <select value="{{appAiProvider}}" onChange="{{pickAppAiProvider}}" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"><option value="anthropic">Anthropic（Claude）</option><option value="foundry">Microsoft Foundry（Anthropic の形）</option></select></label>
+<sc-if value="{{appAiFoundry}}" hint-placeholder-val="{{ false }}"><label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">エンドポイント <input type="text" defaultValue="" placeholder="https://（ゲートウェイ）/proxyanthropic" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label></sc-if>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="" placeholder="{{appAiKeyHint}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル <input type="text" defaultValue="claude-sonnet-5-5" placeholder="claude-sonnet-5-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+</div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:12px"><span style="font-size:13px;color:{{appAiStateFg}}">{{appAiState}}</span><button onClick="{{saveAppAi}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button></div>
+</div>
+</div>
+</sc-if>
 <div style="border:1px solid #F2B8B2;border-radius:12px;padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
 <div style="flex:1 1 320px">
 <div style="font-size:15px;font-weight:bold">アーカイブ</div>
@@ -313,6 +329,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <label style="display:flex;gap:8px;align-items:flex-start;border:1px solid {{f.border}};background:{{f.bg}};border-radius:12px;padding:12px;cursor:pointer"><input type="checkbox" checked="{{f.on}}" onChange="{{f.toggle}}" style="margin-top:3px"><span><span style="display:block;font-weight:bold;font-size:14px">{{f.name}}</span><span style="display:block;font-size:12px;color:#464D53;line-height:1.5">{{f.desc}}</span></span></label>
 </sc-for>
 </div>
+<!-- B-194 「生成 AI の利用」を選んだら、作ったアプリの生成 AI の接続をこの場で入れる。保存するまで「次へ」を押せない（BR-05） -->
+<sc-if value="{{appAiOn}}" hint-placeholder-val="{{ false }}">
+<div style="border:1px solid #D8D9DA;border-radius:12px;padding:16px 20px;background:#FFFFFF;margin:12px 0 0">
+<div style="font-size:15px;font-weight:bold">作ったアプリの生成 AI の接続</div>
+<div style="font-size:13px;color:#464D53;margin:4px 0 12px">作ったアプリの中で使う生成 AI の接続を入れます。プレビューと公開中のアプリに渡します。ソフトウェアファウンドリが使う接続とは別です。保存すると「次へ」を押せます</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">接続先 <select value="{{appAiProvider}}" onChange="{{pickAppAiProvider}}" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"><option value="anthropic">Anthropic（Claude）</option><option value="foundry">Microsoft Foundry（Anthropic の形）</option></select></label>
+<sc-if value="{{appAiFoundry}}" hint-placeholder-val="{{ false }}"><label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">エンドポイント <input type="text" defaultValue="" placeholder="https://（ゲートウェイ）/proxyanthropic" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label></sc-if>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">API キー <input type="password" defaultValue="" placeholder="{{appAiKeyHint}}" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">モデル <input type="text" defaultValue="claude-sonnet-5-5" placeholder="claude-sonnet-5-5" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+</div>
+<div style="display:flex;align-items:center;gap:12px;margin-top:12px"><span style="font-size:13px;color:{{appAiStateFg}}">{{appAiState}}</span><button onClick="{{saveAppAi}}" style="margin-left:auto;background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">保存する</button></div>
+</div>
+</sc-if>
 </sc-if>
 <!-- 実行モード（B-058）。自動モードを選ぶと、段階「事前設定」を足す（B-076・B-097） -->
 <sc-if value="{{s1Sub3}}" hint-placeholder-val="{{ false }}">
@@ -1395,7 +1425,8 @@ const FEATURES = [
   {key:'users', name:'利用者の管理', desc:'管理者が、アプリを使う人を登録します（ログイン画面が要ります）'},
   {key:'roles', name:'役割による権限', desc:'管理者と一般の利用者で、できる操作を分けます（ログイン画面が要ります）'},
   {key:'audit', name:'操作の記録', desc:'誰が・いつ・何をしたかを記録し、一覧で見られるようにします'},
-  {key:'csv', name:'CSV の書き出し', desc:'一覧の内容を CSV ファイルに書き出します'}
+  {key:'csv', name:'CSV の書き出し', desc:'一覧の内容を CSV ファイルに書き出します'},
+  {key:'ai', name:'生成 AI の利用', desc:'アプリの中で生成 AI を使います。使う接続をこの場で入れます'} // B-194
 ];
 const NEED_LOGIN = ['totp','users','roles'];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
@@ -1487,7 +1518,7 @@ const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務�
   ['要件・設計に関するインタビュー内容の分析','要件・設計に関するインタビュー'].concat(DOC_GROUPS), // B-147 はじめに、文書を作るのに足りない業務の判断を聞く。B-183 分析とインタビューに分けた
   ['実装計画','アプリ作成','動作確認','修正','レビュー','テスト','リリース'], // B-135,
   ['取り組む 1 件を選ぶ','プロトタイプで確認','計画を承認する','動作確認','修正','レビュー','テスト','リリース']]; // B-144 6. も「動作確認」「修正」に分けた。B-182 プロトタイプで確認
-const SUBDESC = [['プロジェクト名とアプリ名を入力します。入力したら「次へ」を押します。','アプリ原案と業務データをアップロードし（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが完了すると「次へ」を押せるようになります。','作るアプリに入れる汎用的な機能（ログイン画面・二段階認証など）を選択し（選ばなくてもかまいません）、「次へ」を押します。','実行モードを選択します。手動の場合は、次のステップへ進めます。自動モードの場合は「次へ」を押して、事前設定を選択します。','2. 企画インタビューで質問する数（密度）を選択し、「次のステップへ進む →」を押します。'],
+const SUBDESC = [['プロジェクト名とアプリ名を入力します。入力したら「次へ」を押します。','アプリ原案と業務データをアップロードし（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが完了すると「次へ」を押せるようになります。','作るアプリに入れる汎用的な機能（ログイン画面・二段階認証など）を選択し（選ばなくてもかまいません）、「次へ」を押します。「生成 AI の利用」を選んだときは、作ったアプリが使う生成 AI の接続を入れて保存してから「次へ」を押します。','実行モードを選択します。手動の場合は、次のステップへ進めます。自動モードの場合は「次へ」を押して、事前設定を選択します。','2. 企画インタビューで質問する数（密度）を選択し、「次のステップへ進む →」を押します。'],
   ['企画インタビューでどこまで質問するか（密度）を選択します。選択すると、これから質問する内容の一覧が表示されます。','これから質問する内容の一覧を確認します。問題がなければ「質問を開始する」を押します。','インタビュー形式で 1 問ずつ、選択肢のカードを選ぶか文章を入力して回答します。最後の質問に回答した後で「次へ」を押します。','「プロトタイプ企画書の作成」を押すと、AI がインタビューの回答をもとに、プロトタイプ企画書の初期版とインタビュー記録を作成します。作成が完了したら、次のステップへ進めます。'],
   ['プロトタイプに使うデザインシステムを選択し、「次へ」を押します。','「プロトタイプの作成」を押すと、AI がプロトタイプ企画書からプロトタイプを作成します。作成が完了したら「次へ」を押します。','「プロトタイプを開く ↗」を押して別のタブでプロトタイプを開き、実際に操作して動作を確認してから「次へ」を押します。','プロトタイプを別のタブで操作し、修正したい内容を入力して「プロトタイプの修正」を押します。修正するたびに版が上がり、履歴に残ります。修正が不要になったら、次のステップへ進めます。'],
   ['AI が企画書・プロトタイプ・業務データ・インタビュー記録を読み、要件定義書・設計書を作成するために不足している情報を洗い出します。「インタビュー内容の分析」を押すと、これから質問する内容の一覧が表示されます。確認したら「インタビューを始める」を押します（質問が不要な場合は、AI がそのまま要件定義書・設計書を作成し、内容の確認に進みます）。','要件定義書・設計書を作成するために不足している情報について、インタビュー形式で 1 問ずつ回答していただきます。質問ごとに、実施するフェーズ（1→10 の初版で作るか、10→100 の改善で作るか）を選択します。最後の質問に回答した後で「要件定義書・設計書の作成」を押すと、AI が要件定義書・設計書を作成します。'].concat(DOC_GROUPS.map((g, i) => g + 'を、タブで見出しごとに切り替えて確認します。業務に合わない箇所があれば「直接編集」か「生成AIで編集」で修正します。' + (i < DOC_GROUPS.length - 1 ? '「次へ」を押して次の内容へ進みます。' : '確認が完了したら、次のステップへ進めます。'))),
@@ -1621,6 +1652,9 @@ class Component extends DCLogic {
     });
 
     const vs = P.cur;
+    // B-194 「生成 AI の利用」を選んでいて、接続を保存していなければ、段階「汎用的な機能」から先へ進めない（BR-05）
+    const aiOn = (P.features || []).includes('ai');
+    const aiBlock = aiOn && !(P.appAi || {}).saved;
     // B-133 いまのレビューで出たすべての指摘（見つけた回の順）。result が null の行は対処を選べる
     const rvAll = P.rvFindings || [];
     const rvOpen = rvAll.filter(f => !f.result);
@@ -1866,8 +1900,13 @@ class Component extends DCLogic {
       curPhaseLabel: PHASES[curPhase].label + ' ' + PHASES[curPhase].title, curStepNum: vs + 1, curStepLabel: STEPS[vs].name, stepLead: STEPS[vs].lead,
       s1: vs === 0, s1Sub0: (P.s1Sub || 0) === 0, s1Sub1: P.s1Sub === 1, s1Sub2: P.s1Sub === 2, s1Sub3: P.s1Sub === 3, s1Sub4: P.s1Sub === 4, s1CanPrev: (P.s1Sub || 0) > 0, s1CanNext: (P.s1Sub || 0) < SUBSV.length - 1,
       // B-076 段階「アプリ原案・業務データ」はチェックが済むまで「次へ」を押せない（BR-05）
-      s1NextDisabled: P.s1Sub === 1 && !P.checked, s1NextBg: P.s1Sub === 1 && !P.checked ? '#B5B8BA' : '#298737',
-      s1Prev: () => this.upd(p => { p.s1Sub = Math.max(0, (p.s1Sub || 0) - 1); return p; }, null, true), s1Next: () => { if (P.s1Sub === 1 && !P.checked) return; this.upd(p => { p.s1Sub = Math.min(SUBSV.length - 1, (p.s1Sub || 0) + 1); return p; }, null, true); if (P.s1Sub === 2 && !P.auto) this.confetti(1); },
+      s1NextDisabled: (P.s1Sub === 1 && !P.checked) || (P.s1Sub === 2 && aiBlock), s1NextBg: (P.s1Sub === 1 && !P.checked) || (P.s1Sub === 2 && aiBlock) ? '#B5B8BA' : '#298737',
+      // B-194 作ったアプリの生成 AI の接続（「生成 AI の利用」を選んだプロジェクトだけ）
+      appAiOn: aiOn, appAiProvider: (P.appAi || {}).provider || 'anthropic', appAiFoundry: (P.appAi || {}).provider === 'foundry',
+      pickAppAiProvider: (e) => this.upd(p => { p.appAi = Object.assign({}, p.appAi, {provider: e.target.value}); return p; }, null, true),
+      appAiKeyHint: (P.appAi || {}).saved ? '●●●●●●●●（保存済み）' : 'sk-ant-…', appAiState: (P.appAi || {}).saved ? '保存しました' : 'まだ入れていません', appAiStateFg: (P.appAi || {}).saved ? '#298737' : '#464D53',
+      saveAppAi: () => { this.upd(p => { p.appAi = Object.assign({}, p.appAi, {saved: true}); return p; }, null, true); },
+      s1Prev: () => this.upd(p => { p.s1Sub = Math.max(0, (p.s1Sub || 0) - 1); return p; }, null, true), s1Next: () => { if ((P.s1Sub === 1 && !P.checked) || (P.s1Sub === 2 && aiBlock)) return; this.upd(p => { p.s1Sub = Math.min(SUBSV.length - 1, (p.s1Sub || 0) + 1); return p; }, null, true); if (P.s1Sub === 2 && !P.auto) this.confetti(1); },
       // B-181 二段階認証・利用者の管理・役割による権限はログイン画面と一緒にだけ選べる（判定はバックエンド。画面は選び方を合わせる）
       features: FEATURES.map(f => { const on = (P.features || []).includes(f.key); return {name: f.name, desc: f.desc, on, border: on ? '#298737' : '#D8D9DA', bg: on ? '#F3FAF4' : '#FFFFFF',
         toggle: () => this.upd(p => { let fs = (p.features || []).slice(); if (on) { fs = fs.filter(k => k !== f.key && !(f.key === 'login' && NEED_LOGIN.includes(k))); } else { fs.push(f.key); if (NEED_LOGIN.includes(f.key) && !fs.includes('login')) fs.push('login'); } p.features = fs; return p; }, null, true)}; }),

@@ -47,6 +47,7 @@ erDiagram
 | AI サービスの設定（ソフトウェアファウンドリの設定） | `ai_settings` | `AiSetting` | マスタ | 読む・更新・削除（管理者） | 名前を付けた接続ごとに 1（いくつでも。数件の見込み。B-170） |
 | プロキシの設定 | `proxy_settings` | `ProxySetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-162） |
 | GitHub の設定 | `github_settings` | `GithubSetting` | マスタ | 読む・更新（管理者） | 0 か 1（B-167） |
+| 作ったアプリの生成 AI の接続 | `app_ai_settings` | `AppAiSetting` | マスタ | 読む・更新（作った人） | プロジェクトごとに 0 か 1（B-194） |
 
 - バックログは、プロジェクトのリポジトリの `docs/backlog.md`（1 項目 1 行 `- **B-XXX** …`）を正とし、テーブルには持たない。`backend/src/workspace.ts` が読み書きする（同じものを 2 か所に持たない）
 - 企画書・プロトタイプ・要件定義書・設計書・コードの中身も、リポジトリを正とする。`review_items` は、確かめる内容の名前とファイル（と見出し）だけを持ち、全文はリポジトリのファイルから読む（B-073）
@@ -130,7 +131,7 @@ erDiagram
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
-| 作るアプリの汎用的な機能 | `appFeatures` | 文字列の配列 | 必須 | 既定 `[]`。`login`・`totp`・`users`・`roles`・`audit`・`csv` の JSON 配列（並びは画面の順。BR-44。FR-130。B-181）。1. でだけ変えられる。履歴の `snapshot` に入れる | ["login","totp"] |
+| 作るアプリの汎用的な機能 | `appFeatures` | 文字列の配列 | 必須 | 既定 `[]`。`login`・`totp`・`users`・`roles`・`audit`・`csv`・`ai`（生成 AI の利用。B-194）の JSON 配列（並びは画面の順。BR-44。FR-130。B-181）。1. でだけ変えられる。履歴の `snapshot` に入れる | ["login","totp"] |
 | 自動モード | `autoMode` | 真偽 | 必須 | 既定 0。1. でだけ変えられる。変えるとチェック済みを外す（FR-113・BR-05。B-058） | 1 |
 | 事前設定 | `autoInputs` | JSON | 任意 | 自動モードで 1. の段階「事前設定」に入れた `{ density }`。B-097 より前に入れた `designSystem`・`publicName`・`publicPath` は読まない。履歴の `snapshot` には入れない（B-058・B-097） | {"density":"std"} |
 | 自動モードの状態 | `autoStatus` | 文字列 | 任意 | 空（始めていない）・`running`（進めている）・`waiting`（質問の答えを待っている）・`stopping`（止めるように頼まれ、いまの処理の終わりを待っている）・`stopped`（止めた）・`done`（デプロイまで進めた）。履歴の `snapshot` には入れない（FR-114。B-058） | running |
@@ -376,6 +377,21 @@ GitHub を使わないあいだに作ったプロジェクトは、`projects.rep
 
 プロジェクトの作業場所の宛先（`git remote` の `origin`）には、トークンを書かない（`https://github.com/（Organization）/（フォルダ名）.git`）。B-167 より前に `https://x-access-token:（トークン）@github.com/…` を書いた作業場所は、バックエンドを起動したときに、トークンのない宛先に書き直す（B-157）。
 
+### 作ったアプリの生成 AI の接続（app_ai_settings）
+
+B-194。汎用的な機能で「生成 AI の利用」（`appFeatures` の `ai`）を選んだプロジェクトの、作ったアプリが使う生成 AI の接続。プロジェクトごとに 1 行だけ持ち、入れていないときは行を持たない。ソフトウェアファウンドリ自身が使う接続（`ai_settings`）とは別のもの（FR-141）。プレビューと公開中のアプリのコンテナを起動するときに、環境変数 `APP_AI_*` にして渡す。`ai` を外しても行は残すが、渡さない。履歴の `snapshot` には入れない（戻しても変えない）。
+
+| 列名 | キー | 型 | 必須 | 制約 | 例 |
+|---|---|---|---|---|---|
+| プロジェクト | `projectId` | 整数 | 必須 | 主キー。外部キー → projects | 3 |
+| 接続先 | `provider` | 文字列 | 必須 | `anthropic`・`foundry`（Microsoft Foundry の Anthropic の形） | anthropic |
+| エンドポイント | `endpoint` | 文字列 | 任意 | `foundry` のとき必須。`https://` で始まる URL | https://gw.example.com/proxyanthropic |
+| モデル | `model` | 文字列 | 必須 | 100 文字まで。Microsoft Foundry はデプロイ名 | claude-sonnet-5-5 |
+| API キーの置き場 | `secretRef` | 文字列 | 必須 | Secrets Manager の名前（`factory/app-ai/p{projectId}`）。API キーの値はデータベースに持たない | factory/app-ai/p3 |
+| 保存した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-27T10:00:00+09:00 |
+
+プロジェクトを削除するときは、行と API キーの置き場も消す。
+
 ### テーブルの作成
 
 ```sql
@@ -591,6 +607,14 @@ CREATE TABLE releases (
   CHECK (checked = 0 OR opened = 1)
 );
 
+CREATE TABLE app_ai_settings (
+  project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+  provider TEXT NOT NULL CHECK (provider IN ('anthropic', 'foundry')),
+  endpoint TEXT,
+  model TEXT NOT NULL,
+  secret_ref TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE proxy_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   host TEXT NOT NULL,
@@ -653,7 +677,7 @@ export interface Project {
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
   appFeatures: AppFeature[]; // B-181 作るアプリの汎用的な機能
 }
-export type AppFeature = 'login' | 'totp' | 'users' | 'roles' | 'audit' | 'csv';
+export type AppFeature = 'login' | 'totp' | 'users' | 'roles' | 'audit' | 'csv' | 'ai'; // B-194 ai: 生成 AI の利用
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
 export interface AutoInputs { density: Density; } // 事前設定（B-097）
@@ -712,6 +736,9 @@ export interface UsageRow { projectId: number; appName: string; projectName: str
 export interface UsageView { from: string | null; to: string | null; releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; continuedCount: number; rows: UsageRow[]; } // from・to: 数えた期間（B-009）
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
+export type AppAiProvider = 'anthropic' | 'foundry'; // B-194
+export interface AppAiSetting { projectId: number; provider: AppAiProvider; endpoint: string | null; model: string; updatedAt: string; } // B-194 作ったアプリの生成 AI の接続（API キーの値は持たない）
+export interface AppAiSettingView { provider: AppAiProvider | null; endpoint: string | null; model: string | null; hasKey: boolean; updatedAt: string | null; } // B-194 API キーの値は返さない
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中' | '無効'; totp: boolean; projects: number; } // totp: 2 段階認証を登録済み（B-152）。projects: 作ったプロジェクトの数（B-002）
 export interface UserCreated { user: UserView; temporaryPassword: string; }
@@ -749,6 +776,7 @@ export interface UserUpdateInput extends ReauthInput { name?: string; role?: Rol
 export interface TransferInput extends ReauthInput { toUserId: number; } // B-002
 export interface RefineInput { text: string; } // 質問の趣旨（1,000 文字まで。B-004）
 export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; apiFormat?: AiFormat; deployments?: string; useProxy?: boolean; } // B-170 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-159）
+export interface AppAiSettingInput { provider?: AppAiProvider; endpoint?: string; apiKey?: string; model?: string; } // B-194 apiKey が空なら保存したものを使う
 export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; } // B-162 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-165）。proxyPassword が空なら保存したものを使う
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 export type ReviewTarget = 'code' | 'security'; // B-092
