@@ -202,10 +202,10 @@ erDiagram
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
 | 種類 | `kind` | 文字列 | 必須 | `specs`（4.）・`plan`（5. の実装計画） | specs |
 | 順番 | `idx` | 整数 | 必須 | 0 から。プロジェクト・種類の中で一意 | 1 |
-| 名前 | `title` | 文字列 | 必須 | 業務ルール・機能要件・受け入れ条件・テスト項目（B-102）・未決事項・【推測】／作る機能・作らないもの・未決事項の扱い | 機能要件 |
-| ファイル | `path` | 文字列 | 必須 | 全文を持つリポジトリのファイル（と見出し） | docs/PRD.md#1.6. |
+| 名前 | `title` | 文字列 | 必須 | 4. はタブの名前（見出しから番号と `#` を除いたもの。成功の指標・想定ユーザと利用場面・業務ルールなど。B-184）／作る機能・作らないもの・未決事項の扱い | 成功の指標 |
+| ファイル | `path` | 文字列 | 必須 | 全文を持つリポジトリのファイル（と見出しの行）。4. は `docs/PRD.md`・`docs/design-data-model.md`・`docs/implementation.md`（`### スモークテスト`）のどれかで、ファイルが段階になる（この順。B-184）。4. の全文は、見出しの行から次の `##`・`###` の見出しの前まで（5. は次の `##` の前まで） | docs/PRD.md#### 成功の指標 |
 
-サマリ（`summary`）と確かめる点（`points`）は持たない。画面に出さなくなった（B-072）ので、AI にも作らせない。前の版で作ったデータベースは、起動したときに 2 つの列を消す（B-073）
+4. の行は、要件定義書・設計書を作った後に、ソフトウェアファウンドリがファイルの見出しから作る（AI には返させない。B-184）。B-184 より前に作った行（業務ルール・機能要件などの 5 つ。`docs/design-data-model.md` の行がない）は、4. のプロジェクトを開いたときに作り直し、段階を 0 に戻す。サマリ（`summary`）と確かめる点（`points`）は持たない。画面に出さなくなった（B-072）ので、AI にも作らせない。前の版で作ったデータベースは、起動したときに 2 つの列を消す（B-073）
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
@@ -686,7 +686,7 @@ export interface StepIntro { title: string; summary: string; flow: { name: strin
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
 export interface InterviewView { density: Density | null; densityCounts: Record<Density, number>; questions: QuestionView[]; answered: number; total: number; left: number; }
-export interface ReviewItemView extends ReviewItem { full: string; }
+export interface ReviewItemView extends ReviewItem { full: string; group: number; } // group は 4. の段階（ファイル）の番号。5. は 0（B-184）
 export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }

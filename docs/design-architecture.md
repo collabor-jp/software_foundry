@@ -417,7 +417,8 @@ AI の処理の進み具合（成功）:
 | estimate（内容をチェックする） | `unknowns`。ファイルごとの分析結果 `files`（`[{ name, summary }]`。`name` は置いたファイル名。置いたファイルにない名前と、空の `summary` は捨てる。なくても失敗にしない。B-177） |
 | questions（企画インタビューの質問） | `questions`（1 問以上） |
 | specsQuestions（要件・設計に関するインタビュー内容の分析） | `questions`（0 問でもよい） |
-| specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上。specs は「業務ルール」「機能要件」「受け入れ条件」「テスト項目」「未決事項・【推測】」の 5 つ。B-102） |
+| specs（要件定義書・設計書） | なし（`{}`）。作業場所の `docs/PRD.md`・`docs/design-data-model.md`・`docs/implementation.md` の `### スモークテスト` を作っていなければ（見出しがなければ）、「AI が（ファイル）を作りませんでした」で処理を失敗にする（B-169・B-184） |
+| plan（実装計画） | `items`（1 つ以上） |
 | proposal（修正内容の提案） | `changes`・`full` |
 | sectionFix（実装計画を直す） | `full` |
 | review | `findings`（0 件でもよい。もう一度のレビューでは、前の回の指摘を `previous` で渡し、残っている問題は同じ番号で返させる。BR-41。B-101） |
