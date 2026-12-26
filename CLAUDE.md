@@ -41,8 +41,7 @@
 
 ## 技術選定上の制約
 
-- docs/implementation.md「技術スタック」の表にないライブラリを追加しない。必要な場合は、追加前に理由を説明して確認を得る
-- ライブラリのバージョンは package.json と package-lock.json に固定し、独自の判断で上げない
+- ライブラリは docs/implementation.md「技術スタック」の表にあるものだけを使い、版は package.json と package-lock.json に固定する。足す・上げるときは、理由を説明して承認を得てから、先に表に足す（hook が、表にない依存と `npm install <パッケージ>`・`npm update` を止める）
 
 # 3. ディレクトリ構成と要件定義書・設計書
 
@@ -53,12 +52,14 @@
 
 ```
 software_foundry/
+├── .claude/     # hook（hooks/）・レビュー役のエージェント（agents/）・スキル（skills/）・設定（settings.json）
 ├── backend/     # Express + TypeScript
 ├── data/        # サンプルデータ（sample/）・データベース（app.db）・作業場所（workspaces/）・バックアップ（backup/）
 ├── docs/        # 要件定義・設計・バックログ → 内訳は「要件定義書・設計書」
 ├── e2e/         # Playwright のテスト
 ├── frontend/    # React + TypeScript
 ├── infra/       # AI の作業のコンテナ・配布版を作る手順・AWS の環境の作り方
+├── lint/        # ast-grep の独自のルールとテスト・textlint の辞書
 └── shared/      # フロントエンドとバックエンドの共通の型
 ```
 
@@ -76,7 +77,8 @@ software_foundry/
 | アーキテクチャ設計（全体構成・処理の流れ・API） | docs/design-architecture.md |
 | データモデル設計（テーブル・列・型・取り込みと書き出しの規則） | docs/design-data-model.md |
 | 技術スタックと実装方針 | docs/implementation.md |
-| コーディング規約 | docs/coding-conventions.md |
+| コーディング規約・リンターのルールと外した理由 | docs/coding-conventions.md |
+| ハーネス（hook・リンター・レビューの進め方） | docs/implementation.md「5.6. ハーネス」 |
 | セキュリティ設計（接続・入力・個人情報の扱い） | docs/security.md |
 | データの型 | shared/types.ts |
 | 未対応の作業（バックログ） | docs/backlog.md |
@@ -113,13 +115,19 @@ software_foundry/
 
 ## 禁止事項
 
-- 依頼されていない大規模なリファクタリングを行わない
+- 依頼されていない大規模なリファクタリングを行わない（リンターの既存の違反も、触った行から順に直す）
 - docs/ の仕様を独自の判断で変更しない（変える場合は、先にドキュメントを直す案を示して確認を得る）
 - 不要な機能・抽象化・依存関係を追加しない
 - 無関係なファイルを変更・コミットしない
-- API キー・パスワード・プロキシの設定値・GitHub のトークンを、コードやドキュメントに書かない
-- 履歴の書き換え（rebase、force push）をしない
-- リモートへの push は、下の「push の確認」の時点で利用者が「push する」と答えたときだけ行う
+- プロキシの設定値をコードやドキュメントに書かない
+- 次のことは hook が止めるので、ここには書かない（docs/implementation.md「5.6. ハーネス」）：秘密の値（API キー・トークン・鍵）を書くこと、rebase と force push、`git add -A`・`git add .`・`git commit -a`、Conventional Commits の形でないコミットメッセージ。push は、下の「push の確認」で利用者が「push する」と答えたときだけ行う（hook が毎回確かめる）
+
+## ハーネス（仕組みで守る）
+
+- 「〇〇してほしい」は、この CLAUDE.md とスキルに書く。「〇〇しろ・するな」は、リンター（Oxlint・ast-grep・textlint）か hook に書き、ここには書かない。CLAUDE.md の指示は長くなると守られないことがあるため
+- 利用者に同じ注意を 2 回されたら、その場で、リンターのルール（`lint/ast-grep/rules/` とそのテスト、`lint/prh.yml`）か hook にできないかを考え、できるなら作ってから続ける
+- hook は、編集の後（変えた行のリンター）、コマンドの前（Git の操作の決まり）、ターンの終わり（型の検査・受け入れ条件の検査・変えたファイルにかかるテスト）で動く。hook が exit 2 で返したら、指摘をすべて直してから続ける。リンターのルールを外して通さない。ターンの終わりの検査が 3 回続けて通らなければ、「うまくいかないとき」のとおり報告して止まる。決まりと設定は docs/implementation.md「5.6. ハーネス」と docs/coding-conventions.md「6.8. リンター」
+- コードを構文で探す・まとめて書き換えるときは、`grep`・`sed` より ast-grep（`npx ast-grep run -p '<パターン>' -l ts`）を先に使う
 
 # 5. 開発の進め方
 
@@ -141,13 +149,26 @@ software_foundry/
    - 指定が「要件の確認」の項目に当たるときは、実装に進まず、どう扱うかを聞く
 2. ■ 計画を示し、承認を得る。この段階では、ファイルを作らない・変えない
    - 計画の先頭に、取り組む項目の B 番号と内容、既存の項目か新しく起票する項目かを書く。言葉での指定から既存の項目を選んだときは、選んだ理由も書く
-   - 計画には、docs/PRD.md に書き足す FR・BR・AC と、直す docs/ の設計のドキュメントの箇所（画面・API・データの形が変わる場合）を書く
+   - 計画には、docs/PRD.md に書き足す FR・BR・AC と、直す docs/ の設計のドキュメントの箇所（画面・API・データの形が変わる場合）を書く。AC は EARS 記法で、型を付けて書く（docs/PRD.md「1.8.」）。AC は、壊れたら利用者の信用を失う大事なものから書き、人がレビューできる量にとどめる
    - 業務の判断が要ることは、AskUserQuestion（選択肢つきの質問画面）で 1 回に 1〜3 問聞き、選択肢の最後に「未決事項にする」を入れる
    - 最後に AskUserQuestion で「この計画で進める」「計画を直す」を聞く。「この計画で進める」と答えられるまで 3. に進まない
 3. 新しく起票する項目なら、まず docs/backlog.md の「機能の拡張」に起票する。続けて、承認された計画のとおりに docs/ だけを直し、ドキュメントのあいだで ID と用語が食い違っていないことを確かめて、`docs: B 番号 項目の要件・設計を直す` の形でコミットする
-4. 直した docs/ のとおりに実装し、受け入れ条件のテストを e2e/ に足して、`npx playwright test` をすべて通す。アプリを起動して、この項目とこれまでの機能が動くことを確かめ、README.md の機能の一覧を直す。作業中に見つけた別の改善は作らず、docs/backlog.md に 1 行ずつ足す
-5. ■ AC ごとの結果とどのテストで確かめたか（`npm run trace` の表から、この項目の AC の行と、全体の状態ごとの件数と、失敗の行を抜き出す）・変えたファイル・docs/backlog.md に足した項目・アプリの URL を報告し、アプリを起動したまま、利用者が画面で確かめるのを待つ。直すところを言われたら、この項目の範囲なら 4. に戻って直し、範囲の外なら docs/backlog.md に 1 行足す
+4. 直した docs/ のとおりに実装し、受け入れ条件のテストを e2e/ に足して、`npx playwright test` をすべて通す。アプリを起動して、この項目とこれまでの機能が動くことを確かめ、README.md の機能の一覧を直す。作業中に見つけた別の改善は作らず、docs/backlog.md に 1 行ずつ足す。続けて、下の「レビュー」をする
+5. ■ AC ごとの結果とどのテストで確かめたか（`npm run trace` の表から、この項目の AC の行と、全体の状態ごとの件数と、失敗の行を抜き出す）・レビューの結果（直した指摘・直さなかった指摘と理由）・変えたファイル・docs/backlog.md に足した項目・アプリの URL を報告し、アプリを起動したまま、利用者が画面で確かめるのを待つ。報告の最後に、利用者にレビューしてほしいこと（足した要件そのものが正しいか・ハーネスの決まりを変えたならその妥当さ・採ったアーキテクチャの利点と欠点）を短く書く。直すところを言われたら、この項目の範囲なら 4. に戻って直し、範囲の外なら docs/backlog.md に 1 行足す
 6. ■ 利用者にコミットするように言われるまでコミットしない。言われたら、項目を docs/backlog.md から削除して `feat: B 番号 項目` の形でコミットし、「push の確認」をしてから、次の項目は新しい会話（`/clear` の後）で始めるように伝えて止まる
+
+## レビュー
+
+書いた AI は、自分の出力をひいきして見落とすので、自分ではレビューせず、観点ごとに別のエージェントに並列で頼む。リンターとテストで分かることは hook が確かめるので、レビューには頼まない。
+
+- 頼む相手（1 つのメッセージで並列に起動する）
+  - 受け入れ条件の判定：`ac-judge` のエージェント（`.claude/agents/ac-judge.md`）。この項目の AC の番号と、差分の範囲（`git diff HEAD` か、コミットの範囲）だけを渡す
+  - バグと品質：`/code-review low`（確信度の高い指摘だけ）
+  - セキュリティ：`/security-review`
+- 「レビューして」とだけ頼まない。何に対して何を判定するか（例：docs/PRD.md の AC-NN を満たす・満たさない）を渡す。実装の経緯や、こう直したという説明は渡さない（思い込みを引き継がせないため）
+- 指摘と合否には、証拠（該当行の引用と `ファイル:行`、テストの出力、画面のスクリーンショット）を付けさせる。証拠のない指摘は、確かめてから扱う
+- 直すのは、受け入れ条件を満たさない指摘と、重大度が important（この変更が足した不具合・セキュリティの穴）の指摘だけ。それより下（nit・前からある問題）は直さず、必要なら docs/backlog.md に 1 行足す
+- 直したら、hook の検査を通し、直した指摘のレビューだけを、もう一度同じ観点のエージェントに頼む
 
 ## push の確認
 
@@ -175,11 +196,11 @@ software_foundry/
 
 - main ブランチでの作業を許可する
 - 初版（1→10）は docs/implementation.md の区切りごとに、拡張（10→100）は、バックログの項目ごとに、要件・設計を直した時点（`docs:`）と、利用者が受け入れた時点（`feat:`）でコミットする
-- コミットメッセージは Conventional Commits 形式に従う：`<type>: <何をしたかを日本語で>`。type は feat / fix / docs / refactor / test / chore のいずれか
+- コミットメッセージは `<type>: <何をしたかを日本語で>`（type は feat / fix / docs / refactor / test / chore。hook が確かめる）
 
 ## 完了条件
 
-以下をすべて満たした場合にタスクを完了とする。
+以下をすべて満たした場合にタスクを完了とする（型の検査・リンター・受け入れ条件の検査・変えたテストは、ターンの終わりの hook も確かめる）。
 
 - 要求された機能が実装されている
 - これまで動いていた機能が、そのまま動く
@@ -202,12 +223,13 @@ software_foundry/
 
 # 7. コーディング規約
 
-- コードを書く前に docs/coding-conventions.md を読み、それに従う
+- コードを書く前に docs/coding-conventions.md を読み、それに従う。機械で確かめられる規約は、リンターが確かめる（docs/coding-conventions.md「6.8. リンター」）
 - 型の検査（`npx tsc --noEmit`）とビルドで確かめられることは、それで確かめる
 
 # 8. テスト
 
-- テストは Playwright で書き、e2e/ に置く。テストの名前は確かめる AC の番号で始める。受け入れ条件（AC）とテストの対応は `npm run trace` で作る（決まりは docs/implementation.md「テストの方針」）
+- テストは Playwright で書き、e2e/ に置く。テストの名前は確かめる AC の番号で始める（ast-grep が確かめる）。受け入れ条件（AC）とテストの対応は `npm run trace` で作る（要件 ID・型・要件（EARS）・テスト ID・種別（結合・E2E・検査・手動）・状態。決まりは docs/implementation.md「テストの方針」）
+- テストは、まず API の結合テストで守れないかを考え、画面の導線そのものが要件のものは E2E で守る。自動にしにくいものは、手順と期待結果を、AC の番号と一緒に docs/implementation.md「自動テストの外で確かめる受け入れ条件」に書く
 - テストは一時のデータベース（環境変数 `DB_PATH`）で行い、サンプルデータ（`data/sample/seed.json`）を入れてから始める。`data/app.db` とサンプルを変えない
 - AI サービスは偽の AI（`AI_PROVIDER=fake`）か Messages API のモック（`AI_UPSTREAM_URL`）、GitHub・S3・ECR はローカルの代わり（`INFRA_MODE=local`）で確かめる。既定ではテストから本物の AI サービスと AWS を呼ばない。本物の AI は、`REAL_AI_API_KEY` を渡して `npx playwright test --grep @real-ai` と明示したときだけ呼ぶ（料金がかかり応答が毎回変わるため、完了条件の「すべてのテスト」には含めない。docs/implementation.md「テストの方針」）
 - プレビューは、テストでも本物と同じ Docker のコンテナで起動する（`factory-sandbox` のイメージとネットワークが要る。infra/README.md）。Docker の代わりの仕組みでは、コンテナでだけ起きる起動の失敗を見落としたため
@@ -222,6 +244,7 @@ software_foundry/
 - 一部のテスト：プロジェクト直下で `npx playwright test e2e/api.spec.ts -g "AC-12 " --no-deps`（並列の数は `TEST_WORKERS=4` のように前に付けて変える）
 - 受け入れ条件とテストの対応表：テストの後に、プロジェクト直下で `npm run trace`（`test-results/traceability.md`）
 - 型の検査：backend/ と frontend/ で `npx tsc --noEmit`
+- リンター：プロジェクト直下で `npx oxlint`・`npx ast-grep scan`・`npx textlint <md のファイル>`（hook はこれを変えた行だけに当てる）。ast-grep のルールのテスト：`npx ast-grep test --skip-snapshot-tests`
 - ビルド：backend/ と frontend/ で `npm run build`
 
 # 9. 実行・動作確認

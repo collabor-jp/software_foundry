@@ -54,3 +54,20 @@
 - 画面の文言・docs・コメント・AI への指示は、JIS Z 8301 の決まりで書く。英語の -er・-or・-ar・-y で終わる 3 音以上の言葉は、最後の長音を付けない（プロバイダ・サーバ・ユーザ・ヘッダ・フッタ・カテゴリ・ブラウザ・フォルダ・パラメータなど）。2 音以下の言葉（エラー・キー・ツリー・コピー・バー）と、-er などで終わらない言葉（レビュー・プレビュー・インタビュー・メニュー・フロー・クッキー）は長音を残す。理由: 画面の表記をそろえるため、利用者が選んだ（B-149。2026-12-23）
 - このアプリの名前は「業務アプリ作成ソフトウェアファウンドリ」。文の中でも略さず「ソフトウェアファウンドリ」と書く（「ファウンドリ」と略すと、AI のプロバイダの「Microsoft Foundry」と紛らわしいため。B-149）
 - 0→1 の入力情報（企画書・インタビュー記録・アプリ原案）、`docs/質疑の記録.md`、スターターキット、サンプルデータは、書いたときの表記のまま残す
+
+## 6.8. リンター
+
+この規約のうち機械で確かめられるものは、リンターで確かめる（docs/implementation.md「5.6. ハーネス」。B-190）。リンターが指摘したら、ルールを外さずにコードを直す。ルールがこのプロジェクトに合わないと分かったときだけ、理由を書いて外す。
+
+- Oxlint（`.oxlintrc.json`）: correctness・suspicious・pedantic・perf・style・restriction の全部のカテゴリと、eslint・typescript・unicorn・oxc・import・react・react-perf・jsx-a11y・promise・node のプラグインを有効にする（`-D all` と同じ厳しさ）。外したルールと理由は次のとおり
+  - 言語の機能を禁じるもの（`oxc/no-async-await`・`oxc/no-optional-chaining`・`oxc/no-rest-spread-properties`）: TypeScript の今の書き方と矛盾する
+  - `unicorn/no-null`・`eslint/no-undefined`: React の要素とデータベースの値に `null`、省いた値に `undefined` を使う
+  - `eslint/no-ternary`: `unicorn/prefer-ternary` と矛盾する（入れ子の三項演算子は `no-nested-ternary` で止める）
+  - `import/no-named-export`・`import/prefer-default-export`・`import/group-exports`・`import/exports-last`: 名前付きの export を、定義のところに書く（`import/no-default-export` と矛盾させない）
+  - `import/no-nodejs-modules`・`node/no-process-env`・`import/no-relative-parent-imports`: バックエンドは Node.js で動き、設定を環境変数（`DB_PATH` など）で受け、共通の型を `../shared` から読む
+  - `react/react-in-jsx-scope`・`react/jsx-no-literals`: React 19 の JSX の変換を使い、画面の文言は 1 つの言語だけで、docs/design-features.md のとおり JSX に書く
+  - `eslint/one-var`・`eslint/sort-keys`・`eslint/capitalized-comments`: 宣言は 1 行に 1 つ、オブジェクトのキーは意味の順（API の応答・テーブルの列の順）、コメントは日本語で書く
+  - 設定を変えたもの: `func-style`（関数宣言とアロー関数）、`no-magic-numbers`（HTTP のステータスコードと 0・1・2・-1 は書いてよい）、`jsx-filename-extension`（`.tsx`）、`jsx-max-depth`（6）、`filename-case`（コンポーネントは PascalCase も可）、`no-unassigned-import`（CSS の import は可）
+- ast-grep（`lint/ast-grep/rules/`）: この規約の「6.3. 責務の分け方」「6.4. 日付」「6.5. エラー処理」と、テストの名前（AC-NN で始める）・ポート番号（`e2e/ports.ts` から取る）・ログに秘密の値を出さないこと（BR-24）を確かめる。ルールを足したら、`lint/ast-grep/tests/` にルールのテスト（正しい例と誤った例）を足し、`npx ast-grep test` を通す
+- textlint（`.textlintrc.json`・`lint/prh.yml`）: 「6.7. カタカナ語の表記」の長音と、ソフトウェアファウンドリの略し方を確かめる。辞書にない言葉で同じ直しを 2 回したら、`lint/prh.yml` に足す
+- 検索と書き換え: コードの構文で探す・まとめて置き換えるときは、`grep` や `sed` の文字列ではなく `npx ast-grep run -p '<パターン>' -l ts`（置き換えは `-r '<書き換え>'`）を使う。文字列や コメントの中に当たらず、改行や空白の違いに強いため

@@ -28,6 +28,9 @@
 | 検証用の環境を作る | AWS CloudFormation（`infra/verify-env.yaml`。npm のライブラリではない） | 社内と同じ制約の環境を、別のアカウントに 1 コマンドで作り、使わないときは 1 コマンドで消せる（B-055） |
 | 社内の環境の土台を作る | AWS CloudFormation（`infra/company-env.yaml`。npm のライブラリではない） | 共有のサブネットと ALB の下に、ソフトウェアファウンドリの分だけを作り、流し直しても二重にならず、スタックを消せば共有の ALB に足したルールも外れる（B-154） |
 | 公開中のアプリのベースのイメージ | `node:22-bookworm-slim`（`APP_BASE_IMAGE`。AWS の環境では ECR に写したもの） | 作ったアプリを、Node の小さなイメージにまとめて動かす（B-039） |
+| コードのリンター | Oxlint（`oxlint`。プロジェクト直下の devDependencies。設定は `.oxlintrc.json`） | Rust 製で ESLint より桁違いに速く、AI が編集するたびに hook で流しても待たない。全部のカテゴリとプラグインを有効にし、設計と矛盾するルールだけを外す（docs/coding-conventions.md 6.8.。B-190） |
+| 構文のパターンの検査と検索 | ast-grep（`@ast-grep/cli`。設定は `sgconfig.yml`、ルールは `lint/ast-grep/rules/`） | Rust 製で速く、プロジェクト固有の決まり（責務の分け方・SQL・ログ・テストの名前）を YAML の構文パターンで書ける。AI が構文で探し・置き換えるのにも使う（B-190） |
+| 文書のリンター | textlint（`textlint`）と `textlint-rule-prh`（辞書は `lint/prh.yml`） | docs/・README.md・CLAUDE.md の表記のゆれ（カタカナの長音・ソフトウェアファウンドリの略し方）を、編集のたびに機械で見つける。Rust 製の代わりがない（B-190） |
 
 - ライブラリのバージョンは、作成時点の最新の安定版を `package.json` と `package-lock.json` に固定する。独自の判断で上げない
 - 上の表にないライブラリ（UI 部品・状態管理・ルータ・日付・バリデーション・ORM のライブラリなど）は追加しない。追加が必要なら、理由を説明して確認を得る
@@ -76,6 +79,14 @@ software_foundry/
 │       │   └── prompts/           # 工程ごとに、どのスキルのどの手順をするか・結果の JSON の形・作ったアプリの決まり（B-064）
 │       ├── errors.ts              # エラーの種類
 │       └── messages.ts            # エラーの文言
+├── .claude/
+│   ├── settings.json              # hook と、コマンドの許可（Git に入れる。B-190）
+│   ├── hooks/                     # 編集の後（post-edit.mjs）・コマンドの前（pre-bash.mjs）・ターンの終わり（stop.mjs）の検査（B-190）
+│   ├── agents/                    # 観点ごとのレビュー役のエージェント（B-190）
+│   └── skills/
+├── lint/
+│   ├── ast-grep/rules/            # ast-grep の独自のルール（tests/ にルールのテスト）
+│   └── prh.yml                    # textlint の表記の辞書
 ├── data/                          # サンプルデータ（sample/）・データベース（app.db）・作業場所（workspaces/）・バックアップ（backup/）
 ├── docs/                          # 要件定義書・設計書（8 ドキュメント）・画面イメージ・企画書・質疑の記録
 ├── e2e/                           # Playwright のテスト
@@ -204,10 +215,13 @@ software_foundry/
 - テストの名前は、確かめる受け入れ条件の番号（AC-NN）で始める。いくつも確かめるときは「AC-57・AC-58」のように並べる
 - `e2e/traceability.spec.ts` は、`docs/PRD.md` の受け入れ条件のうち、e2e/ のどのテストの名前にもないものがあれば、その番号を出して失敗する（下の「自動テストの外で確かめる受け入れ条件」は除く）
 - `npx playwright test` は、画面への出力のほかに、JUnit XML を `test-results/junit.xml` に書く
-- プロジェクト直下の `npm run trace`（`e2e/trace.mjs`。Node だけで動き、ライブラリは足さない）は、`docs/PRD.md`・e2e/ のテストの名前・`test-results/junit.xml` から、トレーサビリティマトリクスを `test-results/traceability.md` に作る（コミットしない）。列は、要件 ID（その受け入れ条件を **AC-NN** で置いた要件の行の ID と、「関連：AC-NN」の行の ID）・AC・テスト名・種別（テストのファイル名。api・ui など）・状態（通過・失敗・未実施・テストなし）。先頭に状態ごとの件数を、最後に「どの受け入れ条件とも結び付かないテスト」の節を出す
+- プロジェクト直下の `npm run trace`（`e2e/trace.mjs`。Node だけで動き、ライブラリは足さない）は、`docs/PRD.md`・e2e/ のテストの名前・`test-results/junit.xml` から、トレーサビリティマトリクスを `test-results/traceability.md` に作る（コミットしない）。列は、要件 ID（その受け入れ条件を **AC-NN** で置いた要件の行の ID と、「関連：AC-NN」の行の ID）・AC・型（PRD 1.8. の EARS の型）・要件（EARS 記法。受け入れ条件の文）・テスト ID（テストの名前。手動のテストは `MT-NN`）・種別・状態（通過・失敗・未実施・テストなし）。種別は、`page` を使うテストが「E2E」、使わないテストが「結合」、下の「自動テストの外で確かめる受け入れ条件」のうち「手で確かめる」ものが「手動」、それ以外（型の検査とビルド）が「検査」。手動と検査の行には手順と期待結果を出し、状態は「未実施」にする。先頭に状態ごとの件数を、最後に「どの受け入れ条件とも結び付かないテスト」の節を出す（B-106・B-190）
+- テストは、まず API で確かめられないかを考え（結合。速く、画面の変化に壊れにくい）、画面の導線そのものが要件のもの（ログイン・ステップの進め方・リリースまでの流れ）は E2E で守る。自動にしにくいものは、手順と期待結果を、受け入れ条件の番号と一緒に下の節に書く（B-190）
 - `e2e/compose.spec.ts` は `COMPOSE_TEST=1` のときだけ流れる（イメージのビルドに数分かかるため）。ふだんの表では「未実施」になる
 
 ### 自動テストの外で確かめる受け入れ条件
+
+1 行に 1 つ、`- AC-NN 手順と期待結果` と書く。手で確かめるものは「手で確かめる（手順。期待結果を見る）」の形にする（`npm run trace` が手動のテスト `MT-NN` として出す）。
 
 - AC-72 `npx tsc --noEmit` と `npm run build`（frontend・backend）
 - AC-200 手で確かめる（`infra/README.md` の「7.」。弊社の AWS に同じ仕組みを作り、弊社のリポジトリに一時的に変数を入れて push する）
@@ -220,3 +234,17 @@ software_foundry/
 - AC-220 手で確かめる（`infra/README.md` の「7.0.」で社内の環境のスタックを作り、出力の値で「7.2.A」か「7.2.B」に進めること、流し直して何も増えないことを見る）
 - AC-221 手で確かめる（そのスタックを消し、共有の ALB のルールと ALB のセキュリティグループの送信のルールが、ソフトウェアファウンドリの分だけ外れたことを見る）
 - AC-219 手で確かめる（バックエンドに型の誤りを入れたブランチで `infra/build-images.sh` を流し、イメージができないことを見る）
+
+## 5.6. ハーネス（リンター・hook・レビュー）
+
+AI がしてはいけないこと・必ずすることは、CLAUDE.md の文だけに頼らず、リンターと Claude Code の hook で確かめ、通るまで直させる。CLAUDE.md の指示は長くなると守られないことがあり、リンターは何回流しても同じ結果を返し、流すまでコンテキストを使わないため（B-190）。「〇〇してほしい」はプロンプト（CLAUDE.md・スキル）に、「〇〇しろ・するな」はリンターか hook に書く。同じ注意を 2 回したら、リンターのルールか hook にする。
+
+| タイミング | hook | すること | 通らないとき |
+|---|---|---|---|
+| ファイルを編集した後（Edit・Write・MultiEdit） | `.claude/hooks/post-edit.mjs` | HEAD から変えた行に、Oxlint・ast-grep（コード）、textlint（md）、秘密の値の検査をかける。`package.json` なら、依存が「5.1. 技術スタック」にあるかを見る | exit 2 で直し方を返し、AI が直すまで繰り返す |
+| コマンドを流す前（Bash） | `.claude/hooks/pre-bash.mjs` | rebase・force push・`git add -A`・`git add .`・`git commit -a`・Conventional Commits の形でないコミットメッセージを断る。push・ライブラリの追加と版の変更・データ損失を伴う操作は利用者に確かめる | 断る（deny）か、利用者に聞く（ask） |
+| ターンの終わり（Stop） | `.claude/hooks/stop.mjs` | HEAD からの変更に、変えた行のリンター、`npx tsc --noEmit`（frontend・backend）、ルールを変えたら `npx ast-grep test`、PRD かテストを変えたら受け入れ条件の検査（テストのない AC・型のない AC）、最後に `npx playwright test --only-changed=HEAD`（変えたテストと、変えたファイルを読み込むテスト）をかける。前に通ったときと同じ変更なら流さない | exit 2 で作業を続けさせる。3 回続けて通らなければ、報告して止まらせる（CLAUDE.md「うまくいかないとき」） |
+
+- リンターは変えた行だけに当てる。既存の違反（`-D all` で 8,000 件ほど）は、触ったところから順に直す。全部を一度に直す大きなリファクタリングはしない（2026-12-26 の利用者の判断）
+- 全部のテスト（`npx playwright test`）は時間がかかる（並列で十数分）ので Stop では流さず、CLAUDE.md の「完了条件」と 10→100 の報告の前に流す
+- レビューは、書いた AI とは別のエージェントに、観点ごとに分けて並列で頼む（`.claude/agents/`）。渡すのは差分と判定基準だけにし、指摘と合否には証拠（該当行の引用・テストの出力・画面のスクリーンショット）を付けさせる。重大度の閾値より下の指摘は直さない（CLAUDE.md「レビュー」）
