@@ -1,0 +1,11 @@
+# 書いたときの表記のまま残す文書（docs/coding-conventions.md 6.7.）
+docs/プロトタイプ_企画書*.md
+docs/プロトタイプ_インタビュー記録.md
+docs/アプリ原案/**
+docs/質疑の記録.md
+docs/プロトタイプ_画面イメージ/**
+data/**
+node_modules/**
+**/node_modules/**
+test-results/**
+.work/**

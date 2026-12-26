@@ -1,0 +1,144 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "react",
+    "react-perf",
+    "jsx-a11y",
+    "promise",
+    "node"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error",
+    "style": "error",
+    "restriction": "error"
+  },
+  "rules": {
+    "oxc/no-async-await": "off",
+    "oxc/no-optional-chaining": "off",
+    "oxc/no-rest-spread-properties": "off",
+    "eslint/no-ternary": "off",
+    "eslint/no-undefined": "off",
+    "unicorn/no-null": "off",
+    "eslint/one-var": "off",
+    "eslint/sort-keys": "off",
+    "eslint/capitalized-comments": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/jsx-no-literals": "off",
+    "import/no-named-export": "off",
+    "import/prefer-default-export": "off",
+    "import/group-exports": "off",
+    "import/exports-last": "off",
+    "import/no-nodejs-modules": "off",
+    "import/no-relative-parent-imports": "off",
+    "node/no-process-env": "off",
+    "eslint/func-style": [
+      "error",
+      "declaration",
+      {
+        "allowArrowFunctions": true
+      }
+    ],
+    "eslint/no-magic-numbers": [
+      "error",
+      {
+        "ignore": [
+          -1,
+          0,
+          1,
+          2,
+          200,
+          201,
+          204,
+          400,
+          401,
+          403,
+          404,
+          409,
+          413,
+          422,
+          500,
+          502,
+          503
+        ],
+        "ignoreArrayIndexes": true,
+        "ignoreDefaultValues": true
+      }
+    ],
+    "react/jsx-filename-extension": [
+      "error",
+      {
+        "extensions": [
+          ".tsx"
+        ]
+      }
+    ],
+    "react/jsx-max-depth": [
+      "error",
+      {
+        "max": 6
+      }
+    ],
+    "unicorn/filename-case": [
+      "error",
+      {
+        "cases": {
+          "kebabCase": true,
+          "pascalCase": true,
+          "camelCase": true
+        }
+      }
+    ],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": [
+          "**/*.css"
+        ]
+      }
+    ],
+    "node/no-top-level-await": "off"
+  },
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "data/**",
+    ".work/**",
+    "test-results/**",
+    "playwright-report/**",
+    "docs/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "e2e/**",
+        "infra/**",
+        ".claude/hooks/**",
+        "backend/src/seed.ts",
+        "backend/src/create-admin.ts",
+        "backend/src/reset-2fa.ts"
+      ],
+      "rules": {
+        "node/no-sync": "off",
+        "unicorn/no-process-exit": "off"
+      }
+    },
+    {
+      "files": [
+        "e2e/**/*.spec.ts"
+      ],
+      "rules": {
+        "eslint/max-statements": "off",
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-lines": "off"
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+id: no-shell-exec
+valid:
+  - "execFileSync('git', ['status'])"
+  - "/^p(\\d+)$/.exec(name)"
+invalid:
+  - "execSync('git ' + args)"
+  - "exec(`docker rm ${name}`)"

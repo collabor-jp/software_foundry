@@ -1,0 +1,15 @@
+id: test-title-starts-with-ac
+language: TypeScript
+severity: error
+message: テストの名前は、確かめる受け入れ条件の番号（AC-NN）で始める。npm run trace が要件とテストを結び付けるため（docs/implementation.md「テストの方針」）
+rule:
+  pattern: test($T, $$$)
+  has:
+    field: arguments
+    has: { nthChild: 1, any: [{ kind: string }, { kind: template_string }], not: { regex: "^['\"`]AC-\\d+" } }
+  not:
+    inside:
+      stopBy: end
+      pattern: test.describe($D, $$$)
+      has: { field: arguments, has: { nthChild: 1, regex: "AC-\\d+" } }
+files: ['e2e/**/*.spec.ts']

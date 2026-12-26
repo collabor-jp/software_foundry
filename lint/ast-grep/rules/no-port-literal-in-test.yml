@@ -1,0 +1,11 @@
+id: no-port-literal-in-test
+language: TypeScript
+severity: error
+message: テストにポート番号を直書きしない。e2e/ports.ts の定数（BACKEND_PORT など）か extraPort() を使う（並列のワーカーごとにずらすため。docs/implementation.md「テストの方針」）
+rule:
+  kind: number
+  regex: '^(3001|3002|5173|1[345]\d{3}|4000)$'
+  not:
+    inside: { pattern: extraPort($$$), stopBy: end }
+files: ['e2e/**']
+ignores: ['e2e/ports.ts']

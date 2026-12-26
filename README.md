@@ -62,7 +62,11 @@ npx playwright test                              # すべての受け入れ条�
 npm run trace                                    # 受け入れ条件・テスト・結果の対応表（test-results/traceability.md）
 cd backend && npx tsc --noEmit && npm run build  # 型の検査とビルド
 cd frontend && npx tsc --noEmit && npm run build
+npx oxlint && npx ast-grep scan                  # コードのリンター（Claude Code では hook が変えた行だけに流す）
+npx textlint docs/PRD.md                         # 文書の表記のリンター
 ```
+
+Claude Code で開発するときは、`.claude/settings.json` の hook が、編集のたびにリンターを、ターンの終わりに型の検査と変えたファイルにかかるテストを流し、通るまで直させます（docs/implementation.md「5.6. ハーネス」）。
 
 テストは、パソコンの Google Chrome で動かします。テストのソフトウェアファウンドリは、開発のポートに 10000 を足した番号（13001・15173 など）と、コンテナの名前の頭 `factory-test` で動くので、開発中のアプリを止めずに流せます。
 

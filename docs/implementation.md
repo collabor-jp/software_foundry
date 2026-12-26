@@ -5,10 +5,10 @@
 | 区分 | 技術 | 選んだ理由 |
 |---|---|---|
 | ランタイム | Node.js（LTS 版） | フロントエンドとバックエンドを TypeScript で統一できる |
-| 言語 | TypeScript（`strict: true`） | 型をフロントエンドとバックエンドで共有し、`AIコーディングエージェント` の書き間違いを型の検査で見つける |
-| フロントエンド | React + Vite | 画面操作が中心の業務アプリに向く。Vite の proxy で CORS の設定が要らない |
-| スタイル | Tailwind CSS v4（`@tailwindcss/vite`） | クラス名だけで見た目を整えられる。他の UI ライブラリは使わない。配色とフォント（M PLUS 1p）は `docs/design-features.md` の「2.3. 共通レイアウト」の値を `@theme` に置く |
-| バックエンド | Express（TypeScript） | 最小の構成で REST API を作れる |
+| 言語 | TypeScript（`typescript`。`strict: true`） | 型をフロントエンドとバックエンドで共有し、`AIコーディングエージェント` の書き間違いを型の検査で見つける |
+| フロントエンド | React + Vite（`react`・`react-dom`・`vite`・`@vitejs/plugin-react`） | 画面操作が中心の業務アプリに向く。Vite の proxy で CORS の設定が要らない |
+| スタイル | Tailwind CSS v4（`tailwindcss`・`@tailwindcss/vite`） | クラス名だけで見た目を整えられる。他の UI ライブラリは使わない。配色とフォント（M PLUS 1p）は `docs/design-features.md` の「2.3. 共通レイアウト」の値を `@theme` に置く |
+| バックエンド | Express（`express`。TypeScript） | 最小の構成で REST API を作れる |
 | 開発時の実行 | `tsx`（`tsx watch`） | TypeScript をビルドせずに実行し、保存のたびに再起動できる |
 | データベース | SQLite3（`better-sqlite3`） | データベースのサーバが要らず、データは 1 つのファイルに入る。API が同期で、トランザクションを短く書ける。企業ごとの環境で数十人なら足りる |
 | テスト | Playwright（`@playwright/test`） | API のテストと画面のテストを 1 つの仕組みで書ける |
@@ -243,7 +243,7 @@ AI がしてはいけないこと・必ずすることは、CLAUDE.md の文だ�
 |---|---|---|---|
 | ファイルを編集した後（Edit・Write・MultiEdit） | `.claude/hooks/post-edit.mjs` | HEAD から変えた行に、Oxlint・ast-grep（コード）、textlint（md）、秘密の値の検査をかける。`package.json` なら、依存が「5.1. 技術スタック」にあるかを見る | exit 2 で直し方を返し、AI が直すまで繰り返す |
 | コマンドを流す前（Bash） | `.claude/hooks/pre-bash.mjs` | rebase・force push・`git add -A`・`git add .`・`git commit -a`・Conventional Commits の形でないコミットメッセージを断る。push・ライブラリの追加と版の変更・データ損失を伴う操作は利用者に確かめる | 断る（deny）か、利用者に聞く（ask） |
-| ターンの終わり（Stop） | `.claude/hooks/stop.mjs` | HEAD からの変更に、変えた行のリンター、`npx tsc --noEmit`（frontend・backend）、ルールを変えたら `npx ast-grep test`、PRD かテストを変えたら受け入れ条件の検査（テストのない AC・型のない AC）、最後に `npx playwright test --only-changed=HEAD`（変えたテストと、変えたファイルを読み込むテスト）をかける。前に通ったときと同じ変更なら流さない | exit 2 で作業を続けさせる。3 回続けて通らなければ、報告して止まらせる（CLAUDE.md「うまくいかないとき」） |
+| ターンの終わり（Stop） | `.claude/hooks/stop.mjs` | HEAD からの変更に、変えた行のリンター、`npx tsc --noEmit`（frontend・backend）、ルールを変えたら `npx ast-grep test --skip-snapshot-tests`、PRD かテストを変えたら受け入れ条件の検査（テストのない AC・型のない AC）、最後に `npx playwright test --only-changed=HEAD`（変えたテストと、変えたファイルを読み込むテスト）をかける。前に通ったときと同じ変更なら流さない。ほかのテストが流れている（テストのポートが使われている）ときはテストだけを流さず、通ったとは記録しない。テストの結果は `.claude/state/test-results/` に書き、全部のテストの結果（`test-results/junit.xml`）を消さない | exit 2 で作業を続けさせる。3 回続けて通らなければ、報告して止まらせる（CLAUDE.md「うまくいかないとき」） |
 
 - リンターは変えた行だけに当てる。既存の違反（`-D all` で 8,000 件ほど）は、触ったところから順に直す。全部を一度に直す大きなリファクタリングはしない（2026-12-26 の利用者の判断）
 - 全部のテスト（`npx playwright test`）は時間がかかる（並列で十数分）ので Stop では流さず、CLAUDE.md の「完了条件」と 10→100 の報告の前に流す

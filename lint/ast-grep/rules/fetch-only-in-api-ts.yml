@@ -1,0 +1,8 @@
+id: fetch-only-in-api-ts
+language: TypeScript
+severity: error
+message: 画面は frontend/src/api.ts を通して API を呼ぶ（docs/coding-conventions.md 6.3.）
+rule:
+  pattern: fetch($$$)
+files: ['frontend/src/**']
+ignores: ['frontend/src/api.ts']

@@ -1,0 +1,7 @@
+id: sql-no-value-in-template
+valid:
+  - "db.prepare(`SELECT * FROM ${table}${w.sql} ORDER BY ${order}`)"
+  - "db.prepare(`SELECT * FROM jobs WHERE id = ? ${same ? 'AND model IS ?' : ''}`)"
+invalid:
+  - "db.prepare(`SELECT * FROM jobs WHERE id = ${id}`)"
+  - "db.prepare(`DELETE FROM users WHERE name = '${req.body.name}'`)"

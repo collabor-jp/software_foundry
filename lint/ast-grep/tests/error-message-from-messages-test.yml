@@ -1,0 +1,6 @@
+id: error-message-from-messages
+valid:
+  - "res.status(422).json({ error: MSG.E01 })"
+  - "data.update('jobs', { id }, { error: `${MSG.E31}（理由）` })"
+invalid:
+  - "res.status(400).json({ error: '入力が正しくありません' })"

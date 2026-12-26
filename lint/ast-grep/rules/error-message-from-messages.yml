@@ -1,0 +1,12 @@
+id: error-message-from-messages
+language: TypeScript
+severity: error
+message: API のエラーの文言は backend/src/messages.ts にまとめ、そこから渡す（docs/coding-conventions.md 6.3.・6.5.）
+rule:
+  kind: pair
+  all:
+    - has: { field: key, regex: '^error$' }
+    - has: { field: value, kind: string }
+  inside: { pattern: $R.json($$$), stopBy: end }
+files: ['backend/src/**']
+ignores: ['backend/src/messages.ts']

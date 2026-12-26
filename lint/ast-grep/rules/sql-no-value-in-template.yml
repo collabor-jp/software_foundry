@@ -1,0 +1,11 @@
+id: sql-no-value-in-template
+language: TypeScript
+severity: error
+message: SQL の値は ? のプレースホルダで渡す。テンプレートに埋めてよいのは、コードで決めたテーブル名・列名・並べ方・WHERE の組み立て（w.sql）と、文字の定数の SQL の断片だけ（docs/coding-conventions.md 6.3.）
+rule:
+  kind: template_substitution
+  has: { any: [{ kind: identifier }, { kind: member_expression }], not: { regex: '^(table|column|order|t|k|w[.]sql)$' } }
+  inside:
+    kind: template_string
+    inside: { pattern: $DB.prepare($$$), stopBy: end }
+files: ['backend/src/**']

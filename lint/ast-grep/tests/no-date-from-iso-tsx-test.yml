@@ -1,0 +1,5 @@
+id: no-date-from-iso-tsx
+valid:
+  - "const label = <span>{formatDate(day)}</span>"
+invalid:
+  - "const label = <span>{day.toISOString()}</span>"

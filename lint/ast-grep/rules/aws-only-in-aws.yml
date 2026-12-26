@@ -1,0 +1,9 @@
+id: aws-only-in-aws
+language: TypeScript
+severity: error
+message: AWS の呼び出しは backend/src/aws.ts に集約する（docs/coding-conventions.md 6.3.）
+rule:
+  kind: import_statement
+  has: { kind: string, regex: "@aws-sdk/", stopBy: end }
+files: ['backend/src/**']
+ignores: ['backend/src/aws.ts']

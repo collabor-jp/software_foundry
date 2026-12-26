@@ -1,0 +1,5 @@
+id: ai-only-in-ai
+valid:
+  - "import { runAi } from './ai/provider.js';"
+invalid:
+  - "import { query } from '@anthropic-ai/claude-agent-sdk';"

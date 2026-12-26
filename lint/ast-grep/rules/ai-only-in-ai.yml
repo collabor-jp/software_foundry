@@ -1,0 +1,9 @@
+id: ai-only-in-ai
+language: TypeScript
+severity: error
+message: AI サービスは backend/src/ai/ だけで呼ぶ。ほかの層は ai/provider.ts の関数を呼ぶ（テストで偽の AI に差し替えるため。docs/coding-conventions.md 6.3.）
+rule:
+  kind: import_statement
+  has: { kind: string, regex: "@anthropic-ai/", stopBy: end }
+files: ['backend/src/**']
+ignores: ['backend/src/ai/**']

@@ -1,0 +1,6 @@
+id: test-title-starts-with-ac
+valid:
+  - "test('AC-01 ステップを飛ばすと 422', async () => {})"
+  - "test.describe('AC-57・AC-58 レビュー', () => { test('指摘がまとまる', async () => {}); })"
+invalid:
+  - "test('ステップを飛ばすと 422', async () => {})"

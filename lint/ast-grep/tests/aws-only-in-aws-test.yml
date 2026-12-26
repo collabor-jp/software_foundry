@@ -1,0 +1,5 @@
+id: aws-only-in-aws
+valid:
+  - "import { putBackup } from './aws.js';"
+invalid:
+  - "import { S3Client } from '@aws-sdk/client-s3';"

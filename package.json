@@ -7,8 +7,12 @@
     "trace": "node e2e/trace.mjs"
   },
   "devDependencies": {
+    "@ast-grep/cli": "0.51.4",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
-    "exceljs": "4.4.0"
+    "exceljs": "4.4.0",
+    "oxlint": "1.99.0",
+    "textlint": "16.2.2",
+    "textlint-rule-prh": "6.1.1"
   }
 }

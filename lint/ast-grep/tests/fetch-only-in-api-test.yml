@@ -1,0 +1,5 @@
+id: fetch-only-in-api
+valid:
+  - "const projects = <List items={await api.projects()} />"
+invalid:
+  - "const res = <List items={await fetch('/api/projects')} />"

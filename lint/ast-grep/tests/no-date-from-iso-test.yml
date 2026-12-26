@@ -1,0 +1,5 @@
+id: no-date-from-iso
+valid:
+  - "const day = toDateString(new Date())"
+invalid:
+  - "const day = new Date().toISOString().slice(0, 10)"

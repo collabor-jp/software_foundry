@@ -1,0 +1,9 @@
+id: sqlite-only-in-db
+language: TypeScript
+severity: error
+message: better-sqlite3 は backend/src/db.ts だけで使う（docs/coding-conventions.md 6.3.）
+rule:
+  kind: import_statement
+  has: { kind: string, regex: "better-sqlite3", stopBy: end }
+files: ['backend/src/**']
+ignores: ['backend/src/db.ts']

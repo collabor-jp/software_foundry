@@ -1,0 +1,8 @@
+id: no-shell-exec
+language: TypeScript
+severity: error
+message: 文字列をつないでシェルに渡さない。引数を配列で渡す（execFile・spawn。docs/coding-conventions.md 6.3.）
+rule:
+  any:
+    - pattern: exec($$$)
+    - pattern: execSync($$$)

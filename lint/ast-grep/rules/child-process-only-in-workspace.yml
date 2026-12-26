@@ -1,0 +1,8 @@
+id: child-process-only-in-workspace
+language: TypeScript
+severity: error
+message: コマンドは backend/src/workspace.ts（時間のかかるものは log.ts の runAsync）に集約する（docs/coding-conventions.md 6.3.）
+rule:
+  kind: import_statement
+  has: { kind: string, regex: "child_process", stopBy: end }
+ignores: ['backend/src/workspace.ts', 'backend/src/log.ts', 'backend/src/apps.ts', 'e2e/**', 'infra/**']

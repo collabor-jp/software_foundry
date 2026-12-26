@@ -1,0 +1,104 @@
+# 表記をそろえる辞書（textlint-rule-prh）。決まりと理由は docs/coding-conventions.md 6.7.
+version: 1
+rules:
+  - expected: アダプタ
+    pattern: /アダプター(?!ー)/
+  - expected: インジケータ
+    pattern: /インジケーター(?!ー)/
+  - expected: インタプリタ
+    pattern: /インタプリター(?!ー)/
+  - expected: エディタ
+    pattern: /エディター(?!ー)/
+  - expected: エンジニア
+    pattern: /エンジニアー(?!ー)/
+  - expected: オペレータ
+    pattern: /オペレーター(?!ー)/
+  - expected: オーナ
+    pattern: /オーナー(?!ー)/
+  - expected: カウンタ
+    pattern: /カウンター(?!ー)/
+  - expected: カテゴリ
+    pattern: /カテゴリー(?!ー)/
+  - expected: クラスタ
+    pattern: /クラスター(?!ー)/
+  - expected: コネクタ
+    pattern: /コネクター(?!ー)/
+  - expected: コンテナ
+    pattern: /コンテナー(?!ー)/
+  - expected: コントローラ
+    pattern: /コントローラー(?!ー)/
+  - expected: コンピュータ
+    pattern: /コンピューター(?!ー)/
+  - expected: サーバ
+    pattern: /サーバー(?!ー)/
+  - expected: ジェネレータ
+    pattern: /ジェネレーター(?!ー)/
+  - expected: スキャナ
+    pattern: /スキャナー(?!ー)/
+  - expected: スライダ
+    pattern: /スライダー(?!ー)/
+  - expected: セレクタ
+    pattern: /セレクター(?!ー)/
+  - expected: タイマ
+    pattern: /タイマー(?!ー)/
+  - expected: ディレクトリ
+    pattern: /ディレクトリー(?!ー)/
+  - expected: トリガ
+    pattern: /トリガー(?!ー)/
+  - expected: ドライバ
+    pattern: /ドライバー(?!ー)/
+  - expected: ハンドラ
+    pattern: /ハンドラー(?!ー)/
+  - expected: バッファ
+    pattern: /バッファー(?!ー)/
+  - expected: パラメータ
+    pattern: /パラメーター(?!ー)/
+  - expected: パーサ
+    pattern: /パーサー(?!ー)/
+  - expected: ビューア
+    pattern: /ビューアー(?!ー)/
+  - expected: フィルタ
+    pattern: /フィルター(?!ー)/
+  - expected: フォルダ
+    pattern: /フォルダー(?!ー)/
+  - expected: フッタ
+    pattern: /フッター(?!ー)/
+  - expected: ブラウザ
+    pattern: /ブラウザー(?!ー)/
+  - expected: プリンタ
+    pattern: /プリンター(?!ー)/
+  - expected: プロバイダ
+    pattern: /プロバイダー(?!ー)/
+  - expected: プロパティ
+    pattern: /プロパティー(?!ー)/
+  - expected: ヘッダ
+    pattern: /ヘッダー(?!ー)/
+  - expected: ヘルパ
+    pattern: /ヘルパー(?!ー)/
+  - expected: マネージャ
+    pattern: /マネージャー(?!ー)/
+  - expected: メモリ
+    pattern: /メモリー(?!ー)/
+  - expected: メンバ
+    pattern: /メンバー(?!ー)/
+  - expected: モニタ
+    pattern: /モニター(?!ー)/
+  - expected: ユーザ
+    pattern: /ユーザー(?!ー)/
+  - expected: ライブラリ
+    pattern: /ライブラリー(?!ー)/
+  - expected: ランナ
+    pattern: /ランナー(?!ー)/
+  - expected: リポジトリ
+    pattern: /リポジトリー(?!ー)/
+  - expected: ルータ
+    pattern: /ルーター(?!ー)/
+  - expected: レイヤ
+    pattern: /レイヤー(?!ー)/
+  - expected: レジストリ
+    pattern: /レジストリー(?!ー)/
+  - expected: ソフトウェアファウンドリ
+    pattern: /(?<!ソフトウェア|「|Microsoft )ファウンドリ/
+    specs:
+      - from: ファウンドリの設定
+        to: ソフトウェアファウンドリの設定

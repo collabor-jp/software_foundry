@@ -1,0 +1,8 @@
+id: no-date-from-iso-tsx
+language: Tsx
+severity: error
+message: toISOString() で日付・日時の文字列を作らない（UTC に直されて 1 日ずれる）。backend/src/dates.ts の関数を使う（docs/coding-conventions.md 6.4.）
+rule:
+  pattern: $X.toISOString()
+files: ['backend/src/**', 'frontend/src/**', 'shared/**']
+ignores: ['backend/src/log.ts']

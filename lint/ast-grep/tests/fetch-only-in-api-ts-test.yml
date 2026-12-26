@@ -1,0 +1,5 @@
+id: fetch-only-in-api-ts
+valid:
+  - "const projects = await api.projects()"
+invalid:
+  - "const res = await fetch('/api/projects')"

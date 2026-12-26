@@ -1,0 +1,6 @@
+id: no-port-literal-in-test
+valid:
+  - "const p = extraPort(13996)"
+  - "const n = 1200"
+invalid:
+  - "await fetch('http://127.0.0.1:' + 13001)"

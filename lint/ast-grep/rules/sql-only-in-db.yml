@@ -1,0 +1,13 @@
+id: sql-only-in-db
+language: TypeScript
+severity: error
+message: SQL は backend/src/db.ts に集約する。ほかの層は db.ts の関数を呼ぶ（docs/coding-conventions.md 6.3.）
+rule:
+  any:
+    - pattern: $DB.prepare($$$)
+    - pattern: $DB.exec($S)
+  has:
+    field: arguments
+    has: { nthChild: 1, any: [{ kind: string }, { kind: template_string }] }
+files: ['backend/src/**']
+ignores: ['backend/src/db.ts', 'backend/src/seed.ts']

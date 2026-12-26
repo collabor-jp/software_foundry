@@ -1,0 +1,5 @@
+id: sqlite-only-in-db
+valid:
+  - "import * as data from './db.js';"
+invalid:
+  - "import Database from 'better-sqlite3';"

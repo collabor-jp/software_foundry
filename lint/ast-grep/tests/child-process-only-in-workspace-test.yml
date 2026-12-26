@@ -1,0 +1,5 @@
+id: child-process-only-in-workspace
+valid:
+  - "import { run } from './workspace.js';"
+invalid:
+  - "import { execFileSync } from 'node:child_process';"

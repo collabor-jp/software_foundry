@@ -1,0 +1,5 @@
+# ast-grep の設定。ルールの決まりと理由は docs/coding-conventions.md「6.8. リンター」
+ruleDirs:
+  - lint/ast-grep/rules
+testConfigs:
+  - testDir: lint/ast-grep/tests

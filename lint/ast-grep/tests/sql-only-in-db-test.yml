@@ -1,0 +1,7 @@
+id: sql-only-in-db
+valid:
+  - "const m = PREFIX_RE.exec(req.originalUrl)"
+  - "data.list('jobs', { projectId })"
+invalid:
+  - "db.prepare('SELECT * FROM jobs').all()"
+  - "db.exec(`DELETE FROM jobs`)"
