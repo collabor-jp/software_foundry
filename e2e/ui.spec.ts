@@ -1664,7 +1664,28 @@ test('AC-85 一覧とシステム管理でもパンくずリストに「› 🏠
   await expect(crumb).not.toHaveAttribute('aria-current', 'page');
   await crumb.click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
+});
+
+test('AC-246 プロジェクトの中のヘッダに「モデル」の選択欄が出て、選択肢は使う接続のモデルの一覧。選ぶとそのプロジェクトのモデルになり、読むだけで開いた管理者にはモデルの名前だけが出る', async ({ page }) => {
+  const { api, id } = await openAt(page, 1);
+  const header = page.locator('header');
+  const select = header.getByLabel('モデル', { exact: true });
+  const v = await project(api, id);
+  await expect(select.locator('option')).toHaveText(v.aiModels);
+  await expect(select).toHaveValue(v.aiModel!);
+  const pick = v.aiModels.find((m) => m !== v.aiModel)!;
+  await select.selectOption(pick);
+  await expect.poll(async () => (await project(api, id)).aiModel).toBe(pick);
+  await page.reload();
+  await expect(header.getByLabel('モデル', { exact: true })).toHaveValue(pick);
+  await json(await api.put(`api/projects/${id}/ai-model`, { data: { model: null } }));
+  await page.goto('./');
+  await expect(header.getByLabel('モデル', { exact: true })).toHaveCount(0); // プロジェクトの外では出さない
+  await as(page, 'yamamoto');
+  await page.goto(`projects/${id}`);
+  await expect(header.getByTestId('ai-model')).toHaveText(v.aiModel!);
+  await expect(header.getByLabel('モデル', { exact: true }).locator('select')).toHaveCount(0);
 });
 
 test('AC-83 「アーカイブ」と入れるまで押せず、アーカイブすると一覧から消え、「アーカイブしたプロジェクトを表示」でほかのカードと一緒に出て戻せる', async ({ page }) => {

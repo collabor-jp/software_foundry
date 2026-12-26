@@ -75,6 +75,8 @@ api.get('/projects', h((u, req) => store.listProjects(u, req.query.archived === 
 api.post('/projects', h((u) => store.createProject(u), { status: 201 }));
 api.get('/projects/:id', h((u, req) => store.getProjectView(u, id(req))));
 api.patch('/projects/:id', h((u, req) => store.updateNames(u, id(req), req.body?.folder, req.body?.appName, req.body?.auto)));
+api.put('/projects/:id/ai-model', h((u, req) => store.setAiModel(u, id(req), req.body?.model ?? null))); // FR-128（B-174）
+api.put('/projects/:id/files/:fileId/note', h((u, req) => store.setFileNote(u, id(req), id(req, 'fileId'), req.body?.note))); // FR-129（B-177）
 api.post('/projects/:id/files', (req, res, next) => {
   upload.array('files')(req, res, (err: unknown) => {
     if (err) {

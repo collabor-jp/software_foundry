@@ -23,6 +23,7 @@ export interface Project {
   reviewAck: boolean; testAck: boolean; // リリースの段階で、レビュー・テストの状況を確かめた（デプロイする前。BR-42。B-138）
   updatedAt: string; archivedAt: string | null; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（FR-113・FR-114。B-058）
+  aiModel: string | null; // 作った人がヘッダで選んだモデル。空なら使う接続のモデル（FR-128。B-174）。ProjectView では、いま使うモデル（使う接続がなければ空）
 }
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
@@ -61,6 +62,7 @@ export interface ProjectView extends Project {
   reviewPrevious: { round: number; total: number; fixed: number; left: number; skipped: number; added: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果（round: いまのレビューの何回目か。added: 新しく見つかった指摘。B-133）。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
   stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（B-135。B-144 で 5. と 6. の番号はそろったが、1.〜4. と分けるために残す）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
+  aiModels: string[]; // ヘッダの「モデル」の選択肢（使う接続のモデルの一覧。接続がなければ空。FR-128。B-174）
 }
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの

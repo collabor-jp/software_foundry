@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS projects (
   auto_mode INTEGER NOT NULL DEFAULT 0 CHECK (auto_mode IN (0, 1)),
   auto_inputs TEXT,
   auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done')),
-  auto_reason TEXT
+  auto_reason TEXT,
+  ai_model TEXT -- B-174 作った人が選んだモデル（空なら使う接続のモデル）
 );
 CREATE UNIQUE INDEX IF NOT EXISTS projects_folder ON projects(folder) WHERE folder <> '';
 CREATE TABLE IF NOT EXISTS project_files (
@@ -361,6 +362,9 @@ if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).som
     ALTER TABLE projects ADD COLUMN auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done'));
     ALTER TABLE projects ADD COLUMN auto_reason TEXT`);
 }
+// B-174 プロジェクトで使うモデル。B-177 ファイルごとの分析結果と補足説明
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'ai_model')) db.exec('ALTER TABLE projects ADD COLUMN ai_model TEXT');
+if (!(db.prepare('PRAGMA table_info(project_files)').all() as { name: string }[]).some((x) => x.name === 'analysis')) db.exec('ALTER TABLE project_files ADD COLUMN analysis TEXT; ALTER TABLE project_files ADD COLUMN note TEXT');
 // B-138 リリースの段階の確かめた ✓（BR-42）
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'review_ack')) {
   db.exec('ALTER TABLE projects ADD COLUMN review_ack INTEGER NOT NULL DEFAULT 0 CHECK (review_ack IN (0, 1)); ALTER TABLE projects ADD COLUMN test_ack INTEGER NOT NULL DEFAULT 0 CHECK (test_ack IN (0, 1))');

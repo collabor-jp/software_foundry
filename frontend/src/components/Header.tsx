@@ -1,8 +1,40 @@
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../shared/types';
 import { api, BASE } from '../api';
+import type { ProjectView } from '../../../shared/types';
+import type { ModelPick } from '../projects/ProjectFrame';
+import { useApp } from './ui';
 
-// ヘッダ：ロゴ・名前・パンくずリスト（どの画面でも「› プロジェクト」。B-029）・メニュー・利用者
+// FR-128 プロジェクトの中で、そのプロジェクトで使うモデルを選ぶ。選ぶとすぐ保存し、次に始める AI の処理から使う（接続は切り替えない。B-174）
+function ModelPicker() {
+  const { fail } = useApp();
+  const [m, setM] = useState<ModelPick | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setM((e as CustomEvent<ModelPick | null>).detail);
+    window.addEventListener('factory:model', on);
+    return () => window.removeEventListener('factory:model', on);
+  }, []);
+  if (!m?.aiModel) return null; // 使う接続がないときは出さない
+  async function pick(model: string) {
+    if (!m) return;
+    setBusy(true);
+    try { const v = await api.put<ProjectView>(`/projects/${m.id}/ai-model`, { model }); setM({ id: v.id, aiModel: v.aiModel, aiModels: v.aiModels, readOnly: v.readOnly }); } catch (e) { fail(e); }
+    setBusy(false);
+  }
+  return (
+    <label className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-sub">
+      モデル
+      {m.readOnly ? <b className="text-ink" data-testid="ai-model">{m.aiModel}</b> : (
+        <select aria-label="モデル" className="!h-8 !py-0 !text-[13px]" value={m.aiModel} disabled={busy} onChange={(e) => void pick(e.target.value)}>
+          {m.aiModels.map((x) => <option key={x}>{x}</option>)}
+        </select>
+      )}
+    </label>
+  );
+}
+
+// ヘッダ：ロゴ・名前・パンくずリスト（どの画面でも「› 🏠 ホーム」。B-029・B-176）・メニュー・利用者
 export function Header({ me, path, navigate, onLogout, appName }: { me: Me | null; path: string; navigate: (p: string) => void; onLogout: () => void; appName?: string }) {
   const [open, setOpen] = useState(false);
   const [crumb, setCrumb] = useState<string | null>(null);
@@ -34,6 +66,7 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
       <div className="flex-1" />
       {me && (
         <>
+          {inProject && <ModelPicker />}
           <nav className="flex gap-1" aria-label="メニュー">
             {inProject && projectId && menu('プロジェクトの管理', `/projects/${projectId}/manage`, path.endsWith('/manage'))}
             {me.role === 'admin' && menu('システム管理', '/admin', path.startsWith('/admin'))}

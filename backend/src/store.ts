@@ -16,7 +16,7 @@ import { APPNAME_RULE, FOLDER_RULE, MSG } from './messages.js';
 import * as ws from './workspace.js';
 import { restartPreview, startPreview, stopPreview } from './preview.js';
 import { DEPLOY_LINES, appLogs, deploy, retireApp, startApp, stopApp, urlOf } from './apps.js';
-import { aiReady, recordVerify, requireAiReady, runAi, testConnection } from './ai/provider.js';
+import { aiReady, modelChoices, modelOf, recordVerify, requireAiReady, runAi, testConnection } from './ai/provider.js';
 import { putSecret, getSecret, deleteSecret } from './aws.js';
 import { forgetProxyPassword, savedProxy } from './ai/proxy.js';
 import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
@@ -75,7 +75,8 @@ const APPNAME_BAD = /[\\/:*?"<>|]/;
 const PUBLIC_NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34
 
 export const phaseOf = (step: number): Phase => (step <= 3 ? '0→1' : step <= 5 ? '1→10' : '10→100');
-const aiProject = (p: Project): AiProject => ({ id: p.id, folder: p.folder, appName: p.appName, designSystem: p.designSystem, protoVersion: p.protoVersion });
+const aiProject = (p: Project): AiProject => ({ id: p.id, folder: p.folder, appName: p.appName, designSystem: p.designSystem, protoVersion: p.protoVersion, aiModel: p.aiModel,
+  notes: data.find<ProjectFile>('project_files', { projectId: p.id }).filter((f) => f.note).map((f) => ({ kind: f.kind, fileName: f.fileName, note: f.note as string })) });
 const userName = (id: number) => data.findOne<User>('users', { id })?.name ?? '';
 
 // ===== 開く・権限（BR-02） =====
@@ -278,7 +279,23 @@ export function projectView(user: User, p: Project): ProjectView {
     pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? [...checkErrors(p), ...autoErrors(p)] : [], aiReady: aiReady(),
     intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
     showIntro: p.ownerId === user.id && !p.introSeen.includes(p.step), // BR-31 読むだけで開いたときは自動で出さない
+    ...modelView(p),
   };
+}
+// FR-128 ヘッダの「モデル」。使う接続のモデルの一覧と、このプロジェクトでいま使うモデル（B-174）
+function modelView(p: Project): { aiModel: string | null; aiModels: string[] } {
+  const s = data.findOne<AiSetting>('ai_settings', { active: true });
+  return s ? { aiModel: modelOf(s, p.aiModel), aiModels: modelChoices(s) } : { aiModel: null, aiModels: [] };
+}
+// FR-128 作った人が、そのプロジェクトで使うモデルを選ぶ。接続は切り替えず、次に始める AI の処理から使う（BR-02・BR-26。B-174）
+export function setAiModel(user: User, id: number, model: unknown): ProjectView {
+  const p = own(user, id);
+  const s = data.findOne<AiSetting>('ai_settings', { active: true });
+  if (model !== null && (typeof model !== 'string' || !s || !modelChoices(s).includes(model))) throw bad(MSG.E10, ['使う接続のモデルの一覧から選んでください']);
+  // 接続のモデルを選んだときは空にし、接続のモデルが変わったらそれに付いていく
+  const saved = patch(p, { aiModel: model === null || model === s?.model ? null : model });
+  log(`プロジェクトで使うモデルを変えました model=${modelOf(s as AiSetting, saved.aiModel)}`);
+  return projectView(user, saved);
 }
 
 export function getProjectView(user: User, id: number): ProjectView {

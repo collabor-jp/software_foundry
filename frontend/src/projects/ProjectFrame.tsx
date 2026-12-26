@@ -17,6 +17,7 @@ const STEPS = ['初期設定・情報入力', '企画インタビュー', 'プ�
 const PHASES = [{ phase: '0→1' as const, steps: [1, 2, 3] }, { phase: '1→10' as const, steps: [4, 5] }, { phase: '10→100' as const, steps: [6] }];
 
 export interface StepProps { p: ProjectView; reload: () => Promise<void>; }
+export type ModelPick = Pick<ProjectView, 'id' | 'aiModel' | 'aiModels' | 'readOnly'>; // FR-128 ヘッダに渡すモデルの選択肢（B-174）
 
 // SC-02 プロジェクトの中（共通の枠）
 export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: boolean; manageTab?: string }) {
@@ -33,12 +34,13 @@ export function ProjectFrame({ id, manage, manageTab }: { id: number; manage: bo
       const v = await api.get<ProjectView>(`/projects/${id}`);
       setP(v);
       window.dispatchEvent(new CustomEvent('factory:crumb', { detail: v.appName }));
+      window.dispatchEvent(new CustomEvent<ModelPick>('factory:model', { detail: { id: v.id, aiModel: v.aiModel, aiModels: v.aiModels, readOnly: v.readOnly } })); // FR-128 ヘッダの「モデル」（B-174）
     } catch (e) {
       fail(e);
       navigate('/');
     }
   }, [id, fail, navigate]);
-  useEffect(() => { void reload(); return () => { window.dispatchEvent(new CustomEvent('factory:crumb', { detail: null })); }; }, [reload]);
+  useEffect(() => { void reload(); return () => { window.dispatchEvent(new CustomEvent('factory:crumb', { detail: null })); window.dispatchEvent(new CustomEvent('factory:model', { detail: null })); }; }, [reload]);
 
   // FR-104 canAdvance（バックエンドが判定）が同じステップのまま false から true に変わったら、紙吹雪を出す（B-045）
   const prev = useRef<{ step: number; canAdvance: boolean } | null>(null);

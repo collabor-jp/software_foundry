@@ -2068,3 +2068,73 @@ test('AC-123 プレビューへの中継では、ソフトウェアファウン�
   expect(second).toContain('inner=1');
   expect(second).not.toContain('factory_session');
 });
+
+test('AC-246 作った人がプロジェクトのモデルを選ぶと、そのプロジェクトの次の AI の処理はそのモデルで動き、使う接続のモデルとほかのプロジェクトは変わらない。一覧にないモデルは 400、管理者は 403、ほかの業務担当者は 404', async () => {
+  const sato = await login('sato');
+  const admin = await login('yamamoto');
+  const tanaka = await login('tanaka');
+  const active = async () => (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((s) => s.active)!;
+  const conn = await active();
+  const id = await driveTo(sato, 1);
+  const other = await driveTo(sato, 1);
+  const v = await project(sato, id);
+  expect(v.aiModel).toBe(conn.model); // はじめは接続のモデル
+  expect(v.aiModels).toContain(conn.model);
+  const pick = v.aiModels.find((m) => m !== conn.model);
+  expect(pick, '使う接続のモデルの一覧が 2 つ以上').toBeTruthy();
+  const url = `api/projects/${id}/ai-model`;
+  expect((await json<ProjectView>(await sato.put(url, { data: { model: pick } }))).aiModel).toBe(pick);
+  expect((await project(sato, id)).aiModel).toBe(pick);
+  await sato.delete('api/test/fake/calls');
+  await done(sato, await sato.post(`api/projects/${id}/check`));
+  await done(sato, await sato.post(`api/projects/${other}/check`));
+  const calls = (await (await sato.get('api/test/fake/calls')).json()) as { kind: string; model: string; prompt: string }[];
+  const of = (pid: number) => calls.find((c) => c.kind === 'estimate' && c.prompt.includes(`プロジェクト名: app_p${pid}\n`));
+  expect(of(id)?.model).toBe(pick);
+  expect(of(other)?.model).toBe(conn.model); // ほかのプロジェクトは変わらない
+  const lines = await json<ConsoleLine[]>(await admin.get('api/admin/console?after=0'));
+  expect(lines.some((l) => l.projectId === id && l.text.includes('AI に頼みます kind=estimate') && l.text.includes(`model=${pick} `))).toBe(true);
+  const after = await active();
+  expect([after.id, after.model]).toEqual([conn.id, conn.model]); // 使う接続は切り替えず、接続のモデルも変えない
+  expect((await sato.put(url, { data: { model: 'no-such-model' } })).status()).toBe(400);
+  expect((await admin.put(url, { data: { model: conn.model } })).status()).toBe(403); // BR-02 読むだけで開ける
+  expect((await tanaka.put(url, { data: { model: conn.model } })).status()).toBe(404);
+  expect((await json<ProjectView>(await sato.put(url, { data: { model: null } }))).aiModel).toBe(conn.model); // 接続のモデルに戻す
+});
+
+test('AC-247・AC-248 チェックするとファイルごとの分析結果が入り、補足説明はチェック済みを外さずに残って次の AI の処理の指示に入る。置き直すと分析結果だけ消える。1,001 文字は 400、管理者は 403、ほかの業務担当者は 404、2. に進んだ後は 422', async () => {
+  const sato = await login('sato');
+  const admin = await login('yamamoto');
+  const tanaka = await login('tanaka');
+  const id = await driveTo(sato, 1);
+  expect((await project(sato, id)).files.every((f) => f.analysis === null)).toBe(true); // チェックの前は空
+  await done(sato, await sato.post(`api/projects/${id}/check`));
+  let v = await project(sato, id);
+  expect(v.files).toHaveLength(3);
+  for (const f of v.files) expect(f.analysis).toContain(f.fileName);
+  const target = v.files.find((f) => f.fileName === '貸出記録.xlsx')!;
+  const url = `api/projects/${id}/files/${target.id}/note`;
+  const note = '2025 年度の実績です。状態の 1 は貸出中（AC-248）';
+  const saved = await json<{ id: number; note: string | null }[]>(await sato.put(url, { data: { note: `  ${note}  ` } }));
+  expect(saved.find((f) => f.id === target.id)?.note).toBe(note);
+  expect((await project(sato, id)).checked).toBe(true); // もう一度チェックしなくてよい
+  expect((await sato.put(url, { data: { note: 'あ'.repeat(1001) } })).status()).toBe(400);
+  expect((await sato.put(url, { data: { note: 'あ'.repeat(1000) } })).status()).toBe(200);
+  await json(await sato.put(url, { data: { note } }));
+  expect((await admin.put(url, { data: { note: 'x' } })).status()).toBe(403);
+  expect((await tanaka.put(url, { data: { note: 'x' } })).status()).toBe(404);
+  // 同じ名前で置き直すと、分析結果は消し、補足説明は残す
+  await json(await upload(sato, id, 'data', [sample('貸出記録.xlsx')]), 201);
+  v = await project(sato, id);
+  const again = v.files.find((f) => f.fileName === '貸出記録.xlsx')!;
+  expect([again.analysis, again.note]).toEqual([null, note]);
+  await done(sato, await sato.post(`api/projects/${id}/check`));
+  await toLastStage1(sato, id);
+  await json(await sato.post(`api/projects/${id}/advance`));
+  await sato.delete('api/test/fake/calls');
+  await done(sato, await sato.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  const calls = (await (await sato.get('api/test/fake/calls')).json()) as { kind: string; prompt: string }[];
+  const q = calls.find((c) => c.kind === 'questions' && c.prompt.includes(`プロジェクト名: app_p${id}\n`));
+  expect(q?.prompt).toContain(`# 業務データ 貸出記録.xlsx\n## 業務担当者の補足説明\n${note}`);
+  expect((await sato.put(`api/projects/${id}/files/${again.id}/note`, { data: { note: 'x' } })).status()).toBe(422); // BR-01 1. にいるあいだだけ
+});

@@ -5,7 +5,7 @@ import type { AiSetting, AiTestResult, DesignSystem, FileKind, JobLine, Proposal
 // B-170 useProxy: 接続ごとにプロキシを通すか。models: Microsoft Foundry でデプロイの一覧を取れないときに使うデプロイ名（入れたものか保存してあるもの）
 export type AiConn = Pick<AiSetting, 'provider' | 'endpoint' | 'model' | 'apiVersion' | 'useProxy'> & { apiFormat?: AiSetting['apiFormat'] } & { models?: string[] | null };
 
-export interface AiProject { id: number; folder: string; appName: string; designSystem: DesignSystem | null; protoVersion: number; }
+export interface AiProject { id: number; folder: string; appName: string; designSystem: DesignSystem | null; protoVersion: number; aiModel: string | null; notes: { kind: FileKind; fileName: string; note: string }[]; } // aiModel: プロジェクトで選んだモデル（FR-128。B-174）。notes: ファイルごとの補足説明（FR-129。B-177）
 
 export type AiTask =
   | { kind: 'estimate' }

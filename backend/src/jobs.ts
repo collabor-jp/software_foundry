@@ -1,11 +1,11 @@
-import type { Job, JobLine, JobResult } from '../../shared/types.js';
+import type { Job, JobLine, JobResult, Project } from '../../shared/types.js';
 import * as data from './db.js';
 import { nowIso } from './dates.js';
 import { conflict } from './errors.js';
 import { log, logError, withProject } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
-import { requireAiReady, settingOf, verifyAll } from './ai/provider.js';
+import { modelOf, requireAiReady, settingOf, verifyAll } from './ai/provider.js';
 import { EDITING, READ_LINE, type Progress } from './ai/types.js';
 
 export interface JobSpec {
@@ -106,7 +106,7 @@ export function startJob(spec: JobSpec): number {
   const initial: JobLine[] = spec.lines.map((l) => (typeof l === 'string' ? { text: l, state: 'todo', counts: false } : { ...l, state: 'todo' }));
   // FR-101 規模・モデル・見込み時間は始めるときに決める（B-116）
   const scale = Math.max(1, Math.round(spec.scale));
-  const model = spec.noAi ? null : settingOf().model;
+  const model = spec.noAi ? null : modelOf(settingOf(), data.findOne<Project>('projects', { id: spec.projectId })?.aiModel ?? null); // FR-128 プロジェクトで選んだモデル（B-174）
   const planned = expectedSecOf(spec.kind, model, scale);
   let id: number;
   try {

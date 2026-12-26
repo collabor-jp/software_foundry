@@ -26,13 +26,17 @@ export function settingOf(): Saved {
   if (!s) throw conflict(MSG.E42);
   return s;
 }
-// B-109 1 つの処理は、始めたときの接続で最後まで動かす（途中で切り替えても、次に始める処理から使う。BR-26）
+// FR-128 使う接続のモデルの一覧（選択肢）。一覧がなければ接続のモデルだけ（B-174）
+export const modelChoices = (s: Pick<AiSetting, 'model' | 'models'>): string[] => (s.models?.length ? [...new Set([...s.models, s.model])] : [s.model]);
+// FR-128 プロジェクトで選んだモデル。選んでいないか、使う接続の一覧にないときは接続のモデル（B-174）
+export const modelOf = (s: Pick<AiSetting, 'model' | 'models'>, chosen: string | null): string => (chosen && modelChoices(s).includes(chosen) ? chosen : s.model);
+// B-109 1 つの処理は、始めたときの接続とモデルで最後まで動かす（途中で切り替えても、次に始める処理から使う。BR-26・FR-128）
 const pinned = new WeakMap<Progress, Saved>();
 
 // FR-101 aiLine: この呼び出しの行（予定になければ足す。処理数に数える）
 export async function runAi(project: AiProject, task: AiTask, progress: Progress, aiLine: string): Promise<AiOutput> {
   const first = !pinned.has(progress);
-  const s = pinned.get(progress) ?? settingOf();
+  const s = pinned.get(progress) ?? (() => { const c = settingOf(); return { ...c, model: modelOf(c, project.aiModel) }; })(); // FR-128 接続は変えず、モデルだけプロジェクトで選んだものにする
   pinned.set(progress, s);
   const key = await getSecret(s.secretRef);
   ws.ensureKit(project.id, project.appName); // FR-111
