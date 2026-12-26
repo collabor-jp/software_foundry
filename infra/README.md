@@ -132,8 +132,10 @@ API キー・トークンは環境変数やファイルに書かず、Secrets Ma
 cd /opt/factory
 sudo docker compose --profile pull pull                  # ソフトウェアファウンドリ・リバースプロキシ・隔離のコンテナ・公開中のアプリのベースのイメージを ECR から取る
 sudo docker compose up -d                                # 起動する。止まったら Docker が起動し直す
-sudo docker compose exec factory npm run create-admin -- admin 管理者の氏名   # 最初の 1 回だけ。仮のパスワードが出るので、それでログインして変える（FR-102）
+sudo docker compose exec factory npm run create-admin -- admin 管理者の氏名   # 最初の 1 回だけ。仮のパスワードが出るので、それでログインし、2 段階認証を登録して、パスワードを変える（FR-102・B-152）
 ```
+
+管理者が 1 人だけで、その人が認証アプリのスマートフォンをなくしたときは、`sudo docker compose exec factory npm run reset-2fa -- （ログイン ID）` で 2 段階認証を初期化し、次のログインで登録し直す（ほかに管理者がいれば、設定の「利用者リスト」の「2 段階認証の初期化」でよい。FR-134。B-152）。
 
 - 止めるとき: `sudo docker compose down`（データは `FACTORY_DATA` に残る）
 - 確かめるとき: ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、プロジェクトの「プレビューを開く ↗」で作ったアプリの画面が出ること（AC-96）。リリースの段階で「デプロイする」を押し、「開く ↗」で `https://（社内のホスト名）/factory/apps/（公開する URL の名前）/` が出ること（AC-124。自動のテストは開発のパソコンで流す。`docs/implementation.md` の「テストの方針」）
@@ -310,7 +312,7 @@ git push origin main
 
 4. 終わったら、ALB の URL でログインし、「6. 起動」の確かめ方で確かめる（AC-200）。AI の接続の設定の形を変えた版（例 B-159）では、管理者が「設定」の「生成AIプロバイダ」で入れ直して「接続できました」になるまで、AI を使えない（BR-26）
 
-- `infra/deploy.ps1` は、main にいないとき・コミットしていない変更があるとき・HEAD が origin の main と違うとき（push していない、または pull していない）・デプロイのビルドがもう動いているときは、理由を出して何もしない（AC-226）。動いている版が、いつも利用企業の GitHub に残るようにするため
+- `infra/deploy.ps1` は、main にいないとき・コミットしていない変更があるとき・HEAD が origin の main と違うとき（push していない、または pull していない）・AWS にログインしていないとき（`aws sts get-caller-identity` が通らない。B-161）・デプロイのビルドがもう動いているときは、理由を出して何もしない（AC-226）。動いている版が、いつも利用企業の GitHub に残るようにするため
 - HEAD を zip にして「7.0.」のバケットの `deploy/` に置き、zip の SHA-256 を渡してビルドを始める。CodeBuild は、読んだ zip のハッシュが違えば入れ替えずに失敗にする（バケットには EC2 のロールも書けるため。`docs/security.md` 7.4.）
 - 10 秒ごとにビルドの段階を出し、終わったらログの最後の 200 行と結果を出して、zip を消す。イメージを作って入れ替えるまで 20〜40 分ほどかかる。ログの全体は CloudWatch Logs の `/aws/codebuild/factory-deploy` に 30 日残る
 - 入れ替える前のバックアップと前の版の控え、`.env` の確かめ、入れ替えた後の ALB の確かめは「7.3.A」と同じ。どれかが通らなければ失敗で終わる（自動では前の版に戻さない。「8.」）
@@ -372,7 +374,7 @@ infra/README.md の「7. 社内の環境に出す（利用企業）」の 7.1.�
 - GitHub App を入れられない（A）: 入れられるのは利用企業の GitHub の Organization のオーナだけ。オーナに頼む
 - GitHub への接続を作れない（A の「7.2.A」の 1. が `explicit deny in a service control policy` になる）: B にする
 - `infra/deploy.ps1` が「実行スクリプトが無効」で動かない（B）: `powershell -ExecutionPolicy Bypass -File infra\deploy.ps1` で流す
-- `infra/deploy.ps1` が `aws codebuild batch-get-projects が失敗しました（253）` で止まり、その上に `Unable to locate credentials` が出る（B）: AWS にログインしていない。「7.3.B」の 2. からやり直す（コミットと push は済んでいれば、やり直すのは 2. と 3. だけ）
+- `infra/deploy.ps1` が「AWS にログインしていません（認証が切れています）」で止まる（B）: AWS にログインしていないか、SSO のログインの期限が切れた。出た文のとおり `aws sso login --profile （プロファイル名）` でログインし、`$env:AWS_PROFILE` を入れて、「7.3.B」の 2. からやり直す（コミットと push は済んでいれば、やり直すのは 2. と 3. だけ。B-161）
 - `.env` のイメージの 4 行以外（`RELEASE_BUCKET`・`APP_REPOSITORY` など。`GITHUB_ORG` は任意。B-167）は、IT 部門が「5. 環境変数」のとおり先に書いておく
 
 2 回目からは、A は「7.3.A」のとおり `git fetch upstream`・`git merge upstream/main`・`git push origin main` だけで出る。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push して。push の前に取り込む変更の一覧を見せて確認を求めて」でよい。B は「7.3.B」のとおり、push の後に AWS にログインしてから `infra/deploy.ps1` を流す。Claude Code に頼むときは「upstream の変更を取り込んで origin の main に push し、AWS にログインして infra/deploy.ps1 でデプロイして。push の前とデプロイの前に確認を求めて」でよい。

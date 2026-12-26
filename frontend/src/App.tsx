@@ -73,15 +73,15 @@ export function App() {
   const jobOpen = job !== null;
   // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときに設定の「生成AIプロバイダ」を開く。
   // 止めはしない（ほかの画面にも移れる）。業務担当者は一覧を出し、プロジェクトの中で MSG-E43 を出す（B-076・B-082）
-  const loggedIn = useCallback((m: Me) => { setMe(m); navigate(m.role === 'admin' && !m.mustChangePassword && !m.aiReady ? '/settings/ai' : '/'); }, [navigate]);
+  const loggedIn = useCallback((m: Me) => { setMe(m); navigate(m.role === 'admin' && !m.totp && !m.mustChangePassword && !m.aiReady ? '/settings/ai' : '/'); }, [navigate]);
   const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, jobOpen } : null), [me, showError, fail, run, navigate, jobOpen]);
 
   if (me === undefined) return null;
-  if (!me || me.mustChangePassword || !ctx) {
+  if (!me || me.totp || me.mustChangePassword || !ctx) {
     return (
       <>
         <Header me={null} path={path} navigate={navigate} onLogout={() => setMe(null)} />
-        <Login me={me ?? null} onDone={loggedIn} fail={fail} />
+        <Login me={me ?? null} onDone={loggedIn} fail={fail} onLogout={() => setMe(null)} />
         <Footer error={error?.text ?? null} />
       </>
     );

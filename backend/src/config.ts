@@ -24,6 +24,7 @@ const envError = !['real', 'fake'].includes(AI_PROVIDER) ? `AI_PROVIDER は real
   : !['local', 'aws'].includes(INFRA_MODE) ? `INFRA_MODE は local か aws にしてください（いまは ${INFRA_MODE}）`
   : AI_PROVIDER === 'fake' && INFRA_MODE === 'aws' ? '偽の AI（AI_PROVIDER=fake）は AWS の環境（INFRA_MODE=aws）では使えません'
   : process.env.AI_UPSTREAM_URL && INFRA_MODE === 'aws' ? 'AI_UPSTREAM_URL（テストのモック）は AWS の環境（INFRA_MODE=aws）では使えません'
+  : process.env.GITHUB_API_URL && INFRA_MODE === 'aws' ? 'GITHUB_API_URL（テストのモック）は AWS の環境（INFRA_MODE=aws）では使えません'
   : INFRA_MODE === 'aws' && AWS_REQUIRED.some((k) => !process.env[k]) ? `AWS の環境（INFRA_MODE=aws）では ${AWS_REQUIRED.filter((k) => !process.env[k]).join('・')} を入れてください（BR-43）` : '';
 if (envError) {
   console.error(`起動できません: ${envError}`);
@@ -34,6 +35,8 @@ export const PORT = Number(process.env.PORT ?? 3001);
 // 待つたびに読む（seed.ts は import より後で 0 にするため。ESM の import は先に評価される）
 export const fakeDelayMs = () => Number(process.env.FAKE_DELAY_MS ?? 300);
 export const GITHUB_ORG = process.env.GITHUB_ORG ?? '';
+// B-166 テストで GitHub の API の送り先にするモック（BR-29。aws では起動しない）。あれば INFRA_MODE=local でも、接続と状態の確かめをここに送る
+export const GITHUB_API_URL = (process.env.GITHUB_API_URL ?? '').replace(/\/+$/, '');
 // B-056 社内の ALB で割り当てられたパス。画面・API・プレビューをこの下で出す（画面はビルドのときの同じ値で作る）
 export const BASE_PATH = (process.env.BASE_PATH ?? '/factory').replace(/\/$/, '');
 // B-026 プレビュー：使われないコンテナを止めるまでの分・同時に動かす数【推測】

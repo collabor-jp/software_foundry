@@ -63,11 +63,15 @@ if (AI_PROVIDER === 'fake') {
   api.post('/test/forget-jobs', express.json(), (req, res) => { forgetJobRates(String(req.body?.kind)); res.json({ ok: true }); });
   // AC-77 のために、起動したときと同じ、生成 AI の接続の確かめ直しを動かす
   api.post('/test/verify-all', (_req, res, next) => { verifyAll().then(() => res.json({ ok: true }), next); });
+  // B-152 テストのログインで 2 段階認証のコードを作るために、登録済みの利用者の鍵を返す（偽の AI のときだけ）
+  api.get('/test/totp-secret', (req, res) => res.json({ secret: store.totpSecretForTest(String(req.query.loginId ?? '')) }));
 }
 
 api.use(auth.requireLogin);
 api.post('/auth/logout', (req, res) => { auth.logout(auth.tokenOf(req)); res.clearCookie(auth.COOKIE, auth.COOKIE_OPTIONS); res.status(204).end(); });
-api.get('/auth/me', h((u) => auth.toMe(u), { allowMustChange: true }));
+api.get('/auth/me', h((u, _req, res) => auth.toMe(u, res.locals.totpOk === true), { allowMustChange: true }));
+api.get('/auth/totp/setup', h((u) => auth.totpSetup(u), { allowMustChange: true })); // FR-133（B-152）
+api.post('/auth/totp', h((u, req) => auth.verifyTotp(u, auth.tokenOf(req), req.body?.code), { allowMustChange: true }));
 api.post('/auth/password', h((u, req) => { auth.changePassword(u, req.body?.currentPassword, req.body?.newPassword); }, { allowMustChange: true }));
 
 // ===== プロジェクト =====
@@ -206,6 +210,7 @@ api.put('/admin/github', h((u, req) => store.saveGithubSetting(u, req.body ?? {}
 api.post('/admin/github/test', h((u, req) => store.testGithubSetting(u, req.body ?? {}), { admin: true }));
 api.get('/admin/users', h(() => store.users(), { admin: true }));
 api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
+api.post('/admin/users/:id/totp-reset', h((u, req) => store.resetUserTotp(u, id(req), req.body?.password), { admin: true })); // FR-134（B-152）
 // FR-110 アプリのパス（B-039）
 
 api.use((_req, res) => res.status(404).json({ error: MSG.E06 }));

@@ -50,7 +50,8 @@ export interface AiSetting { id: number; name: string; provider: AiProvider; act
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ソフトウェアファウンドリの設定の接続を確かめてある（BR-26。管理者のログインで接続設定を開く。B-082）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; totp: 'setup' | 'verify' | null; } // aiReady: ソフトウェアファウンドリの設定の接続を確かめてある（BR-26。管理者のログインで接続設定を開く。B-082）。totp: 2 段階認証の登録（setup）かコード（verify）がまだ。済んでいれば null（BR-45。B-152）
+export interface TotpSetup { qr: string; secret: string; } // B-152 qr: QR コードの画像（data URL）。secret: 手で入れる鍵（Base32）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; refs: ProjectRefs; }
 export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
@@ -88,8 +89,8 @@ export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キ
 export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
 // B-167 GitHub の設定。まだ保存していなければ updatedAt が null（使う・.env の Organization）。トークンの値は返さない
-export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; updatedBy: number | null; updatedAt: string | null; }
-export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
+export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; useProxy: boolean; updatedBy: number | null; updatedAt: string | null; problem: string | null; } // B-163 useProxy。B-166 problem: GitHub に接続できない理由（できれば null）
+export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; totp: boolean; } // totp: 2 段階認証を登録済み（B-152）
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; models?: string[]; model?: string; } // models: 接続できたときに取ったモデルの ID の一覧（Anthropic は Models API、Microsoft Foundry はデプロイ名の一覧。B-087・B-109・B-170）。model: 確かめたモデル（Microsoft Foundry はデプロイ。B-170・B-172）
 
@@ -124,7 +125,7 @@ export interface ImprovementNextInput { next: string; }
 export interface ReauthInput { password: string; }
 // B-162 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-165）。proxyPassword が空なら保存したものを使う
 export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; }
-export interface GithubSettingInput extends ReauthInput { enabled?: boolean; org?: string; token?: string; } // B-167
+export interface GithubSettingInput extends ReauthInput { enabled?: boolean; org?: string; token?: string; useProxy?: boolean; } // B-167・B-163
 export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; apiFormat?: AiFormat; deployments?: string; useProxy?: boolean; } // B-170 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-159）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
 // B-092 6. のレビューの対象と差分の範囲（BR-12）

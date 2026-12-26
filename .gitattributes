@@ -1,0 +1,2 @@
+# B-155 Windows の git の既定（core.autocrlf=true）で取り出しても、シェルのスクリプトの改行を LF のままにする（CRLF だと bash で流せない）
+*.sh text eol=lf

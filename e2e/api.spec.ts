@@ -2,10 +2,10 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
-import type { AiSettingView, ConsoleLine, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated } from '../shared/types';
-import { BACKEND_PORT, TEST_NAMES } from './ports';
+import type { AiSettingView, ConsoleLine, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated, UserView, Me } from '../shared/types';
+import { BACKEND_PORT, NODE, TEST_NAMES, TSX_CLI } from './ports';
 import { cleanupTestDocker } from './cleanup';
-import { appPort, BASE, PASSWORD, TEST_DIR, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, aiByName, breakAiKey, toCheckStage, toLastStage1, makePrototype, makePlanningDocs, pickImprovement } from './helpers';
+import { appPort, BASE, PASSWORD, TEST_DIR, signIn, secretOf, totp, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, aiByName, breakAiKey, toCheckStage, toLastStage1, makePrototype, makePlanningDocs, pickImprovement } from './helpers';
 
 const remote = (folder: string) => path.join(TEST_DIR, 'remotes', `${folder}.git`);
 const git = (dir: string, args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -1830,10 +1830,9 @@ test('AC-99 AI の結果に要る項目がないと、決まった値で補わ�
 const AWS_SET = { GITHUB_ORG: 'example-org', APP_REPOSITORY: '123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/factory-apps', PROXY_CONTAINER: 'factory-proxy' };
 // バックエンドのスクリプトを、テストのサーバとは別のデータベースで動かす
 const B038 = path.join(TEST_DIR, 'b038');
-const tsx = path.resolve('backend/node_modules/.bin/tsx');
 function runBackend(script: string, env: Record<string, string>, args: string[] = []): { status: number; out: string } {
   try {
-    const out = execFileSync(tsx, [script, ...args], { cwd: path.resolve('backend'), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
+    const out = execFileSync(NODE, [TSX_CLI, script, ...args], { cwd: path.resolve('backend'), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
     return { status: 0, out };
   } catch (e) {
@@ -1904,7 +1903,7 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
   expect(again.out).toContain('利用者がすでにいるので、何も足しませんでした');
 
   // そのデータベースでバックエンドを起動し、仮のパスワードでログインすると、パスワードの変更が求められる
-  const server = spawn(tsx, ['src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore',
+  const server = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore',
     env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES } });
   try {
     const ctx = await request.newContext({ baseURL: 'http://127.0.0.1:3998/factory/' });
@@ -1936,21 +1935,21 @@ INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, upd
   execFileSync('node', ['-e', script, env.DB_PATH], { cwd: path.resolve('backend') });
   const secrets = path.join(B160, 'secrets.local.json');
   fs.writeFileSync(secrets, JSON.stringify({ 'factory/ai/anthropic': 'old-key-226' }));
-  const server = spawn(tsx, ['src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
+  const server = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
   try {
     const admin = await request.newContext({ baseURL: 'http://127.0.0.1:3996/factory/' });
     for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
       try { if ((await admin.get('api/health')).ok()) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('バックエンドが起動しません');
     }
-    await json(await admin.post('api/auth/login', { data: { loginId: 'yamamoto', password: PASSWORD } }));
+    await signIn(admin, 'yamamoto');
     const list = await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'));
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ name: 'Anthropic', provider: 'anthropic', active: true, model: 'claude-opus-5-5', hasKey: true, useProxy: false });
     expect(JSON.parse(fs.readFileSync(secrets, 'utf8'))['factory/ai/anthropic']).toBe('old-key-226'); // API キーの置き場は消さない
     expect(await json(await admin.get('api/admin/proxy'))).toMatchObject({ host: 'proxy.example.com', port: 8080 }); // プロキシの設定は残す
     const sato = await request.newContext({ baseURL: 'http://127.0.0.1:3996/factory/' });
-    await json(await sato.post('api/auth/login', { data: { loginId: 'sato', password: PASSWORD } }));
+    await signIn(sato, 'sato');
     await expect.poll(async () => (await json<{ aiReady: boolean }>(await sato.get('api/auth/me'))).aiReady, { timeout: 10_000 }).toBe(true); // BR-26 起動したときの確かめ直しの後も使える
   } finally {
     server.kill();
@@ -1974,7 +1973,7 @@ test('AC-150 テストの設定でサンプルデータを入れ直してソフ�
   try {
     const seeded = runBackend('src/seed.ts', env);
     expect(seeded.status, seeded.out).toBe(0);
-    server = spawn(tsx, ['src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
+    server = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
     for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
       try { if ((await fetch('http://127.0.0.1:3997/factory/api/health')).ok) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('バックエンドが起動しません');
@@ -2267,4 +2266,76 @@ test('AC-254 4. は実施するフェーズを付けずに答えると 400、分
   expect(log).toContain(`| ${q1.text} | ${q1.options[0]} | 10→100 |`);
   expect(log).toContain(`| ${q2.text} | ${q2.options[0]} | 1→10 |`);
   expect((await project(api, id)).stageShown).toBe(2); // 文書ができて、段階「要件定義書」へ
+});
+
+// ===== B-152 2 段階認証 =====
+// 管理者が新しい業務担当者を登録し、仮のパスワードを変えた人を作る（ほかのテストの利用者をロックしないため）
+async function newMember(): Promise<{ loginId: string; password: string; id: number }> {
+  const admin = await login('yamamoto');
+  const c = await json<UserCreated>(await admin.post('api/admin/users', { data: { loginId: uniq('t'), name: '二段 認証', role: 'member', password: PASSWORD } }), 201);
+  const ctx = await login(c.user.loginId, c.temporaryPassword);
+  await json(await ctx.post('api/auth/password', { data: { currentPassword: c.temporaryPassword, newPassword: PASSWORD } }), 204);
+  return { loginId: c.user.loginId, password: PASSWORD, id: c.user.id };
+}
+
+test('AC-256 パスワードの後、コードを入れるまでほかの API は 401（MSG-E56）。正しいコードで使え、誤ったコードは 401（MSG-E55）、5 回続けて誤ると正しいコードでもログインできない（MSG-E08）', async () => {
+  const u = await newMember();
+  const ctx = await request.newContext({ baseURL: BASE });
+  const me = await json<Me>(await ctx.post('api/auth/login', { data: { loginId: u.loginId, password: u.password } }));
+  expect(me.totp).toBe('verify'); // 登録済み（newMember の login で登録した）
+  const pending = await ctx.get('api/projects');
+  expect([pending.status(), (await pending.json()).error]).toEqual([401, '2 段階認証のコードを入れてから操作してください']);
+  expect((await json<Me>(await ctx.get('api/auth/me'))).totp).toBe('verify'); // ログインしている人の情報は取れる
+  const secret = await secretOf(ctx, u.loginId);
+  const wrong = totp(secret, Date.now() + 10 * 60_000); // 10 分先のコードは通らない
+  const r1 = await ctx.post('api/auth/totp', { data: { code: wrong } });
+  expect([r1.status(), (await r1.json()).error]).toEqual([401, 'コードが違います。認証アプリに出ている 6 桁のコードを入れてください']);
+  expect((await ctx.post('api/auth/totp', { data: { code: '12ab' } })).status()).toBe(400);
+  const ok = await json<Me>(await ctx.post('api/auth/totp', { data: { code: totp(secret) } }));
+  expect(ok.totp).toBeNull();
+  expect((await ctx.get('api/projects')).status()).toBe(200);
+  // 5 回続けて誤ると、正しいコードでもしばらくログインできない
+  const again = await request.newContext({ baseURL: BASE });
+  await json(await again.post('api/auth/login', { data: { loginId: u.loginId, password: u.password } }));
+  for (let i = 0; i < 5; i++) expect((await again.post('api/auth/totp', { data: { code: wrong } })).status()).toBe(401);
+  const locked = await again.post('api/auth/totp', { data: { code: totp(secret) } });
+  expect([locked.status(), (await locked.json()).error]).toEqual([401, 'ログインに続けて失敗したため、しばらくログインできません。15 分後にお試しください']);
+  expect((await again.get('api/projects')).status()).toBe(401);
+});
+
+test('AC-258 管理者がパスワードを入れ直して 2 段階認証を初期化すると「未登録」になり、その人のログインが切れて、次のログインで登録し直す。パスワードなしは 422、業務担当者は 403', async () => {
+  const u = await newMember();
+  const admin = await login('yamamoto');
+  const user = await login(u.loginId);
+  const row = async () => (await json<UserView[]>(await admin.get('api/admin/users'))).find((x) => x.id === u.id);
+  expect((await row())?.totp).toBe(true);
+  expect((await admin.post(`api/admin/users/${u.id}/totp-reset`, { data: {} })).status()).toBe(422);
+  expect((await user.post(`api/admin/users/${u.id}/totp-reset`, { data: { password: PASSWORD } })).status()).toBe(403);
+  expect((await row())?.totp).toBe(true);
+  const list = await json<UserView[]>(await admin.post(`api/admin/users/${u.id}/totp-reset`, { data: { password: PASSWORD } }));
+  expect(list.find((x) => x.id === u.id)?.totp).toBe(false);
+  expect((await user.get('api/projects')).status()).toBe(401); // ログインが切れた
+  const ctx = await request.newContext({ baseURL: BASE });
+  expect((await json<Me>(await ctx.post('api/auth/login', { data: { loginId: u.loginId, password: PASSWORD } }))).totp).toBe('setup');
+  expect((await admin.post('api/admin/users/99999/totp-reset', { data: { password: PASSWORD } })).status()).toBe(404);
+});
+
+test('AC-259 npm run reset-2fa -- ログインID で、その利用者が「未登録」になる。いないログイン ID では何も変えずに失敗する', async () => {
+  const u = await newMember();
+  const admin = await login('yamamoto');
+  const env = { DB_PATH: path.resolve('data/test/app.db'), WORK_DIR: path.resolve('data/test') };
+  const missing = runBackend('src/reset-2fa.ts', env, ['no_such_user']);
+  expect(missing.status, missing.out).toBe(1);
+  expect(missing.out).toContain('ログイン ID no_such_user の利用者がいない');
+  expect((await json<UserView[]>(await admin.get('api/admin/users'))).find((x) => x.id === u.id)?.totp).toBe(true);
+  const ok = runBackend('src/reset-2fa.ts', env, [u.loginId]);
+  expect(ok.status, ok.out).toBe(0);
+  expect((await json<UserView[]>(await admin.get('api/admin/users'))).find((x) => x.id === u.id)?.totp).toBe(false);
+});
+
+test('AC-261 infra/ のシェルのスクリプトは、git の属性で改行が LF になる', () => {
+  const files = execFileSync('git', ['ls-files', 'infra/*.sh'], { encoding: 'utf8' }).trim().split('\n');
+  expect(files.length).toBeGreaterThan(3);
+  const attrs = execFileSync('git', ['check-attr', 'eol', '--', ...files], { encoding: 'utf8' }).trim().split('\n');
+  for (const line of attrs) expect(line).toMatch(/: eol: lf$/);
 });

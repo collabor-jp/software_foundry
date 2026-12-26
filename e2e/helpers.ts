@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
-import type { AiSettingView, FindingView, JobView, ProjectView, ReviewItemView, InterviewView, BacklogView, ReleaseView } from '../shared/types';
+import type { AiSettingView, FindingView, JobView, Me, ProjectView, ReviewItemView, InterviewView, BacklogView, ReleaseView, TotpSetup } from '../shared/types';
 
 import { APP_PORT_BASE, FRONTEND_PORT } from './ports';
 
@@ -16,11 +19,58 @@ export const TEST_DIR = path.resolve('data/test');
 let seq = 0;
 export const uniq = (prefix: string) => `${prefix}_${Date.now().toString(36)}${seq++}`;
 
-export async function login(loginId: string, password = PASSWORD): Promise<APIRequestContext> {
-  const ctx = await request.newContext({ baseURL: BASE });
+// ===== 2 段階認証（BR-45。B-152）。テストのログインは、鍵から RFC 6238 のコードを作って入れる =====
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+export function totp(secret: string, at = Date.now()): string {
+  const bits = secret.replace(/\s+/g, '').toUpperCase().split('').map((c) => B32.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const h = crypto.createHmac('sha1', key).update(counter).digest();
+  return String((h.readUInt32BE(h[h.length - 1] & 0xf) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+// 登録した鍵は覚えておく。覚えていなければ、偽の AI のときだけある /api/test/totp-secret で取る
+const secrets = new Map<string, string>();
+export async function secretOf(ctx: APIRequestContext, loginId: string): Promise<string> {
+  const res = await ctx.get(`api/test/totp-secret?loginId=${encodeURIComponent(loginId)}`);
+  const s = res.ok() ? (await res.json() as { secret: string | null }).secret : null;
+  const secret = s ?? secrets.get(loginId);
+  if (!secret) throw new Error(`${loginId} の 2 段階認証の鍵が分かりません`);
+  return secret;
+}
+// パスワードでログインした後、2 段階認証のコードを入れる（登録していなければ登録する）
+export async function passTotp(ctx: APIRequestContext, loginId: string, me: Me): Promise<Me> {
+  if (!me.totp) return me;
+  let secret: string;
+  if (me.totp === 'setup') {
+    secret = (await json<TotpSetup>(await ctx.get('api/auth/totp/setup'))).secret;
+    secrets.set(loginId, secret);
+  } else secret = await secretOf(ctx, loginId);
+  return json<Me>(await ctx.post('api/auth/totp', { data: { code: totp(secret) } }));
+}
+export async function signIn(ctx: APIRequestContext, loginId: string, password = PASSWORD): Promise<Me> {
   const res = await ctx.post('api/auth/login', { data: { loginId, password } });
   expect(res.status(), await res.text()).toBe(200);
+  return passTotp(ctx, loginId, await res.json() as Me);
+}
+
+export async function login(loginId: string, password = PASSWORD): Promise<APIRequestContext> {
+  const ctx = await request.newContext({ baseURL: BASE });
+  await signIn(ctx, loginId, password);
   return ctx;
+}
+
+// 画面の 2 段階認証（登録の画面なら、出た鍵で登録する）
+export async function totpPage(page: Page, loginId: string): Promise<void> {
+  const setup = page.getByRole('heading', { name: '2 段階認証の登録' });
+  await expect(setup.or(page.getByRole('heading', { name: '2 段階認証', exact: true }))).toBeVisible();
+  let secret: string;
+  if (await setup.isVisible()) {
+    secret = (await page.getByTestId('totp-secret').textContent() ?? '').replace(/\s+/g, '');
+    secrets.set(loginId, secret);
+  } else secret = await secretOf(page.request, loginId);
+  await page.getByLabel('認証アプリのコード').fill(totp(secret));
+  await page.getByRole('button', { name: /^(登録する|確かめる)$/ }).click();
 }
 
 export async function loginPage(page: Page, loginId: string, password = PASSWORD, toList = true): Promise<void> {
@@ -28,6 +78,7 @@ export async function loginPage(page: Page, loginId: string, password = PASSWORD
   await page.getByLabel('ログイン ID').fill(loginId);
   await page.getByLabel('パスワード', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'ログイン' }).click();
+  await totpPage(page, loginId);
   if (toList) await expect(page.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
 }
 
@@ -225,5 +276,27 @@ export async function improve(api: APIRequestContext, id: number, no: string) {
   await json(await api.post(`api/projects/${id}/stage`, { data: { next: 'fix' } }));
   return imp.id;
 }
+
+// B-162 CONNECT だけを受けるテストのプロキシ。宛先と Proxy-Authorization を記録し、通り道をそのままつなぐ
+export function startProxy(): Promise<{ url: string; seen: { target: string; auth: string }[]; close: () => void }> {
+  const seen: { target: string; auth: string }[] = [];
+  const server = http.createServer((_req, res) => res.writeHead(405).end());
+  server.on('connect', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
+    seen.push({ target: req.url ?? '', auth: String(req.headers['proxy-authorization'] ?? '') });
+    const [host, port] = (req.url ?? '').split(':');
+    const up = net.connect(Number(port), host, () => {
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      up.write(head);
+      up.pipe(socket);
+      socket.pipe(up);
+    });
+    up.on('error', () => socket.destroy());
+    socket.on('error', () => up.destroy());
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() });
+  }));
+}
+
 
 export type { FindingView, ReviewItemView, BacklogView, ReleaseView };

@@ -1,5 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from '@playwright/test';
 import { AI_RELAY_PORT, BACKEND_PORT, FRONTEND_PORT, TEST_NAMES } from './e2e/ports';
+
+// B-160 社内のプロキシの下（HTTP_PROXY があり NO_PROXY がない PC）でも、起動の確認とテストの API がプロキシに行かないようにする
+process.env.NO_PROXY = [...(process.env.NO_PROXY ?? '').split(',').filter(Boolean), 'localhost', '127.0.0.1'].join(',');
+process.env.no_proxy = process.env.NO_PROXY;
+// B-160 プロキシがあれば、ブラウザにも渡す（画面が読む Google Fonts に届かず、ページの読み込みが終わらないため）。localhost は通さない
+const proxyUrl = process.env.HTTPS_PROXY ?? process.env.https_proxy ?? process.env.HTTP_PROXY ?? process.env.http_proxy;
+const proxy = proxyUrl ? (() => {
+  const u = new URL(proxyUrl);
+  return { server: `${u.protocol}//${u.host}`, bypass: 'localhost,127.0.0.1',
+    ...(u.username ? { username: decodeURIComponent(u.username), password: decodeURIComponent(u.password) } : {}) };
+})() : undefined;
+// 利用者の環境（パソコンの Google Chrome）と同じブラウザで確かめる。B-160 Chrome が入っていなければ、Playwright の Chromium で流す
+const CHROME = process.platform === 'win32'
+  ? [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).map((d) => path.join(d as string, 'Google/Chrome/Application/chrome.exe'))
+  : process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'] : ['/opt/google/chrome/chrome', '/usr/bin/google-chrome'];
+const hasChrome = CHROME.some((f) => fs.existsSync(f));
+if (!hasChrome) console.log('Google Chrome が見つからないので、Playwright の Chromium で流します（npx playwright install chromium が要ります）');
 
 const env = {
   DB_PATH: '../data/test/app.db',
@@ -23,9 +42,8 @@ export default defineConfig({
   globalSetup: './e2e/global-setup.ts',
   globalTeardown: './e2e/global-teardown.ts', // B-104 テストのコンテナとイメージを片付ける
   use: { baseURL: `http://localhost:${FRONTEND_PORT}/factory/`, // B-056 テストの goto と API は、ここからの相対で書く
-    browserName: 'chromium', viewport: { width: 1280, height: 900 } },
-  // 利用者の環境（パソコンの Google Chrome）と同じブラウザで確かめる
-  projects: [{ name: 'chrome', use: { browserName: 'chromium', channel: 'chrome' } }],
+    browserName: 'chromium', viewport: { width: 1280, height: 900 }, ...(proxy ? { proxy } : {}) },
+  projects: [{ name: 'chrome', use: { browserName: 'chromium', ...(hasChrome ? { channel: 'chrome' } : {}) } }],
   // AC-96（e2e/compose.spec.ts）はコンテナのファクトリーを使うので、開発のサーバーを起動しない（B-027）
   webServer: process.env.COMPOSE_TEST ? [] : [
     { command: 'npm run dev', cwd: './backend', url: `http://127.0.0.1:${BACKEND_PORT}/factory/api/health`, reuseExistingServer: false, env, stdout: 'pipe' },

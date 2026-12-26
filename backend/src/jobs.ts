@@ -147,7 +147,9 @@ export function startJob(spec: JobSpec): number {
       // 途中で失敗したら、作業場所を直前の履歴に戻し、プロジェクトのステップ・段階は変えない
       try { ws.discard(spec.projectId); } catch { /* 作業場所がまだないとき */ }
       const reason = (e as { message?: string }).message ?? '';
-      data.update('jobs', { id }, { status: 'failed', error: `${spec.failMessage ?? MSG.E31}（${reason}）`, finishedAt: nowIso() });
+      // jobError: AI の前に止めた理由を、そのままの文で出す（MSG-E57。B-166）
+      const error = (e as { jobError?: string }).jobError ?? `${spec.failMessage ?? MSG.E31}（${reason}）`;
+      data.update('jobs', { id }, { status: 'failed', error, finishedAt: nowIso() });
       logError(`処理が失敗しました job=${id} project=${spec.projectId} kind=${spec.kind}`, e);
       finished(id);
       if (!spec.noAi) void verifyAll().catch(() => undefined); // FR-09 接続できなくなっていないか確かめ直す

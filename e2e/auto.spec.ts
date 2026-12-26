@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import type { HistoryView, InterviewView, ProjectView } from '../shared/types';
-import { PASSWORD, done, driveTo, json, login, project, publicNameOf } from './helpers';
+import { signIn, done, driveTo, json, login, project, publicNameOf } from './helpers';
 
 // 自動モード（FR-113・FR-114・BR-36。B-058）
 
@@ -206,7 +206,6 @@ test.describe('自動モード', () => {
 
 // 画面と同じブラウザのログインで API を呼ぶ
 async function loginAs(page: Page): Promise<APIRequestContext> {
-  const res = await page.request.post('api/auth/login', { data: { loginId: 'sato', password: PASSWORD } });
-  expect(res.status()).toBe(200);
+  await signIn(page.request, 'sato');
   return page.request;
 }

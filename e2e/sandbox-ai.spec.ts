@@ -1,12 +1,11 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
 import type { AddressInfo } from 'node:net';
-import { driveTo, json, PASSWORD, saveAi, waitJob } from './helpers';
-import { CONTAINER_PREFIX, TEST_NAMES } from './ports';
+import { driveTo, json, PASSWORD, saveAi, signIn, startProxy, waitJob } from './helpers';
+import { CONTAINER_PREFIX, NODE, TEST_NAMES, TSX_CLI } from './ports';
 
 // B-063 AI（Claude Agent SDK の CLI）を隔離のコンテナで動かす経路を、本物の AI の経路（AI_PROVIDER=real）のバックエンドで確かめる
 // 中継の送り先は Messages API のモック（AI_UPSTREAM_URL）。REAL_AI_API_KEY があるときだけ、@real-ai で本物の Anthropic に送る
@@ -83,33 +82,12 @@ function startMock(command: string): Promise<{ url: string; seen: Seen[]; close:
   }));
 }
 
-// B-162 CONNECT だけを受けるテストのプロキシ。宛先と Proxy-Authorization を記録し、通り道をそのままつなぐ
-function startProxy(): Promise<{ url: string; seen: { target: string; auth: string }[]; close: () => void }> {
-  const seen: { target: string; auth: string }[] = [];
-  const server = http.createServer((_req, res) => res.writeHead(405).end());
-  server.on('connect', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
-    seen.push({ target: req.url ?? '', auth: String(req.headers['proxy-authorization'] ?? '') });
-    const [host, port] = (req.url ?? '').split(':');
-    const up = net.connect(Number(port), host, () => {
-      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      up.write(head);
-      up.pipe(socket);
-      socket.pipe(up);
-    });
-    up.on('error', () => socket.destroy());
-    socket.on('error', () => up.destroy());
-  });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
-    resolve({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => server.close() });
-  }));
-}
-
 // 本物の AI の経路のバックエンドを、一時のデータベースで起動する
 async function startBackend(env: Record<string, string>): Promise<ChildProcess> {
   fs.rmSync(DIR, { recursive: true, force: true });
   const base = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', ...TEST_NAMES, PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT), ...env };
-  execFileSync('npx', ['tsx', 'src/seed.ts'], { cwd: path.resolve('backend'), env: { ...base, SEED_AI: path.resolve('e2e/seed-ai.json') }, stdio: 'ignore' });
-  const child = spawn('npx', ['tsx', 'src/index.ts'], { cwd: path.resolve('backend'), env: base, stdio: 'ignore' });
+  execFileSync(NODE, [TSX_CLI, 'src/seed.ts'], { cwd: path.resolve('backend'), env: { ...base, SEED_AI: path.resolve('e2e/seed-ai.json') }, stdio: 'ignore' });
+  const child = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), env: base, stdio: 'ignore' });
   for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((r) => setTimeout(r, 300))) {
     try { if ((await fetch(`http://127.0.0.1:${PORT}/factory/api/health`)).ok) break; } catch { /* まだ */ }
   }
@@ -120,7 +98,7 @@ async function startBackend(env: Record<string, string>): Promise<ChildProcess> 
 
 async function loginAt(loginId: string): Promise<APIRequestContext> {
   const ctx = await request.newContext({ baseURL: `http://127.0.0.1:${PORT}/factory/` });
-  await json(await ctx.post('api/auth/login', { data: { loginId, password: PASSWORD } }));
+  await signIn(ctx, loginId);
   return ctx;
 }
 
@@ -340,7 +318,7 @@ test('AC-149 中継のポートをほかのプロセスが使っていると、�
   try {
     fs.rmSync(DIR, { recursive: true, force: true });
     const env = { ...process.env, DB_PATH: '../data/test-ai/app.db', WORK_DIR: '../data/test-ai', AI_PROVIDER: 'real', INFRA_MODE: 'local', ...TEST_NAMES, PORT: String(PORT), AI_RELAY_PORT: String(RELAY_PORT) };
-    const child = spawn('npx', ['tsx', 'src/index.ts'], { cwd: path.resolve('backend'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout?.on('data', (d) => { out += d; });
     child.stderr?.on('data', (d) => { out += d; });

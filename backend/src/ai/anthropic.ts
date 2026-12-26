@@ -7,6 +7,7 @@ import { activityOf, commandHead, EDITING, lastJson, usesJson, type AiConn, type
 import { chatShape, closeRelay, keyHeaders, openRelay, relayUrl, upstreamOf } from './relay.js';
 import { chatHeaders, chatUrl } from './aoai.js';
 import { aiFetch } from './proxy.js';
+import { netReason } from '../net.js';
 
 // ソフトウェアファウンドリが使う AI（Anthropic・Microsoft Foundry）。Claude Agent SDK でエージェントを動かす（B-062）
 // B-063 SDK の CLI は、作業場所だけを入れた隔離のコンテナで動かし、コマンドもそこで使わせる。API キーはコンテナに渡さず、中継で付ける
@@ -149,8 +150,10 @@ async function httpReason(res: Response, apiKey: string): Promise<string> {
   const clean = String(msg).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
   return hide(clean ? `HTTP ${res.status}: ${clean}` : `HTTP ${res.status}`, apiKey);
 }
-// 届かなかったとき（fetch failed など）は、わけ（cause）も添える
+// 届かなかったとき（fetch failed など）は、わけを分けて出す（B-164）。分けられないときは、わけ（cause）も添える
 function errReason(e: unknown, apiKey: string): string {
+  const net = netReason(e);
+  if (net) return hide(net, apiKey);
   const err = e as Error & { cause?: { code?: unknown; message?: unknown } };
   const cause = err.cause ? [err.cause.code, err.cause.message].filter((x) => typeof x === 'string' && x).join(': ') : '';
   return hide(cause ? `${err.message}（${cause}）` : err.message, apiKey);

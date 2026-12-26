@@ -19,7 +19,7 @@ import { DEPLOY_LINES, appLogs, deploy, retireApp, startApp, stopApp, urlOf } fr
 import { aiReady, modelChoices, modelOf, recordVerify, requireAiReady, runAi, testConnection } from './ai/provider.js';
 import { putSecret, getSecret, deleteSecret } from './aws.js';
 import { forgetProxyPassword, savedProxy } from './ai/proxy.js';
-import { hashPassword, requireReauth, temporaryPassword } from './auth.js';
+import { hashPassword, requireReauth, resetTotp, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
 
 // ===== 名前と固定の文 =====
@@ -515,6 +515,8 @@ export function check(user: User, id: number): number {
   return startJob({ projectId: id, kind: 'check', scale: scaleOf(p, 'check'), title: '内容のチェック',
     lines: aiLines(CHECK_LINE),
     run: async (progress) => {
+      // B-166 AI の作業の前に、GitHub に接続でき、同じ名前のリポジトリがないことを確かめる（AI の作業をむだにしない）
+      if (!p.repoUrl) await ws.preflightGithub(p.folder).catch((e: unknown) => { throw Object.assign(new Error((e as Error).message), { jobError: `${MSG.E57}（${(e as Error).message}）` }); });
       const out = await runAi(aiProject(p), { kind: 'estimate' }, progress, CHECK_LINE);
       ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns }));
       saveAnalysis(id, out.files);
@@ -1908,47 +1910,56 @@ export async function saveProxySetting(user: User, input: ProxySettingInput): Pr
     data.update('ai_settings', { useProxy: true }, { verifiedAt: null, verifyError: null });
   });
   log(`プロキシの設定を保存しました プロキシ=${host ? 'あり' : 'なし'} 認証=${useAuth ? 'あり' : 'なし'}`); // BR-24 ホスト・ID・パスワードはログに出さない
+  await applyGithub(); // B-163・B-166 GitHub の push の通り道が変わるので、読み直して状態を確かめ直す
   return proxySetting();
 }
 
 // FR-127 GitHub の設定（1 つだけ。トークンの値は返さない。BR-20。B-167）
 const GITHUB_SECRET = 'factory/github';
 const ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-type GithubRow = { enabled: boolean; org: string | null; secretRef: string | null; updatedBy: number; updatedAt: string };
+type GithubRow = { enabled: boolean; org: string | null; secretRef: string | null; useProxy: boolean; updatedBy: number; updatedAt: string };
 const savedGithub = () => data.findOne<GithubRow>('github_settings', { id: 1 });
 export function githubSetting(): GithubSettingView {
   const g = savedGithub();
-  return g ? { enabled: g.enabled, org: g.org, hasToken: !!g.secretRef, updatedBy: g.updatedBy, updatedAt: g.updatedAt }
-    : { enabled: true, org: GITHUB_ORG || null, hasToken: false, updatedBy: null, updatedAt: null }; // まだ保存していなければ .env の値（B-167 より前と同じ）
+  const problem = ws.githubProblem(); // B-166 起動したときと保存したときに確かめた、接続できない理由
+  return g ? { enabled: g.enabled, org: g.org, hasToken: !!g.secretRef, useProxy: g.useProxy, updatedBy: g.updatedBy, updatedAt: g.updatedAt, problem }
+    : { enabled: true, org: GITHUB_ORG || null, hasToken: false, useProxy: false, updatedBy: null, updatedAt: null, problem }; // まだ保存していなければ .env の値（B-167 より前と同じ）
 }
-// 保存した設定を作業場所に渡し、トークンを読んでおく（起動したときと保存したとき）
+// 保存した設定を作業場所に渡し、トークンを読んでおく（起動したときと、GitHub・プロキシの設定を保存したとき）
 export async function applyGithub(): Promise<void> {
   const g = savedGithub();
-  ws.configureGithub(g ? { enabled: g.enabled, org: g.org ?? '', secretRef: g.secretRef ?? GITHUB_SECRET, version: g.updatedAt } : { enabled: true, org: GITHUB_ORG, secretRef: GITHUB_SECRET, version: '' });
+  const p = savedProxy();
+  // プロキシを保存し直したときもトークンとプロキシのパスワードを読み直すよう、両方の保存の日時を目印にする（B-163）
+  ws.configureGithub(g ? { enabled: g.enabled, org: g.org ?? '', secretRef: g.secretRef ?? GITHUB_SECRET, version: `${g.updatedAt}|${p?.updatedAt ?? ''}`, useProxy: g.useProxy }
+    : { enabled: true, org: GITHUB_ORG, secretRef: GITHUB_SECRET, version: '', useProxy: false });
   ws.scrubRemoteTokens(); // B-157
-  await ws.loadGithubToken();
+  await ws.loadGithubToken().catch((e) => logError('GitHub のトークンの読み込み', e));
+  // B-166 GitHub に接続できるかを確かめ、できなければ誤りとしてログに出す（設定の画面にも出す）
+  const problem = await ws.checkGithub();
+  if (problem) log(`GitHub に接続できません（${problem}）。設定の「GitHub」を確かめてください`, 'error');
 }
-function githubInput(input: GithubSettingInput): { enabled: boolean; org: string; token: string } {
+function githubInput(input: GithubSettingInput): { enabled: boolean; org: string; token: string; useProxy: boolean } {
   const enabled = input.enabled === true;
+  const useProxy = input.useProxy === true && !!savedProxy(); // B-163 プロキシを保存していなければ通さない
   const org = (typeof input.org === 'string' ? input.org : '').trim();
   const token = (typeof input.token === 'string' ? input.token : '').trim();
   const d: string[] = [];
   if ((enabled || org) && !ORG_RE.test(org)) d.push('Organization の名前を入れてください（英数字と - の 39 文字まで）');
   if (enabled && !token && !savedGithub()?.secretRef) d.push('トークンを入れてください');
   if (d.length) throw bad(MSG.E10, d);
-  return { enabled, org, token };
+  return { enabled, org, token, useProxy };
 }
 export async function saveGithubSetting(user: User, input: GithubSettingInput): Promise<GithubSettingView> {
   const v = githubInput(input);
   requireReauth(user, input.password); // BR-33 リポジトリの置き場所とトークンを変えられるため
   const existing = savedGithub();
-  if (v.token) await putSecret(GITHUB_SECRET, v.token);
+  if (v.token) { await putSecret(GITHUB_SECRET, v.token); ws.forgetGithubToken(); }
   data.tx(() => {
     data.remove('github_settings', { id: 1 });
-    data.insert('github_settings', { id: 1, enabled: v.enabled, org: v.org || null, secretRef: v.token ? GITHUB_SECRET : (existing?.secretRef ?? null), updatedBy: user.id, updatedAt: nowIso() });
+    data.insert('github_settings', { id: 1, enabled: v.enabled, org: v.org || null, secretRef: v.token ? GITHUB_SECRET : (existing?.secretRef ?? null), useProxy: v.useProxy, updatedBy: user.id, updatedAt: nowIso() });
   });
-  log(`GitHub の設定を保存しました 使う=${v.enabled ? 'はい' : 'いいえ'} トークン=${v.token ? '入れ替えた' : 'そのまま'}`); // BR-24 Organization とトークンはログに出さない
-  await applyGithub().catch((e) => logError('GitHub のトークンの読み込み', e));
+  log(`GitHub の設定を保存しました 使う=${v.enabled ? 'はい' : 'いいえ'} トークン=${v.token ? '入れ替えた' : 'そのまま'} プロキシ=${v.useProxy ? '通す' : '通さない'}`); // BR-24 Organization とトークンはログに出さない
+  await applyGithub();
   return githubSetting();
 }
 export async function testGithubSetting(user: User, input: GithubSettingInput): Promise<{ ok: boolean; message: string }> {
@@ -1956,13 +1967,28 @@ export async function testGithubSetting(user: User, input: GithubSettingInput): 
   requireReauth(user, input.password); // BR-33
   const g = savedGithub();
   const value = v.token || (g?.secretRef ? (await getSecret(g.secretRef)).trim() : '');
-  const r = await ws.testGithub(v.org, value);
+  const r = await ws.testGithub(v.org, value, v.useProxy);
   log(`GitHub の接続を確かめました ok=${r.ok}`);
   return r.ok ? r : { ok: false, message: `${MSG.E41}（${r.message}）` };
 }
 
 export function users(): UserView[] {
-  return data.find<User>('users', {}, 'id').map((u) => ({ id: u.id, loginId: u.loginId, name: u.name, role: u.role, createdOn: u.createdOn, status: u.mustChangePassword ? '仮のパスワード' : '使用中' }));
+  return data.find<User & { totpEnabled: boolean }>('users', {}, 'id').map((u) => ({ id: u.id, loginId: u.loginId, name: u.name, role: u.role, createdOn: u.createdOn,
+    status: u.mustChangePassword ? '仮のパスワード' : '使用中', totp: u.totpEnabled }));
+}
+// FR-134 利用者の 2 段階認証を初期化し、その利用者のログインを切る（BR-33・BR-45。B-152）
+export function resetUserTotp(user: User, id: number, password: unknown): UserView[] {
+  const target = data.findOne<User>('users', { id });
+  if (!target) throw notFound(MSG.E06);
+  requireReauth(user, password); // BR-33
+  resetTotp(id);
+  log(`2 段階認証を初期化しました user=${id}`);
+  return users();
+}
+// テストのログインのため（偽の AI のときだけ。routes.ts の /test/totp-secret）。登録していなければ null
+export function totpSecretForTest(loginId: string): string | null {
+  const u = data.findOne<{ totpSecret: string | null; totpEnabled: boolean }>('users', { loginId });
+  return u?.totpEnabled ? u.totpSecret : null;
 }
 export function createUser(user: User, input: UserInput): UserCreated {
   return addUser(input, () => requireReauth(user, input.password)); // BR-33

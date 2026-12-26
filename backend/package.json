@@ -7,7 +7,8 @@
     "start": "tsx src/index.ts",
     "build": "tsc",
     "seed": "tsx src/seed.ts",
-    "create-admin": "tsx src/create-admin.ts"
+    "create-admin": "tsx src/create-admin.ts",
+    "reset-2fa": "tsx src/reset-2fa.ts"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.351",
@@ -20,13 +21,15 @@
     "express": "5.3.0",
     "mammoth": "1.13.1",
     "multer": "2.5.0",
-    "pdf-parse": "2.4.5"
+    "pdf-parse": "2.4.5",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",
     "@types/express": "5.0.6",
     "@types/multer": "2.3.0",
     "@types/node": "26.6.12",
+    "@types/qrcode": "1.5.6",
     "tsx": "4.23.16",
     "typescript": "7.0.2"
   }

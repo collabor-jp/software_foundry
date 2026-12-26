@@ -1,7 +1,7 @@
 ﻿# 利用企業の PC から、社内の環境にソフトウェアファウンドリをデプロイする（infra/README.md の「7.」。B-158）
 # GitHub への接続（CodeConnections）を作れない企業のためのやり方。GitHub の push で出すやり方（.github/workflows/deploy.yml）と同じ手順
 # （infra/deploy-build.sh）を、利用企業の AWS の CodeBuild（infra/deploy-pipeline.yaml の Source=s3）で流す
-#   1. main にいて、コミットしていない変更がなく、HEAD が origin の main と同じで、ビルドが動いていないことを確かめる（でなければ何もしない）
+#   1. main にいて、コミットしていない変更がなく、HEAD が origin の main と同じで、AWS にログインしていて（B-161）、ビルドが動いていないことを確かめる（でなければ何もしない）
 #   2. HEAD を zip にして、「7.0.」のバケットの deploy/ に置く
 #   3. zip の SHA-256 とコミットを渡してビルドを始め、終わるまで段階を出し、最後にログの終わりと結果を出す
 #   4. zip を消す
@@ -42,6 +42,17 @@ Invoke-Tool 'git' @('fetch', '-q', 'origin', 'main') | Out-Null
 $commit = (Invoke-Tool 'git' @('rev-parse', 'HEAD')) -join ''
 $remote = (Invoke-Tool 'git' @('rev-parse', 'origin/main')) -join ''
 if ($commit -ne $remote) { Stop-Deploy "HEAD（$($commit.Substring(0, 7))）が origin の main（$($remote.Substring(0, 7))）と違います。git push か git pull で揃えてから流してください（動いている版が、いつも利用企業の GitHub に残るように）" }
+
+# B-161 AWS にログインしているかを、AWS に何かを問い合わせる前に確かめる（切れていると、この先の aws が「失敗しました（253）」とだけ出して止まるため）
+# PowerShell 5.1 は、ErrorActionPreference が Stop のままだと、ネイティブのコマンドの標準エラーを捨てるだけで止まるので、ここだけ Continue にする
+$ErrorActionPreference = 'Continue'
+& aws sts get-caller-identity --region $Region --query Account --output text 2>$null | Out-Null
+$signedIn = $LASTEXITCODE -eq 0
+$ErrorActionPreference = 'Stop'
+if (-not $signedIn) {
+  $prof = if ($env:AWS_PROFILE) { $env:AWS_PROFILE } else { '（プロファイル名）' }
+  Stop-Deploy "AWS にログインしていません（認証が切れています）。aws sso login --profile $prof でログインし、`$env:AWS_PROFILE = '$prof' を入れてから流してください"
+}
 
 $bucket = (Invoke-Aws @('codebuild', 'batch-get-projects', '--names', $Project,
   '--query', "projects[0].environment.environmentVariables[?name=='SOURCE_BUCKET'].value | [0]", '--output', 'text')) -join ''

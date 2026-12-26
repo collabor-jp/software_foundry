@@ -24,11 +24,17 @@ export function Admin({ tab, projectId }: { tab: string; projectId: number | nul
 export function Settings({ tab }: { tab: string }) {
   const { navigate } = useApp();
   const t = tab === 'users' || tab === 'proxy' || tab === 'github' ? tab : 'ai';
+  // B-166 GitHub に接続できないときは、どのタブでも注意の枠を出す（タブを移るたびと、GitHub・プロキシを保存したときに取り直す）
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState(0);
+  useEffect(() => { api.get<GithubSettingView>('/admin/github').then((g) => setProblem(g.problem), () => undefined); }, [t, saved]);
+  const changed = () => setSaved((n) => n + 1);
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
       <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'proxy', label: 'プロキシ' }, { key: 'ai', label: '生成AIプロバイダ' }, { key: 'github', label: 'GitHub' }, { key: 'users', label: '利用者リスト' }]} />
-      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'proxy' ? <ProxySettings /> : t === 'github' ? <GithubSettings /> : <Users />}</div>
+      {problem && <div className="mt-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="github-problem">GitHub に接続できません。「GitHub」のタブで確かめてください。（{problem}）</div>}
+      <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'proxy' ? <ProxySettings onSaved={changed} /> : t === 'github' ? <GithubSettings onSaved={changed} /> : <Users />}</div>
     </section>
   );
 }
@@ -303,13 +309,13 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
 }
 
 // SC-22 プロキシ：AI サービスにつなぐときに通すプロキシ（1 つだけ。通すかは接続ごとにウィザードで選ぶ。FR-126。B-162・B-170）
-function ProxySettings() {
+function ProxySettings({ onSaved }: { onSaved: () => void }) {
   const { fail } = useApp();
   const [p, setP] = useState<ProxySettingView | null | undefined>(undefined);
   const [saved, setSaved] = useState(false); // 保存すると入力欄を作り直すので、知らせはここで持つ
   useEffect(() => { api.get<ProxySettingView | null>('/admin/proxy').then(setP, fail); }, [fail]);
   if (p === undefined) return null;
-  return <ProxyForm key={p?.updatedAt ?? 'none'} p={p} saved={saved} onSaved={(r) => { setSaved(true); setP(r); }} />;
+  return <ProxyForm key={p?.updatedAt ?? 'none'} p={p} saved={saved} onSaved={(r) => { setSaved(true); setP(r); onSaved(); }} />;
 }
 function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: boolean; onSaved: (p: ProxySettingView | null) => void }) {
   const [f, setF] = useState({ host: p?.host ?? '', port: p ? String(p.port) : '', username: p?.username ?? '', proxyPassword: '' });
@@ -342,7 +348,7 @@ function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: b
   );
   return (
     <div>
-      <p className="mb-4 mt-0 text-sub">ソフトウェアファウンドリのサーバから AI サービスにつなぐときに通すプロキシを入れます。プロキシを通すかどうかは、「生成AIプロバイダ」の接続ごとに選びます。</p>
+      <p className="mb-4 mt-0 text-sub">ソフトウェアファウンドリのサーバから AI サービスと GitHub につなぐときに通すプロキシを入れます。プロキシを通すかどうかは、「生成AIプロバイダ」の接続ごとと、「GitHub」で選びます。</p>
       <Card testId="proxy-card" className="flex max-w-[720px] flex-col gap-4">
         <h3 className="m-0 text-[16px]">プロキシ</h3>
         <div className="flex gap-3">
@@ -365,17 +371,22 @@ function ProxyForm({ p, saved, onSaved }: { p: ProxySettingView | null; saved: b
 }
 
 // SC-23 GitHub：プロジェクトのリポジトリを置く Organization とトークン、使うかどうか（FR-127。B-167）
-function GithubSettings() {
+function GithubSettings({ onSaved }: { onSaved: () => void }) {
   const { fail } = useApp();
   const [g, setG] = useState<GithubSettingView | undefined>(undefined);
+  const [hasProxy, setHasProxy] = useState(false); // B-163 「プロキシを通す」は、プロキシを保存してあるときだけ出す
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null); // 保存すると入力欄を作り直すので、知らせはここで持つ
-  useEffect(() => { api.get<GithubSettingView>('/admin/github').then(setG, fail); }, [fail]);
+  useEffect(() => {
+    api.get<GithubSettingView>('/admin/github').then(setG, fail);
+    api.get<ProxySettingView | null>('/admin/proxy').then((p) => setHasProxy(!!p), fail);
+  }, [fail]);
   if (g === undefined) return null;
-  return <GithubForm key={g.updatedAt ?? 'none'} g={g} status={status} onDone={(r, s) => { setStatus(s); if (r) setG(r); }} />;
+  return <GithubForm key={g.updatedAt ?? 'none'} g={g} hasProxy={hasProxy} status={status} onDone={(r, s) => { setStatus(s); if (r) { setG(r); onSaved(); } }} />;
 }
 const ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-function GithubForm({ g, status, onDone }: { g: GithubSettingView; status: { ok: boolean; message: string } | null; onDone: (g: GithubSettingView | null, s: { ok: boolean; message: string }) => void }) {
+function GithubForm({ g, hasProxy, status, onDone }: { g: GithubSettingView; hasProxy: boolean; status: { ok: boolean; message: string } | null; onDone: (g: GithubSettingView | null, s: { ok: boolean; message: string }) => void }) {
   const [enabled, setEnabled] = useState(g.enabled);
+  const [useProxy, setUseProxy] = useState(g.useProxy);
   const [f, setF] = useState({ org: g.org ?? '', token: '' });
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState<'test' | 'save' | null>(null);
@@ -394,7 +405,7 @@ function GithubForm({ g, status, onDone }: { g: GithubSettingView; status: { ok:
     if (Object.values(errs(kind)).every((x) => !x)) setAsking(kind);
   }
   async function send(kind: 'test' | 'save', password: string) {
-    const body: GithubSettingInput = { enabled, org, token: f.token.trim() || undefined, password };
+    const body: GithubSettingInput = { enabled, org, token: f.token.trim() || undefined, useProxy: hasProxy && useProxy, password };
     if (kind === 'test') {
       const r = await api.post<{ ok: boolean; message: string }>('/admin/github/test', body);
       setAsking(null);
@@ -402,7 +413,8 @@ function GithubForm({ g, status, onDone }: { g: GithubSettingView; status: { ok:
     } else {
       const r = await api.put<GithubSettingView>('/admin/github', body);
       setAsking(null);
-      onDone(r, { ok: true, message: '保存しました。' });
+      // B-166 保存した後に確かめ直して、接続できなければ理由を出す
+      onDone(r, r.enabled && r.problem ? { ok: false, message: `保存しましたが、GitHub に接続できません。（${r.problem}）` } : { ok: true, message: '保存しました。' });
     }
   }
   const input = (label: string, k: keyof typeof f, type: string, placeholder: string) => (
@@ -421,9 +433,10 @@ function GithubForm({ g, status, onDone }: { g: GithubSettingView; status: { ok:
         <Check label={<span className="font-bold">GitHub のリポジトリを使う</span>} checked={enabled} onChange={setEnabled} />
         {input('Organization', 'org', 'text', 'example-corp')}
         {input('トークン', 'token', 'password', g.hasToken ? '●●●●●●●●（保存済み）' : '')}
+        {hasProxy && <Check label={<span className="font-bold">プロキシを通す</span>} checked={useProxy} onChange={setUseProxy} disabled={!enabled} />}
         <div className="flex items-center justify-between gap-2 border-t border-divider pt-4">
-          <span className={`text-[13px] font-bold ${status ? (status.ok ? 'text-green' : 'text-error') : 'text-sub'}`} data-testid="github-status">
-            {status ? status.message : !g.updatedAt ? 'まだ保存していません（.env の Organization を使っています）'
+          <span className={`text-[13px] font-bold ${status ? (status.ok ? 'text-green' : 'text-error') : g.enabled && g.problem ? 'text-error' : 'text-sub'}`} data-testid="github-status">
+            {status ? status.message : g.enabled && g.problem ? `GitHub に接続できません。（${g.problem}）` : !g.updatedAt ? 'まだ保存していません（.env の Organization を使っています）'
               : !g.enabled ? 'GitHub を使っていません。ファイルと履歴はソフトウェアファウンドリのサーバにだけ残ります。' : `保存しました（${dateTime(g.updatedAt)}）`}
           </span>
           <div className="flex gap-2">
@@ -446,6 +459,7 @@ function Users() {
   const [tried, setTried] = useState(false);
   const [created, setCreated] = useState<UserCreated | null>(null);
   const [asking, setAsking] = useState(false); // BR-33 パスワードを入れ直してから登録する
+  const [resetting, setResetting] = useState<UserView | null>(null); // FR-134 2 段階認証を初期化する人（B-152）
   const load = useCallback(() => { api.get<UserView[]>('/admin/users').then(setList, fail); }, [fail]);
   useEffect(load, [load]);
   const errs = { loginId: /^[A-Za-z0-9_.@-]{3,64}$/.test(loginId) ? '' : '半角英数字と _ - . @ で 3〜64 文字にしてください', name: name.trim() && name.trim().length <= 50 ? '' : '氏名を入れてください' };
@@ -465,8 +479,12 @@ function Users() {
     <div>
       <div className="mb-4 under-header overflow-clip rounded-xl border border-line bg-white"> {/* B-098 */}
         <table data-testid="users">
-          <thead><tr><th>ログイン ID</th><th>氏名</th><th>役割</th><th>登録した日</th><th>状態</th></tr></thead>
-          <tbody>{list.map((u) => <tr key={u.id}><td>{u.loginId}</td><td>{u.name}</td><td>{u.role === 'admin' ? '管理者' : '業務担当者'}</td><td>{u.createdOn}</td><td>{u.status}</td></tr>)}</tbody>
+          <thead><tr><th>ログイン ID</th><th>氏名</th><th>役割</th><th>登録した日</th><th>状態</th><th>2 段階認証</th><th>操作</th></tr></thead>
+          <tbody>{list.map((u) => (
+            <tr key={u.id} data-login={u.loginId}><td>{u.loginId}</td><td>{u.name}</td><td>{u.role === 'admin' ? '管理者' : '業務担当者'}</td><td>{u.createdOn}</td><td>{u.status}</td>
+              <td>{u.totp ? '登録済み' : '未登録'}</td>
+              <td>{u.totp && <button type="button" className="rounded-full border border-line bg-white px-3 py-1 text-[13px] text-sub hover:bg-bg" onClick={() => setResetting(u)}>2 段階認証の初期化</button>}</td></tr>
+          ))}</tbody>
         </table>
       </div>
       <Card>
@@ -487,6 +505,11 @@ function Users() {
         </div>
       </Card>
       {asking && <PasswordDialog onCancel={() => setAsking(false)} onSubmit={add} />}
+      {resetting && (
+        <PasswordDialog onCancel={() => setResetting(null)} onSubmit={async (password) => { setList(await api.post<UserView[]>(`/admin/users/${resetting.id}/totp-reset`, { password })); setResetting(null); }}>
+          <p className="mt-0">{resetting.name}（{resetting.loginId}）の 2 段階認証を初期化します。この人のログインは切れ、次のログインで認証アプリに登録し直してもらいます。</p>
+        </PasswordDialog>
+      )}
       {created && (
         <Dialog title="仮のパスワード" actions={<Button onClick={() => setCreated(null)}>閉じる</Button>}>
           <p className="mt-0">{created.user.name}（{created.user.loginId}）の仮のパスワードです。この画面を閉じると、もう表示できません。</p>

@@ -4,8 +4,10 @@ import path from 'node:path';
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Octokit } from '@octokit/rest';
 import type { BacklogItem, RepoFile } from '../../shared/types.js';
-import { CONTAINER_PREFIX, GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, STARTER_KIT, WORKSPACES } from './config.js';
+import { CONTAINER_PREFIX, GITHUB_API_URL, GITHUB_ORG, INFRA_MODE, REMOTES, SANDBOX_IMAGE, STARTER_KIT, WORKSPACES } from './config.js';
 import { getSecret } from './aws.js';
+import { fetchVia, gitProxyUrl } from './ai/proxy.js';
+import { netReason } from './net.js';
 import { nowIso } from './dates.js';
 
 // git などのコマンドは引数の配列で渡し、文字列をつないでシェルに渡さない
@@ -166,14 +168,22 @@ export function restore(projectId: number, sha: string): void {
 }
 
 // ===== GitHub（B-167）。設定のタブ「GitHub」の値を store.ts が configureGithub で渡す =====
-type GithubConfig = { enabled: boolean; org: string; secretRef: string; version: string };
-let github: GithubConfig = { enabled: true, org: GITHUB_ORG, secretRef: 'factory/github', version: '' }; // まだ保存していなければ .env の値（B-167 より前と同じ）
+type GithubConfig = { enabled: boolean; org: string; secretRef: string; version: string; useProxy: boolean };
+let github: GithubConfig = { enabled: true, org: GITHUB_ORG, secretRef: 'factory/github', version: '', useProxy: false }; // まだ保存していなければ .env の値（B-167 より前と同じ）
+// B-163 git の push に渡すプロキシの URL（loadGithubToken で読んでおく。push は同期で動くため）
+let gitProxy: string | null = null;
+// B-166 GitHub の API を呼ぶか（AWS の環境か、テストの GitHub の API のモックがあるとき）
+const githubApi = (): boolean => INFRA_MODE === 'aws' || !!GITHUB_API_URL;
+// B-163 GitHub の API。プロキシを通すときは、AI と同じ CONNECT の通り道を開く fetch を渡す
+const octokit = (auth: string, useProxy = github.useProxy) => new Octokit({ auth, ...(GITHUB_API_URL ? { baseUrl: GITHUB_API_URL } : {}), request: { fetch: fetchVia(useProxy) } });
 let token: { version: string; value: string } | null = null;
 export function configureGithub(c: GithubConfig): void {
   github = c;
   if (token && token.version !== c.version) token = null; // 保存し直したらトークンを読み直す
 }
 export const githubEnabled = (): boolean => github.enabled;
+// トークンを保存し直したときは、保存の日時が同じ秒でも読み直す
+export function forgetGithubToken(): void { token = null; }
 async function githubToken(): Promise<string> {
   if (token?.version === github.version) return token.value;
   const value = (await getSecret(github.secretRef)).trim();
@@ -182,7 +192,40 @@ async function githubToken(): Promise<string> {
 }
 // 起動したときなどに、push より先にトークンを読んでおく（push は同期で動くため）
 export async function loadGithubToken(): Promise<void> {
+  gitProxy = github.enabled ? await gitProxyUrl(github.useProxy) : null;
   if (INFRA_MODE === 'aws' && github.enabled) await githubToken();
+}
+
+// B-166 GitHub に接続できるか（トークンを読めて、Organization を読めるか）。できなければ理由を投げる
+async function reachGithub(): Promise<string> {
+  const value = await githubToken().catch((e: unknown) => { throw new Error(`トークンを読めません（${e instanceof Error ? e.message : String(e)}）`); });
+  if (!value) throw new Error('トークンが入っていません');
+  await octokit(value).orgs.get({ org: github.org }).catch((e: unknown) => { throw new Error(githubReason(e)); });
+  return value;
+}
+// B-166 起動したときと保存したときの GitHub の状態（GET /api/admin/github の problem）。使わないときと、API を呼ばないときは null
+let problem: string | null = null;
+export const githubProblem = (): string | null => problem;
+export async function checkGithub(): Promise<string | null> {
+  problem = null;
+  if (!github.enabled || !githubApi()) return null;
+  try { await reachGithub(); } catch (e) { problem = (e as Error).message; }
+  return problem;
+}
+// B-166 「内容のチェック」の AI の作業の前に、GitHub に接続でき、同じ名前のリポジトリがないことを確かめる（リポジトリを作るのは AI の作業の後）
+export async function preflightGithub(folder: string): Promise<void> {
+  if (!github.enabled || !githubApi()) return;
+  const value = await reachGithub();
+  const found = await octokit(value).repos.get({ owner: github.org, repo: folder }).then(() => true, (e: unknown) => {
+    if ((e as { status?: number }).status === 404) return false;
+    throw new Error(githubReason(e));
+  });
+  if (found) throw new Error(`同じ名前のリポジトリ（${github.org}/${folder}）が GitHub にあります`);
+}
+// B-164 GitHub に届かなかったときは、わけを分けて出す。届いたときは GitHub が返した状態コード
+function githubReason(e: unknown): string {
+  const status = (e as { status?: number }).status;
+  return netReason(e) ?? (status ? `GitHub が ${status} を返しました` : (e instanceof Error ? e.message : String(e)));
 }
 
 // BR-29・B-157 トークンは宛先にも .git/config にも書かず、push のときだけ環境変数で git に渡す（引数に出さないので、ログにも出ない）
@@ -190,7 +233,10 @@ function authEnv(): NodeJS.ProcessEnv | null {
   if (INFRA_MODE !== 'aws') return process.env;
   if (!token?.value) return null;
   const basic = Buffer.from(`x-access-token:${token.value}`).toString('base64');
-  return { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}` };
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}` };
+  // B-163 プロキシを通すときは、同じく環境変数で git の http.proxy を渡す（パスワードを引数に出さない）
+  if (gitProxy) Object.assign(env, { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_1: 'http.https://github.com/.proxy', GIT_CONFIG_VALUE_1: gitProxy });
+  return env;
 }
 
 export function push(projectId: number): void {
@@ -210,8 +256,7 @@ const githubUrl = (folder: string) => `https://github.com/${github.org}/${folder
 export async function createRemote(projectId: number, folder: string): Promise<string> {
   const remotes = git(projectId, ['remote']);
   if (INFRA_MODE === 'aws') {
-    const octokit = new Octokit({ auth: await githubToken() });
-    const repo = await octokit.repos.createInOrg({ org: github.org, name: folder, private: true });
+    const repo = await octokit(await githubToken()).repos.createInOrg({ org: github.org, name: folder, private: true });
     if (remotes.includes('origin')) git(projectId, ['remote', 'set-url', 'origin', githubUrl(folder)]);
     else git(projectId, ['remote', 'add', 'origin', githubUrl(folder)]);
     push(projectId);
@@ -229,14 +274,14 @@ export async function createRemote(projectId: number, folder: string): Promise<s
 }
 
 // FR-127 接続を確かめる（トークンで Organization を読めるか）。ローカルの代わりでは、いつも接続できたとする
-export async function testGithub(org: string, value: string): Promise<{ ok: boolean; message: string }> {
-  if (INFRA_MODE !== 'aws') return { ok: true, message: '接続できました。' };
+// B-163 入れた「プロキシを通す」のとおりに確かめる。B-164 届かないときは、わけを分けて出す
+export async function testGithub(org: string, value: string, useProxy: boolean): Promise<{ ok: boolean; message: string }> {
+  if (!githubApi()) return { ok: true, message: '接続できました。' };
   try {
-    await new Octokit({ auth: value }).orgs.get({ org });
+    await octokit(value, useProxy).orgs.get({ org });
     return { ok: true, message: '接続できました。' };
   } catch (e) {
-    const status = (e as { status?: number }).status;
-    return { ok: false, message: status ? `GitHub が ${status} を返しました` : (e instanceof Error ? e.message : String(e)) };
+    return { ok: false, message: githubReason(e) };
   }
 }
 
@@ -259,8 +304,7 @@ export function scrubRemoteTokens(): void {
 export async function retireRemote(folder: string, newName: string): Promise<void> {
   if (!github.enabled) return;
   if (INFRA_MODE === 'aws') {
-    const octokit = new Octokit({ auth: await githubToken() });
-    await octokit.repos.update({ owner: github.org, repo: folder, name: newName });
+    await octokit(await githubToken()).repos.update({ owner: github.org, repo: folder, name: newName });
     return;
   }
   const bare = path.join(REMOTES, `${folder}.git`);

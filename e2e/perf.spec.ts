@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { ProjectCard } from '../shared/types';
-import { PASSWORD, driveTo, json } from './helpers';
+import { driveTo, json, signIn } from './helpers';
 
 // 履歴 1,000 件は API で作ると時間がかかるので、一時のデータベースに直接入れる（data/app.db は使わない）
 function addHistory(projectId: number, n: number) {
@@ -15,7 +15,7 @@ db.transaction(()=>{for(let i=1;i<=Number(process.argv[3]);i++)ins.run(max+i,Num
 test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴・利用状況の表示と更新が 1 秒以内', async ({ page }) => {
   test.setTimeout(240_000);
   const api = page.request;
-  await api.post('api/auth/login', { data: { loginId: 'sato', password: PASSWORD } });
+  await signIn(api, 'sato');
   const id = await driveTo(api, 1);
   const have = (await json<ProjectCard[]>(await api.get('api/projects'))).length;
   for (let i = have; i < 100; i++) await api.post('api/projects');
@@ -56,7 +56,7 @@ test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴�
     await expect(page.locator('input[name=folder]')).toBeVisible({ timeout: 1000 });
   });
 
-  await api.post('api/auth/login', { data: { loginId: 'yamamoto', password: PASSWORD } });
+  await signIn(api, 'yamamoto');
   await page.goto('./');
   await timed('利用状況の表示', async () => {
     await page.getByRole('button', { name: 'システム管理' }).click();

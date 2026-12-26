@@ -1,8 +1,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, request, test, type Page } from '@playwright/test';
 import type { AiSettingView, AiTestResult, ProjectView, UserCreated } from '../shared/types';
-import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, aiByName, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR, pickImprovement } from './helpers';
+import { appPort, BASE, PASSWORD, SAMPLE_AI, signIn, totpPage, saveAi, aiByName, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR, pickImprovement } from './helpers';
 // 生成 AI の接続の一覧の行を、接続名の完全一致で選ぶ（接続先の列にも「Anthropic」と出るため。B-170）
 const aiRow = (page: Page, name: string) => page.getByTestId('ai-row').filter({ has: page.getByTestId('ai-name').getByText(name, { exact: true }) });
 
@@ -15,8 +15,7 @@ async function confirmPassword(page: Page): Promise<void> {
 
 // 画面と同じブラウザのログインで API を呼び、目的の段階まで進めてから開く
 async function as(page: Page, loginId: string) {
-  const res = await page.request.post('api/auth/login', { data: { loginId, password: PASSWORD } });
-  expect(res.status()).toBe(200);
+  await signIn(page.request, loginId);
   return page.request;
 }
 async function openAt(page: Page, target: Target, opts: { failing?: number } = {}) {
@@ -347,6 +346,7 @@ test.describe('ログインとシステム管理', () => {
     await other.getByLabel('ログイン ID').fill(id);
     await other.getByLabel('パスワード', { exact: true }).fill(temp);
     await other.getByRole('button', { name: 'ログイン' }).click();
+    await totpPage(other, id); // BR-45 仮のパスワードの利用者は、2 段階認証を登録してからパスワードを変える（B-152）
     await expect(other.getByRole('heading', { name: 'パスワードの変更' })).toBeVisible();
     await other.goto('./');
     await expect(other.getByRole('heading', { name: 'パスワードの変更' })).toBeVisible();
@@ -356,6 +356,92 @@ test.describe('ログインとシステム管理', () => {
     await other.getByRole('button', { name: 'パスワードを変える' }).click();
     await expect(other.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
     await expect(other.getByTestId('notice')).toBeEmpty(); // 成功の知らせはフッタに出さない（B-042）
+  });
+
+  test('AC-257 登録していない人はパスワードの後に QR コードと鍵が出て、コードで登録すると仮のパスワードの変更に進む。次からはコードだけを聞かれる（B-152）', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    const c = await json<UserCreated>(await admin.post('api/admin/users', { data: { loginId: uniq('qr'), name: '二段 登録', role: 'member', password: PASSWORD } }), 201);
+    await admin.post('api/auth/logout');
+    await page.goto('./');
+    await page.getByLabel('ログイン ID').fill(c.user.loginId);
+    await page.getByLabel('パスワード', { exact: true }).fill(c.temporaryPassword);
+    await page.getByRole('button', { name: 'ログイン' }).click();
+    await expect(page.getByRole('heading', { name: '2 段階認証の登録' })).toBeVisible();
+    await expect(page.getByRole('img', { name: '2 段階認証の QR コード' })).toHaveAttribute('src', /^data:image\/png;base64,/);
+    await expect(page.getByText('QR コードを読めないときは、この鍵を手で入れてください')).toBeVisible();
+    await expect(page.getByTestId('totp-secret')).toHaveText(/^[A-Z2-7]{4}( [A-Z2-7]{1,4})+$/);
+    // 誤ったコードは理由を出して、画面はそのまま
+    await page.getByLabel('認証アプリのコード').fill('000000');
+    await page.getByRole('button', { name: '登録する' }).click();
+    await expect(notice(page)).toContainText(/コードが違います|ログインに続けて失敗/);
+    await expect(page.getByRole('heading', { name: '2 段階認証の登録' })).toBeVisible();
+    await totpPage(page, c.user.loginId);
+    await expect(page.getByRole('heading', { name: 'パスワードの変更' })).toBeVisible(); // 仮のパスワードの変更は登録の後
+    await page.getByLabel('現在のパスワード').fill(c.temporaryPassword);
+    await page.getByLabel('新しいパスワード', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('新しいパスワード（確かめ）').fill(PASSWORD);
+    await page.getByRole('button', { name: 'パスワードを変える' }).click();
+    await expect(page.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /二段 登録/ }).click();
+    await page.getByRole('menuitem', { name: 'ログアウト' }).click();
+    await page.getByLabel('ログイン ID').fill(c.user.loginId);
+    await page.getByLabel('パスワード', { exact: true }).fill(PASSWORD);
+    await page.getByRole('button', { name: 'ログイン' }).click();
+    await expect(page.getByRole('heading', { name: '2 段階認証', exact: true })).toBeVisible(); // 次からはコードだけ
+    await expect(page.getByRole('img', { name: '2 段階認証の QR コード' })).toHaveCount(0);
+    await totpPage(page, c.user.loginId);
+    await expect(page.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
+  });
+
+  test('AC-258 利用者リストに「2 段階認証」の列が出て、「2 段階認証の初期化」をパスワードを入れ直して押すと「未登録」になる（B-152）', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    const c = await json<UserCreated>(await admin.post('api/admin/users', { data: { loginId: uniq('rs'), name: '二段 初期', role: 'member', password: PASSWORD } }), 201);
+    await signIn(await request.newContext({ baseURL: BASE }), c.user.loginId, c.temporaryPassword); // 登録する
+    await page.goto('settings/users');
+    await expect(page.getByTestId('users').locator('thead')).toContainText('2 段階認証');
+    const row = page.getByTestId('users').locator(`tr[data-login="${c.user.loginId}"]`);
+    await expect(row.locator('td').nth(5)).toHaveText('登録済み');
+    await row.getByRole('button', { name: '2 段階認証の初期化' }).click();
+    await expect(page.getByRole('dialog', { name: 'パスワードの確認' })).toContainText(`二段 初期（${c.user.loginId}）の 2 段階認証を初期化します。`);
+    await confirmPassword(page); // BR-33
+    await expect(row.locator('td').nth(5)).toHaveText('未登録');
+    await expect(row.getByRole('button', { name: '2 段階認証の初期化' })).toHaveCount(0);
+  });
+
+  test('AC-262 GitHub に接続できないとき、設定のどのタブにも注意の枠が出て、タブ「GitHub」の状態は赤で理由を出す（B-166）', async ({ page }) => {
+    await as(page, 'yamamoto');
+    // GitHub の状態は API のモックの値にする（届かない GitHub は e2e/github.spec.ts で確かめる）
+    await page.route('**/api/admin/github', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...(await res.json()), enabled: true, org: 'example-corp', problem: 'GitHub が 401 を返しました' } });
+    });
+    await page.goto('settings/proxy');
+    await expect(page.getByTestId('github-problem')).toHaveText('GitHub に接続できません。「GitHub」のタブで確かめてください。（GitHub が 401 を返しました）');
+    await page.getByRole('tab', { name: '利用者リスト' }).click();
+    await expect(page.getByTestId('github-problem')).toBeVisible();
+    await page.getByRole('tab', { name: 'GitHub' }).click();
+    await expect(page.getByTestId('github-status')).toHaveText('GitHub に接続できません。（GitHub が 401 を返しました）');
+    await expect(page.getByTestId('github-status')).toHaveCSS('color', 'rgb(217, 28, 11)');
+    await page.unroute('**/api/admin/github');
+    await page.reload();
+    await expect(page.getByTestId('github-problem')).toHaveCount(0); // ローカルの代わりでは、いつも接続できる
+  });
+
+  test('AC-264 「GitHub」の「プロキシを通す」は、タブ「プロキシ」でプロキシを保存してあるときだけ出る（B-163）', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    try {
+      await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
+      await page.goto('settings/github');
+      const card = page.getByTestId('github-card');
+      await expect(card.getByLabel('Organization')).toBeVisible();
+      await expect(card.getByLabel('プロキシを通す')).toHaveCount(0);
+      await json(await admin.put('api/admin/proxy', { data: { host: 'proxy.example.com', port: 8080, password: PASSWORD } }));
+      await page.reload();
+      await expect(card.getByLabel('プロキシを通す')).not.toBeChecked();
+    } finally {
+      await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
+    }
   });
 
   test('AC-26・AC-73 利用状況にすべてのプロジェクト、いまは「進行中」、2 時間以上は赤字の太字、小数 1 けた', async ({ page }) => {

@@ -26,7 +26,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   } catch {
     throw new ApiError(0, '処理に失敗しました。（サーバにつながりません）');
   }
-  if (res.status === 401 && url !== `${API}/auth/login`) window.dispatchEvent(new CustomEvent('factory:logout'));
+  // 誤ったパスワードと 2 段階認証のコード（B-152）は、ログインの画面のまま理由を出す
+  if (res.status === 401 && url !== `${API}/auth/login` && url !== `${API}/auth/totp`) window.dispatchEvent(new CustomEvent('factory:logout'));
   if (!res.ok) {
     const b = (await res.json().catch(() => ({ error: '処理に失敗しました。' }))) as ApiErrorBody;
     throw new ApiError(res.status, b.error, b.details ?? [], b.field);

@@ -32,12 +32,15 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL CHECK (role IN ('member', 'admin')),
   password_hash TEXT NOT NULL,
   must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0, 1)),
-  created_on TEXT NOT NULL
+  created_on TEXT NOT NULL,
+  totp_secret TEXT, -- B-152 2 段階認証の鍵（Base32）
+  totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1))
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
-  expires_at TEXT NOT NULL
+  expires_at TEXT NOT NULL,
+  totp_ok INTEGER NOT NULL DEFAULT 0 CHECK (totp_ok IN (0, 1)) -- B-152 2 段階認証のコードを確かめた
 );
 CREATE TABLE IF NOT EXISTS projects (
   id INTEGER PRIMARY KEY,
@@ -225,6 +228,7 @@ CREATE TABLE IF NOT EXISTS github_settings (
   enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
   org TEXT,
   secret_ref TEXT,
+  use_proxy INTEGER NOT NULL DEFAULT 0 CHECK (use_proxy IN (0, 1)), -- B-163 タブ「プロキシ」のプロキシに通す
   updated_by INTEGER NOT NULL REFERENCES users(id),
   updated_at TEXT NOT NULL
 );
@@ -396,6 +400,12 @@ if ((db.pragma('user_version', { simple: true }) as number) < 2) {
     db.pragma('user_version = 2');
   })();
 }
+// B-152 2 段階認証の鍵と、セッションの確かめ済み（前のセッションは 0 になり、コードを入れ直させる）。B-163 GitHub にプロキシを通すか
+if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some((x) => x.name === 'totp_secret')) {
+  db.exec('ALTER TABLE users ADD COLUMN totp_secret TEXT; ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1))');
+}
+if (!(db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).some((x) => x.name === 'totp_ok')) db.exec('ALTER TABLE sessions ADD COLUMN totp_ok INTEGER NOT NULL DEFAULT 0 CHECK (totp_ok IN (0, 1))');
+if (!(db.prepare('PRAGMA table_info(github_settings)').all() as { name: string }[]).some((x) => x.name === 'use_proxy')) db.exec('ALTER TABLE github_settings ADD COLUMN use_proxy INTEGER NOT NULL DEFAULT 0 CHECK (use_proxy IN (0, 1))');
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'app_features')) db.exec("ALTER TABLE projects ADD COLUMN app_features TEXT NOT NULL DEFAULT '[]'"); // B-181
 if (!(db.prepare('PRAGMA table_info(questions)').all() as { name: string }[]).some((x) => x.name === 'phase')) db.exec("ALTER TABLE questions ADD COLUMN phase TEXT CHECK (phase IN ('1→10', '10→100'))"); // B-183
 // B-181 1. に段階「汎用的な機能」（2）を足し、B-182 6. に段階「プロトタイプで確認」（1）を足した。前のデータベースの 1. の 2〜3 と 6. の 1〜6 を 1 つ上げる（履歴の戻す状態も）。
@@ -418,7 +428,7 @@ db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(publ
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice', 'appFeatures']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled', 'useProxy']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled', 'useProxy', 'totpEnabled', 'totpOk']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
