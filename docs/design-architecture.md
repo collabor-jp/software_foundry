@@ -208,7 +208,7 @@ sequenceDiagram
   U->>FE: ① 直したいことを書いて「プロトタイプの修正」を押す
   FE->>R: ② POST /api/projects/:id/prototype/fixes
   R->>S: ③ fixPrototype(projectId, userId, text)
-  S->>S: ④ 作った人・いまのステップが 3. で段階が「プロトタイプの修正」・動いている処理がないことを確かめる（403/422/409）
+  S->>S: ④ 作った人・いまのステップと段階が 3. の「プロトタイプの修正」か 6. の「プロトタイプで確認」（B-182）・動いている処理がないことを確かめる（403/422/409）
   S->>J: ⑤ 処理を登録する（jobs に 1 行）
   R-->>FE: ⑥ 202（jobId）
   FE->>FE: ⑦ 処理中のモーダルを出し、1 秒ごとに GET /api/jobs/:jobId
@@ -331,8 +331,9 @@ sequenceDiagram
 | 97 | `PUT /api/projects/:id/release-checks` | レビューの状況を確かめた・テストの状況を確かめた（デプロイする前だけ。BR-42。B-138） | `ReleaseAckInput` | 200 `ProjectView` | 403・422 |
 | 44 | `GET /api/projects/:id/backlog` | バックログとリリース待ちの修正 | — | 200 `BacklogView` | 404 |
 | 45 | `POST /api/projects/:id/backlog` | バックログの追加 | `BacklogInput` | 201 `BacklogView` | 400・403・422 |
-| 46 | `POST /api/projects/:id/improvements` | これに取り組む（計画を立てる） | `ImprovementInput` | 202 `JobRef` | 403・404・409・422 |
-| 96 | `POST /api/projects/:id/improvements/design-system` | その他の修正でデザインシステムを選び直す（記録して、バックログに足し、その項目の計画を立てる。FR-46。B-134） | `DesignSystemInput` | 202 `JobRef` | 400・403・409・422 |
+| 46 | `POST /api/projects/:id/improvements` | これに取り組む（取り組む項目を記録して、段階「プロトタイプで確認」に進む。B-182） | `ImprovementInput` | 200 `ProjectView` | 403・404・409・422 |
+| 110 | `POST /api/projects/:id/improvements/:impId/plan` | 段階「プロトタイプで確認」の「次へ」で、計画を立てて段階「計画を承認する」に進む（FR-131。B-182） | — | 202 `JobRef` | 403・404・409・422 |
+| 96 | `POST /api/projects/:id/improvements/design-system` | その他の修正でデザインシステムを選び直す（記録して、バックログに足し、その項目の段階「プロトタイプで確認」に進む。FR-46。B-134・B-182） | `DesignSystemInput` | 200 `ProjectView` | 400・403・409・422 |
 | 47 | `PUT /api/projects/:id/improvements/:impId/plan` | 計画の全文を保存 | `FullTextInput` | 200 `ImprovementView` | 400・403・422 |
 | 48 | `POST /api/projects/:id/improvements/:impId/plan/fixes` | 計画の修正 | `FixInput` | 202 `JobRef` | 400・403・409・422 |
 | 49 | `POST /api/projects/:id/improvements/:impId/approve` | この計画で進める（作る） | — | 202 `JobRef` | 403・409・422 |

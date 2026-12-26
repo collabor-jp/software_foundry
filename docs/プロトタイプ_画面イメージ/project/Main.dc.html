@@ -605,6 +605,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </table>
 </div>
 </sc-if>
+<!-- B-182 段階「プロトタイプで確認」（任意で使う）。直したいこと（はじめは項目の文）で AI にプロトタイプを直させ、開いて確かめる。使わないときはそのまま「次へ」 -->
+<sc-if value="{{impProto}}" hint-placeholder-val="{{ false }}">
+<h3 style="font-size:15px;margin:0 0 4px">{{impId}} {{impTitle}}</h3>
+<div style="font-size:13px;color:#464D53;margin:0 0 12px">画面と動きを先にプロトタイプで確認するときは、直したいことを確かめて「プロトタイプの修正」を押します。使わないときは、そのまま「次へ」を押します（「次へ」で、AI が修正の計画を作ります）</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start">
+<textarea rows="5" value="{{impProtoDraft}}" onChange="{{setImpProtoDraft}}" aria-label="プロトタイプで直したいこと" style="flex:1 1 320px;min-width:0;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;line-height:1.6;resize:vertical;box-sizing:border-box"></textarea>
+<div style="display:flex;flex-direction:column;gap:8px">
+<button onClick="{{sendImpProto}}" disabled="{{impProtoEmpty}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プロトタイプの修正</button>
+<button onClick="{{openProto}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プロトタイプを開く ↗</button>
+</div>
+</div>
+</sc-if>
 <sc-if value="{{impPlan}}" hint-placeholder-val="{{ false }}">
 <div style="margin-top:16px;border:1px solid #C6E5C9;background:#F3FAF4;border-radius:12px;padding:16px">
 <div style="font-weight:bold;margin-bottom:6px">{{impId}} の計画</div>
@@ -888,6 +900,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="flex-grow:1;display:flex;justify-content:flex-end">
 <button onClick="{{toReview}}" disabled="{{pvNextOff}}" style="background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;box-sizing:border-box;height:40px">次へ</button>
 </div>
+</sc-if></sc-if></sc-if>
+<sc-if value="{{s6}}" hint-placeholder-val="{{ false }}"><sc-if value="{{showImp}}" hint-placeholder-val="{{ false }}"><sc-if value="{{impProto}}" hint-placeholder-val="{{ false }}">
+<div style="flex-grow:1;display:flex;justify-content:flex-end"><button onClick="{{impToPlan}}" style="background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;box-sizing:border-box;height:40px">次へ</button></div>
 </sc-if></sc-if></sc-if>
 <sc-if value="{{s6}}" hint-placeholder-val="{{ false }}"><sc-if value="{{showImp}}" hint-placeholder-val="{{ false }}"><sc-if value="{{impPlan}}" hint-placeholder-val="{{ false }}">
 <div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between">
@@ -1358,7 +1373,7 @@ const INTROS = [
   {summary:'AI がプロトタイプ企画書から、実際に操作して確認できる画面（プロトタイプ）を作成します。別のタブで操作してみて、納得できるまで修正します。', flow:[['デザインシステムの選択','画面の見た目の決まり（デザインシステム）を 4 つから選択します（最初は Human Interface Guidelines が選択されています）'],['プロトタイプの作成','AI がプロトタイプを作成します'],['プロトタイプの動作確認','作成したプロトタイプを別のタブで開き、実際に操作して確認します'],['プロトタイプの修正','修正したい内容を入力して、AI に修正を依頼します']], done:'プロトタイプを作成して「プロトタイプの修正」に進んだら（進む前に、現在の版のプロトタイプを開いて確認します）'},
   {summary:'AI がプロトタイプとプロトタイプ企画書から、要件定義書と設計書を作成します。要件定義書・設計書を作成するために不足している情報についてインタビュー形式で回答した後、5 つの内容を順に確認し、業務に合わない箇所を修正します。', flow:[['足りない業務の判断','要件定義書・設計書を作成するために不足している情報について回答します。回答が終わると、AI が要件定義書・設計書を作成します'],['業務ルール','アプリで守るべき業務上の決まりを確認します'],['機能要件','アプリでできることを確認します'],['受け入れ条件','完成したと判断できる条件を確認します'],['テスト項目','スモークテストで確認する項目を確認します'],['未決事項・【推測】','まだ決めていないことと、AI が推測したことを確認します']], done:'最後の「未決事項・【推測】」まで確認したら'},
   {summary:'AI が要件定義書と設計書から、初版のアプリを作成します。動作を確認し、レビューとテストを行ってからリリースします。', flow:[['実装計画','作成する機能・作成しないもの・未決事項の扱いを確認します'],['アプリ作成','「アプリの作成」を押すと、AI がアプリを作成します'],['動作確認','プレビューを開いて動作を確認します'],['修正','修正したい内容を入力して、AI に修正を依頼します'],['レビュー','AI がコードとセキュリティを確認し、指摘された箇所を修正します'],['テスト','AI がテストを作成して実行し、合格しなかった箇所を修正します'],['リリース','デプロイし、公開した URL を開いて確認してからリリースします']], done:'公開した URL を確認してリリースしたら'},
-  {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで修正します。修正した後は、レビューとテストを行ってからリリースします。このステップを繰り返して、アプリを改善し続けます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選択します'],['計画を承認する','AI が作成した修正の計画を確認します'],['動作確認','AI が修正したアプリを、プレビューで確認します'],['修正','修正したい内容を入力して、AI に修正を依頼します'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選択できます'},
+  {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで修正します。修正した後は、レビューとテストを行ってからリリースします。このステップを繰り返して、アプリを改善し続けます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選択します'],['プロトタイプで確認','必要なときだけ、AI にプロトタイプを修正させ、画面と動きを先に確認します'],['計画を承認する','AI が作成した修正の計画を確認します'],['動作確認','AI が修正したアプリを、プレビューで確認します'],['修正','修正したい内容を入力して、AI に修正を依頼します'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選択できます'},
 ];
 // B-181 作るアプリの汎用的な機能
 const FEATURES = [
@@ -1443,13 +1458,13 @@ const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務�
   ['デザインシステムの選択','プロトタイプの作成','プロトタイプの動作確認','プロトタイプの修正'],
   ['足りない業務の判断'].concat(DOCS.map(d => d.title)), // B-147 はじめに、文書を作るのに足りない業務の判断を聞く
   ['実装計画','アプリ作成','動作確認','修正','レビュー','テスト','リリース'], // B-135,
-  ['取り組む 1 件を選ぶ','計画を承認する','動作確認','修正','レビュー','テスト','リリース']]; // B-144 6. も「動作確認」「修正」に分けた
+  ['取り組む 1 件を選ぶ','プロトタイプで確認','計画を承認する','動作確認','修正','レビュー','テスト','リリース']]; // B-144 6. も「動作確認」「修正」に分けた。B-182 プロトタイプで確認
 const SUBDESC = [['プロジェクト名とアプリ名を入力します。入力したら「次へ」を押します。','アプリ原案と業務データをアップロードし（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが完了すると「次へ」を押せるようになります。','作るアプリに入れる汎用的な機能（ログイン画面・二段階認証など）を選択し（選ばなくてもかまいません）、「次へ」を押します。','実行モードを選択します。手動の場合は、次のステップへ進めます。自動モードの場合は「次へ」を押して、事前設定を選択します。','2. 企画インタビューで質問する数（密度）を選択し、「次のステップへ進む →」を押します。'],
   ['企画インタビューでどこまで質問するか（密度）を選択します。選択すると、これから質問する内容の一覧が表示されます。','これから質問する内容の一覧を確認します。問題がなければ「質問を開始する」を押します。','インタビュー形式で 1 問ずつ、選択肢のカードを選ぶか文章を入力して回答します。最後の質問に回答した後で「次へ」を押します。','「プロトタイプ企画書の作成」を押すと、AI がインタビューの回答をもとに、プロトタイプ企画書の初期版とインタビュー記録を作成します。作成が完了したら、次のステップへ進めます。'],
   ['プロトタイプに使うデザインシステムを選択し、「次へ」を押します。','「プロトタイプの作成」を押すと、AI がプロトタイプ企画書からプロトタイプを作成します。作成が完了したら「次へ」を押します。','「プロトタイプを開く ↗」を押して別のタブでプロトタイプを開き、実際に操作して動作を確認してから「次へ」を押します。','プロトタイプを別のタブで操作し、修正したい内容を入力して「プロトタイプの修正」を押します。修正するたびに版が上がり、履歴に残ります。修正が不要になったら、次のステップへ進めます。'],
   ['要件定義書・設計書を作成するために不足している情報について、インタビュー形式で 1 問ずつ回答していただきます。最後の質問に回答した後で「要件定義書・設計書の作成」を押すと、AI がアプリ開発に必要な要件定義書・設計書を作成します（質問が不要な場合は「要件定義書・設計書を作る」を押すと、AI が要件定義書・設計書を作成し、内容の確認に進みます）。'].concat(DOCS.map((d, i) => d.title + 'を確認します。業務に合わない箇所があれば「直接編集」か「生成AIで編集」で修正します。' + (i < DOCS.length - 1 ? '「次へ」を押して次の内容へ進みます。' : '確認が完了したら、次のステップへ進めます。'))),
   ['AI が実装計画を作成しています。作成が完了したら、作成する機能・作成しないもの・未決事項の扱いを順に確認します。修正したい箇所があれば「直接編集」か「生成AIで編集」で修正します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','「アプリの作成」を押すと、AI が承認された実装計画から初版のアプリを作成します。作成が完了したら、動作確認に進みます。','「プレビューを開く ↗」を押して別のタブでアプリを開き、実際に操作して動作を確認します。問題がなければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くとチェックを付けられるようになります）、「次へ」を押します。','動作に問題があれば、修正したい内容を入力して「アプリの修正」を押します。修正した後は、もう一度「プレビューを開く ↗」で動作を確認してチェックを付け、「次へ」を押してレビューに進みます。','レビューの対象を確認し（現在はすべてを対象にレビューします）、「レビューを始める」を押します。レビューの指摘ごとの対処を確認し、変更したいものだけ変更してから「修正する」を押します。初版では、レビューとテストは省略できません。','タブ「トレーサビリティ」で要件・受け入れ条件・テストケースのつながりを、ほかのタブでテストケースを確認してから「テストの実行」を押します（テストケースは 4. 要件定義・設計の受け入れ条件とテスト項目から作成します）。結果の表で対処を確認し、変更したいものだけ変更して「修正する」を押します。合格しなかった受け入れ条件は「修正」から変更できません。','レビューとテストの状況を確認して 2 つの ✓ を付け、デプロイの情報を確認して「デプロイする」を押します。公開した URL を開いて動作を確認したら ✓ を付け、「次のステップへ進む →」を押してリリースします。','確認が完了しました。ほかのタブも続けて確認できます。「次のステップへ進む →」を押してリリースし、10→100 の改善に進みます。'],
-  ['バックログから取り組む項目を 1 件選択します。新しい要望は「＋ バックログの追加」で追加します。','計画の全文と整形した表示を確認します。修正したい箇所があれば「直接編集」か「生成AIで編集」で修正します。問題がなければ「この計画で進める」を押します。','「プレビューを開く ↗」で動作を確認して ✓ を付けます（プレビューを開くと付けられるようになります）。✓ を付けたら「次へ」を押します。','動作に問題があれば、修正したい内容を入力して「アプリの修正」を押します。修正した後は、もう一度「プレビューを開く ↗」で動作を確認して ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選択できます。','レビューの対象を確認し（現在はすべてを対象にレビューします）、「レビューを始める」を押します。レビューの指摘ごとの対処を確認し、変更したいものだけ変更してから「修正する」を押します。','タブ「トレーサビリティ」で要件・受け入れ条件・テストケースのつながりを、ほかのタブでテストケースを確認してから「テストの実行」を押します（テストケースは 4. 要件定義・設計の受け入れ条件とテスト項目から作成します）。結果の表で対処を確認し、変更したいものだけ変更して「修正する」を押します。合格しなかった受け入れ条件は「修正」から変更できません。','レビューとテストの状況を確認して 2 つの ✓ を付け、デプロイの情報を確認して「デプロイする」を押します。公開した URL を開いて動作を確認したら ✓ を付け、「次のステップへ進む →」を押してリリースします。','確認が完了しました。ほかのタブも続けて確認できます。「次のステップへ進む →」を押してリリースし、次の改善に移ります。']];
+  ['バックログから取り組む項目を 1 件選択します。新しい要望は「＋ バックログの追加」で追加します。','画面と動きを先にプロトタイプで確認するときは、直したいこと（はじめは選択した項目の内容が入っています）を確認して「プロトタイプの修正」を押し、「プロトタイプを開く ↗」で確認します。使わないときは、そのまま「次へ」を押します。「次へ」を押すと、AI が修正の計画を作成します。','計画の全文と整形した表示を確認します。修正したい箇所があれば「直接編集」か「生成AIで編集」で修正します。問題がなければ「この計画で進める」を押します。','「プレビューを開く ↗」で動作を確認して ✓ を付けます（プレビューを開くと付けられるようになります）。✓ を付けたら「次へ」を押します。','動作に問題があれば、修正したい内容を入力して「アプリの修正」を押します。修正した後は、もう一度「プレビューを開く ↗」で動作を確認して ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選択できます。','レビューの対象を確認し（現在はすべてを対象にレビューします）、「レビューを始める」を押します。レビューの指摘ごとの対処を確認し、変更したいものだけ変更してから「修正する」を押します。','タブ「トレーサビリティ」で要件・受け入れ条件・テストケースのつながりを、ほかのタブでテストケースを確認してから「テストの実行」を押します（テストケースは 4. 要件定義・設計の受け入れ条件とテスト項目から作成します）。結果の表で対処を確認し、変更したいものだけ変更して「修正する」を押します。合格しなかった受け入れ条件は「修正」から変更できません。','レビューとテストの状況を確認して 2 つの ✓ を付け、デプロイの情報を確認して「デプロイする」を押します。公開した URL を開いて動作を確認したら ✓ を付け、「次のステップへ進む →」を押してリリースします。','確認が完了しました。ほかのタブも続けて確認できます。「次のステップへ進む →」を押してリリースし、次の改善に移ります。']];
 // B-139 コンソールの行の例（tab は ソフトウェアファウンドリ（factory）か、プロジェクトの ID）
 const CONSOLE_LINES = [
   {tab:'factory', at:'10:00:01.120', kind:'info', text:'listening on 127.0.0.1:3001'},
@@ -1648,16 +1663,16 @@ class Component extends DCLogic {
 
     const RELK = ['aws'];
     const relDone = P.stage === 'release' && RELK.some(k => P.rel.built[k] && P.rel.checked[k]);
-    const lo = 1; // B-135・B-144 5.・6. は「動作確認」「修正」に分けたので、レビューから後が 1 つずれる
+    const lo = vs === 5 ? 2 : 1; // B-135・B-144 5.・6. は「動作確認」「修正」に分けたので、レビューから後が 1 つずれる。6. は「プロトタイプで確認」（B-182）でもう 1 つずれる
     const lateSub = P.stage === 'review' ? 3 + lo : (P.stage === 'test' ? 4 + lo : (P.stage === 'release' ? (relDone ? 6 + lo : 5 + lo) : null));
     const subActive = [P.s1Sub || 0,
       {density:0, list:1, asking:2, answered:2, plan:3, done:3}[P.iv],
       P.protoSub,
       P.docIdx + 1, // B-147 画面イメージは、文書ができた後（「足りない業務の判断」を終えた後）を見せる
       lateSub != null ? lateSub : ({none:0, drafting:0, plan:0, ready:1, building:1, done:2, fix:3}[P.build]),
-      lateSub != null ? lateSub : (!P.imp ? 0 : ({plan:1, built:2, fix:3}[P.imp]))][vs];
+      lateSub != null ? lateSub : (!P.imp ? 0 : ({proto:1, plan:2, built:3, fix:4}[P.imp]))][vs];
     const BUILD_MSG = [['実装計画を承認していません','初版ができていません','プレビューで確かめていません','修正の段階を終えていません','レビューが終わっていません','テストが終わっていません','リリースする先を確かめていません'],
-      ['取り組む 1 件を選んでいません','計画を承認していません','プレビューで確かめていません','修正の段階を終えていません','レビューが終わっていません','テストが終わっていません','リリースする先を確かめていません']];
+      ['取り組む 1 件を選んでいません','プロトタイプで確認を終えていません','計画を承認していません','プレビューで確かめていません','修正の段階を終えていません','レビューが終わっていません','テストが終わっていません','リリースする先を確かめていません']];
     const blockMsg = [
       folderErr || nameErr ? '必須項目（プロジェクト名・アプリ名）を正しく入れると進めます' : '',
       P.iv !== 'done' ? 'まだ進めません: 企画書を作っていません' : '',
@@ -2016,15 +2031,14 @@ class Component extends DCLogic {
       openRelUrl: () => this.upd(p => { p.rel = Object.assign({}, p.rel, {opened:Object.assign({}, p.rel.opened || {}, {aws:true})}); return p; }),
       backlog: P.backlog.map(b => { const on = P.impId === b.id; return {id:b.id, text:b.text, bg: on ? '#F3FAF4' : '#FFFFFF',
         btnBg: on ? '#298737' : '#E7F5E9', btnFg: on ? '#FFFFFF' : '#237B31', btnLabel: on ? '選んでいます' : 'これに取り組む',
-        pick: () => this.upd(p => { p.impId = b.id; p.imp = 'plan'; return p; })}; }),
+        pick: () => this.upd(p => { p.impId = b.id; p.imp = 'proto'; p.impProtoDraft = b.text; return p; })}; }), // B-182 AI の処理はせずに「プロトタイプで確認」へ
       // B-134 その他の修正「デザインシステムを選び直す」
       dsCurLabel: DS[P.dsApplied].name + '（' + DS[P.dsApplied].by + '）',
       dsDlgOpen: st.dsDlg != null, openDsDlg: () => this.setState({dsDlg: -1}), closeDsDlg: () => this.setState({dsDlg: null}), dsDlgOff: st.dsDlg == null || st.dsDlg < 0,
       dsDlgChoices: DS.map((d, i) => { const isCur = i === P.dsApplied, on = st.dsDlg === i; return {name:d.name, by:d.by, desc:d.desc, url:d.url, isCur, on: on ? 'true' : 'false', op: isCur ? '0.6' : '1',
         bg: on ? '#E7F5E9' : '#FFFFFF', border: on ? '#298737' : '#D8D9DA', pick: () => { if (!isCur) this.setState({dsDlg: i}); }}; }),
-      startDsImp: () => { const i = st.dsDlg; if (i == null || i < 0) return; this.setState({dsDlg: null});
-        this.run('改善の計画の作成', ['デザインシステム「' + DS[i].name + '（' + DS[i].by + '）」を読んでいます','アプリの画面を確かめています','見た目を直す計画を立てています'],
-          () => this.upd(p => { const id = nextBl(p.backlog); p.ds = i; p.dsApplied = i; p.backlog = p.backlog.concat([{id, text:'アプリの見た目をデザインシステム「' + DS[i].name + '（' + DS[i].by + '）」に合わせて直す'}]); p.impId = id; p.imp = 'plan'; return this.addHist(p, id + ' デザインシステムを選び直して取り組んだ'); })); },
+      startDsImp: () => { const i = st.dsDlg; if (i == null || i < 0) return; this.setState({dsDlg: null}); // B-182 計画の前に「プロトタイプで確認」へ
+        this.upd(p => { const id = nextBl(p.backlog); const text = 'アプリの見た目をデザインシステム「' + DS[i].name + '（' + DS[i].by + '）」に合わせて直す'; p.ds = i; p.dsApplied = i; p.backlog = p.backlog.concat([{id, text}]); p.impId = id; p.imp = 'proto'; p.impProtoDraft = text; return this.addHist(p, id + ' デザインシステムを選び直して取り組んだ'); }); },
       impSelecting: !P.imp, hasPending: (P.pendingFixes || []).length > 0, pendingText: (P.pendingFixes || []).join('・'), blDlgOpen: !!st.blDlg, blDraft: st.blDraft || '', blEmpty: !(st.blDraft || '').trim(),
       openBlDlg: () => this.setState({blDlg:true, blDraft:''}),
       closeBlDlg: () => this.setState({blDlg:false, blDraft:''}),
@@ -2043,6 +2057,12 @@ class Component extends DCLogic {
       cancelImpFix: () => { this.setState({impEditing:false, impFullDraft:null}); this.upd(p => { p.impFixDraft = ''; return p; }); }, impFixed: (P.impFixes || 0) > 0,
       sendImpFix: () => { const txt = (P.impFixDraft || '').trim(); if (!txt) return; this.run('改善の計画の修正', ['直したいことを読んでいます','計画を直しています','直した計画を履歴に残しています'],
         () => this.upd(p => { this.setState({impEditing:false}); p.impFixDraft = ''; p.impFixes = (p.impFixes || 0) + 1; p.impPlanFull = (p.impPlanFull || '計画（全文）\n1. 直す文書と箇所: PRD の機能要件・受け入れ条件 …\n2. 足す受け入れ条件: …\n3. 直すコードとテスト: …') + '\n（AI が直した: ' + txt + '）'; return this.addHist(p, '計画を直した: ' + txt); })); },
+      // B-182 段階「プロトタイプで確認」
+      impProto: P.imp === 'proto', impProtoDraft: P.impProtoDraft || '', impProtoEmpty: !(P.impProtoDraft || '').trim(),
+      setImpProtoDraft: (e) => { const v = e.target.value; this.upd(p => { p.impProtoDraft = v; return p; }, null, true); },
+      sendImpProto: () => { const txt = (P.impProtoDraft || '').trim(); if (!txt) return; this.run('プロトタイプの修正', ['直したいことを読んでいます', 'プロトタイプを直しています', '同じ URL に反映しています'],
+        () => this.upd(p => { p.protoVer = p.protoVer + 1; return this.addHist(p, 'プロトタイプを直した（版 ' + p.protoVer + '）: ' + txt); })); },
+      impToPlan: () => this.run('改善の計画の作成', ['項目とプロトタイプを読んでいます','要件定義書・設計書を先に直す計画を立てています'], () => this.upd(p => { p.imp = 'plan'; return this.addHist(p, p.impId + ' に取り組みます（計画を立てました）'); })),
       impPlan: P.imp === 'plan', impBuilt: P.imp === 'built', impFix: P.imp === 'fix', impCheckOrFix: P.imp === 'built' || P.imp === 'fix', impId: P.impId,
       impTitle: ((P.backlog || []).find(b => b.id === P.impId) || {}).text || '',
       // B-144 動作確認 → 修正（✓ を付けてから。BR-14）。修正で直すと ✓ と選んだ段階を外す
@@ -2056,7 +2076,7 @@ class Component extends DCLogic {
       needCheck: vs === 0 && (P.s1Sub || 0) === 1, // B-076 段階「アプリ原案・業務データ」でチェックする
       showNext: showNext, nextLabel: vs === 5 ? 'このバックログの修正を完了' : '次のステップへ進む →', // B-171 6. は次のステップがないので、バックログの修正を終える名前にする
       showActionBar: !st.historyOpen && (showNext || vs <= 1 && !(vs === 1 && !['list','asking','answered'].includes(P.iv)) || vs === 2 || vs === 3
-        || (vs === 4 && P.stage === 'build' && (P.build === 'plan' || P.build === 'done' || P.build === 'fix')) || (vs === 5 && P.stage === 'build' && (P.imp === 'plan' || P.imp === 'built' || P.imp === 'fix'))
+        || (vs === 4 && P.stage === 'build' && (P.build === 'plan' || P.build === 'done' || P.build === 'fix')) || (vs === 5 && P.stage === 'build' && (P.imp === 'proto' || P.imp === 'plan' || P.imp === 'built' || P.imp === 'fix'))
         || ((vs === 4 || vs === 5) && ((P.stage === 'review' && P.rv === 'triage') || (P.stage === 'test' && ['cases','triage','fixed'].includes(P.review))))), // B-125 段階を移るボタンはすべてこの帯に置く
       nextDisabled: !!blockMsg || (vs === 0 && !P.checked),
       footMsg: footSt.text, footMsgFg: FOOT[footSt.kind].fg, footIcon: FOOT[footSt.kind].icon, footIconBg: FOOT[footSt.kind].bg, footKindLabel: FOOT[footSt.kind].label, footHasIcon: footSt.kind !== 'none',
