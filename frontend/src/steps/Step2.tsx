@@ -37,10 +37,16 @@ export function Step2({ p, reload }: StepProps) {
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
     // 最後の答えでも企画書は作らない（段階「プロトタイプ企画書の作成」で作る。B-129）。自動モードでは、答え終わると自動で続く（B-058）
-    const out = await api.post<InterviewView>(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }).catch((e: unknown) => { fail(e); return null; });
-    setBusy(false);
-    if (out?.left === 0) setOpen(true);
+    // 次の質問を読み直すまでは押せないままにする。前の質問のカードを押させないため（AC-283。B-191）
+    const out = await api.post<InterviewView>(`/projects/${p.id}/interview/answers`, { questionId: q.id, ...a }).catch((error: unknown) => {
+      fail(error);
+      return null;
+    });
+    if (out?.left === 0) {
+      setOpen(true);
+    }
     await after();
+    setBusy(false);
   }
   async function finish() {
     setBusy(true);

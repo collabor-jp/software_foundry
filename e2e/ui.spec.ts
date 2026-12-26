@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, request, test, type Page } from '@playwright/test';
 import type { AiSettingView, AiTestResult, ProjectView, UserCreated } from '../shared/types';
 import { appPort, BASE, PASSWORD, SAMPLE_AI, signIn, totpPage, saveAi, aiByName, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR, pickImprovement } from './helpers';
@@ -904,6 +905,57 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
     await page.getByRole('button', { name: /インタビュー記録（2 件）/ }).click();
     await expect(page.getByRole('cell', { name: after, exact: true })).toBeVisible();
     await expect(page.getByText(`${before}、補足`)).toHaveCount(0);
+  });
+
+  test('AC-283 答えてから次の質問が出るまで、前の質問のカードは押せず、次の質問は何も選んでいない状態で出る（2.・4.）', async ({ page }) => {
+    const api = await as(page, 'sato');
+    // 4. も 2 問目が最後の質問にならないように 3 問にする（最後の質問のボタンは「要件定義書・設計書の作成」。B-146）
+    await json(await api.post('api/test/fake', { data: { specsQuestions: 3 } }));
+    try {
+      // 答えを保存した後の、質問の読み直しを遅らせて、前の質問が残る間を作る（B-191）
+      const reloadDelayMs = 1500;
+      let slow = false;
+      await page.route(/\/api\/projects\/\d+\/(?:interview|specs\/questions)$/u, async (route) => {
+        if (slow && route.request().method() === 'GET') {
+          await sleep(reloadDelayMs);
+        }
+        await route.continue();
+      });
+      const card = page.getByTestId('question');
+      const opts = card.locator('.grid button');
+      const next = page.getByTestId('action-bar').getByRole('button', { name: '次へ', exact: true });
+      const answerWhileSlow = async (answers: RegExp): Promise<void> => {
+        await expect(card).toContainText('質問 1 / ');
+        await opts.nth(0).click();
+        slow = true;
+        const saved = page.waitForResponse((response) => answers.test(response.url()) && response.request().method() === 'POST');
+        await next.click();
+        await saved;
+        await expect(card).toContainText('質問 1 / ');
+        await expect(opts.nth(0)).toBeDisabled();
+        await expect(next).toBeDisabled();
+        slow = false;
+        await expect(card).toContainText('質問 2 / ');
+        await expect(opts.nth(0)).toBeEnabled();
+        await expect(opts.nth(0)).toHaveAttribute('aria-pressed', 'false');
+        await expect(next).toBeDisabled();
+      };
+      // 2. 企画インタビュー
+      await openAt(page, 2);
+      await page.getByTestId('density').getByRole('button').nth(0).click();
+      await modalGone(page);
+      await page.getByRole('button', { name: '質問を開始する' }).click();
+      await answerWhileSlow(/\/interview\/answers$/u);
+      // 4. 要件・設計に関するインタビュー
+      const specsStep: Target = 4;
+      await openAt(page, specsStep);
+      await page.getByRole('button', { name: 'インタビュー内容の分析' }).click();
+      await modalGone(page);
+      await page.getByRole('button', { name: 'インタビューを始める' }).click();
+      await answerWhileSlow(/\/specs\/answers$/u);
+    } finally {
+      await json(await api.post('api/test/fake', { data: { specsQuestions: 0 } }));
+    }
   });
 });
 

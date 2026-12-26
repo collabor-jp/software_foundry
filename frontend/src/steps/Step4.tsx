@@ -40,12 +40,12 @@ export function Step4({ p, reload }: StepProps) {
   async function answer(q: QuestionView, a: Answer) {
     setBusy(true);
     const call = () => api.post(`/projects/${p.id}/specs/answers`, { questionId: q.id, ...a });
+    // 次の質問を読み直すまでは押せないままにする。前の質問のカードを押させないため（AC-283。B-191）
     // 自動モードでは、最後の答えの後の処理は自動モードの処理中のモーダルで見せる（B-058）
-    if (p.autoStatus === 'waiting') await call().catch(fail);
-    else await run('要件定義書・設計書の作成', call);
-    setBusy(false);
+    await (p.autoStatus === 'waiting' ? call().catch(fail) : run('要件定義書・設計書の作成', call));
     await load();
     await reload();
+    setBusy(false);
   }
   async function advance() {
     setBusy(true);
