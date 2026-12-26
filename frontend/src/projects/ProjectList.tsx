@@ -7,6 +7,7 @@ import { dateTime } from '../format';
 // SC-01 プロジェクトの一覧
 export function ProjectList() {
   const { fail, navigate } = useApp();
+  const openAiSettings = useCallback(() => navigate('/admin/ai'), [navigate]);
   const [cards, setCards] = useState<ProjectCard[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [archived, setArchived] = useState(false); // FR-100 アーカイブしたプロジェクトも表示する
@@ -65,8 +66,8 @@ export function ProjectList() {
       {notReady && (
         <div className="mb-4 flex items-center gap-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="setup-needed">
           {me?.role === 'admin' ? <>
-            <span className="flex-1">設定の「生成AIプロバイダ」で生成 AI の接続を確かめると、プロジェクトを作れます。</span>
-            <Button variant="secondary" onClick={() => navigate('/settings/ai')}>設定を開く</Button>
+            <span className="flex-1">システム管理の「生成AIプロバイダ」で生成 AI の接続を確かめると、プロジェクトを作れます。</span>
+            <Button variant="secondary" onClick={openAiSettings}>システム管理を開く</Button>
           </> : <span>ソフトウェアファウンドリの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください</span>} {/* MSG-E54（BR-43。B-099） */}
         </div>
       )}

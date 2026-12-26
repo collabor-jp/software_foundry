@@ -327,7 +327,7 @@ test.describe('ログインとシステム管理', () => {
 
   test('AC-24・AC-25 登録すると一覧に足され、仮のパスワードは 1 回だけ。仮のパスワードでは変更の画面', async ({ page, browser }) => {
     await loginPage(page, 'yamamoto');
-    await page.getByRole('button', { name: '設定', exact: true }).click();
+    await page.getByRole('button', { name: 'システム管理', exact: true }).click();
     await page.getByRole('tab', { name: '利用者リスト' }).click();
     const id = uniq('user');
     await page.locator('input[name=newLoginId]').fill(id);
@@ -398,7 +398,7 @@ test.describe('ログインとシステム管理', () => {
     const admin = await as(page, 'yamamoto');
     const c = await json<UserCreated>(await admin.post('api/admin/users', { data: { loginId: uniq('rs'), name: '二段 初期', role: 'member', password: PASSWORD } }), 201);
     await signIn(await request.newContext({ baseURL: BASE }), c.user.loginId, c.temporaryPassword); // 登録する
-    await page.goto('settings/users');
+    await page.goto('admin/users');
     await expect(page.getByTestId('users').locator('thead')).toContainText('2 段階認証');
     const row = page.getByTestId('users').locator(`tr[data-login="${c.user.loginId}"]`);
     await expect(row.locator('td').nth(5)).toHaveText('登録済み');
@@ -409,7 +409,7 @@ test.describe('ログインとシステム管理', () => {
     await expect(row.getByRole('button', { name: '2 段階認証の初期化' })).toHaveCount(0);
   });
 
-  test('AC-262 GitHub に接続できないとき、設定のどのタブにも注意の枠が出て、タブ「GitHub」の状態は赤で理由を出す（B-166）', async ({ page }) => {
+  test('AC-262 GitHub に接続できないとき、システム管理のプロキシ・生成AIプロバイダ・GitHub・利用者リストのタブに注意の枠が出て、タブ「GitHub」の状態は赤で理由を出す（B-166）', async ({ page }) => {
     await as(page, 'yamamoto');
     // GitHub の状態は API のモックの値にする（届かない GitHub は e2e/github.spec.ts で確かめる）
     await page.route('**/api/admin/github', async (route) => {
@@ -417,7 +417,7 @@ test.describe('ログインとシステム管理', () => {
       const res = await route.fetch();
       await route.fulfill({ response: res, json: { ...(await res.json()), enabled: true, org: 'example-corp', problem: 'GitHub が 401 を返しました' } });
     });
-    await page.goto('settings/proxy');
+    await page.goto('admin/proxy');
     await expect(page.getByTestId('github-problem')).toHaveText('GitHub に接続できません。「GitHub」のタブで確かめてください。（GitHub が 401 を返しました）');
     await page.getByRole('tab', { name: '利用者リスト' }).click();
     await expect(page.getByTestId('github-problem')).toBeVisible();
@@ -433,7 +433,7 @@ test.describe('ログインとシステム管理', () => {
     const admin = await as(page, 'yamamoto');
     try {
       await json(await admin.put('api/admin/proxy', { data: { host: '', password: PASSWORD } }));
-      await page.goto('settings/github');
+      await page.goto('admin/github');
       const card = page.getByTestId('github-card');
       await expect(card.getByLabel('Organization')).toBeVisible();
       await expect(card.getByLabel('プロキシを通す')).toHaveCount(0);
@@ -468,7 +468,7 @@ test.describe('ログインとシステム管理', () => {
   test('AC-27・AC-29・AC-121・AC-28・AC-237・AC-240・AC-241・AC-245 「新しいAIプロバイダの追加」で Microsoft Foundry は 5 項目・Anthropic は 1 項目（B-172）。確かめて接続できるまで接続名に進めず、Microsoft Foundry は取ったデプロイから選び、名前を付けて保存すると一覧に並ぶ。「直す」で開くと伏せ字', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
-      await page.goto('settings/ai');
+      await page.goto('admin/ai');
       const row = (name: string) => aiRow(page, name);
       await expect(row('Anthropic')).toContainText('使用中');
       await page.getByRole('button', { name: '新しいAIプロバイダの追加' }).click();
@@ -568,7 +568,7 @@ test.describe('ログインとシステム管理', () => {
     const admin = await as(page, 'yamamoto');
     try {
       await saveAi(admin, 'anthropic', SAMPLE_AI, false, 'UI 213');
-      await page.goto('settings/ai');
+      await page.goto('admin/ai');
       const pill = (name: string) => aiRow(page, name).getByTestId('ai-status-pill');
       await expect(pill('Anthropic')).toHaveText('接続済み');
       await expect(pill('Anthropic')).toHaveClass(/rounded-full/);
@@ -593,7 +593,7 @@ test.describe('ログインとシステム管理', () => {
       await saveAi(admin, 'foundry', foundry, false, 'UI 168');
       // プロキシを保存し直すと、プロキシを通す接続は「未確認」に戻る（BR-26）
       await json(await admin.put('api/admin/proxy', { data: { host: 'proxy-168.example.com', port: 8080, password: PASSWORD } }));
-      await page.goto('settings/ai');
+      await page.goto('admin/ai');
       const row = (name: string) => aiRow(page, name);
       await expect(row('Anthropic').getByRole('button', { name: 'この接続を使う' })).toHaveCount(0); // 使っている接続には出さない
       await expect(row('Anthropic').getByRole('button', { name: '削除' })).toHaveCount(0);
@@ -627,12 +627,11 @@ test.describe('ログインとシステム管理', () => {
     }
   });
 
-  test('AC-230 設定のタブは「生成AIプロバイダ」「プロキシ」「GitHub」「利用者リスト」の順で、「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、プロキシを通す接続が「未確認」に戻る。プロキシを保存すると、ウィザードに「プロキシを通す」が出る', async ({ page }) => {
+  test('AC-230 「プロキシ」はホストとポート番号の形を確かめ、認証を使うときだけ ID とパスワードを入れ、パスワードを入れ直して保存すると、プロキシを通す接続が「未確認」に戻る。プロキシを保存すると、ウィザードに「プロキシを通す」が出る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true });
-      await page.goto('settings/proxy');
-      await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // B-167・B-170 プロキシは最初
+      await page.goto('admin/proxy');
       const card = page.getByTestId('proxy-card');
       await expect(page.getByTestId('proxy-status')).toHaveText('プロキシを使っていません');
       await expect(card).not.toContainText('プロキシを使う接続'); // B-170 接続ごとにウィザードで選ぶ
@@ -660,7 +659,7 @@ test.describe('ログインとシステム管理', () => {
       await expect(card.getByLabel('プロキシの認証を使う')).toBeChecked();
       await expect(card.getByLabel('パスワード')).toHaveValue('');
       await expect(card.getByLabel('パスワード')).toHaveAttribute('placeholder', '●●●●●●●●（保存済み）');
-      await page.goto('settings/ai');
+      await page.goto('admin/ai');
       const row = aiRow(page, 'Anthropic');
       await expect(row.getByTestId('ai-status')).toHaveText('未確認'); // BR-26 プロキシを通す接続
       await expect(row).toContainText('プロキシを通す');
@@ -681,7 +680,7 @@ test.describe('ログインとシステム管理', () => {
       expect(tried).toMatchObject({ ok: true, model: listed[0], models: listed });
       // 保存するときはモデルが要る
       expect((await admin.post('api/admin/ai-settings', { data: { provider: 'anthropic', apiKey: 'only-key', name: 'UI 151', password: PASSWORD } })).status()).toBe(400);
-      await page.goto('settings/ai');
+      await page.goto('admin/ai');
       await aiRow(page, 'Anthropic').getByRole('button', { name: '修正' }).click();
       const wiz = page.getByRole('dialog', { name: '接続を直す' });
       const next = wiz.getByRole('button', { name: '次へ →' });
@@ -2039,7 +2038,7 @@ test('AC-67 幅 1280px で、各画面が横にはみ出さない', async ({ pag
   await page.setViewportSize({ width: 1280, height: 900 });
   const api = await as(page, 'yamamoto');
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  for (const url of ['/', '/admin/usage', '/admin/console', '/settings/ai', '/settings/users']) {
+  for (const url of ['/', '/admin/usage', '/admin/console', '/admin/ai', '/admin/users']) {
     await page.goto(url);
     await page.waitForLoadState('networkidle');
     expect(await overflow(), url).toBeLessThanOrEqual(0);
@@ -2075,25 +2074,26 @@ test('AC-78・AC-205 ソフトウェアファウンドリの設定の接続が�
   await saveAi(admin, 'anthropic', { ...SAMPLE_AI, useProxy: true });
   await json(await admin.put('api/admin/proxy', { data: { host: 'proxy-78.example.com', port: 8080, password: PASSWORD } }));
   try {
-    // 管理者はログインすると設定の「生成AIプロバイダ」が開く。ほかの画面にも移れる（B-082）
+    // 管理者はログインするとシステム管理の「生成AIプロバイダ」が開く。ほかの画面にも移れる（B-082・B-193）
     await loginPage(page, 'yamamoto', PASSWORD, false); // 一覧は出ないので、一覧の見出しを待たない（B-110）
-    await expect(page).toHaveURL(/\/settings\/ai$/);
+    await expect(page).toHaveURL(/\/admin\/ai$/u);
+    await expect(page.getByRole('tab', { name: '生成AIプロバイダ' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('ai-setup')).toHaveText('接続を確かめると、プロジェクトで AI を使えるようになります。');
     const row = aiRow(page, 'Anthropic');
     await expect(row.getByTestId('ai-status')).toHaveText('未確認');
     await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'ホーム' })).toBeEnabled();
 
-    // 管理者は一覧で「＋ 新しいプロジェクト」を押せず、設定を開くボタンが出る（BR-43。B-099）
+    // 管理者は一覧で「＋ 新しいプロジェクト」を押せず、システム管理を開くボタンが出る（BR-43。B-099・B-193）
     await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'ホーム' }).click();
     await expect(page.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeDisabled();
-    await expect(page.getByTestId('setup-needed')).toContainText('設定の「生成AIプロバイダ」で生成 AI の接続を確かめると、プロジェクトを作れます。');
-    await page.getByTestId('setup-needed').getByRole('button', { name: '設定を開く' }).click();
-    await expect(page).toHaveURL(/\/settings\/ai$/);
+    await expect(page.getByTestId('setup-needed')).toContainText('システム管理の「生成AIプロバイダ」で生成 AI の接続を確かめると、プロジェクトを作れます。');
+    await page.getByTestId('setup-needed').getByRole('button', { name: 'システム管理を開く' }).click();
+    await expect(page).toHaveURL(/\/admin\/ai$/u);
 
     // 業務担当者は一覧が出て「＋ 新しいプロジェクト」を押せず、MSG-E54 が出る。プロジェクトの中に知らせが出る
     const other = await browser.newPage();
     await loginPage(other, 'sato');
-    await expect(other).not.toHaveURL(/\/settings\/ai$/);
+    await expect(other).not.toHaveURL(/\/admin\/ai$/u);
     await expect(other.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeDisabled();
     await expect(other.getByTestId('setup-needed')).toHaveText('ソフトウェアファウンドリの設定が済んでいないため、プロジェクトを作れません。管理者に設定を頼んでください');
     await other.goto(`projects/${id}`);
@@ -2113,25 +2113,23 @@ test('AC-78・AC-205 ソフトウェアファウンドリの設定の接続が�
   }
 });
 
-test('AC-94 管理者にだけ「システム管理」（利用状況・コンソール）と「設定」（接続設定・利用者リスト）が出て、コンソールに処理が流れる（FR-10）', async ({ page, browser }) => {
+test('AC-94 管理者のヘッダには「システム管理」だけが出て「設定」はなく、タブは 利用状況・コンソール・プロキシ・生成AIプロバイダ・GitHub・利用者リスト の順。業務担当者には出ず、/admin を開くと一覧。コンソールに処理が流れる（FR-10）', async ({ page, browser }) => {
   await loginPage(page, 'yamamoto');
   const menu = page.getByRole('navigation', { name: 'メニュー' });
+  // B-193 「設定」はシステム管理にまとめた
+  await expect(menu.getByRole('button', { name: '設定', exact: true })).toHaveCount(0);
   await menu.getByRole('button', { name: 'システム管理' }).click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page).toHaveURL(/\/admin$/u);
   await expect(page.getByRole('heading', { name: 'システム管理', exact: true })).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveText(['利用状況', 'コンソール']);
+  await expect(page.getByRole('tablist', { name: 'システム管理' }).getByRole('tab')).toHaveText(['利用状況', 'コンソール', 'プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']);
   await expect(page.getByRole('tab', { name: '利用状況' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('usage-table')).toBeVisible();
-  await menu.getByRole('button', { name: '設定' }).click();
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole('heading', { name: '設定', exact: true })).toBeVisible();
-  await expect(page.getByRole('tablist', { name: '設定' }).getByRole('tab')).toHaveText(['プロキシ', '生成AIプロバイダ', 'GitHub', '利用者リスト']); // デプロイ先のタブはない（B-108）。プロキシは最初（B-170）
-  await expect(page.getByRole('tab', { name: '生成AIプロバイダ' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId(/^ai-card-/)).toHaveCount(1);
+  await page.getByRole('tab', { name: '生成AIプロバイダ' }).click();
+  await expect(page).toHaveURL(/\/admin\/ai$/u);
   await expect(page.getByTestId('ai-card-factory')).toBeVisible();
   await page.getByRole('tab', { name: '利用者リスト' }).click();
+  await expect(page).toHaveURL(/\/admin\/users$/u);
   await expect(page.getByTestId('users')).toBeVisible();
-  await menu.getByRole('button', { name: 'システム管理' }).click();
   await page.getByRole('tab', { name: 'コンソール' }).click();
   await expect(page.getByTestId('console')).toContainText('GET /factory/api/admin/users → 200');
 
@@ -2139,12 +2137,10 @@ test('AC-94 管理者にだけ「システム管理」（利用状況・コン�
   await loginPage(other, 'sato');
   const otherMenu = other.getByRole('navigation', { name: 'メニュー' });
   await expect(otherMenu.getByRole('button', { name: 'システム管理' })).toHaveCount(0);
-  await expect(otherMenu.getByRole('button', { name: '設定' })).toHaveCount(0);
-  for (const url of ['admin', 'settings']) {
-    await other.goto(url);
-    await expect(other.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
-    await expect(other.getByRole('tab')).toHaveCount(0);
-  }
+  await expect(otherMenu.getByRole('button', { name: '設定', exact: true })).toHaveCount(0);
+  await other.goto('admin');
+  await expect(other.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
+  await expect(other.getByRole('tab')).toHaveCount(0);
   await other.close();
 });
 
@@ -2283,7 +2279,7 @@ test.describe('利用者の管理・質問の趣旨・利用状況の期間', ()
     };
     const a = await mk('付替 元');
     const b = await mk('付替 先');
-    await page.goto('settings/users');
+    await page.goto('admin/users');
     const row = (u: { loginId: string }) => page.getByTestId('users').locator(`tr[data-login="${u.loginId}"]`);
     // 修正（FR-135）
     await row(b).getByRole('button', { name: '修正' }).click();

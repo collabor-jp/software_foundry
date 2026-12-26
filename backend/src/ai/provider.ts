@@ -88,7 +88,7 @@ export async function verifyAll(): Promise<void> {
 export async function dropAppSetting(): Promise<void> {
   for (const ref of data.droppedAiSecrets.splice(0)) {
     await deleteSecret(ref);
-    log('前の形の生成 AI の設定を消しました。設定の「生成AIプロバイダ」で接続を作り直してください（B-170）');
+    log('前の形の生成 AI の設定を消しました。システム管理の「生成AIプロバイダ」で接続を作り直してください（B-170）');
   }
   // B-082 なくしたプロジェクトごとの生成 AI の接続（B-076）の API キーを消す
   for (const ref of data.droppedProjectAiSecrets.splice(0)) {

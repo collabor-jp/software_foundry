@@ -105,7 +105,7 @@ test('AC-263 GitHub に接続できないとき、同じ名前のリポジトリ
   github.taken.add(`gh_p${id}`);
   const taken = await waitJob(sato, await sato.post(`api/projects/${id}/check`));
   expect(taken.status).toBe('failed');
-  expect(taken.error).toBe(`GitHub に接続できないため、内容のチェックを始めませんでした。管理者に、設定の「GitHub」を確かめるよう頼んでください。（同じ名前のリポジトリ（example-corp/gh_p${id}）が GitHub にあります）`);
+  expect(taken.error).toBe(`GitHub に接続できないため、内容のチェックを始めませんでした。管理者に、システム管理の「GitHub」を確かめるよう頼んでください。（同じ名前のリポジトリ（example-corp/gh_p${id}）が GitHub にあります）`);
   github.taken.delete(`gh_p${id}`);
   // トークンが断られる
   await json(await saveGithub({ token: 'bad-token' }));

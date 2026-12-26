@@ -71,9 +71,9 @@ export function App() {
   }, [fail, setError]);
 
   const jobOpen = job !== null;
-  // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときに設定の「生成AIプロバイダ」を開く。
+  // FR-09 管理者は、生成 AI の接続が確認できていなければ、ログインしたときにシステム管理の「生成AIプロバイダ」を開く（B-193）。
   // 止めはしない（ほかの画面にも移れる）。業務担当者は一覧を出し、プロジェクトの中で MSG-E43 を出す（B-076・B-082）
-  const loggedIn = useCallback((m: Me) => { setMe(m); navigate(m.role === 'admin' && !m.totp && !m.mustChangePassword && !m.aiReady ? '/settings/ai' : '/'); }, [navigate]);
+  const loggedIn = useCallback((user: Me) => { setMe(user); navigate(user.role === 'admin' && !user.totp && !user.mustChangePassword && !user.aiReady ? '/admin/ai' : '/'); }, [navigate]);
   const ctx = useMemo<AppCtx | null>(() => (me ? { me, showError, fail, run, navigate, jobOpen } : null), [me, showError, fail, run, navigate, jobOpen]);
 
   if (me === undefined) return null;
@@ -88,13 +88,14 @@ export function App() {
   }
 
   const projectMatch = /^\/projects\/(\d+)(\/manage(?:\/(\w+))?)?/.exec(path);
-  const adminMatch = /^\/admin(?:\/(\w+))?(?:\/(\d+))?/.exec(path);
+  // B-193 システム管理の 利用状況・コンソール は Admin、プロキシ・生成AIプロバイダ・GitHub・利用者リスト は Settings
+  const adminMatch = /^\/admin(?:\/(?<tab>usage|console)(?:\/(?<pid>\d+))?)?$/u.exec(path);
   // B-139 処理の失敗とバックエンドの誤りから、管理者はコンソール（プロジェクトの中ならそのアプリのタブ）へ、業務担当者はそのプロジェクトの処理の履歴へ（BR-02 コンソールは管理者だけ）
   const pid = projectMatch?.[1];
   const link = !error?.trace ? null
     : me.role === 'admin' ? { label: 'コンソールで見る', onClick: () => navigate(pid ? `/admin/console/${pid}` : '/admin/console') }
     : pid ? { label: '処理の履歴を見る', onClick: () => navigate(`/projects/${pid}/manage/jobs`) } : null;
-  const settingsMatch = /^\/settings(?:\/(\w+))?/.exec(path);
+  const settingsMatch = /^\/admin\/(?<tab>proxy|ai|github|users)$/u.exec(path);
   return (
     <Ctx.Provider value={ctx}>
       <Header me={me} path={path} navigate={navigate} onLogout={() => { setMe(null); setError(null); }} />

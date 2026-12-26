@@ -2009,9 +2009,11 @@ export async function applyGithub(): Promise<void> {
     : { enabled: true, org: GITHUB_ORG, secretRef: GITHUB_SECRET, version: '', useProxy: false });
   ws.scrubRemoteTokens(); // B-157
   await ws.loadGithubToken().catch((e) => logError('GitHub のトークンの読み込み', e));
-  // B-166 GitHub に接続できるかを確かめ、できなければ誤りとしてログに出す（設定の画面にも出す）
+  // B-166 GitHub に接続できるかを確かめ、できなければ誤りとしてログに出す（システム管理の画面にも出す）
   const problem = await ws.checkGithub();
-  if (problem) log(`GitHub に接続できません（${problem}）。設定の「GitHub」を確かめてください`, 'error');
+  if (problem) {
+    log(`GitHub に接続できません（${problem}）。システム管理の「GitHub」を確かめてください`, 'error');
+  }
 }
 function githubInput(input: GithubSettingInput): { enabled: boolean; org: string; token: string; useProxy: boolean } {
   const enabled = input.enabled === true;

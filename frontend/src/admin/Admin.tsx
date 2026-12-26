@@ -6,23 +6,33 @@ import { dateTime, hours } from '../format';
 
 const STEP_COLS = ['1. 初期設定・情報入力', '2. 企画インタビュー', '3. プロトタイピング', '4. 要件定義・設計', '5. アプリ作成', '6. アプリ改善'];
 
-// SC-13・SC-16 システム管理（タブは 利用状況・コンソール の順。B-028）
+// システム管理のタブ（B-028 で分けた「設定」を B-193 でまとめた）。プロキシは生成AIプロバイダより前（接続でプロキシを通すかを選ぶ前に入れるため。B-170）
+const ADMIN_TABS = [
+  { key: 'usage', label: '利用状況' }, { key: 'console', label: 'コンソール' }, { key: 'proxy', label: 'プロキシ' },
+  { key: 'ai', label: '生成AIプロバイダ' }, { key: 'github', label: 'GitHub' }, { key: 'users', label: '利用者リスト' },
+];
+function usePickTab(): (key: string) => void {
+  const { navigate } = useApp();
+  return useCallback((key: string) => navigate(`/admin/${key}`), [navigate]);
+}
+
+// SC-13・SC-16 システム管理の 利用状況・コンソール
 // projectId: /admin/console/:projectId で開くアプリのタブ（フッタの「コンソールで見る」から。B-139）
 export function Admin({ tab, projectId }: { tab: string; projectId: number | null }) {
-  const { navigate } = useApp();
+  const pick = usePickTab();
   const t = tab === 'console' ? 'console' : 'usage';
   return (
     <section>
       <h1 className="mb-3 mt-0 text-[24px]">システム管理</h1>
-      <Tabs label="システム管理" value={t} onChange={(k) => navigate(`/admin/${k}`)} tabs={[{ key: 'usage', label: '利用状況' }, { key: 'console', label: 'コンソール' }]} />
+      <Tabs label="システム管理" value={t} onChange={pick} tabs={ADMIN_TABS} />
       <div className="mt-4">{t === 'usage' ? <Usage /> : <Console key={projectId ?? 0} first={projectId} />}</div>
     </section>
   );
 }
 
-// SC-22・SC-14・SC-23・SC-15 設定（タブは プロキシ・生成AIプロバイダ・GitHub・利用者リスト の順。B-170。B-028・B-162。デプロイ先は B-108 でなくした）
+// SC-22・SC-14・SC-23・SC-15 システム管理の プロキシ・生成AIプロバイダ・GitHub・利用者リスト（B-162・B-170・B-193。デプロイ先は B-108 でなくした）
 export function Settings({ tab }: { tab: string }) {
-  const { navigate } = useApp();
+  const pick = usePickTab();
   const t = tab === 'users' || tab === 'proxy' || tab === 'github' ? tab : 'ai';
   // B-166 GitHub に接続できないときは、どのタブでも注意の枠を出す（タブを移るたびと、GitHub・プロキシを保存したときに取り直す）
   const [problem, setProblem] = useState<string | null>(null);
@@ -31,8 +41,8 @@ export function Settings({ tab }: { tab: string }) {
   const changed = () => setSaved((n) => n + 1);
   return (
     <section>
-      <h1 className="mb-3 mt-0 text-[24px]">設定</h1>
-      <Tabs label="設定" value={t} onChange={(k) => navigate(`/settings/${k}`)} tabs={[{ key: 'proxy', label: 'プロキシ' }, { key: 'ai', label: '生成AIプロバイダ' }, { key: 'github', label: 'GitHub' }, { key: 'users', label: '利用者リスト' }]} />
+      <h1 className="mb-3 mt-0 text-[24px]">システム管理</h1>
+      <Tabs label="システム管理" value={t} onChange={pick} tabs={ADMIN_TABS} />
       {problem && <div className="mt-4 rounded-lg border border-warn bg-[#FFF6EB] px-4 py-2 font-bold text-warn-text" data-testid="github-problem">GitHub に接続できません。「GitHub」のタブで確かめてください。（{problem}）</div>}
       <div className="mt-4">{t === 'ai' ? <AiSettings /> : t === 'proxy' ? <ProxySettings onSaved={changed} /> : t === 'github' ? <GithubSettings onSaved={changed} /> : <Users />}</div>
     </section>

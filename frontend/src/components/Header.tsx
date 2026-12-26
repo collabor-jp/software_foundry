@@ -70,7 +70,6 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
           <nav className="flex gap-1" aria-label="メニュー">
             {inProject && projectId && menu('プロジェクトの管理', `/projects/${projectId}/manage`, path.endsWith('/manage'))}
             {me.role === 'admin' && menu('システム管理', '/admin', path.startsWith('/admin'))}
-            {me.role === 'admin' && menu('設定', '/settings', path.startsWith('/settings'))}
           </nav>
           <div className="relative">
             {/* B-037 名前・役割（日付は出さない）と、その右に人の形のアバタ（B-042） */}
