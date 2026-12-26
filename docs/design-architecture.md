@@ -301,8 +301,9 @@ sequenceDiagram
 | 103 | `GET /api/projects/:id/prototype/check` | プロトタイプを開けるか（作った人と管理者。開けなければ理由を返し、コンソールにエラーを 1 行残す。FR-43。B-169） | — | 200 `{ ok: boolean; reason?: string }` | 403・404 |
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
-| 24 | `POST /api/projects/:id/specs` | 要件定義書・設計書を作る | — | 202 `JobRef` | 403・409・422 |
-| 25 | `POST /api/projects/:id/specs/answers` | 4. の足りない業務の判断に答える（2. と同じ答え方。BR-28・BR-30） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
+| 24 | `POST /api/projects/:id/specs` | 段階「要件・設計に関するインタビュー内容の分析」の「インタビュー内容の分析」（質問を作る。聞くことがなければ、そのまま要件定義書・設計書を作る。B-183） | — | 202 `JobRef` | 403・409・422 |
+| 111 | `POST /api/projects/:id/specs/start` | 「インタビューを始める」で、段階「要件・設計に関するインタビュー」に進む（質問を作った後だけ。B-183） | — | 200 `ProjectView` | 403・422 |
+| 25 | `POST /api/projects/:id/specs/answers` | 4. の要件・設計に関するインタビューに答える（2. と同じ答え方に、実施するフェーズ `phase` を足す。BR-28・BR-30。B-183） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
 | 26 | `GET /api/projects/:id/reviews/:kind` | 4. の内容・5. の実装計画（`kind` は `specs`・`plan`） | — | 200 `ReviewItemView[]` | 404 |
 | 27 | `PUT /api/projects/:id/reviews/:kind/:index` | 直接内容を修正（全文を保存） | `FullTextInput` | 200 `ReviewItemView` | 400・403・422 |
 | 28 | `PUT /api/projects/:id/reviews/specs/current` | 4. の「前へ」「次へ」で、いまの内容を記録する（段階。BR-06。B-054） | `ReviewPositionInput` | 200 `ProjectView` | 400・403・422 |
@@ -354,7 +355,7 @@ sequenceDiagram
 | 102 | `POST /api/admin/github/test` | 入れた（空なら保存した）トークンで Organization を読めるかを確かめる。保存はしない（`INFRA_MODE=local` では、いつも接続できたとする） | `GithubSettingInput`（`password` を含む。BR-33） | 200 `{ ok: boolean; message: string }` | 400・403・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
-| 58 | `GET /api/projects/:id/specs/questions` | 4. の足りない業務の判断（質問と答え） | — | 200 `InterviewView` | 404 |
+| 58 | `GET /api/projects/:id/specs/questions` | 4. の要件・設計に関するインタビュー（質問と答えと実施するフェーズ） | — | 200 `InterviewView` | 404 |
 | 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10）。行にプロジェクトの ID・アプリ名・プロジェクト名を付ける（B-139・B-140） | — | 200 `ConsoleLine[]` | 403 |
 
 テストのときだけ（`AI_PROVIDER=fake`）、偽の AI の応答を選ぶ `POST /api/test/fake`、届いた問い合わせを見る `GET /api/test/fake/calls`（AC-74）・消す `DELETE /api/test/fake/calls`、いまのステップに入った時刻をずらす `POST /api/test/shift-step`（AC-21）、起動したときと同じ生成 AI の接続の確かめ直しを動かす `POST /api/test/verify-all`（AC-77）を置く。本番と開発（`AI_PROVIDER=real`）では置かない。
@@ -415,7 +416,7 @@ AI の処理の進み具合（成功）:
 |---|---|
 | estimate（内容をチェックする） | `unknowns`。ファイルごとの分析結果 `files`（`[{ name, summary }]`。`name` は置いたファイル名。置いたファイルにない名前と、空の `summary` は捨てる。なくても失敗にしない。B-177） |
 | questions（企画インタビューの質問） | `questions`（1 問以上） |
-| specsQuestions（足りない業務の判断） | `questions`（0 問でもよい） |
+| specsQuestions（要件・設計に関するインタビュー内容の分析） | `questions`（0 問でもよい） |
 | specs・plan（要件定義書・設計書、実装計画） | `items`（1 つ以上。specs は「業務ルール」「機能要件」「受け入れ条件」「テスト項目」「未決事項・【推測】」の 5 つ。B-102） |
 | proposal（修正内容の提案） | `changes`・`full` |
 | sectionFix（実装計画を直す） | `full` |

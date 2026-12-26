@@ -165,9 +165,10 @@ erDiagram
 | 番号 | `no` | 整数 | 必須 | 1 から。プロジェクトと場面の中で一意 | 1 |
 | カテゴリ | `category` | 文字列 | 必須 | 業務の流れ・業務ルール・初版の範囲・使う人と場面 | 業務の流れ |
 | 質問 | `text` | 文字列 | 必須 | — | 貸し出しの期限を過ぎたとき、誰に知らせますか？ |
-| 選択肢 | `options` | 文字列 | 必須 | JSON の文字列の配列（「未決事項にする」は画面が足さず、バックエンドが最後に足して返す） | ["借りた人","総務課の担当者","両方"] |
+| 選択肢 | `options` | 文字列 | 必須 | JSON の文字列の配列（「未決事項にする」は画面が足さず、バックエンドが最後に足して返す）。AI の結果のうち、「未決」を含む選択肢と、4. では実施するフェーズに当たる選択肢（「1→10」「10→100」「初版に入れる」「バックログ」を含むもの）は、入れる前に取り除く（BR-28。B-183） | ["借りた人","総務課の担当者","両方"] |
 | 答え | `answer` | 文字列 | 任意 | 空のあいだは答えていない。選んだ選択肢（選択肢の順）と自由記述を「、」でつないだもの（B-034） | 借りた人、総務課の担当者 |
 | 答えた日時 | `answeredAt` | 日時 | 任意 | — | 2026-12-15T10:02:00+09:00 |
+| 実施するフェーズ | `phase` | 文字列 | 任意 | `1→10`・`10→100`。4.（`specs`）の答えにだけ入れる（答えると必須。BR-28。B-183） | 10→100 |
 
 ### 履歴（history）
 
@@ -456,6 +457,7 @@ CREATE TABLE questions (
   options TEXT NOT NULL,
   answer TEXT,
   answered_at TEXT,
+  phase TEXT CHECK (phase IN ('1→10', '10→100')),
   UNIQUE (project_id, scene, no)
 );
 
@@ -648,7 +650,8 @@ export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done'
 export interface AutoInputs { density: Density; } // 事前設定（B-097）
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
-export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
+export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; phase: SpecPhase | null; } // phase は 4. の実施するフェーズ（B-183）
+export type SpecPhase = '1→10' | '10→100';
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
 export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
 export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; }
@@ -710,7 +713,7 @@ export interface PasswordInput { currentPassword: string; newPassword: string; }
 export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 実行モードと事前設定（B-058・B-097）
 export interface StageInput { next: 'fix' | 'review' | 'test' | 'release'; } // fix: 5. の段階「動作確認」から「修正」へ（B-135）
 export interface DensityInput { density: Density | null; }
-export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
+export interface AnswerInput { questionId: number; choices: string[]; free: string; phase?: SpecPhase; } // choices は QuestionView.choices から選んだもの（BR-28）。phase は 4. で必須（B-183）
 export interface DesignSystemInput { designSystem: DesignSystem | null; } // PUT /design-system は null で戻る（B-131）
 export interface FixInput { text: string; }
 export interface AppFeaturesInput { features: AppFeature[]; } // B-181
