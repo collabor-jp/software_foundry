@@ -39,7 +39,8 @@ th { background: var(--color-bg); font-weight: 700; color: var(--color-sub); tex
 /* B-089 プロジェクトの中身の枠（余白 24px）では、見出しを枠の上端に止める（ボタンの帯は枠の下端の外。B-125） */
 .pj th { top: -24px; }
 th, td { padding: 8px 12px; border-bottom: 1px solid var(--color-divider); vertical-align: top; }
-input[type=text], input[type=password], textarea, select { border: 1px solid var(--color-input); border-radius: 8px; padding: 8px 12px; font: inherit; background: #fff; color: var(--color-ink); box-sizing: border-box; }
+/* B-173 type を書いていない欄も、同じ枠と余白にする */
+input[type=text], input[type=password], input:not([type]), textarea, select { border: 1px solid var(--color-input); border-radius: 8px; padding: 8px 12px; font: inherit; background: #fff; color: var(--color-ink); box-sizing: border-box; }
 input[aria-invalid=true], textarea[aria-invalid=true] { border-color: var(--color-error); }
 textarea { resize: vertical; width: 100%; }
 h1, h2, h3 { font-weight: 700; }

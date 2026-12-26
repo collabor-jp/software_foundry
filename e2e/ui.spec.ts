@@ -390,6 +390,12 @@ test.describe('ログインとシステム管理', () => {
       await expect(wiz.locator('select[name=foundry-model]')).toHaveValue('claude-fake-dep-a');
       await wiz.locator('select[name=foundry-model]').selectOption('claude-fake-dep-b');
       await next.click();
+      // AC-245 接続名の欄にも、ほかの入力欄と同じ枠と上下の余白が付いている（B-173）
+      const nameBox = wiz.getByLabel('接続名');
+      await expect(nameBox).toHaveCSS('border-top-width', '1px');
+      await expect(nameBox).toHaveCSS('border-top-color', 'rgb(181, 184, 186)');
+      await expect(nameBox).toHaveCSS('padding-top', '8px');
+      await expect(nameBox).toHaveCSS('padding-bottom', '8px');
       // AC-237 接続名は必須で、ほかの接続と同じ名前は付けられない
       const save = wiz.getByRole('button', { name: '保存する' });
       await save.click();

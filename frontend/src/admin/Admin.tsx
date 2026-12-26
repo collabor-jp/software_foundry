@@ -284,7 +284,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
           {step === 4 && (
             <label className="block">
               <span className="mb-1 block font-bold">接続名<Req /></span>
-              <input aria-label="接続名" className="w-full" value={f.name ?? ''} maxLength={50} placeholder="社内ゲートウェイ（本番）" onChange={(e) => { setSaveError(null); setF((x) => ({ ...x, name: e.target.value })); }} aria-invalid={tried && !!nameErr} name="ai-name" />
+              <input type="text" aria-label="接続名" className="w-full" value={f.name ?? ''} maxLength={50} placeholder="社内ゲートウェイ（本番）" onChange={(e) => { setSaveError(null); setF((x) => ({ ...x, name: e.target.value })); }} aria-invalid={tried && !!nameErr} name="ai-name" />
               {tried && nameErr && <span className="text-[13px] text-error">{nameErr}</span>}
               {saveError && <span className="block text-[13px] text-error" data-testid="ai-save-error">{saveError.join('　')}</span>}
               <span className="block text-[12px] text-faint">50 文字まで。ほかの接続と同じ名前は付けられません。</span>
