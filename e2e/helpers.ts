@@ -28,7 +28,7 @@ export async function loginPage(page: Page, loginId: string, password = PASSWORD
   await page.getByLabel('ログイン ID').fill(loginId);
   await page.getByLabel('パスワード', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'ログイン' }).click();
-  if (toList) await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+  if (toList) await expect(page.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
 }
 
 export async function json<T>(res: Awaited<ReturnType<APIRequestContext['get']>>, status = 200): Promise<T> {

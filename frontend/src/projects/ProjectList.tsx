@@ -55,7 +55,7 @@ export function ProjectList() {
     <section>
       <div className="mb-5 flex items-end justify-between">
         <div>
-          <h1 className="m-0 text-[24px]">プロジェクト</h1>
+          <h1 className="m-0 text-[24px]">ホーム</h1>
         </div>
         <div className="flex items-center gap-4">
           <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} className="h-5 w-5 accent-primary" />アーカイブしたプロジェクトを表示</label>

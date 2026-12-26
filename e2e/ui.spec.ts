@@ -308,7 +308,7 @@ test.describe('ログインとシステム管理', () => {
     await other.getByLabel('新しいパスワード', { exact: true }).fill('new-password-1234');
     await other.getByLabel('新しいパスワード（確かめ）').fill('new-password-1234');
     await other.getByRole('button', { name: 'パスワードを変える' }).click();
-    await expect(other.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
     await expect(other.getByTestId('notice')).toBeEmpty(); // 成功の知らせはフッタに出さない（B-042）
   });
 
@@ -1624,12 +1624,13 @@ test('AC-89・AC-97 処理が終わっても失敗しても、「OK」を押す�
   await expect(page.getByTestId('mini-stepper')).toContainText('作る機能');
 });
 
-test('AC-85 一覧とシステム管理でもパンくずリストに「› プロジェクト」が出て、システム管理で押すと一覧に戻る。メニューに「プロジェクト」はない', async ({ page }) => {
+test('AC-85 一覧とシステム管理でもパンくずリストに「› 🏠 ホーム」が出て、システム管理で押すと一覧に戻り、見出しが「ホーム」。メニューに「ホーム」はない', async ({ page }) => {
   await loginPage(page, 'yamamoto');
-  const crumb = page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' });
+  const crumb = page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'ホーム' });
   const menu = page.getByRole('navigation', { name: 'メニュー' });
   await expect(crumb).toHaveAttribute('aria-current', 'page');
-  await expect(menu.getByRole('button', { name: 'プロジェクト', exact: true })).toHaveCount(0);
+  await expect(crumb).toHaveText('🏠ホーム'); // B-176 家のアイコン
+  await expect(menu.getByRole('button', { name: 'ホーム', exact: true })).toHaveCount(0);
   await menu.getByRole('button', { name: 'システム管理' }).click();
   await expect(page).toHaveURL(/\/admin/);
   await expect(crumb).not.toHaveAttribute('aria-current', 'page');
@@ -1809,10 +1810,10 @@ test('AC-78・AC-205 ソフトウェアファウンドリの設定の接続が�
     await expect(page.getByTestId('ai-setup')).toHaveText('接続を確かめると、プロジェクトで AI を使えるようになります。');
     const row = aiRow(page, 'Anthropic');
     await expect(row.getByTestId('ai-status')).toHaveText('未確認');
-    await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' })).toBeEnabled();
+    await expect(page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'ホーム' })).toBeEnabled();
 
     // 管理者は一覧で「＋ 新しいプロジェクト」を押せず、設定を開くボタンが出る（BR-43。B-099）
-    await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' }).click();
+    await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'ホーム' }).click();
     await expect(page.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeDisabled();
     await expect(page.getByTestId('setup-needed')).toContainText('設定の「生成AIプロバイダ」で生成 AI の接続を確かめると、プロジェクトを作れます。');
     await page.getByTestId('setup-needed').getByRole('button', { name: '設定を開く' }).click();
@@ -1832,7 +1833,7 @@ test('AC-78・AC-205 ソフトウェアファウンドリの設定の接続が�
     await confirmPassword(page); // BR-33
     await expect(row.getByTestId('ai-status')).toContainText('接続済み');
     await expect(page.getByTestId('ai-setup')).toHaveCount(0);
-    await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'プロジェクト' }).click();
+    await page.getByRole('navigation', { name: 'パンくずリスト' }).getByRole('button', { name: 'ホーム' }).click();
     await expect(page.getByRole('button', { name: '＋ 新しいプロジェクト' })).toBeEnabled();
     await expect(page.getByTestId('setup-needed')).toHaveCount(0);
   } finally {
@@ -1870,7 +1871,7 @@ test('AC-94 管理者にだけ「システム管理」（利用状況・コン�
   await expect(otherMenu.getByRole('button', { name: '設定' })).toHaveCount(0);
   for (const url of ['admin', 'settings']) {
     await other.goto(url);
-    await expect(other.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+    await expect(other.getByRole('heading', { name: 'ホーム', exact: true })).toBeVisible();
     await expect(other.getByRole('tab')).toHaveCount(0);
   }
   await other.close();

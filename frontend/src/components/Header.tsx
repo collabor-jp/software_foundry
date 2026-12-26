@@ -27,7 +27,7 @@ export function Header({ me, path, navigate, onLogout, appName }: { me: Me | nul
         <nav aria-label="パンくずリスト" className="flex items-center gap-1.5 text-[14px] text-sub">
           ›
           <button type="button" onClick={() => navigate('/')} aria-current={path === '/' ? 'page' : undefined}
-            className={`h-8 rounded-full border-0 px-3 text-[13px] font-bold ${path === '/' ? 'bg-selected text-green' : 'bg-transparent text-sub'} cursor-pointer`}>プロジェクト</button>
+            className={`h-8 rounded-full border-0 px-3 text-[13px] font-bold ${path === '/' ? 'bg-selected text-green' : 'bg-transparent text-sub'} cursor-pointer`}><span aria-hidden="true" className="mr-1">🏠</span>ホーム</button>
           {inProject && <>› <b className="text-ink">{name || '（アプリ名はまだありません）'}</b></>}
         </nav>
       )}
