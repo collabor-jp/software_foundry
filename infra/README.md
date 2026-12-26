@@ -20,7 +20,7 @@
 | ALB（internal。HTTPS。証明書は ACM） | 社内からの入口。社内のほかのアプリと共有の ALB・ホスト名・HTTPS のリスナに、ルール（パス `/factory` と `/factory/*`）を 1 つだけ IT 部門に申請し、EC2 の 80 番（リバースプロキシ）に送る。ヘルスチェックは `/factory/__proxy/health`（リバースプロキシが自分で 200 を返す。ソフトウェアファウンドリを更新しているあいだも unhealthy にしない。B-059）。ALB のセキュリティグループの送信のルールがアプリごとに絞られている環境では、EC2 の 80 番への送信のルールも申請する（B-056） |
 | S3 のバケット | データベースのバックアップ（`backup/`） |
 | Amazon Data Lifecycle Manager | EC2 のボリュームのスナップショットを毎日取り、7 日分残す（公開中のアプリのデータを守る。B-039） |
-| Secrets Manager | 生成 AI の API キー（ソフトウェアファウンドリの設定の「生成AIプロバイダ」で作った接続ごとに `factory/ai/c{接続の ID}`。B-170）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32）。B-167 から、Organization とトークンは、ソフトウェアファウンドリの設定のタブ「GitHub」でも入れられる（入れると `factory/github` を書き換える）。GitHub に届かない環境では、そのタブで「GitHub のリポジトリを使う」を外す |
+| Secrets Manager | 生成 AI の API キー（システム管理の「生成AIプロバイダ」で作った接続ごとに `factory/ai/c{接続の ID}`。B-170）と GitHub のトークン（`factory/github`。Organization のリポジトリを作る・書く・名前を変える（Administration の書き込み）権限。名前を変えるのは、プロジェクトを削除するとき。BR-32）。B-167 から、Organization とトークンは、システム管理のタブ「GitHub」でも入れられる（入れると `factory/github` を書き換える）。GitHub に届かない環境では、そのタブで「GitHub のリポジトリを使う」を外す |
 | GitHub の Organization | プロジェクトごとのリポジトリ（検証用の環境では、検証用の Organization） |
 | CloudWatch Logs | バックエンドのログ（ロググループ `factory`）と、公開中のアプリのログ（ロググループ `factory-apps`。ストリームはアプリごとに `factory-app-p{プロジェクト ID}`。B-060）。どちらも 30 日残す |
 
@@ -59,7 +59,7 @@ GITHUB_ORG=（Organization の名前） infra/verify-up.sh
 
 - スタック `factory-verify` を作り（インスタンスは `INSTANCE_TYPE`。既定は t3a.micro）、「2. イメージを作る」「4. ソフトウェアファウンドリを置く」「5. 環境変数」「6. 起動」を行う。メモリが足りないときのために、EC2 にスワップを 4GB 足す
 - 初めてのときだけ管理者 `admin` を作り、仮のパスワードを出す
-- 最後に出るポートフォワードのコマンドを流して、`http://localhost:8080/factory/` を開く。管理者でログインして、「設定」の「生成AIプロバイダ」に API キーを入れる
+- 最後に出るポートフォワードのコマンドを流して、`http://localhost:8080/factory/` を開く。管理者でログインして、「システム管理」の「生成AIプロバイダ」に API キーを入れる
 
 消す:
 
@@ -117,14 +117,14 @@ AI の作業のコンテナは、このネットワークの出入り口（ゲ�
 | `PROXY_IMAGE` | リバースプロキシのイメージ（`（ECR）/factory-proxy@sha256:…`。B-056） |
 | `FACTORY_DATA` | `/opt/factory/data`（データベース・作業場所・バックアップ。ホストとコンテナで同じパスにする） |
 | `AWS_REGION` | `ap-northeast-1` など（ログを CloudWatch Logs のロググループ `factory` に送るのにも使う） |
-| `GITHUB_ORG` | GitHub の Organization の名前（任意。B-167。設定のタブ「GitHub」をまだ保存していないときに使う。保存した後は、タブの値を使う） |
+| `GITHUB_ORG` | GitHub の Organization の名前（任意。B-167。システム管理のタブ「GitHub」をまだ保存していないときに使う。保存した後は、タブの値を使う） |
 | `RELEASE_BUCKET` | データベースのバックアップを置く S3 のバケットの名前（名前は配布版を置いていたときのまま。B-039） |
 | `APP_BASE_IMAGE` | 公開中のアプリのベースのイメージ（`（ECR）/factory-app-base@sha256:…`。B-039） |
 | `APP_REPOSITORY` | 公開中のアプリのイメージを置く ECR のリポジトリ（`（ECR）/factory-apps`。タグはソフトウェアファウンドリが付ける。B-039） |
 
-`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。`APP_REPOSITORY`（と `compose.yaml` の `PROXY_CONTAINER`）が空だと、ソフトウェアファウンドリは足りない名前を出して起動しない（BR-43。B-099。`GITHUB_ORG` は任意で、設定のタブ「GitHub」でも入れられる。B-167）。ソフトウェアファウンドリは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パス（`BASE_PATH`）は `.env` に書かない。イメージを作るときに入る（既定は `/factory`。社内の環境では、A は GitHub の変数 `FACTORY_BASE_PATH`（「7.2.A」の 5.）、B はスタックのパラメータ `BasePath`（「7.2.B」））。画面はイメージを作るときのパスで作るので、置き場所を 1 つにして食い違わせないため（B-056・B-156）。使い始めた後はパスを変えない（公開中のアプリの URL が、初めてデプロイしたときのパスで残るため）。
+`AI_PROVIDER=real` と `INFRA_MODE=aws` は `compose.yaml` に書いてあるので、`.env` には書かない（書き忘れで開発用の動きにならないようにするため。BR-29）。`APP_REPOSITORY`（と `compose.yaml` の `PROXY_CONTAINER`）が空だと、ソフトウェアファウンドリは足りない名前を出して起動しない（BR-43。B-099。`GITHUB_ORG` は任意で、システム管理のタブ「GitHub」でも入れられる。B-167）。ソフトウェアファウンドリは `127.0.0.1` で待ち受け（`compose.yaml` に書いてある）、ALB からはリバースプロキシの 80 番だけが受ける。パス（`BASE_PATH`）は `.env` に書かない。イメージを作るときに入る（既定は `/factory`。社内の環境では、A は GitHub の変数 `FACTORY_BASE_PATH`（「7.2.A」の 5.）、B はスタックのパラメータ `BasePath`（「7.2.B」））。画面はイメージを作るときのパスで作るので、置き場所を 1 つにして食い違わせないため（B-056・B-156）。使い始めた後はパスを変えない（公開中のアプリの URL が、初めてデプロイしたときのパスで残るため）。
 
-API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「設定」の「生成AIプロバイダ」から入れる）。
+API キー・トークンは環境変数やファイルに書かず、Secrets Manager に入れる（生成 AI の API キーは、画面の「システム管理」の「生成AIプロバイダ」から入れる）。
 
 ## 6. 起動
 
@@ -135,7 +135,7 @@ sudo docker compose up -d                                # 起動する。止ま
 sudo docker compose exec factory npm run create-admin -- admin 管理者の氏名   # 最初の 1 回だけ。仮のパスワードが出るので、それでログインし、2 段階認証を登録して、パスワードを変える（FR-102・B-152）
 ```
 
-管理者が 1 人だけで、その人が認証アプリのスマートフォンをなくしたときは、`sudo docker compose exec factory npm run reset-2fa -- （ログイン ID）` で 2 段階認証を初期化し、次のログインで登録し直す（ほかに管理者がいれば、設定の「利用者リスト」の「2 段階認証の初期化」でよい。FR-134。B-152）。
+管理者が 1 人だけで、その人が認証アプリのスマートフォンをなくしたときは、`sudo docker compose exec factory npm run reset-2fa -- （ログイン ID）` で 2 段階認証を初期化し、次のログインで登録し直す（ほかに管理者がいれば、システム管理の「利用者リスト」の「2 段階認証の初期化」でよい。FR-134。B-152）。
 
 - 止めるとき: `sudo docker compose down`（データは `FACTORY_DATA` に残る）
 - 確かめるとき: ALB の URL（`https://（社内のホスト名）/factory/`）でログインし、プロジェクトの「プレビューを開く ↗」で作ったアプリの画面が出ること（AC-96）。リリースの段階で「デプロイする」を押し、「開く ↗」で `https://（社内のホスト名）/factory/apps/（公開する URL の名前）/` が出ること（AC-124。自動のテストは開発のパソコンで流す。`docs/implementation.md` の「テストの方針」）
@@ -196,7 +196,7 @@ infra/deploy-build.sh
    curl -sS -o /dev/null -w '%{http_code} %{http_connect}\n' --max-time 20 -x http://（プロキシ）:（ポート） https://（接続先）/   # プロキシを通す。CONNECT が 200 なら通り、407 なら ID とパスワードが要る
    ```
 
-   - 直接届かず、プロキシを通すと届くときは、`ProxyCidr`・`ProxyPort` を入れて流し直し、ソフトウェアファウンドリの設定のタブ「プロキシ」で、プロキシのアドレスを入れ（ID とパスワードは、プロキシが求めるときだけ。共用のサーバなので、個人の ID ではなくサービス用のアカウントにする）、「生成AIプロバイダ」の接続のウィザードで「プロキシを通す」を付ける（B-170）
+   - 直接届かず、プロキシを通すと届くときは、`ProxyCidr`・`ProxyPort` を入れて流し直し、ソフトウェアファウンドリのシステム管理のタブ「プロキシ」で、プロキシのアドレスを入れ（ID とパスワードは、プロキシが求めるときだけ。共用のサーバなので、個人の ID ではなくサービス用のアカウントにする）、「生成AIプロバイダ」の接続のウィザードで「プロキシを通す」を付ける（B-170）
    - どちらも届かないときは、ネットワークの担当に、接続元（EC2 の私的な IP アドレス）・接続先・ポート 443 の通信の許可を頼む
    - GitHub をプロキシに通すのは B-163（まだない）
 
@@ -310,7 +310,7 @@ git push origin main
    powershell -ExecutionPolicy Bypass -File infra\deploy.ps1   # CodeBuild のプロジェクトの名前が factory-deploy でなければ -Project （名前）
    ```
 
-4. 終わったら、ALB の URL でログインし、「6. 起動」の確かめ方で確かめる（AC-200）。AI の接続の設定の形を変えた版（例 B-159）では、管理者が「設定」の「生成AIプロバイダ」で入れ直して「接続できました」になるまで、AI を使えない（BR-26）
+4. 終わったら、ALB の URL でログインし、「6. 起動」の確かめ方で確かめる（AC-200）。AI の接続の設定の形を変えた版（例 B-159）では、管理者が「システム管理」の「生成AIプロバイダ」で入れ直して「接続できました」になるまで、AI を使えない（BR-26）
 
 - `infra/deploy.ps1` は、main にいないとき・コミットしていない変更があるとき・HEAD が origin の main と違うとき（push していない、または pull していない）・AWS にログインしていないとき（`aws sts get-caller-identity` が通らない。B-161）・デプロイのビルドがもう動いているときは、理由を出して何もしない（AC-226）。動いている版が、いつも利用企業の GitHub に残るようにするため
 - HEAD を zip にして「7.0.」のバケットの `deploy/` に置き、zip の SHA-256 を渡してビルドを始める。CodeBuild は、読んだ zip のハッシュが違えば入れ替えずに失敗にする（バケットには EC2 のロールも書けるため。`docs/security.md` 7.4.）

@@ -151,7 +151,7 @@ software_foundry/
 | 環境変数 | 意味 | 既定 |
 |---|---|---|
 | `DB_PATH` | データベースのファイル | `../data/app.db` |
-| `AI_PROVIDER` | `real`（設定で入れた AI を呼ぶ）・`fake`（偽の AI） | 開発と AWS の環境は `real`（既定）。`fake` はテスト（`npx playwright test`）だけで使う。ほかの値と、`INFRA_MODE=aws` との組み合わせでは起動しない（BR-29） |
+| `AI_PROVIDER` | `real`（システム管理で入れた AI を呼ぶ）・`fake`（偽の AI） | 開発と AWS の環境は `real`（既定）。`fake` はテスト（`npx playwright test`）だけで使う。ほかの値と、`INFRA_MODE=aws` との組み合わせでは起動しない（BR-29） |
 | `INFRA_MODE` | `aws`（GitHub・S3・ECR・Secrets Manager を使う）・`local`（ローカルのフォルダ・素の git のリポジトリで代わりをする） | 開発は `local`（既定）、AWS の環境は `aws`（`compose.yaml` に書く。`.env` の書き忘れで local にならないようにするため）。ほかの値では起動しない（BR-29） |
 | `PORT` | バックエンドの待ち受けの番号 | 3001（テストは 13001。B-077） |
 | `HOST` | 待ち受けるアドレス | `127.0.0.1`（AWS の環境でも。リバースプロキシからだけ受ける。B-056） |
