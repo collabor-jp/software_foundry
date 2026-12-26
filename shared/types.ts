@@ -86,7 +86,7 @@ export interface ProxySettingView extends ProxySetting { hasPassword: boolean; }
 export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; updatedBy: number | null; updatedAt: string | null; }
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
-export interface AiTestResult { ok: boolean; message: string; models?: string[]; model?: string; } // models: 接続できたときに取ったモデルの ID の一覧（Anthropic は Models API、Microsoft Foundry はデプロイ名の一覧。B-087・B-109・B-170）。model: Microsoft Foundry で確かめたデプロイ（B-170）
+export interface AiTestResult { ok: boolean; message: string; models?: string[]; model?: string; } // models: 接続できたときに取ったモデルの ID の一覧（Anthropic は Models API、Microsoft Foundry はデプロイ名の一覧。B-087・B-109・B-170）。model: 確かめたモデル（Microsoft Foundry はデプロイ。B-170・B-172）
 export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 
 // ===== 画面から送る型（〇〇Input） =====

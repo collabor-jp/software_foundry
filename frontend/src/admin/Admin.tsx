@@ -146,7 +146,7 @@ function AiSettings() {
   );
 }
 
-// Anthropic で選べるモデル（接続できたと記録されていて、一覧を取れていないとき）
+// Anthropic で選べるモデル（接続できて、一覧を取れなかったとき。B-172）
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 const STEPS = ['接続先', '接続の情報', '接続の確認', '接続名'];
 // B-170 ウィザード（1 接続先 › 2 接続の情報 › 3 接続の確認 › 4 接続名）。直すときは接続先を変えずに 2. から
@@ -155,7 +155,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
   const [provider, setProvider] = useState<AiProvider>(s?.provider ?? 'anthropic');
   const foundry = provider === 'foundry';
   // B-159 Microsoft Foundry は、エンドポイントと API バージョンも入れる。デプロイ名は確かめるときに取り、取れないときだけ入れる（B-170）
-  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s?.endpoint ?? '', model: s?.provider === 'anthropic' ? s.model : 'claude-opus-5-5', apiKey: '',
+  const [f, setF] = useState<Omit<AiSettingInput, 'password'>>({ endpoint: s?.endpoint ?? '', model: s?.provider === 'anthropic' ? s.model : '', apiKey: '',
     apiVersion: s?.apiVersion ?? '', apiFormat: s?.apiFormat ?? 'openai', deployments: '', useProxy: s?.useProxy ?? false, name: s?.name ?? '' });
   const chat = f.apiFormat !== 'anthropic'; // B-170 Microsoft Foundry の接続方式が Azure OpenAI の形か
   const [dep, setDep] = useState(s?.provider === 'foundry' ? s.model : ''); // B-170 Microsoft Foundry の使うデプロイ（3. で、確かめて取った一覧から選ぶ）
@@ -183,6 +183,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
     const r = await api.post<AiTestResult>('/admin/ai-settings/test', body(password));
     if (r.models) setLoaded(r.models); // B-087 取ってきた一覧を選択肢にする（選んでいるモデルが一覧になくても残す）
     if (r.ok && foundry && r.model) setDep(r.model); // B-170 確かめたデプロイを選んでおく
+    if (r.ok && !foundry && r.model) { const m = r.model; setF((x) => ({ ...x, model: m })); } // B-172 確かめたモデルを選んでおく（選び直しても確かめ直さない）
     setChecked({ r, password });
     setAsking(false);
   }
@@ -217,11 +218,6 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
   );
   const input = (label: string, k: keyof typeof f, type = 'text', placeholder = '', required = true) => field(label, k,
     <input type={type} aria-label={label} className="w-full" value={(f[k] as string) ?? ''} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} aria-invalid={tried && !!errs[k]} name={`${provider}-${k}`} />, required);
-  // B-087・B-109 一覧を取れていれば選ぶ（いま選んでいるモデルが一覧になくても残す）
-  const select = (label: string) => field(label, 'model',
-    <select aria-label={label} className="w-full" value={f.model} onChange={(e) => set('model', e.target.value)} name={`${provider}-model`}>
-      {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
-    </select>);
   return (
     <>
       <Dialog title={s ? '接続を直す' : '新しいAIプロバイダの追加'} width={560} actions={<>
@@ -259,7 +255,7 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
                   {input('デプロイ名', 'deployments', 'text', 'claude-opus-5,claude-sonnet-5', false)}
                   <span className="-mt-3 block text-[12px] text-faint">デプロイの一覧を取れないときだけ入れます（コンマ区切り）</span>
                 </>
-              ) : select('モデル')}
+              ) : null}
               {proxy && <Check label={<span className="font-bold">プロキシを通す</span>} checked={!!f.useProxy} onChange={(v) => set('useProxy', v)} />}
             </>
           )}
@@ -276,6 +272,15 @@ function AiWizard({ s, proxy, onClose, onSaved }: { s: AiSettingView | null; pro
                   <span className="mb-1 block font-bold">使うデプロイ<Req /></span>
                   <select aria-label="使うデプロイ" className="w-full" value={dep} onChange={(e) => setDep(e.target.value)} name="foundry-model">
                     {[...new Set([...(loaded ?? []), ...(dep ? [dep] : [])])].map((m) => <option key={m}>{m}</option>)}
+                  </select>
+                </label>
+              )}
+              {/* B-172 Anthropic は、API キーで接続できた後に、取ったモデルの一覧から選ぶ（B-087・B-109 選んでいるモデルが一覧になくても残す） */}
+              {!foundry && checked?.r.ok && (
+                <label className="block">
+                  <span className="mb-1 block font-bold">モデル<Req /></span>
+                  <select aria-label="モデル" className="w-full" value={f.model} onChange={(e) => { const m = e.target.value; setF((x) => ({ ...x, model: m })); }} name="anthropic-model">
+                    {[...new Set([...(models ?? MODELS), ...(f.model ? [f.model] : [])])].map((m) => <option key={m}>{m}</option>)}
                   </select>
                 </label>
               )}

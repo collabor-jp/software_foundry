@@ -26,12 +26,13 @@ export const anthropic: AiRunner = {
           : await ping(setting, apiKey, model);
         return res.ok ? { ok: true, message: 'Microsoft Foundry に接続できました', models: names, model } : { ok: false, message: await httpReason(res, apiKey) };
       }
-      const res = await ping(setting, apiKey, setting.model);
+      // B-172 API キーだけで確かめられるように、先にモデルの一覧を取り、モデルがまだなければ一覧の先頭で問い合わせる。一覧を取れなければ返さない（B-087・B-109）
+      const listed = await listModels(setting, apiKey);
+      const models = typeof listed !== 'string' ? listed : undefined;
+      const model = setting.model || models?.[0] || DEFAULT_MODEL;
+      const res = await ping(setting, apiKey, model);
       if (!res.ok) return { ok: false, message: await httpReason(res, apiKey) };
-      const message = 'Anthropic に接続できました';
-      // B-087・B-109 使えるモデルの一覧も返す。取れなければ返さない
-      const models = await listModels(setting, apiKey);
-      return typeof models !== 'string' ? { ok: true, message, models } : { ok: true, message };
+      return { ok: true, message: 'Anthropic に接続できました', model, ...(models ? { models } : {}) };
     } catch (e) {
       return { ok: false, message: errReason(e, apiKey) };
     }
@@ -166,6 +167,8 @@ async function listModels(setting: AiConn, apiKey: string): Promise<string[] | s
     return errReason(e, apiKey);
   }
 }
+// B-172 モデルの一覧を取れず、まだモデルを選んでいないときに問い合わせるモデル
+const DEFAULT_MODEL = 'claude-opus-5-5';
 // Messages API に短い問い合わせを送る（Anthropic と、Microsoft Foundry の Anthropic の形。B-170）
 const ping = (setting: AiConn, apiKey: string, model: string) => aiFetch(setting.useProxy, `${upstreamOf(setting)}/v1/messages`, {
   method: 'POST',

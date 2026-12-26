@@ -1645,7 +1645,7 @@ function connErrors(provider: AiProvider, input: AiSettingInput, needKey: boolea
     if (input.apiFormat !== undefined && input.apiFormat !== null && !['openai', 'anthropic'].includes(input.apiFormat)) d.push('接続方式を選んでください');
     if (!/^https:\/\//.test(input.endpoint ?? '')) d.push('https:// で始まる URL を入れてください');
     if (input.apiVersion?.trim() && !/^\d{4}-\d{2}-\d{2}(-preview)?$/.test(input.apiVersion.trim())) d.push('2024-10-21 の形で入れてください');
-  } else if (!input.model?.trim()) d.push('モデルを選んでください');
+  }
   if (needKey && !input.apiKey) d.push('API キーを入れてください');
   return d;
 }
@@ -1673,7 +1673,8 @@ export async function saveAiSetting(user: User, id: unknown, input: AiSettingInp
   const provider = existing?.provider ?? providerOf(input.provider);
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   const d = [...connErrors(provider, input, !existing), ...nameErrors(name, existing?.id ?? null)];
-  if (provider === 'foundry' && !input.model?.trim()) d.push('使うデプロイを選んでください'); // B-170 確かめて取った一覧から選ぶ
+  // B-170 Microsoft Foundry は使うデプロイを、B-172 Anthropic はモデルを、確かめて取った一覧から選ぶ（確かめるときは選ばなくてよい）
+  if (!input.model?.trim()) d.push(provider === 'foundry' ? '使うデプロイを選んでください' : 'モデルを選んでください');
   if (d.length) throw bad(MSG.E10, d);
   requireReauth(user, input.password); // BR-33
   const key = input.apiKey || (existing ? await getSecret(existing.secretRef) : '');

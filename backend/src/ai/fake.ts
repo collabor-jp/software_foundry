@@ -140,7 +140,7 @@ export const fake: AiRunner = {
       return { ok: true, message: 'Microsoft Foundry に接続できました', models: names, model: setting.model || names[0] };
     }
     // B-087 Anthropic は使えるモデルの一覧も返す（本物は Models API から取る）
-    return { ok: true, message: 'Anthropic に接続できました', models: FAKE_MODELS };
+    return { ok: true, message: 'Anthropic に接続できました', models: FAKE_MODELS, model: setting.model || FAKE_MODELS[0] }; // B-172 モデルがまだなければ先頭で確かめる
   },
 
   async run(setting, _apiKey, p, task: AiTask, prompt, progress): Promise<AiOutput> {

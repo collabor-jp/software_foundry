@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import type { AiSettingView, ProjectView, UserCreated } from '../shared/types';
+import type { AiSettingView, AiTestResult, ProjectView, UserCreated } from '../shared/types';
 import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, aiByName, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR } from './helpers';
 // 生成 AI の接続の一覧の行を、接続名の完全一致で選ぶ（接続先の列にも「Anthropic」と出るため。B-170）
 const aiRow = (page: Page, name: string) => page.getByTestId('ai-row').filter({ has: page.getByTestId('ai-name').getByText(name, { exact: true }) });
@@ -332,7 +332,7 @@ test.describe('ログインとシステム管理', () => {
     await expect(page.getByTestId('history').locator('tbody tr').first().locator('td').first()).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
-  test('AC-27・AC-29・AC-121・AC-28・AC-237・AC-240・AC-241 「新しいAIプロバイダの追加」で Microsoft Foundry は 5 項目・Anthropic は 2 項目。確かめて接続できるまで接続名に進めず、Microsoft Foundry は取ったデプロイから選び、名前を付けて保存すると一覧に並ぶ。「直す」で開くと伏せ字', async ({ page }) => {
+  test('AC-27・AC-29・AC-121・AC-28・AC-237・AC-240・AC-241・AC-245 「新しいAIプロバイダの追加」で Microsoft Foundry は 5 項目・Anthropic は 1 項目（B-172）。確かめて接続できるまで接続名に進めず、Microsoft Foundry は取ったデプロイから選び、名前を付けて保存すると一覧に並ぶ。「直す」で開くと伏せ字', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
       await page.goto('settings/ai');
@@ -344,8 +344,8 @@ test.describe('ログインとシステム管理', () => {
       await expect(wiz.getByRole('radio', { name: /Anthropic/ })).toHaveAttribute('aria-checked', 'true'); // はじめは Anthropic
       await next.click();
       await expect(wiz.getByLabel('API キー', { exact: true })).toBeVisible();
-      await expect(wiz.getByLabel('モデル', { exact: true })).toBeVisible();
-      await expect(wiz.locator('input, select')).toHaveCount(2); // プロキシを保存していなければ「プロキシを通す」は出さない
+      await expect(wiz.getByLabel('モデル', { exact: true })).toHaveCount(0); // B-172 モデルは 3. で接続できた後に選ぶ
+      await expect(wiz.locator('input, select')).toHaveCount(1); // プロキシを保存していなければ「プロキシを通す」は出さない
       await wiz.getByRole('button', { name: '← 前へ' }).click();
       await wiz.getByRole('radio', { name: /Microsoft Foundry/ }).click();
       await next.click();
@@ -539,27 +539,30 @@ test.describe('ログインとシステム管理', () => {
     }
   });
 
-  test('AC-151 Anthropic で「接続を確かめる」が成功すると、「モデル」の選択肢が AI サービスから取った一覧になり、保存して「直す」で開き直しても残る', async ({ page }) => {
+  test('AC-151 Anthropic は API キーだけで「接続を確かめる」ができ、成功すると 3. に「モデル」が出て、選択肢が AI サービスから取った一覧になる。選んだモデルで保存でき、「直す」で開き直しても残る', async ({ page }) => {
     const admin = await as(page, 'yamamoto');
     try {
+      // B-172 モデルを送らずに確かめると、一覧の先頭のモデルで確かめ、そのモデルを返す
+      const listed = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5']; // 偽の AI が返す一覧（本物は Models API。e2e/sandbox-ai.spec.ts）
+      const tried = await json<AiTestResult>(await admin.post('api/admin/ai-settings/test', { data: { provider: 'anthropic', apiKey: 'only-key', password: PASSWORD } }));
+      expect(tried).toMatchObject({ ok: true, model: listed[0], models: listed });
+      // 保存するときはモデルが要る
+      expect((await admin.post('api/admin/ai-settings', { data: { provider: 'anthropic', apiKey: 'only-key', name: 'UI 151', password: PASSWORD } })).status()).toBe(400);
       await page.goto('settings/ai');
       await aiRow(page, 'Anthropic').getByRole('button', { name: '修正' }).click();
       const wiz = page.getByRole('dialog', { name: '接続を直す' });
       const next = wiz.getByRole('button', { name: '次へ →' });
+      await expect(wiz.getByLabel('モデル', { exact: true })).toHaveCount(0); // 2. には出さない
       await next.click();
+      await expect(wiz.getByLabel('モデル', { exact: true })).toHaveCount(0); // 確かめるまで出さない
       await wiz.getByRole('button', { name: '接続を確かめる' }).click();
       await confirmPassword(page);
       await expect(wiz.getByTestId('ai-wizard-status')).toHaveText('接続できました');
-      await wiz.getByRole('button', { name: '← 前へ' }).click();
-      // 偽の AI が返す一覧（本物は Models API。e2e/sandbox-ai.spec.ts）
-      const listed = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5'];
       const model = wiz.getByLabel('モデル', { exact: true });
       await expect(model.locator('option')).toHaveText(listed);
+      await expect(model).toHaveValue(SAMPLE_AI.model); // はじめは確かめたモデル（直すときは保存してあるモデル）
       await model.selectOption('claude-fable-5-2');
-      await next.click();
-      await expect(next).toBeDisabled(); // 値を変えたら確かめ直す
-      await wiz.getByRole('button', { name: '接続を確かめる' }).click();
-      await confirmPassword(page);
+      await expect(next).toBeEnabled(); // 選び直しても確かめ直さなくてよい（保存するときにバックエンドが確かめ直す）
       await next.click();
       await wiz.getByRole('button', { name: '保存する' }).click();
       await expect(wiz).toHaveCount(0);
@@ -568,10 +571,15 @@ test.describe('ログインとシステム管理', () => {
       expect(saved.model).toBe('claude-fable-5-2');
       expect(saved.verifiedAt).not.toBeNull();
       expect(saved.models).toEqual(listed);
-      // B-109 開き直しても、取った一覧が選択肢に出る
+      // B-109 開き直しても、取った一覧が選択肢に出て、保存したモデルを選んでいる
       await page.reload();
       await aiRow(page, 'Anthropic').getByRole('button', { name: '修正' }).click();
-      await expect(page.getByRole('dialog', { name: '接続を直す' }).getByLabel('モデル', { exact: true }).locator('option')).toHaveText(listed);
+      const edit = page.getByRole('dialog', { name: '接続を直す' });
+      await edit.getByRole('button', { name: '次へ →' }).click();
+      await edit.getByRole('button', { name: '接続を確かめる' }).click();
+      await confirmPassword(page);
+      await expect(edit.getByLabel('モデル', { exact: true }).locator('option')).toHaveText(listed);
+      await expect(edit.getByLabel('モデル', { exact: true })).toHaveValue('claude-fable-5-2');
     } finally {
       await saveAi(admin, 'anthropic', SAMPLE_AI);
     }
