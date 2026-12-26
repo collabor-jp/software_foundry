@@ -1,15 +1,17 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
-import { NODE, TEST_NAMES, TSX_CLI } from './ports';
+import { promisify } from 'node:util';
+import { NODE, TSX_CLI, namesOf, slotOf } from './ports';
 import { cleanupTestDocker } from './cleanup';
 
-// テストの初めに、一時のデータベース（data/test/app.db）にサンプルデータを入れ直す。data/app.db とサンプルは変えない
-export default function globalSetup(): void {
+// テストの初めに、組ごとの一時のデータベース（data/test/app.db・data/test-w{i}/app.db）にサンプルデータを入れ直す。data/app.db とサンプルは変えない
+// B-187 組の数は playwright.config.ts が TEST_WORKERS に入れる。組ごとに並べて入れる
+export default async function globalSetup(): Promise<void> {
   // 前のテストが途中で止められて、終わりの片付けが流れなかったときのため（B-104）
   cleanupTestDocker();
-  execFileSync(NODE, [TSX_CLI, 'src/seed.ts'], {
+  const slots = Array.from({ length: Math.max(1, Number(process.env.TEST_WORKERS) || 1) }, (_, i) => i);
+  await Promise.all(slots.map((i) => promisify(execFile)(NODE, [TSX_CLI, 'src/seed.ts'], {
     cwd: path.resolve('backend'),
-    env: { ...process.env, DB_PATH: '../data/test/app.db', WORK_DIR: '../data/test', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, SEED_AI: path.resolve('e2e/seed-ai.json') },
-    stdio: 'inherit',
-  });
+    env: { ...process.env, DB_PATH: path.join(slotOf(i).DIR, 'app.db'), WORK_DIR: slotOf(i).DIR, AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...namesOf(i), SEED_AI: path.resolve('e2e/seed-ai.json') },
+  })));
 }

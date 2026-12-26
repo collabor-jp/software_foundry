@@ -1125,7 +1125,8 @@ test.describe('4. 要件定義・設計', () => {
     const before = await page.getByTestId('doc-body').innerText();
     await page.getByLabel('業務に合わないところ').fill('廃棄も入れる');
     await page.getByRole('button', { name: '修正内容を提案' }).click();
-    const dlg = page.getByRole('dialog', { name: '修正内容の提案' });
+    // 処理中のモーダル（同じ名前「修正内容の提案」）は「OK」を押すまで残り、確かめの前には beforeEach の「OK」が働かない。提案のダイアログは文書の枠の中から探す（B-127）
+    const dlg = page.getByTestId('review-specs').getByRole('dialog', { name: '修正内容の提案' });
     await expect(dlg).toContainText('Before');
     await expect(dlg).toContainText('After');
     await dlg.getByRole('button', { name: '反映しない' }).click();
@@ -1820,6 +1821,7 @@ test('AC-85 一覧とシステム管理でもパンくずリストに「› 🏠
 });
 
 test('AC-246 プロジェクトの中のヘッダに「モデル」の選択欄が出て、選択肢は使う接続のモデルの一覧。選ぶとそのプロジェクトのモデルになり、読むだけで開いた管理者にはモデルの名前だけが出る', async ({ page }) => {
+  await saveAi(await login('yamamoto'), 'anthropic', SAMPLE_AI); // 接続を確かめてモデルの一覧を入れる（B-187 で順番によらないように）
   const { api, id } = await openAt(page, 1);
   const header = page.locator('header');
   const select = header.getByLabel('モデル', { exact: true });

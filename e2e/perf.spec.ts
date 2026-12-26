@@ -2,17 +2,17 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { ProjectCard } from '../shared/types';
-import { driveTo, json, signIn } from './helpers';
+import { TEST_DIR, driveTo, json, signIn } from './helpers';
 
 // 履歴 1,000 件は API で作ると時間がかかるので、一時のデータベースに直接入れる（data/app.db は使わない）
 function addHistory(projectId: number, n: number) {
   const script = `const D=require('better-sqlite3');const db=new D(process.argv[1]);const max=db.prepare('select coalesce(max(id),0) m from history').get().m;
 const ins=db.prepare('insert into history (id,project_id,at,step,stage,text,commit_sha,snapshot) values (?,?,?,?,?,?,?,?)');
 db.transaction(()=>{for(let i=1;i<=Number(process.argv[3]);i++)ins.run(max+i,Number(process.argv[2]),'2026-12-01T09:00:00+09:00',1,0,'性能の確かめ '+i,'0000000','{"step":1,"stage":0}')})();`;
-  execFileSync('node', ['-e', script, path.resolve('data/test/app.db'), String(projectId), String(n)], { cwd: path.resolve('backend') });
+  execFileSync('node', ['-e', script, path.join(TEST_DIR, 'app.db'), String(projectId), String(n)], { cwd: path.resolve('backend') });
 }
 
-test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴・利用状況の表示と更新が 1 秒以内', async ({ page }) => {
+test('AC-68 プロジェクト 100 件・履歴 1,000 件で、一覧・履歴・利用状況の表示と更新が 1 秒以内', { tag: '@solo' }, async ({ page }) => {
   test.setTimeout(240_000);
   const api = page.request;
   await signIn(api, 'sato');

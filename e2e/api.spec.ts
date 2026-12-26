@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
 import type { AiSettingView, ConsoleLine, AppLogView, BacklogView, FindingView, HistoryView, InterviewView, JobView, ProjectCard, ProjectView, ReleaseView, ReviewItemView, TestCaseView, TestResultView, TraceRow, UsageView, UserCreated, UserView, Me } from '../shared/types';
-import { BACKEND_PORT, NODE, TEST_NAMES, TSX_CLI } from './ports';
+import { BACKEND_PORT, NODE, TEST_NAMES, TSX_CLI, extraPort } from './ports';
 import { cleanupTestDocker } from './cleanup';
 import { appPort, BASE, PASSWORD, TEST_DIR, signIn, secretOf, totp, makeXlsx, deploy, done, driveTo, improve, json, login, project, publicNameOf, release, reviewAndTest, sample, upload, uniq, waitJob , saveAi, SAMPLE_AI, aiByName, breakAiKey, toCheckStage, toLastStage1, makePrototype, makePlanningDocs, pickImprovement } from './helpers';
 
@@ -262,7 +262,7 @@ test('AC-209 修正の後に流し直した XML で、前は通っていた受�
   expect((await deploy(api, id)).failingAcceptance.map((x) => x.code)).toEqual(['AC-02']);
 });
 
-test('AC-208 作ったアプリのテストを流しているあいだに、プロジェクトの一覧の API が 1 秒以内に答える', async () => {
+test('AC-208 作ったアプリのテストを流しているあいだに、プロジェクトの一覧の API が 1 秒以内に答える', { tag: '@solo' }, async () => {
   test.setTimeout(120_000);
   const api = await login('sato');
   const other = await login('tanaka');
@@ -1572,7 +1572,7 @@ test('AC-207 アプリの作成の AI への指示に、作ったアプリのロ
   expect(build?.prompt).toContain('ログ（console.log など）に、業務データの中身（行の値・氏名・社員番号など）とパスワードを出さない');
 });
 
-test('AC-88 初版でプレビューが起動しなければ、直す行が足され、処理数に数える', async () => {
+test('AC-88 初版でプレビューが起動しなければ、直す行が足され、処理数に数える', { tag: '@solo' }, async () => {
   const api = await login('sato');
   const id = await driveTo(api, 5);
   await done(api, await api.post(`api/projects/${id}/plan`));
@@ -1634,7 +1634,7 @@ test('AC-90・AC-110 見込み時間は、実績がなければ目安、あれ�
   }
 });
 
-test('AC-180 行が見込みより先に進むと、% が済んだ行の割合まで上がり、予定にない行が足されると見込みが延びる', async () => {
+test('AC-180 行が見込みより先に進むと、% が済んだ行の割合まで上がり、予定にない行が足されると見込みが延びる', { tag: '@solo' }, async () => {
   test.setTimeout(120_000);
   const api = await login('sato');
   const id = await driveTo(api, 4);
@@ -1833,7 +1833,7 @@ const B038 = path.join(TEST_DIR, 'b038');
 function runBackend(script: string, env: Record<string, string>, args: string[] = []): { status: number; out: string } {
   try {
     const out = execFileSync(NODE, [TSX_CLI, script, ...args], { cwd: path.resolve('backend'), encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
+      env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: String(extraPort(3998)), AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
     return { status: 0, out };
   } catch (e) {
     const err = e as { status: number | null; stdout?: string; stderr?: string };
@@ -1904,9 +1904,9 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
 
   // そのデータベースでバックエンドを起動し、仮のパスワードでログインすると、パスワードの変更が求められる
   const server = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore',
-    env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: '3998', AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES } });
+    env: { ...process.env, DB_PATH: path.join(B038, 'app.db'), WORK_DIR: B038, PORT: String(extraPort(3998)), AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES } });
   try {
-    const ctx = await request.newContext({ baseURL: 'http://127.0.0.1:3998/factory/' });
+    const ctx = await request.newContext({ baseURL: `http://127.0.0.1:${extraPort(3998)}/factory/` });
     for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
       try { if ((await ctx.get('api/health')).ok()) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('バックエンドが起動しません');
@@ -1922,7 +1922,7 @@ test('AC-102 利用者のいないデータベースに、最初の管理者を 
 test('AC-239 B-170 より前のプロバイダごとの形の生成 AI の設定は、起動したときにプロバイダの名前を付けた接続として引き継がれ、API キーも使う接続も残る', async () => {
   const B160 = path.join(TEST_DIR, 'b160');
   fs.rmSync(B160, { recursive: true, force: true });
-  const env = { DB_PATH: path.join(B160, 'app.db'), WORK_DIR: B160, PORT: '3996', AI_RELAY_PORT: '13996', SEED_AI: path.resolve('e2e/seed-ai.json') };
+  const env = { DB_PATH: path.join(B160, 'app.db'), WORK_DIR: B160, PORT: String(extraPort(3996)), AI_RELAY_PORT: String(extraPort(13996)), SEED_AI: path.resolve('e2e/seed-ai.json') };
   const seeded = runBackend('src/seed.ts', env);
   expect(seeded.status, seeded.out).toBe(0);
   // プロバイダごとの形（B-109〜B-169）の ai_settings と、プロキシを使う接続の列に作り直す
@@ -1937,7 +1937,7 @@ INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, upd
   fs.writeFileSync(secrets, JSON.stringify({ 'factory/ai/anthropic': 'old-key-226' }));
   const server = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, AI_PROVIDER: 'fake', INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
   try {
-    const admin = await request.newContext({ baseURL: 'http://127.0.0.1:3996/factory/' });
+    const admin = await request.newContext({ baseURL: `http://127.0.0.1:${extraPort(3996)}/factory/` });
     for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
       try { if ((await admin.get('api/health')).ok()) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('バックエンドが起動しません');
@@ -1948,7 +1948,7 @@ INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, upd
     expect(list[0]).toMatchObject({ name: 'Anthropic', provider: 'anthropic', active: true, model: 'claude-opus-5-5', hasKey: true, useProxy: false });
     expect(JSON.parse(fs.readFileSync(secrets, 'utf8'))['factory/ai/anthropic']).toBe('old-key-226'); // API キーの置き場は消さない
     expect(await json(await admin.get('api/admin/proxy'))).toMatchObject({ host: 'proxy.example.com', port: 8080 }); // プロキシの設定は残す
-    const sato = await request.newContext({ baseURL: 'http://127.0.0.1:3996/factory/' });
+    const sato = await request.newContext({ baseURL: `http://127.0.0.1:${extraPort(3996)}/factory/` });
     await signIn(sato, 'sato');
     await expect.poll(async () => (await json<{ aiReady: boolean }>(await sato.get('api/auth/me'))).aiReady, { timeout: 10_000 }).toBe(true); // BR-26 起動したときの確かめ直しの後も使える
   } finally {
@@ -1956,10 +1956,10 @@ INSERT INTO proxy_settings (id, host, port, username, secret_ref, providers, upd
   }
 });
 
-test('AC-150 テストの設定でサンプルデータを入れ直してソフトウェアファウンドリを起動しても、開発中のソフトウェアファウンドリのコンテナは消えない', async () => {
+test('AC-150 テストの設定でサンプルデータを入れ直してソフトウェアファウンドリを起動しても、開発中のソフトウェアファウンドリのコンテナは消えない', { tag: '@solo' }, async () => {
   const B077 = path.join(TEST_DIR, 'b077');
   fs.rmSync(B077, { recursive: true, force: true });
-  const env = { DB_PATH: path.join(B077, 'app.db'), WORK_DIR: B077, AI_PROVIDER: 'real', PORT: '3997', AI_RELAY_PORT: '13997' };
+  const env = { DB_PATH: path.join(B077, 'app.db'), WORK_DIR: B077, AI_PROVIDER: 'real', PORT: String(extraPort(3997)), AI_RELAY_PORT: String(extraPort(13997)) };
   const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const exists = (name: string) => docker('ps', '-aq', '--filter', `name=^/${name}$`) !== '';
   // 開発中のソフトウェアファウンドリ（名前の頭 factory）のコンテナと、テストのソフトウェアファウンドリ（factory-test）のコンテナを置く
@@ -1975,7 +1975,7 @@ test('AC-150 テストの設定でサンプルデータを入れ直してソフ�
     expect(seeded.status, seeded.out).toBe(0);
     server = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), stdio: 'ignore', env: { ...process.env, INFRA_MODE: 'local', ...TEST_NAMES, ...env } });
     for (const until = Date.now() + 30_000; ; await new Promise((r) => setTimeout(r, 300))) {
-      try { if ((await fetch('http://127.0.0.1:3997/factory/api/health')).ok) break; } catch { /* まだ起動していない */ }
+      try { if ((await fetch(`http://127.0.0.1:${extraPort(3997)}/factory/api/health`)).ok) break; } catch { /* まだ起動していない */ }
       if (Date.now() > until) throw new Error('バックエンドが起動しません');
     }
     // 起動の片付け（プレビュー・AI）とサンプルデータの入れ直し（公開中のアプリ）は、テストの頭のコンテナだけを消す
@@ -2115,6 +2115,7 @@ test('AC-246 作った人がプロジェクトのモデルを選ぶと、その�
   const sato = await login('sato');
   const admin = await login('yamamoto');
   const tanaka = await login('tanaka');
+  await saveAi(admin, 'anthropic', SAMPLE_AI); // 接続を確かめてモデルの一覧を入れる（サンプルの接続は確かめる前で一覧がない。B-187 で順番によらないように）
   const active = async () => (await json<AiSettingView[]>(await admin.get('api/admin/ai-settings'))).find((s) => s.active)!;
   const conn = await active();
   const id = await driveTo(sato, 1);
@@ -2323,7 +2324,7 @@ test('AC-258 管理者がパスワードを入れ直して 2 段階認証を初�
 test('AC-259 npm run reset-2fa -- ログインID で、その利用者が「未登録」になる。いないログイン ID では何も変えずに失敗する', async () => {
   const u = await newMember();
   const admin = await login('yamamoto');
-  const env = { DB_PATH: path.resolve('data/test/app.db'), WORK_DIR: path.resolve('data/test') };
+  const env = { DB_PATH: path.join(TEST_DIR, 'app.db'), WORK_DIR: TEST_DIR };
   const missing = runBackend('src/reset-2fa.ts', env, ['no_such_user']);
   expect(missing.status, missing.out).toBe(1);
   expect(missing.out).toContain('ログイン ID no_such_user の利用者がいない');

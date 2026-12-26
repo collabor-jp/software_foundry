@@ -212,13 +212,14 @@ software_foundry/
 - AI サービスは偽の AI（`AI_PROVIDER=fake`）か Messages API のモック（`AI_UPSTREAM_URL`）、GitHub・S3・ECR はローカルの代わり（`INFRA_MODE=local`）で確かめる。既定ではテストから本物の AI サービスと AWS を呼ばない。本物の AI は、`REAL_AI_API_KEY` を渡して `npx playwright test --grep @real-ai` と明示したときだけ呼ぶ（料金がかかり応答が毎回変わるため、完了条件の「すべてのテスト」には含めない。docs/implementation.md「テストの方針」）
 - プレビューは、テストでも本物と同じ Docker のコンテナで起動する（`factory-sandbox` のイメージとネットワークが要る。infra/README.md）。Docker の代わりの仕組みでは、コンテナでだけ起きる起動の失敗を見落としたため
 - テストのソフトウェアファウンドリは、開発のポートに 10000 を足した番号（13001・15173 など）とコンテナ名の頭 `factory-test` で動くので、開発中のアプリを止めずに流せる（B-077。docs/implementation.md「テストの方針」）
-- テストは、ワーカーごとに独立したソフトウェアファウンドリを立てて並列に流す。並列の数は環境変数 `TEST_WORKERS` で切り替える（`--workers` は使わない。`TEST_WORKERS=1` で 1 本ずつ）。1 本ずつ流すと約 20 分かかったため（B-187。docs/implementation.md「テストの方針」）
+- テストは、ワーカーごとに独立したソフトウェアファウンドリを立てて並列に流す。並列の数は、既定が 4 で、環境変数 `TEST_WORKERS` で切り替える（`--workers` は使わない。`TEST_WORKERS=1` で 1 本ずつ）。ファイルや `-g` で絞って流すときは `--no-deps` を付ける（付けないと、負荷に弱い `@solo` のテストが毎回最後に流れる）。1 本ずつ流すと約 20 分かかったため（B-187。docs/implementation.md「テストの方針」）
 - 業務ルール（BR）を変更した場合は、そのルールのテストを追加・更新する
 - テストが失敗したときは、テストを書き換えて通さない。原因を報告してから直す
 
 ## 実行コマンド
 
 - すべてのテスト：プロジェクト直下で `npx playwright test`
+- 一部のテスト：プロジェクト直下で `npx playwright test e2e/api.spec.ts -g "AC-12 " --no-deps`（並列の数は `TEST_WORKERS=4` のように前に付けて変える）
 - 受け入れ条件とテストの対応表：テストの後に、プロジェクト直下で `npm run trace`（`test-results/traceability.md`）
 - 型の検査：backend/ と frontend/ で `npx tsc --noEmit`
 - ビルド：backend/ と frontend/ で `npm run build`

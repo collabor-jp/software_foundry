@@ -6,14 +6,14 @@ import type { AddressInfo } from 'node:net';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
 import type { GithubSettingView, ProjectView } from '../shared/types';
 import { json, PASSWORD, sample, signIn, startProxy, TEST_DIR, toCheckStage, upload, waitJob } from './helpers';
-import { NODE, TEST_NAMES, TSX_CLI } from './ports';
+import { NODE, TEST_NAMES, TSX_CLI, extraPort } from './ports';
 
 // B-163・B-164・B-166 GitHub の API を、テストの中で起動する GitHub の API のモック（GITHUB_API_URL）に送るバックエンドで確かめる
 // （INFRA_MODE=local でも、接続の確かめ・状態の確かめ・「内容のチェック」の前の確かめはモックに送る。リポジトリは data/remotes のまま）
 test.describe.configure({ mode: 'serial' });
 
 const DIR = path.join(TEST_DIR, 'github');
-const PORT = 3995;
+const PORT = extraPort(3995);
 const UNREACHABLE = 'ソフトウェアファウンドリのサーバから接続先に届きません。ネットワークの担当に確かめてください';
 
 // GitHub の API のモック: トークンが good-token なら Organization を返し、taken のリポジトリだけあることにする。届いた問い合わせを記録する
@@ -50,7 +50,7 @@ let sato: APIRequestContext;
 test.beforeAll(async () => {
   github = await startGithub();
   fs.rmSync(DIR, { recursive: true, force: true });
-  const env = { ...process.env, DB_PATH: path.join(DIR, 'app.db'), WORK_DIR: DIR, PORT: String(PORT), AI_RELAY_PORT: '13995', AI_PROVIDER: 'fake', INFRA_MODE: 'local', FAKE_DELAY_MS: '0',
+  const env = { ...process.env, DB_PATH: path.join(DIR, 'app.db'), WORK_DIR: DIR, PORT: String(PORT), AI_RELAY_PORT: String(extraPort(13995)), AI_PROVIDER: 'fake', INFRA_MODE: 'local', FAKE_DELAY_MS: '0',
     GITHUB_API_URL: github.url, ...TEST_NAMES };
   execFileSync(NODE, [TSX_CLI, 'src/seed.ts'], { cwd: path.resolve('backend'), env: { ...env, SEED_AI: path.resolve('e2e/seed-ai.json') }, stdio: 'ignore' });
   backend = spawn(NODE, [TSX_CLI, 'src/index.ts'], { cwd: path.resolve('backend'), env, stdio: 'ignore' });
