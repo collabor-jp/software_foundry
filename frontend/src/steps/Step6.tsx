@@ -93,6 +93,7 @@ export function Step6({ p, reload }: StepProps) {
                   className={`rounded-xl border p-4 ${current ? 'cursor-not-allowed bg-bg opacity-60' : 'cursor-pointer'} ${ds === s.key ? 'border-primary bg-selected' : 'border-line'}`}>
                   <div className="font-bold">{s.name}{current && <span className="ml-2 rounded-full bg-divider px-2 py-0.5 text-[12px] text-sub">いま</span>}</div>
                   <div className="text-[13px] text-sub">{s.by}</div>
+                  <p className="mb-0 mt-1.5 text-[12px] leading-[1.5] text-sub">{s.desc}</p>
                 </div>
               );
             })}

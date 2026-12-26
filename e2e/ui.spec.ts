@@ -768,12 +768,16 @@ test.describe('2.・4. の質問の答え方（B-034）', () => {
 });
 
 test.describe('3. プロトタイピング', () => {
-  test('AC-42・AC-43・AC-44 参照は別のタブ。最初から Human Interface Guidelines を選んでいて「次へ」が押せる。作ると「次へ」が出て、履歴に版 1。「次へ」で動作確認へ進み、開くと別のタブ。「次へ」で修正へ', async ({ page, context }) => {
+  test('AC-42・AC-43・AC-44 見出しは「アプリのデザインシステム」で、カードに特徴の文。参照は別のタブ。最初から Human Interface Guidelines を選んでいて「次へ」が押せる。作ると「次へ」が出て、履歴に版 1。「次へ」で動作確認へ進み、開くと別のタブ。「次へ」で修正へ', async ({ page, context }) => {
     const { id } = await openAt(page, 3);
     const bar = page.getByTestId('action-bar');
     const current = page.getByTestId('stepper').locator('[aria-current=step]');
     await expect(current).toContainText('デザインシステムの選択'); // B-131
     await expect(page.getByRole('radio', { name: /Human Interface Guidelines/ })).toBeChecked(); // FR-41 最初は先頭（B-097）
+    // B-179 見出しの名前と、カードごとの特徴の文
+    await expect(page.getByRole('heading', { name: 'アプリのデザインシステム' })).toBeVisible();
+    await expect(page.getByTestId('design-systems').getByTestId('ds-desc')).toHaveCount(4);
+    await expect(page.getByRole('radio', { name: /Material Design/ })).toContainText('色とカードの影で区切り');
     const ref = page.getByTestId('design-systems').getByRole('link', { name: '参照 ↗' }).first();
     await expect(ref).toHaveAttribute('target', '_blank');
     await expect(ref).toHaveAttribute('href', 'https://developer.apple.com/design/human-interface-guidelines');
