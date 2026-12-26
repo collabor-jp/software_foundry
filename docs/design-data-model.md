@@ -106,7 +106,7 @@ erDiagram
 | 作った人 | `ownerId` | 整数 | 必須 | 外部キー → users | 1 |
 | 作った日時 | `startedAt` | 日時 | 必須 | 画面では「作成日時」。B-042 で日付（`started_on`）から日時に変えた。前のデータベースの値は、起動のときに 00:00 の日時に直す | 2026-12-15T09:00:00+09:00 |
 | いまのステップ | `step` | 整数 | 必須 | 1〜6 | 3 |
-| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 実行モード・3 事前設定（B-082・B-097。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す）。5. は 0 実装計画・1 アプリ作成・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース、6. は 0 取り組む 1 件を選ぶ・1 計画を承認する・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース（B-135・B-144。B-144 より前の 6. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 2 より小さいとき）1 つ上げる。2「作って確かめる」にいたものは 2 動作確認にする。B-135 より前の 5. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 1 より小さいとき）1 つ上げる） | 1 |
+| いまの段階 | `stage` | 整数 | 必須 | 0 から。ステップごとの段階の番号（`docs/design-features.md` の SC-02）。1. と 4. では、いま開いている段階・内容（「前へ」「次へ」で記録する。B-054・B-072）。1. は 0 名前・1 アプリ原案・業務データ・2 汎用的な機能・3 実行モード・4 事前設定（B-181 より前の 1. の 2〜3 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 3 より小さいとき）1 つ上げる。B-082・B-097。B-076 の形の 1〜4 にいたプロジェクトは、起動したときに `project_ai_settings` を消すのと同じトランザクションで 1・1・2・3 に移す）。5. は 0 実装計画・1 アプリ作成・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース、6. は 0 取り組む 1 件を選ぶ・1 計画を承認する・2 動作確認・3 修正・4 レビュー・5 テスト・6 リリース（B-135・B-144。B-144 より前の 6. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 2 より小さいとき）1 つ上げる。2「作って確かめる」にいたものは 2 動作確認にする。B-135 より前の 5. の 3〜5 にいたプロジェクトと履歴は、起動したときに 1 回だけ（`PRAGMA user_version` が 1 より小さいとき）1 つ上げる） | 1 |
 | チェック済み | `checked` | 真偽 | 必須 | 1. の「内容をチェックする ✓」が済んでいる（BR-05） | 1 |
 | 密度 | `density` | 文字列 | 任意 | `min`・`std`・`full` | std |
 | デザインシステム | `designSystem` | 文字列 | 任意 | `apple`・`material`・`digital`・`spindle` | spindle |
@@ -126,6 +126,7 @@ erDiagram
 | リポジトリの URL | `repoUrl` | 文字列 | 任意 | — | https://github.com/（組織）/equipment_inventory |
 | 最後に直した日時 | `updatedAt` | 日時 | 必須 | — | 2026-12-17T10:20:00+09:00 |
 | 説明を見せたステップ | `introSeen` | 整数の配列 | 必須 | 1〜6 の JSON 配列（例 `[1,2,3]`）。作った人がステップのはじめの説明を閉じたステップ（BR-31）。履歴の `snapshot` には入れない（戻しても戻さない）。B-044 より前のデータベースでは、起動のときに 1〜いまのステップを入れる | [1,2,3] |
+| 作るアプリの汎用的な機能 | `appFeatures` | 文字列の配列 | 必須 | 既定 `[]`。`login`・`totp`・`users`・`roles`・`audit`・`csv` の JSON 配列（並びは画面の順。BR-44。FR-130。B-181）。1. でだけ変えられる。履歴の `snapshot` に入れる | ["login","totp"] |
 | 自動モード | `autoMode` | 真偽 | 必須 | 既定 0。1. でだけ変えられる。変えるとチェック済みを外す（FR-113・BR-05。B-058） | 1 |
 | 事前設定 | `autoInputs` | JSON | 任意 | 自動モードで 1. の段階「事前設定」に入れた `{ density }`。B-097 より前に入れた `designSystem`・`publicName`・`publicPath` は読まない。履歴の `snapshot` には入れない（B-058・B-097） | {"density":"std"} |
 | 自動モードの状態 | `autoStatus` | 文字列 | 任意 | 空（始めていない）・`running`（進めている）・`waiting`（質問の答えを待っている）・`stopping`（止めるように頼まれ、いまの処理の終わりを待っている）・`stopped`（止めた）・`done`（デプロイまで進めた）。履歴の `snapshot` には入れない（FR-114。B-058） | running |
@@ -179,7 +180,7 @@ erDiagram
 | 段階 | `stage` | 整数 | 必須 | 0 から | 1 |
 | 内容 | `text` | 文字列 | 必須 | — | プロトタイプの版 3（期限切れを借りる人ごとに並べる） |
 | コミット | `commitSha` | 文字列 | 必須 | リポジトリのコミット。戻すときに使う | 9f2c1ab |
-| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・reviewFixes・reviewChoice・testRound。BR-18。B-102 より前の履歴に入っている `testsChanged` と、B-121 より前の履歴に入っている `testsCreated` は、戻すときに読まない） | — |
+| 戻すときのプロジェクトの状態 | `snapshot` | 文字列 | 必須 | JSON（`projects` の step・stage・checked・density・designSystem・appFeatures（B-181）・protoVersion・previewOpened・failingAcceptance・releasedVersion・reviewRound・reviewFixes・reviewChoice・testRound。BR-18。B-102 より前の履歴に入っている `testsChanged` と、B-121 より前の履歴に入っている `testsCreated` は、戻すときに読まない） | — |
 
 ### ステップの時間（step_times）
 
@@ -420,7 +421,8 @@ CREATE TABLE projects (
   auto_mode INTEGER NOT NULL DEFAULT 0 CHECK (auto_mode IN (0, 1)),
   auto_inputs TEXT,
   auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done')),
-  auto_reason TEXT
+  auto_reason TEXT,
+  app_features TEXT NOT NULL DEFAULT '[]'
 );
 CREATE UNIQUE INDEX projects_folder ON projects(folder) WHERE folder <> '';
 CREATE UNIQUE INDEX projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL;
@@ -638,7 +640,9 @@ export interface Project {
   publicName: string | null; publicPath: string | null;
   reviewRound: number; reviewSkipped: boolean; reviewFixes: number; reviewChoice: ReviewChoice | null; testRound: number; repoUrl: string | null; reviewAck: boolean; testAck: boolean; updatedAt: string; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（B-058）
+  appFeatures: AppFeature[]; // B-181 作るアプリの汎用的な機能
 }
+export type AppFeature = 'login' | 'totp' | 'users' | 'roles' | 'audit' | 'csv';
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
 export interface AutoInputs { density: Density; } // 事前設定（B-097）
@@ -709,9 +713,10 @@ export interface DensityInput { density: Density | null; }
 export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
 export interface DesignSystemInput { designSystem: DesignSystem | null; } // PUT /design-system は null で戻る（B-131）
 export interface FixInput { text: string; }
+export interface AppFeaturesInput { features: AppFeature[]; } // B-181
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
-export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜2。B-072）・4. のいまの内容（0〜4。B-054・B-102）
+export interface ReviewPositionInput { index: number; } // 1. のいまの段階（0〜4。B-072・B-181）・4. のいまの内容（0〜4。B-054・B-102）
 export type TestCaseKind = 'acceptance' | 'smoke';
 export interface RepoFile { path: string; size: number; } // プロジェクトのリポジトリ（作業場所の HEAD）のファイル（FR-124。B-130）
 export interface TestCaseView { code: string; kind: TestCaseKind; text: string; } // 作業場所の docs/テストケース.json の 1 件（BR-38。B-090）

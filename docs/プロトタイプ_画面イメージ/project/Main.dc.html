@@ -256,7 +256,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <p style="margin:-8px 0 20px;font-size:14px;color:#08121A;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:8px;padding:10px 14px;display:flex;gap:12px;align-items:baseline"><span style="flex-grow:1"><b style="color:#237B31">ガイド：</b>{{subDesc}}</span></p>
 </sc-if>
 
-<!-- 1. 初期設定・情報入力（B-072・B-076・B-082。プロジェクト名・アプリ名 → アプリ原案・業務データ → 実行モード →（自動モードのときだけ）事前設定 の段階。B-097） -->
+<!-- 1. 初期設定・情報入力（B-072・B-076・B-082。プロジェクト名・アプリ名 → アプリ原案・業務データ → 汎用的な機能（B-181） → 実行モード →（自動モードのときだけ）事前設定 の段階。B-097） -->
 <sc-if value="{{s1}}" hint-placeholder-val="{{ false }}">
 <sc-if value="{{s1Sub0}}" hint-placeholder-val="{{ true }}">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px">
@@ -306,8 +306,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 </sc-if>
 </sc-if>
-<!-- 実行モード（B-058）。自動モードを選ぶと、段階「事前設定」を足す（B-076・B-097） -->
+<!-- 汎用的な機能（B-181）。作るアプリに入れる、どのアプリにもある機能を選ぶ。選ばなくてもよい -->
 <sc-if value="{{s1Sub2}}" hint-placeholder-val="{{ false }}">
+<h3 style="font-size:15px;margin:0 0 4px">汎用的な機能</h3>
+<div style="font-size:12px;color:#464D53;margin:0 0 10px">作るアプリに入れる機能を選びます（選ばなくてもかまいません）。選んだ機能は、企画書・プロトタイプ・要件定義書・アプリに入ります</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px">
+<sc-for list="{{features}}" as="f" hint-placeholder-count="6">
+<label style="display:flex;gap:8px;align-items:flex-start;border:1px solid {{f.border}};background:{{f.bg}};border-radius:12px;padding:12px;cursor:pointer"><input type="checkbox" checked="{{f.on}}" onChange="{{f.toggle}}" style="margin-top:3px"><span><span style="display:block;font-weight:bold;font-size:14px">{{f.name}}</span><span style="display:block;font-size:12px;color:#464D53;line-height:1.5">{{f.desc}}</span></span></label>
+</sc-for>
+</div>
+</sc-if>
+<!-- 実行モード（B-058）。自動モードを選ぶと、段階「事前設定」を足す（B-076・B-097） -->
+<sc-if value="{{s1Sub3}}" hint-placeholder-val="{{ false }}">
 <h3 style="font-size:15px;margin:0 0 8px">実行モード</h3>
 <div style="display:flex;gap:24px;font-size:14px">
 <label style="display:inline-flex;gap:6px;align-items:center"><input type="radio" name="mode" checked="{{modeManual}}" onChange="{{pickManual}}">手動で進める</label>
@@ -316,7 +326,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="font-size:12px;color:#464D53;margin:6px 0 10px">自動モードでは、2. の質問と 4. の足りない業務の判断の質問に答えるほかは、デプロイして公開した URL が出るまで自動で進めます。プロトタイプ・要件定義書・実装計画は、後から履歴と画面で見直せます</div>
 </sc-if>
 <!-- 事前設定（自動モードのときだけ。B-076。B-097 で密度だけにした） -->
-<sc-if value="{{s1Sub3}}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{s1Sub4}}" hint-placeholder-val="{{ false }}">
 <h3 style="font-size:15px;margin:0 0 8px">事前設定</h3>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;border:1px solid #D8D9DA;border-radius:12px;padding:16px">
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold"><span>密度 <span style="color:#D91C0B">必須</span></span><select style="padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px"><option>最小</option><option selected>標準</option><option>しっかり</option></select></label>
@@ -1343,13 +1353,23 @@ const STEPS = [
   {name:'アプリ改善', phase:2}
 ];
 const INTROS = [
-  {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データをアップロードします。次のステップでは、AI がこれらを材料にして、不足している情報をインタビュー形式で質問します。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入力します'],['アプリ原案・業務データ','アプリ原案と業務データをアップロードし（なくてもかまいません）、「内容をチェックする ✓」で入力した内容を確認します'],['実行モード','手動で進めるか自動モードで進めるかを選択します（自動モードの場合は、続けて事前設定で密度を選択します）']], done:'「内容をチェックする ✓」が完了し、実行モードを選択したら'},
+  {summary:'プロジェクト名とアプリ名を決め、アプリ原案と業務データをアップロードします。次のステップでは、AI がこれらを材料にして、不足している情報をインタビュー形式で質問します。', flow:[['プロジェクト名・アプリ名','プロジェクト名とアプリ名を入力します'],['アプリ原案・業務データ','アプリ原案と業務データをアップロードし（なくてもかまいません）、「内容をチェックする ✓」で入力した内容を確認します'],['汎用的な機能','ログイン画面・二段階認証など、作るアプリに入れる汎用的な機能を選択します（選ばなくてもかまいません）'],['実行モード','手動で進めるか自動モードで進めるかを選択します（自動モードの場合は、続けて事前設定で密度を選択します）']], done:'「内容をチェックする ✓」が完了し、実行モードを選択したら'},
   {summary:'AI がアプリ原案と業務データを読み込み、不足している情報をインタビュー形式で質問します。回答をもとに、AI がプロトタイプ企画書を作成します。', flow:[['密度を選ぶ','質問する数を「最小」「標準」「しっかり」から選択します'],['質問を確かめて更新する','これから質問する内容の一覧を確認します'],['質問に答える','選択肢を選ぶか文章を入力して回答します。その場で決められないことは「未決事項にする」を選択できます'],['プロトタイプ企画書の作成','回答をもとに、AI がプロトタイプ企画書とインタビュー記録を作成します']], done:'プロトタイプ企画書を作成したら'},
   {summary:'AI がプロトタイプ企画書から、実際に操作して確認できる画面（プロトタイプ）を作成します。別のタブで操作してみて、納得できるまで修正します。', flow:[['デザインシステムの選択','画面の見た目の決まり（デザインシステム）を 4 つから選択します（最初は Human Interface Guidelines が選択されています）'],['プロトタイプの作成','AI がプロトタイプを作成します'],['プロトタイプの動作確認','作成したプロトタイプを別のタブで開き、実際に操作して確認します'],['プロトタイプの修正','修正したい内容を入力して、AI に修正を依頼します']], done:'プロトタイプを作成して「プロトタイプの修正」に進んだら（進む前に、現在の版のプロトタイプを開いて確認します）'},
   {summary:'AI がプロトタイプとプロトタイプ企画書から、要件定義書と設計書を作成します。要件定義書・設計書を作成するために不足している情報についてインタビュー形式で回答した後、5 つの内容を順に確認し、業務に合わない箇所を修正します。', flow:[['足りない業務の判断','要件定義書・設計書を作成するために不足している情報について回答します。回答が終わると、AI が要件定義書・設計書を作成します'],['業務ルール','アプリで守るべき業務上の決まりを確認します'],['機能要件','アプリでできることを確認します'],['受け入れ条件','完成したと判断できる条件を確認します'],['テスト項目','スモークテストで確認する項目を確認します'],['未決事項・【推測】','まだ決めていないことと、AI が推測したことを確認します']], done:'最後の「未決事項・【推測】」まで確認したら'},
   {summary:'AI が要件定義書と設計書から、初版のアプリを作成します。動作を確認し、レビューとテストを行ってからリリースします。', flow:[['実装計画','作成する機能・作成しないもの・未決事項の扱いを確認します'],['アプリ作成','「アプリの作成」を押すと、AI がアプリを作成します'],['動作確認','プレビューを開いて動作を確認します'],['修正','修正したい内容を入力して、AI に修正を依頼します'],['レビュー','AI がコードとセキュリティを確認し、指摘された箇所を修正します'],['テスト','AI がテストを作成して実行し、合格しなかった箇所を修正します'],['リリース','デプロイし、公開した URL を開いて確認してからリリースします']], done:'公開した URL を確認してリリースしたら'},
   {summary:'使いながら出てきた要望を、バックログから 1 件ずつ選んで修正します。修正した後は、レビューとテストを行ってからリリースします。このステップを繰り返して、アプリを改善し続けます。', flow:[['取り組む 1 件を選ぶ','バックログから 1 件を選択します'],['計画を承認する','AI が作成した修正の計画を確認します'],['動作確認','AI が修正したアプリを、プレビューで確認します'],['修正','修正したい内容を入力して、AI に修正を依頼します'],['レビュー','5. と同じです'],['テスト','5. と同じです'],['リリース','5. と同じです']], done:'リリースすると、次の 1 件を選択できます'},
 ];
+// B-181 作るアプリの汎用的な機能
+const FEATURES = [
+  {key:'login', name:'ログイン画面', desc:'ID とパスワードでログインしてから使います'},
+  {key:'totp', name:'二段階認証（Google Authenticator）', desc:'ログインのときに、スマホの Google Authenticator の 6 桁のコードも入れます（ログイン画面が要ります）'},
+  {key:'users', name:'利用者の管理', desc:'管理者が、アプリを使う人を登録します（ログイン画面が要ります）'},
+  {key:'roles', name:'役割による権限', desc:'管理者と一般の利用者で、できる操作を分けます（ログイン画面が要ります）'},
+  {key:'audit', name:'操作の記録', desc:'誰が・いつ・何をしたかを記録し、一覧で見られるようにします'},
+  {key:'csv', name:'CSV の書き出し', desc:'一覧の内容を CSV ファイルに書き出します'}
+];
+const NEED_LOGIN = ['totp','users','roles'];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
 const DS = [{name:'Human Interface Guidelines', by:'Apple', url:'https://developer.apple.com/design/human-interface-guidelines/', desc:'iPhone や Mac のアプリの見た目の決まり。余白を広く取ったすっきりした画面で、中身が目立ちます。'},{name:'Material Design', by:'Google', url:'https://m3.material.io/', desc:'Android や Google のサービスの見た目の決まり。色とカードの影で区切り、押せるところが分かりやすい画面になります。'},{name:'Design System', by:'デジタル庁', url:'https://design.digital.go.jp/', desc:'行政のサービス向けの見た目の決まり。文字の読みやすさと、誰でも使えること（アクセシビリティ）を重んじた、落ち着いた画面になります。'},{name:'Spindle', by:'CyberAgent', url:'https://spindle.ameba.design/', desc:'Ameba のサービスの見た目の決まり。日本語の文字になじむ、やわらかく整った画面になります。'}];
 const QBANK = [
@@ -1418,13 +1438,13 @@ const CHOICES = ['修正','修正しない'];
 const swOf = (on, disabled, toggle) => ({on: on ? 'true' : 'false', label: CHOICES[on ? 0 : 1], bg: on ? '#298737' : '#EBECED', knob: on ? '18px' : '2px', disabled, opacity: disabled ? '0.4' : '1', toggle});
 const DRAFT_LOG = ['企画書・要件定義書・設計書を読んでいます','機能要件ごとに、画面・API・テストを割り当てています','業務ルールを守る場所を決めています','【推測】と未決事項の扱いを決めています','実装計画ができました'];
 const BUILD_LOG = ['作業の環境を AWS 上に用意しました','データの取り込みを作っています','一覧の画面を作っています','貸し出し・返却を作っています','期限を過ぎた貸し出しを作っています','受け入れ条件のテストを作っています','プレビューを起動しました'];
-const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務データ','実行モード','事前設定'],
+const SUBS = [['プロジェクト名・アプリ名','アプリ原案・業務データ','汎用的な機能','実行モード','事前設定'], // B-181
   ['密度を選ぶ','質問を確かめて更新する','質問に答える','プロトタイプ企画書の作成'],
   ['デザインシステムの選択','プロトタイプの作成','プロトタイプの動作確認','プロトタイプの修正'],
   ['足りない業務の判断'].concat(DOCS.map(d => d.title)), // B-147 はじめに、文書を作るのに足りない業務の判断を聞く
   ['実装計画','アプリ作成','動作確認','修正','レビュー','テスト','リリース'], // B-135,
   ['取り組む 1 件を選ぶ','計画を承認する','動作確認','修正','レビュー','テスト','リリース']]; // B-144 6. も「動作確認」「修正」に分けた
-const SUBDESC = [['プロジェクト名とアプリ名を入力します。入力したら「次へ」を押します。','アプリ原案と業務データをアップロードし（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが完了すると「次へ」を押せるようになります。','実行モードを選択します。手動の場合は、次のステップへ進めます。自動モードの場合は「次へ」を押して、事前設定を選択します。','2. 企画インタビューで質問する数（密度）を選択し、「次のステップへ進む →」を押します。'],
+const SUBDESC = [['プロジェクト名とアプリ名を入力します。入力したら「次へ」を押します。','アプリ原案と業務データをアップロードし（なくてもかまいません）、「内容をチェックする ✓」を押します。チェックが完了すると「次へ」を押せるようになります。','作るアプリに入れる汎用的な機能（ログイン画面・二段階認証など）を選択し（選ばなくてもかまいません）、「次へ」を押します。','実行モードを選択します。手動の場合は、次のステップへ進めます。自動モードの場合は「次へ」を押して、事前設定を選択します。','2. 企画インタビューで質問する数（密度）を選択し、「次のステップへ進む →」を押します。'],
   ['企画インタビューでどこまで質問するか（密度）を選択します。選択すると、これから質問する内容の一覧が表示されます。','これから質問する内容の一覧を確認します。問題がなければ「質問を開始する」を押します。','インタビュー形式で 1 問ずつ、選択肢のカードを選ぶか文章を入力して回答します。最後の質問に回答した後で「次へ」を押します。','「プロトタイプ企画書の作成」を押すと、AI がインタビューの回答をもとに、プロトタイプ企画書の初期版とインタビュー記録を作成します。作成が完了したら、次のステップへ進めます。'],
   ['プロトタイプに使うデザインシステムを選択し、「次へ」を押します。','「プロトタイプの作成」を押すと、AI がプロトタイプ企画書からプロトタイプを作成します。作成が完了したら「次へ」を押します。','「プロトタイプを開く ↗」を押して別のタブでプロトタイプを開き、実際に操作して動作を確認してから「次へ」を押します。','プロトタイプを別のタブで操作し、修正したい内容を入力して「プロトタイプの修正」を押します。修正するたびに版が上がり、履歴に残ります。修正が不要になったら、次のステップへ進めます。'],
   ['要件定義書・設計書を作成するために不足している情報について、インタビュー形式で 1 問ずつ回答していただきます。最後の質問に回答した後で「要件定義書・設計書の作成」を押すと、AI がアプリ開発に必要な要件定義書・設計書を作成します（質問が不要な場合は「要件定義書・設計書を作る」を押すと、AI が要件定義書・設計書を作成し、内容の確認に進みます）。'].concat(DOCS.map((d, i) => d.title + 'を確認します。業務に合わない箇所があれば「直接編集」か「生成AIで編集」で修正します。' + (i < DOCS.length - 1 ? '「次へ」を押して次の内容へ進みます。' : '確認が完了したら、次のステップへ進めます。'))),
@@ -1647,7 +1667,7 @@ class Component extends DCLogic {
       subActive < 6 ? 'まだ進めません: ' + BUILD_MSG[1][subActive] : ''
     ][vs];
 
-    const SUBSV = vs === 0 && !P.auto ? SUBS[0].slice(0, 3) : SUBS[vs]; // B-076 事前設定は自動モードのときだけ
+    const SUBSV = vs === 0 && !P.auto ? SUBS[0].slice(0, 4) : SUBS[vs]; // B-076 事前設定は自動モードのときだけ
     const stepperView = SUBSV.map((label, i) => {
       const done = i < subActive, on = i === subActive, last = i === SUBSV.length - 1;
       return {label, mark: done ? '✓' : String(i + 1), state: done ? '完了' : (on ? 'いま' : 'まだ'), ariaCurrent: on ? 'step' : 'false',
@@ -1800,10 +1820,13 @@ class Component extends DCLogic {
       introFlow: INTROS[vs].flow.map((f, i, a) => ({no: i + 1, name: f[0], text: f[1], line: i < a.length - 1 ? '#E7F5E9' : 'transparent'})),
       introOk: st.intro === 'again' ? '閉じる' : '始める', introClose: () => this.setState({intro:null}), introAgain: () => this.setState({intro:'again'}),
       curPhaseLabel: PHASES[curPhase].label + ' ' + PHASES[curPhase].title, curStepNum: vs + 1, curStepLabel: STEPS[vs].name, stepLead: STEPS[vs].lead,
-      s1: vs === 0, s1Sub0: (P.s1Sub || 0) === 0, s1Sub1: P.s1Sub === 1, s1Sub2: P.s1Sub === 2, s1Sub3: P.s1Sub === 3, s1CanPrev: (P.s1Sub || 0) > 0, s1CanNext: (P.s1Sub || 0) < SUBSV.length - 1,
+      s1: vs === 0, s1Sub0: (P.s1Sub || 0) === 0, s1Sub1: P.s1Sub === 1, s1Sub2: P.s1Sub === 2, s1Sub3: P.s1Sub === 3, s1Sub4: P.s1Sub === 4, s1CanPrev: (P.s1Sub || 0) > 0, s1CanNext: (P.s1Sub || 0) < SUBSV.length - 1,
       // B-076 段階「アプリ原案・業務データ」はチェックが済むまで「次へ」を押せない（BR-05）
       s1NextDisabled: P.s1Sub === 1 && !P.checked, s1NextBg: P.s1Sub === 1 && !P.checked ? '#B5B8BA' : '#298737',
-      s1Prev: () => this.upd(p => { p.s1Sub = Math.max(0, (p.s1Sub || 0) - 1); return p; }, null, true), s1Next: () => { if (P.s1Sub === 1 && !P.checked) return; this.upd(p => { p.s1Sub = Math.min(SUBSV.length - 1, (p.s1Sub || 0) + 1); return p; }, null, true); if (P.s1Sub === 1 && !P.auto) this.confetti(1); },
+      s1Prev: () => this.upd(p => { p.s1Sub = Math.max(0, (p.s1Sub || 0) - 1); return p; }, null, true), s1Next: () => { if (P.s1Sub === 1 && !P.checked) return; this.upd(p => { p.s1Sub = Math.min(SUBSV.length - 1, (p.s1Sub || 0) + 1); return p; }, null, true); if (P.s1Sub === 2 && !P.auto) this.confetti(1); },
+      // B-181 二段階認証・利用者の管理・役割による権限はログイン画面と一緒にだけ選べる（判定はバックエンド。画面は選び方を合わせる）
+      features: FEATURES.map(f => { const on = (P.features || []).includes(f.key); return {name: f.name, desc: f.desc, on, border: on ? '#298737' : '#D8D9DA', bg: on ? '#F3FAF4' : '#FFFFFF',
+        toggle: () => this.upd(p => { let fs = (p.features || []).slice(); if (on) { fs = fs.filter(k => k !== f.key && !(f.key === 'login' && NEED_LOGIN.includes(k))); } else { fs.push(f.key); if (NEED_LOGIN.includes(f.key) && !fs.includes('login')) fs.push('login'); } p.features = fs; return p; }, null, true)}; }),
       modeManual: !P.auto, modeAuto: !!P.auto, pickManual: () => this.upd(p => { p.auto = false; return p; }, null, true), pickAuto: () => this.upd(p => { p.auto = true; return p; }, null, true),
       s2: vs === 1, s3: vs === 2, s4: vs === 3, s5: vs === 4, s6: vs === 5,
       showBuild: vs === 4 && P.stage === 'build', showImp: vs === 5 && P.stage === 'build',
