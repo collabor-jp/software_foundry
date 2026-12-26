@@ -2218,3 +2218,100 @@ test('AC-81 使われなかったプレビューは止まり、開き直すと�
   await again.waitForURL(/\/factory\/preview\/p\d+\/$/);
   await expect(again.getByText('作ったアプリのプレビュー')).toBeVisible();
 });
+
+// ===== B-002・B-004・B-009 の画面 =====
+test.describe('利用者の管理・質問の趣旨・利用状況の期間', () => {
+  test('AC-266（画面）・AC-267（画面）・AC-268（画面）・AC-269（画面） 利用者リストの「修正」「パスワードの再発行」「無効にする」「プロジェクトの付け替え」', async ({ page }) => {
+    const admin = await as(page, 'yamamoto');
+    const mk = async (name: string) => {
+      const c = await json<UserCreated>(await admin.post('api/admin/users', { data: { loginId: uniq('um'), name, role: 'member', password: PASSWORD } }), 201);
+      return c.user;
+    };
+    const a = await mk('付替 元');
+    const b = await mk('付替 先');
+    await page.goto('settings/users');
+    const row = (u: { loginId: string }) => page.getByTestId('users').locator(`tr[data-login="${u.loginId}"]`);
+    // 修正（FR-135）
+    await row(b).getByRole('button', { name: '修正' }).click();
+    const edit = page.getByRole('dialog', { name: '利用者を直す' });
+    await edit.locator('input[name="editName"]').fill('付替 先 直した');
+    await edit.getByRole('button', { name: '保存する' }).click();
+    await expect(page.getByRole('dialog', { name: 'パスワードの確認' })).toContainText('の氏名と役割を保存します。');
+    await confirmPassword(page);
+    await expect(row(b).locator('td').nth(1)).toHaveText('付替 先 直した');
+    // パスワードの再発行（FR-136）
+    await row(b).getByRole('button', { name: 'パスワードの再発行' }).click();
+    await expect(page.getByRole('dialog', { name: 'パスワードの確認' })).toContainText('のパスワードを再発行します。前のパスワードは使えなくなり、この人のログインは切れます。');
+    await confirmPassword(page);
+    await expect(page.getByTestId('temp-password')).toHaveText(/.{10,}/);
+    await page.getByRole('dialog', { name: '仮のパスワード' }).getByRole('button', { name: '閉じる' }).click();
+    await expect(row(b).locator('td').nth(4)).toHaveText('仮のパスワード');
+    // プロジェクトの付け替え（FR-138）。作ったプロジェクトがない行には出さない
+    await expect(row(b).getByRole('button', { name: 'プロジェクトの付け替え' })).toHaveCount(0);
+    const owner = await mk('付替 持ち主');
+    const tmp = (await json<UserCreated>(await admin.post(`api/admin/users/${owner.id}/password-reset`, { data: { password: PASSWORD } }))).temporaryPassword;
+    const ctxO = await request.newContext({ baseURL: BASE });
+    await signIn(ctxO, owner.loginId, tmp);
+    await json(await ctxO.post('api/auth/password', { data: { currentPassword: tmp, newPassword: PASSWORD } }), 204);
+    await json(await ctxO.post('api/projects'), 201);
+    await page.reload();
+    await row(owner).getByRole('button', { name: 'プロジェクトの付け替え' }).click();
+    const tr = page.getByRole('dialog', { name: 'プロジェクトの付け替え' });
+    await expect(tr).toContainText('付替 持ち主が作ったプロジェクト 1 件を、選んだ人に付け替えます。');
+    await expect(tr.getByRole('button', { name: '付け替える' })).toBeDisabled();
+    await tr.locator('select[name="transferTo"]').selectOption({ label: `付替 先 直した（${b.loginId}）` });
+    await tr.getByRole('button', { name: '付け替える' }).click();
+    await confirmPassword(page);
+    await expect(row(b).locator('td').nth(6)).toHaveText('1');
+    await expect(row(owner).locator('td').nth(6)).toHaveText('0');
+    // 無効にする・有効に戻す（FR-137）。自分の行には「無効にする」を出さない
+    await page.reload();
+    await expect(row({ loginId: 'yamamoto' }).getByRole('button', { name: '無効にする' })).toHaveCount(0);
+    await row(a).getByRole('button', { name: '無効にする' }).click();
+    await expect(page.getByRole('dialog', { name: 'パスワードの確認' })).toContainText('を無効にします。この人のログインは切れ、ログインできなくなります。');
+    await confirmPassword(page);
+    await expect(row(a).locator('td').nth(4)).toHaveText('無効');
+    await row(a).getByRole('button', { name: '有効に戻す' }).click();
+    await confirmPassword(page);
+    await expect(row(a).locator('td').nth(4)).not.toHaveText('無効');
+  });
+
+  test('AC-271（画面） 2. の「質問の趣旨」に文を入れて「質問を更新」を押すと、同じ数の質問に置き換わり、欄は空に戻る', async ({ page }) => {
+    await openAt(page, 2);
+    await page.getByTestId('density').getByRole('button').nth(0).click();
+    await modalGone(page);
+    const list = page.getByTestId('question-list');
+    await expect(list.locator('tbody tr')).toHaveCount(3);
+    const btn = page.getByRole('button', { name: '質問を更新' });
+    await expect(btn).toBeDisabled(); // 空のときは押せない
+    await page.getByLabel('質問の趣旨').fill('貸し出しの流れを詳しく');
+    await btn.click();
+    await modalGone(page);
+    await expect(list.locator('tbody tr')).toHaveCount(3);
+    await expect(list.locator('tbody tr').first()).toContainText('（貸し出しの流れを詳しく）');
+    await expect(page.getByLabel('質問の趣旨')).toHaveValue('');
+  });
+
+  test('AC-275（画面）・AC-277 利用状況で期間を入れて「集計する」と数え直し、始めの日が終わりの日より後なら赤字の誤りが出てボタンを押せない', async ({ page }) => {
+    await as(page, 'yamamoto');
+    await page.goto('admin/usage');
+    await expect(page.getByTestId('usage-stats')).toContainText('使い続けられたアプリ');
+    const rows = page.getByTestId('usage-table').locator('tbody tr');
+    const all = await rows.count();
+    await page.getByLabel('始めの日').fill('2000-01-01');
+    await page.getByLabel('終わりの日').fill('2000-01-02');
+    await page.getByRole('button', { name: '集計する' }).click();
+    await expect(rows).toHaveCount(0);
+    await page.getByLabel('始めの日').fill('');
+    await page.getByLabel('終わりの日').fill('');
+    await page.getByRole('button', { name: '集計する' }).click();
+    await expect(rows).toHaveCount(all);
+    await expect(page.getByRole('link', { name: 'CSV に書き出す' })).toHaveAttribute('href', /\/api\/admin\/usage\.csv\?$/);
+    // AC-277
+    await page.getByLabel('始めの日').fill('2026-12-20');
+    await page.getByLabel('終わりの日').fill('2026-12-01');
+    await expect(page.getByTestId('usage-period')).toContainText('始めの日は終わりの日より前にしてください');
+    await expect(page.getByRole('button', { name: '集計する' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'CSV に書き出す' })).toBeDisabled();
+  });
+});

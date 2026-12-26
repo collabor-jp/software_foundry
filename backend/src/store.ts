@@ -2,7 +2,7 @@ import type {
   AiProvider, AiSettingInput, AiSettingView, AiTestResult, GithubSettingInput, GithubSettingView, ProxySettingInput, ProxySettingView, AnswerInput, AutoInputs, BacklogView, DataSheet, Density, DesignSystem, Finding, FindingAction, FindingView,
   HistoryEntry, HistoryView, Improvement, ImprovementView, InterviewView, JobEvent, JobLine, JobResult, JobSummary, Phase, Project, ProjectCard, ProjectFile, ProjectRefs,
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
-  ConsoleLine, RepoFile, ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, UsageView, User, UserCreated, UserInput, UserView, AiSetting, FileKind, AppFeature, SpecPhase,
+  ConsoleLine, RepoFile, ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, TransferInput, UsageRow, UsageView, User, UserCreated, UserInput, UserUpdateInput, UserView, AiSetting, FileKind, AppFeature, SpecPhase,
 } from '../../shared/types.js';
 import { BASE_PATH, GITHUB_ORG, MAX_SPEC_QUESTIONS, SLOW_HOURS, UNDECIDED } from './config.js';
 import * as data from './db.js';
@@ -715,6 +715,43 @@ export function setDensity(user: User, id: number, density: Density | null): num
     } });
 }
 
+// FR-139 質問の趣旨に沿って、同じ数の質問に作り直す。答え始める前だけ（BR-47。B-004）
+const REFINE_MAX = 1000;
+function refineText(text: unknown): string {
+  const t = typeof text === 'string' ? text.trim() : '';
+  if (!t) throw bad(MSG.E10, ['質問の趣旨を入れてください']);
+  if (t.length > REFINE_MAX) throw bad(MSG.E10, ['1,000 文字までにしてください']);
+  return t;
+}
+function refineJob(p: Project, scene: 'interview' | 'specs', direction: string): number {
+  const current = data.find<Question>('questions', { projectId: p.id, scene }, 'no');
+  const count = current.length;
+  const kind = scene === 'interview' ? 'questions' : 'specsQuestions';
+  const line = '質問の趣旨に沿った質問の作り直し';
+  return startJob({ projectId: p.id, kind, scale: scaleOf(p, kind), title: '質問の更新', lines: aiLines(line),
+    run: async (progress) => {
+      const out = await runAi(aiProject(p), { kind, count, direction, current: current.map((q) => ({ category: q.category, text: q.text })) }, progress, line);
+      const qs = (out.questions ?? []).slice(0, count);
+      if (qs.length < count) throw new Error(`AI の結果の質問が ${count} 問に足りませんでした（${qs.length} 問）`); // BR-47 同じ数にする
+      data.tx(() => {
+        data.remove('questions', { projectId: p.id, scene });
+        qs.forEach((q, i) => data.insert('questions', { projectId: p.id, scene, no: i + 1, category: q.category, text: q.text, options: q.options }));
+      });
+      record(p.id, `質問の趣旨に沿って質問を更新しました（${direction}）`);
+      return {};
+    } });
+}
+export function refineQuestions(user: User, id: number, text: unknown): number {
+  const p = own(user, id);
+  at(p, 2, [1]); // BR-47 段階「質問を確かめて更新する」だけ
+  return refineJob(p, 'interview', refineText(text));
+}
+export function refineSpecsQuestions(user: User, id: number, text: unknown): number {
+  const p = own(user, id);
+  at(p, 4, [0]); // BR-47 段階「要件・設計に関するインタビュー内容の分析」で、質問を作った後だけ
+  if (specsMade(id) || !data.count('questions', { projectId: id, scene: 'specs' })) throw rule(MSG.E23, ['「インタビュー内容の分析」を済ませてください']);
+  return refineJob(p, 'specs', refineText(text));
+}
 export function startInterview(user: User, id: number): InterviewView {
   const p = own(user, id);
   at(p, 2, [1]);
@@ -1727,29 +1764,67 @@ export function nextImprovement(user: User, id: number, impId: number, next: str
 }
 
 // ===== システム管理（FR-03・FR-05〜FR-08） =====
-export function usage(): UsageView {
+// FR-05・FR-140 利用状況。期間（from・to。どちらも任意で、入れた日を含む）を入れたときは、その期間で数える（BR-48。B-009）
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function usagePeriod(fromRaw: unknown, toRaw: unknown): { from: string | null; to: string | null } {
+  const norm = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const from = norm(fromRaw);
+  const to = norm(toRaw);
+  const d: string[] = [];
+  if ((from && !DATE_RE.test(from)) || (to && !DATE_RE.test(to))) d.push('期間は YYYY-MM-DD の日付で入れてください');
+  else if (from && to && from > to) d.push('始めの日は終わりの日より前にしてください'); // BR-48
+  if (d.length) throw bad(MSG.E10, d);
+  return { from, to };
+}
+export function usage(fromRaw?: unknown, toRaw?: unknown): UsageView {
+  const { from, to } = usagePeriod(fromRaw, toRaw);
+  const inPeriod = (iso: string): boolean => { const day = iso.slice(0, 10); return (!from || day >= from) && (!to || day <= to); };
+  const filtered = !!(from || to);
   const projects = data.find<Project>('projects', {}, 'started_at DESC, id DESC');
   const totals = Array(6).fill(0) as number[];
   const releasedHours: number[] = [];
-  const rows = projects.map((p) => {
-    const times = data.find<StepTime>('step_times', { projectId: p.id });
+  let continuedCount = 0;
+  const rows: UsageRow[] = [];
+  for (const p of projects) {
+    const times = data.find<StepTime>('step_times', { projectId: p.id }).filter((t) => inPeriod(t.startedAt));
+    if (filtered && !times.length) continue; // BR-48 期間にステップの時間がないプロジェクトは出さない
     const cells = [1, 2, 3, 4, 5, 6].map((s) => {
       const ts = times.filter((t) => t.step === s);
       const closed = ts.filter((t) => t.endedAt);
       const h = closed.reduce((a, t) => a + hoursBetween(t.startedAt, t.endedAt as string), 0);
       totals[s - 1] += h;
-      const inProgress = s === p.step;
+      const inProgress = s === p.step && (!filtered || ts.some((t) => !t.endedAt));
       return { hours: closed.length ? Math.round(h * 10) / 10 : null, inProgress, slow: h >= SLOW_HOURS };
     });
-    if (data.find<Release>('releases', { projectId: p.id }).some((r) => r.releasedAt)) releasedHours.push(cells.slice(0, 5).reduce((a, c) => a + (c.hours ?? 0), 0));
-    return { projectId: p.id, appName: p.appName || '（アプリ名はまだありません）', ownerName: userName(p.ownerId), cells };
-  });
+    // 初版は、いちばん早くリリースした版。2 つ目からが 6. からのリリース（PRD 1.2. の使い続けられたアプリ）
+    const released = data.find<Release>('releases', { projectId: p.id }).filter((r) => r.releasedAt).map((r) => r.releasedAt as string).sort();
+    if (released.length && inPeriod(released[0])) {
+      // リリースまでの時間は期間で切らない（BR-48）
+      const all = data.find<StepTime>('step_times', { projectId: p.id }).filter((t) => t.step <= 5 && t.endedAt);
+      releasedHours.push(Math.round(all.reduce((a, t) => a + hoursBetween(t.startedAt, t.endedAt as string), 0) * 10) / 10);
+    }
+    if (released.slice(1).some(inPeriod)) continuedCount += 1;
+    rows.push({ projectId: p.id, appName: p.appName || '（アプリ名はまだありません）', projectName: p.folder ?? '', ownerName: userName(p.ownerId), cells,
+      firstReleasedOn: released.length ? released[0].slice(0, 10) : null, laterReleases: Math.max(released.length - 1, 0) });
+  }
   const max = Math.max(...totals);
   return {
-    releasedCount: releasedHours.length, projectCount: projects.length,
+    from, to, releasedCount: releasedHours.length, projectCount: rows.length,
     avgReleaseHours: releasedHours.length ? Math.round((releasedHours.reduce((a, b) => a + b, 0) / releasedHours.length) * 10) / 10 : null,
-    slowestStep: max > 0 ? `${totals.indexOf(max) + 1}. ${STEP_NAMES[totals.indexOf(max)]}` : null, rows,
+    slowestStep: max > 0 ? `${totals.indexOf(max) + 1}. ${STEP_NAMES[totals.indexOf(max)]}` : null, continuedCount, rows,
   };
+}
+// FR-140 利用状況の表の CSV（UTF-8・BOM 付き・CRLF。docs/design-data-model.md「取り込みと書き出しの規則」。B-009）
+export function usageCsv(fromRaw?: unknown, toRaw?: unknown): { fileName: string; body: string } {
+  const v = usage(fromRaw, toRaw);
+  const cell = (x: string): string => {
+    const safe = /^[=+\-@]/.test(x) ? `'${x}` : x; // Excel に式として読ませない
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const head = ['アプリ名', 'プロジェクト名', '業務担当者', ...STEP_NAMES.map((n, i) => `${i + 1}. ${n}`), '初版をリリースした日', '6. からのリリースの回数'];
+  const lines = v.rows.map((r) => [r.appName, r.projectName, r.ownerName,
+    ...r.cells.map((c) => (c.inProgress ? '進行中' : c.hours === null ? '' : c.hours.toFixed(1))), r.firstReleasedOn ?? '', String(r.laterReleases)]);
+  return { fileName: `usage-${today().replace(/-/g, '')}.csv`, body: '\uFEFF' + [head, ...lines].map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n' };
 }
 
 // B-170 名前を付けた接続（いくつでも。ソフトウェアファウンドリが使う AI だけ。作ったアプリの中で使う AI は、作ったアプリの側で持つ。B-028）
@@ -1974,7 +2049,71 @@ export async function testGithubSetting(user: User, input: GithubSettingInput): 
 
 export function users(): UserView[] {
   return data.find<User & { totpEnabled: boolean }>('users', {}, 'id').map((u) => ({ id: u.id, loginId: u.loginId, name: u.name, role: u.role, createdOn: u.createdOn,
-    status: u.mustChangePassword ? '仮のパスワード' : '使用中', totp: u.totpEnabled }));
+    status: u.disabled ? '無効' : u.mustChangePassword ? '仮のパスワード' : '使用中', totp: u.totpEnabled, projects: data.count('projects', { ownerId: u.id }) }));
+}
+function userOf(id: number): User {
+  const u = data.findOne<User>('users', { id });
+  if (!u) throw notFound(MSG.E06);
+  return u;
+}
+// FR-135・FR-137 利用者の氏名・役割を直す、無効にする・有効に戻す。送った項目だけ変える（BR-33・BR-46。B-002）
+export function updateUser(user: User, id: number, input: Partial<UserUpdateInput>): UserView[] {
+  const target = userOf(id);
+  const change: Partial<User> = {};
+  const d: string[] = [];
+  if (input.name !== undefined) {
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    if (!name || name.length > 50) d.push('氏名を入れてください（50 文字まで）');
+    else if (name !== target.name) change.name = name;
+  }
+  if (input.role !== undefined) {
+    if (input.role !== 'member' && input.role !== 'admin') d.push('役割を選んでください');
+    else if (input.role !== target.role) change.role = input.role;
+  }
+  if (input.disabled !== undefined) {
+    if (typeof input.disabled !== 'boolean') d.push('無効にするかを true か false で送ってください');
+    else if (input.disabled !== target.disabled) change.disabled = input.disabled;
+  }
+  if (d.length) throw bad(MSG.E10, d);
+  requireReauth(user, input.password); // BR-33
+  // BR-46 自分の権限を誤って外さない（操作する管理者が残るので、有効な管理者は 0 人にならない）。持ち主のいないプロジェクトを作らない
+  if (change.role && id === user.id) throw rule(MSG.E58, ['自分の役割は変えられません']);
+  if (change.disabled && id === user.id) throw rule(MSG.E58, ['自分は無効にできません']);
+  if (change.disabled && data.count('projects', { ownerId: id })) throw rule(MSG.E58, ['作ったプロジェクトがあります。先に「プロジェクトの付け替え」をしてください']);
+  data.tx(() => {
+    if (Object.keys(change).length) data.update('users', { id }, change);
+    if (change.role || change.disabled) data.remove('sessions', { userId: id }); // 新しい役割で入り直させる・ログインできなくする
+  });
+  log(`利用者を直しました user=${id}${change.role ? ` role=${change.role}` : ''}${change.disabled !== undefined ? ` disabled=${change.disabled}` : ''}`);
+  return users();
+}
+// FR-136 仮のパスワードを発行し直し、その利用者のログインを切る。2 段階認証の登録は残す（BR-33。B-002）
+export function reissuePassword(user: User, id: number, password: unknown): UserCreated {
+  userOf(id);
+  requireReauth(user, password); // BR-33
+  const pw = temporaryPassword();
+  data.tx(() => {
+    data.update('users', { id }, { passwordHash: hashPassword(pw), mustChangePassword: true });
+    data.remove('sessions', { userId: id });
+  });
+  log(`パスワードを再発行しました user=${id}`);
+  return { user: users().find((u) => u.id === id) as UserView, temporaryPassword: pw };
+}
+// FR-138 作ったプロジェクト（アーカイブしたものも）を、まとめてほかの有効な利用者に付け替える（BR-33・BR-46。B-002）
+export function transferProjects(user: User, id: number, input: Partial<TransferInput>): UserView[] {
+  const from = userOf(id);
+  const toId = Number(input.toUserId);
+  if (!Number.isInteger(toId)) throw bad(MSG.E10, ['付け替え先を選んでください']);
+  requireReauth(user, input.password); // BR-33
+  const to = data.findOne<User>('users', { id: toId });
+  if (!to || to.id === id || to.disabled) throw rule(MSG.E58, ['付け替え先を選び直してください']);
+  const ps = data.find<Project>('projects', { ownerId: id });
+  if (!ps.length) throw rule(MSG.E58, ['付け替えるプロジェクトがありません']);
+  if (ps.some((p) => data.count('jobs', { projectId: p.id, status: 'running' }))) throw rule(MSG.E58, ['AI の処理が動いているプロジェクトがあります。終わってから付け替えてください']); // BR-19
+  data.tx(() => ps.forEach((p) => data.update('projects', { id: p.id }, { ownerId: to.id })));
+  for (const p of ps) record(p.id, `作った人を${from.name}から${to.name}に付け替えました`);
+  log(`プロジェクトを付け替えました from=${id} to=${to.id} count=${ps.length}`);
+  return users();
 }
 // FR-134 利用者の 2 段階認証を初期化し、その利用者のログインを切る（BR-33・BR-45。B-152）
 export function resetUserTotp(user: User, id: number, password: unknown): UserView[] {

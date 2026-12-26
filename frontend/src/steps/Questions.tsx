@@ -1,8 +1,34 @@
 import { useContext, useState } from 'react';
 import type { AnswerInput, InterviewView, QuestionView, SpecPhase } from '../../../shared/types';
-import { Foot, AiBlocked, Button } from '../components/ui';
+import { api } from '../api';
+import { Foot, AiBlocked, Button, useApp } from '../components/ui';
 
 export type Answer = Omit<AnswerInput, 'questionId'>;
+
+// FR-139 質問の表の下の「質問の趣旨」。文に沿って、AI が同じ数の質問に作り直す（2. と 4. で共通。BR-47 の判定はバックエンド。B-004）
+const REFINE_MAX = 1000;
+export function RefineBox({ url, disabled, onDone }: { url: string; disabled?: boolean; onDone: () => Promise<void> }) {
+  const { run } = useApp();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const tooLong = text.length > REFINE_MAX;
+  async function refine() {
+    setBusy(true);
+    const out = await run('質問の更新', () => api.post(url, { text }));
+    setBusy(false);
+    if (out) setText('');
+    await onDone();
+  }
+  return (
+    <div className="mt-4" data-testid="refine">
+      <label className="block"><span className="mb-1 block text-[14px] font-bold">質問の趣旨</span>
+        <textarea rows={3} className="w-full" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={tooLong} disabled={disabled}
+          placeholder="例: 承認の流れを詳しく聞いてほしい。画面の色は聞かなくてよい" /></label>
+      {tooLong && <span className="text-[13px] text-error">1,000 文字までにしてください</span>}
+      <div className="mt-2 flex justify-end"><Button variant="secondary" ai disabled={disabled || busy || !text.trim() || tooLong} onClick={refine}>質問を更新</Button></div>
+    </div>
+  );
+}
 
 // 1 問ずつ答えるカード（2. 企画インタビューと、4. の足りない業務の判断で共通）。
 // 選択肢は複数選べ、「次へ」で答える。choices の最後は「未決事項にする」（BR-28 の判定はバックエンド）

@@ -41,7 +41,8 @@ export function login(loginId: string, password: string): { token: string; me: M
   if (!loginId || !password) throw bad(MSG.E10, ['ログイン ID とパスワードを入れてください']);
   if (locked(loginId)) throw unauthorized(MSG.E08);
   const user = data.findOne<UserRow>('users', { loginId });
-  if (!user || !verify(password, user.passwordHash)) {
+  // BR-46 無効にした利用者も、パスワードの誤りと同じ文言で断る（ログイン ID があるかを外から分からせない。B-002）
+  if (!user || !verify(password, user.passwordHash) || user.disabled) {
     countFailure(loginId);
     throw unauthorized(MSG.E01);
   }
@@ -155,7 +156,7 @@ function session(req: Request): { user: User; totpOk: boolean } | undefined {
   const s = data.findOne<{ userId: number; expiresAt: string; totpOk: boolean }>('sessions', { token });
   if (!s || s.expiresAt < nowIso()) return undefined;
   const user = data.findOne<User>('users', { id: s.userId });
-  return user ? { user, totpOk: s.totpOk } : undefined;
+  return user && !user.disabled ? { user, totpOk: s.totpOk } : undefined; // B-002 無効にした利用者のセッションは使わせない
 }
 // 2 段階認証のコードを確かめたセッションの人だけ（プレビューなどの中継も、これで確かめる。BR-45）
 export function currentUser(req: Request): User | undefined {

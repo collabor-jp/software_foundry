@@ -3,7 +3,7 @@ import type { Density, InterviewView, QuestionView } from '../../../shared/types
 import { api } from '../api';
 import { Foot, Button, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
-import { QaLog, QaTable, QuestionCard, answeredOf, type Answer } from './Questions';
+import { QaLog, QaTable, QuestionCard, RefineBox, answeredOf, type Answer } from './Questions';
 
 const DENSITIES: { key: Density; name: string; note: string }[] = [
   { key: 'min', name: '最小', note: 'プロトタイプを作り始めるのに要ることだけ' },
@@ -77,6 +77,7 @@ export function Step2({ p, reload }: StepProps) {
             <tr key={q.id}><td className="text-right">{q.no}</td><td><span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-bold text-sub">{q.category}</span></td><td>{q.text}</td></tr>
           ))}</tbody>
         </table>
+        <RefineBox url={`/projects/${p.id}/interview/questions/refine`} disabled={busy || p.readOnly} onDone={after} />
         <Foot left={<Button nav variant="gray" disabled={busy} onClick={() => choose(null)}>← 密度を選び直す</Button>}>
           <Button nav ai disabled={busy} onClick={start}>質問を開始する</Button>
         </Foot>

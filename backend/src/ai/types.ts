@@ -9,10 +9,10 @@ export interface AiProject { id: number; folder: string; appName: string; design
 
 export type AiTask =
   | { kind: 'estimate' }
-  | { kind: 'questions'; count: number }
+  | { kind: 'questions'; count: number; direction?: string; current?: { category: string; text: string }[] } // direction・current: 質問の趣旨と、作り直す前の質問（FR-139。B-004）
   | { kind: 'planningDocs'; answers: { q: string; a: string }[] }
   | { kind: 'prototype'; designSystem: DesignSystem; version: number; fix?: string }
-  | { kind: 'specsQuestions' }
+  | { kind: 'specsQuestions'; count?: number; direction?: string; current?: { category: string; text: string }[] } // count・direction・current: 質問の更新のとき（FR-139。B-004）
   | { kind: 'specs'; answers: { q: string; a: string; phase: '1→10' | '10→100' }[] } // phase: 実施するフェーズ（B-183）
   | { kind: 'proposal'; title: string; section: string; ask: string }
   | { kind: 'sectionFix'; title: string; section: string; ask: string }

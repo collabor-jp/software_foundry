@@ -126,6 +126,7 @@ api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore
 // ===== 2. 企画インタビュー =====
 api.get('/projects/:id/interview', h((u, req) => store.interview(u, id(req))));
 api.post('/projects/:id/interview/density', h((u, req) => store.setDensity(u, id(req), (req.body?.density ?? null) as Density | null)));
+api.post('/projects/:id/interview/questions/refine', h((u, req) => store.refineQuestions(u, id(req), req.body?.text))); // FR-139（B-004）
 api.post('/projects/:id/interview/start', h((u, req) => store.startInterview(u, id(req))));
 api.post('/projects/:id/interview/answers', h((u, req) => auto.answered(id(req), store.answer(u, id(req), Number(req.body?.questionId), req.body ?? {}))));
 api.post('/projects/:id/interview/finish', h((u, req) => store.finishInterview(u, id(req)))); // B-129
@@ -142,6 +143,7 @@ api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesi
 
 // ===== 4. 要件定義・設計と 5. の実装計画 =====
 api.post('/projects/:id/specs', h((u, req) => store.generateSpecs(u, id(req))));
+api.post('/projects/:id/specs/questions/refine', h((u, req) => store.refineSpecsQuestions(u, id(req), req.body?.text))); // FR-139（B-004）
 api.post('/projects/:id/specs/start', h((u, req) => store.startSpecsInterview(u, id(req)))); // FR-51（B-183）
 api.get('/projects/:id/specs/questions', h((u, req) => store.specsInterview(u, id(req))));
 api.post('/projects/:id/specs/answers', h((u, req) => auto.answered(id(req), store.answerSpecs(u, id(req), Number(req.body?.questionId), req.body ?? {}))));
@@ -193,7 +195,13 @@ api.put('/projects/:id/improvements/:impId/check', h((u, req) => store.checkImpr
 api.post('/projects/:id/improvements/:impId/next', h((u, req) => store.nextImprovement(u, id(req), id(req, 'impId'), req.body?.next)));
 
 // ===== システム管理（BR-20 管理者だけ） =====
-api.get('/admin/usage', h(() => store.usage(), { admin: true }));
+api.get('/admin/usage', h((_u, req) => store.usage(req.query.from, req.query.to), { admin: true })); // FR-140 期間（B-009）
+api.get('/admin/usage.csv', h((_u, req, res) => {
+  const { fileName, body } = store.usageCsv(req.query.from, req.query.to);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  res.send(body);
+}, { admin: true })); // FR-140（B-009）
 api.get('/admin/console', h((_u, req) => store.consoleOf(Number(req.query.after ?? 0) || 0), { admin: true })); // FR-10
 api.get('/admin/ai-settings', h(() => store.aiSettings(), { admin: true }));
 // B-170 名前を付けた接続を作る・直す・確かめる・使う・削除する（BR-26・BR-33）
@@ -211,6 +219,9 @@ api.post('/admin/github/test', h((u, req) => store.testGithubSetting(u, req.body
 api.get('/admin/users', h(() => store.users(), { admin: true }));
 api.post('/admin/users', h((u, req) => store.createUser(u, req.body ?? {}), { admin: true, status: 201 }));
 api.post('/admin/users/:id/totp-reset', h((u, req) => store.resetUserTotp(u, id(req), req.body?.password), { admin: true })); // FR-134（B-152）
+api.patch('/admin/users/:id', h((u, req) => store.updateUser(u, id(req), req.body ?? {}), { admin: true })); // FR-135・FR-137（B-002）
+api.post('/admin/users/:id/password-reset', h((u, req) => store.reissuePassword(u, id(req), req.body?.password), { admin: true })); // FR-136（B-002）
+api.post('/admin/users/:id/transfer', h((u, req) => store.transferProjects(u, id(req), req.body ?? {}), { admin: true })); // FR-138（B-002）
 // FR-110 アプリのパス（B-039）
 
 api.use((_req, res) => res.status(404).json({ error: MSG.E06 }));

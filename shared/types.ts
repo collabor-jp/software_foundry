@@ -13,7 +13,7 @@ export type AiFormat = 'openai' | 'anthropic'; // B-170 Microsoft Foundry の接
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
 
-export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; }
+export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; disabled: boolean; } // disabled: B-002
 export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
@@ -83,14 +83,14 @@ export interface FindingView extends Finding { editable: boolean; categoryName: 
 export interface BacklogItem { no: string; text: string; }
 export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
 export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }
-export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
-export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
+export interface UsageRow { projectId: number; appName: string; projectName: string; ownerName: string; cells: UsageCell[]; firstReleasedOn: string | null; laterReleases: number; } // firstReleasedOn・laterReleases: 初版をリリースした日・6. からのリリースの回数（期間で切らない。CSV に出す。B-009）
+export interface UsageView { from: string | null; to: string | null; releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; continuedCount: number; rows: UsageRow[]; } // from・to: 数えた期間（B-009）
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
 // B-167 GitHub の設定。まだ保存していなければ updatedAt が null（使う・.env の Organization）。トークンの値は返さない
 export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; useProxy: boolean; updatedBy: number | null; updatedAt: string | null; problem: string | null; } // B-163 useProxy。B-166 problem: GitHub に接続できない理由（できれば null）
-export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; totp: boolean; } // totp: 2 段階認証を登録済み（B-152）
+export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中' | '無効'; totp: boolean; projects: number; } // totp: 2 段階認証を登録済み（B-152）。projects: 作ったプロジェクトの数（B-002）
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; models?: string[]; model?: string; } // models: 接続できたときに取ったモデルの ID の一覧（Anthropic は Models API、Microsoft Foundry はデプロイ名の一覧。B-087・B-109・B-170）。model: 確かめたモデル（Microsoft Foundry はデプロイ。B-170・B-172）
 
@@ -123,6 +123,9 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
+export interface UserUpdateInput extends ReauthInput { name?: string; role?: Role; disabled?: boolean; } // 送った項目だけ変える（B-002）
+export interface TransferInput extends ReauthInput { toUserId: number; } // B-002
+export interface RefineInput { text: string; } // 質問の趣旨（1,000 文字まで。B-004）
 // B-162 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-165）。proxyPassword が空なら保存したものを使う
 export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; }
 export interface GithubSettingInput extends ReauthInput { enabled?: boolean; org?: string; token?: string; useProxy?: boolean; } // B-167・B-163

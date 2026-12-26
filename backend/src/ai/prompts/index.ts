@@ -16,6 +16,8 @@ const TEST_RESULTS = [
 const TEST_CASES = '- テストケースの一覧を docs/テストケース.json に、`[{"code":"AC-01","kind":"acceptance","text":"確かめること"},{"code":"ST-1","kind":"smoke","text":"確かめること"}]` の形で書く（テストのコードのテストケースと 1 対 1 にする。kind は受け入れテストが acceptance、スモークテストが smoke。text は業務担当者が読んで分かる文で、何を確かめるか）';
 
 // 作ったアプリの決まり（B-026）。プレビューは app/ だけを入れたコンテナで `npm ci && npm start` を動かし、テストは `npm test` で流す
+// BR-49 生成 AI を使う作ったアプリは、接続の情報を自分で入れさせ、ソフトウェアファウンドリの API キーを使わない（B-145）
+const AI_APP_RULE = '生成 AI を使う機能があるときは、AI を使う前に、接続の情報（接続先・API キー・モデルなど）を入れる画面をアプリに作る。入れた情報は app/data/ に保存し（ソースや設定のファイルに書かない）、画面には伏せ字で出し、ログに出さない。ログインがあるアプリでは管理者の役割の人だけが入れられるようにする（役割がなければログインした人）。まだ入れていなければ、AI を使う画面に、入れる画面への案内を出す。テスト（受け入れテスト・スモークテスト）では AI の応答を偽のものに差し替え、本物の AI サービスを呼ばない（BR-49。B-145）';
 const APP_RULES = [
   '\n# 作ったアプリの決まり（守らないとプレビューが起動しない）',
   '- アプリのファイルは、すべて app/ の下に置く（app/package.json を必ず作る。app/package-lock.json は手で書かず、npm install で作る）',
@@ -28,6 +30,7 @@ const APP_RULES = [
   TEST_CASES,
   '- 動かしているあいだに書くデータは app/data/ に置く。初めに入れる業務データは、app/ の下に写して使う（app/ の外は読めない）',
   '- node_modules と app/data/ は履歴に入れない（.gitignore に書いてある）',
+  `- ${AI_APP_RULE}`,
   '- ログ（console.log など）に、業務データの中身（行の値・氏名・社員番号など）とパスワードを出さない。出すのは件数・操作の名前・誤りの種類だけにする（公開中のアプリのログは CloudWatch Logs に残り、画面でも見られるため。BR-24。B-067）',
 ].join('\n');
 
@@ -46,6 +49,8 @@ const FACTORY_RULES = [
 // B-182 6. で直したプロトタイプに、作ったアプリを合わせ、アプリの画面と動きを変えたらプロトタイプも合わせる（版の番号は変えない）
 const PROTO_SYNC = '\n- 画面や動きを変えたら、docs/プロトタイプ_画面イメージ/index.html も同じ画面と動きに直す（プロトタイプをアプリに合わせる。B-182）';
 // B-183 画面が「未決事項にする」を付けるので、同じ意味の選択肢は入れない
+// FR-139 質問の趣旨に沿って、同じ数の質問に作り直す（B-004）
+const REFINE = '\nこれは質問の更新。タスクの current は作り直す前の質問、direction は業務担当者が書いた質問の趣旨（聞きたいこと・聞かなくてよいこと）。direction に沿って、ちょうど count 問の質問に作り直す（current の質問のうち direction に合うものは残してよい）。';
 const NO_UNDECIDED = '選択肢に「未決事項にする」「その他」と、未決に当たるもの（「未決」を含むもの）は入れない（画面が付ける）。';
 const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   estimate: 'スキル planning-interview の手順 2「足りない情報を洗い出す」をする。分からない項目（資料どうしの食い違いを含む）の数を unknowns で返す。あわせて、置いてあるアプリ原案と業務データのファイルごとに、どのようなものと理解したかを、業務担当者が読んで分かる 1〜3 文の summary にして files で返す（name はファイル名そのまま）。',
@@ -53,7 +58,7 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   planningDocs: 'スキル planning-interview の手順 4 のインタビュー記録と、手順 5「企画書の初期版を作る」をする。質問と答えはタスクの answers。',
   prototype: 'スキル create-prototype の手順 1・2・4b をする（企画書が足りなくても止まらず、【推測】で補って企画書の「8. 未決事項」に載せる）。タスクの designSystem を見た目に使い、fix があれば、CLAUDE.md の作業ルールの「プロトタイプを直すとき」のとおりに直す。',
   specsQuestions: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに流し込むのに足りない業務の判断だけを、10 問までの questions で返す。ファイルは作らない。' + NO_UNDECIDED + '実施するフェーズ（1→10 の初版で作るか、10→100 の改善で作るか）は業務担当者が質問ごとに別に選ぶので、「1→10」「10→100」「初版に入れる」「バックログに回す」のような選択肢は入れない（B-183）。',
-  specs: `docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers（質問 q・答え a・実施するフェーズ phase）は docs/質疑の記録.md にある（列「実施するフェーズ」も残す）。phase が 1→10 の答えは初版の要件定義書・設計書に入れ、10→100 の答えは初版に入れずに docs/backlog.md の「機能の拡張」に項目として足す（B-183）。docs/PRD.md と docs/design-data-model.md は、見出し（## と ###）ごとに業務担当者がタブで確かめて直すので、見出しの下に本文を書く（B-184）。docs/implementation.md「テストの方針」の最後に、見出し「${SMOKE_HEADING}」と、スモークテストで確かめることの表（列は「番号」「確かめること」。番号は ST-1 から。業務担当者が読んで分かる文で、画面が開くことなど、アプリが動いていることを手早く確かめる項目を 3〜5 つ）を書く（BR-38。B-102）。`,
+  specs: `docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers（質問 q・答え a・実施するフェーズ phase）は docs/質疑の記録.md にある（列「実施するフェーズ」も残す）。phase が 1→10 の答えは初版の要件定義書・設計書に入れ、10→100 の答えは初版に入れずに docs/backlog.md の「機能の拡張」に項目として足す（B-183）。作るアプリの決まりとして、要件定義書（業務ルール）・設計書・docs/security.md に次を書く: ${AI_APP_RULE}。docs/PRD.md と docs/design-data-model.md は、見出し（## と ###）ごとに業務担当者がタブで確かめて直すので、見出しの下に本文を書く（B-184）。docs/implementation.md「テストの方針」の最後に、見出し「${SMOKE_HEADING}」と、スモークテストで確かめることの表（列は「番号」「確かめること」。番号は ST-1 から。業務担当者が読んで分かる文で、画面が開くことなど、アプリが動いていることを手早く確かめる項目を 3〜5 つ）を書く（BR-38。B-102）。`,
   proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes で返す。ファイルは直さない。',
   sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full で返す。',
   plan: 'CLAUDE.md の「5. 開発の進め方」の 1→10 のとおりに実装計画を立て、docs/実装計画.md に書く。',
@@ -95,7 +100,7 @@ const noteOf = (project: AiProject, kind: FileKind, f: string) => {
 };
 // 業務データとアプリ原案の中身も、そのまま渡す（BR-24。システム管理で設定した AI サービスにだけ送る）
 export async function buildPrompt(project: AiProject, task: AiTask): Promise<string> {
-  const parts = [FACTORY_RULES, `# 指示\n${task.kind === 'review' && task.kinds ? REVIEW_SUMMARY : INSTRUCTIONS[task.kind]}${task.kind === 'review' && task.previous ? RE_REVIEW : ''}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
+  const parts = [FACTORY_RULES, `# 指示\n${task.kind === 'review' && task.kinds ? REVIEW_SUMMARY : INSTRUCTIONS[task.kind]}${task.kind === 'review' && task.previous ? RE_REVIEW : ''}${(task.kind === 'questions' || task.kind === 'specsQuestions') && task.direction ? REFINE : ''}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
   for (const f of ws.list(project.id, 'docs/アプリ原案')) {
     const buf = ws.readBuffer(project.id, `docs/アプリ原案/${f}`);
     if (buf) parts.push(`# アプリ原案 ${f}\n${noteOf(project, 'draft', f)}${await draftAsText(f, buf).catch(() => '')}`);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ConsoleLine, ProjectView, AiProvider, AiSettingInput, AiSettingView, AiTestResult, GithubSettingInput, GithubSettingView, ProxySettingInput, ProxySettingView, Role, UsageView, UserCreated, UserView } from '../../../shared/types';
-import { api, ApiError, BASE } from '../api';
+import { api, ApiError, apiUrl, BASE } from '../api';
 import { Button, Card, Check, Dialog, PasswordDialog, Req, Tabs, useApp } from '../components/ui';
 import { dateTime, hours } from '../format';
 
@@ -39,21 +39,41 @@ export function Settings({ tab }: { tab: string }) {
   );
 }
 
+// FR-05・FR-140 期間（どちらも任意）で数え直し、いまの期間の表を CSV に書き出す（BR-48。B-009）
 function Usage() {
   const { fail, navigate } = useApp();
   const [u, setU] = useState<UsageView | null>(null);
-  useEffect(() => { api.get<UsageView>('/admin/usage').then(setU, fail); }, [fail]);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const query = (f: string, t: string) => new URLSearchParams({ ...(f ? { from: f } : {}), ...(t ? { to: t } : {}) }).toString();
+  const sum = useCallback((f: string, t: string) => { api.get<UsageView>(`/admin/usage?${query(f, t)}`).then(setU, fail); }, [fail]);
+  useEffect(() => sum('', ''), [sum]);
   if (!u) return null;
+  const periodErr = from && to && from > to ? '始めの日は終わりの日より前にしてください' : '';
+  // ダウンロードは集計した期間（画面の表と同じ行）で書き出す
+  const csvHref = apiUrl(`/admin/usage.csv?${query(u.from ?? '', u.to ?? '')}`);
   const stat = (label: string, value: string) => (
     <Card className="flex-1"><div className="text-[13px] text-sub">{label}</div><div className="mt-1 text-[22px] font-bold">{value}</div></Card>
   );
   return (
     <div>
       <p className="mt-0 text-sub">フェーズとステップごとの、始めから終わりまでの時間です。時間がかかっているステップを見つけて、手助けに使います。</p>
+      <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="usage-period">
+        <span className="font-bold">期間</span>
+        <input type="date" aria-label="始めの日" value={from} onChange={(e) => setFrom(e.target.value)} aria-invalid={!!periodErr} />
+        <span>〜</span>
+        <input type="date" aria-label="終わりの日" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={!!periodErr} />
+        <Button onClick={() => sum(from, to)} disabled={!!periodErr}>集計する</Button>
+        {periodErr
+          ? <Button variant="secondary" className="ml-auto" disabled>CSV に書き出す</Button>
+          : <a href={csvHref} download className="ml-auto inline-flex h-10 items-center rounded-full bg-selected px-5 text-[14px] font-bold text-green no-underline">CSV に書き出す</a>}
+        {periodErr && <div className="basis-full text-[13px] text-error">{periodErr}</div>}
+      </div>
       <div className="mb-4 flex gap-4" data-testid="usage-stats">
         {stat('初版をリリースしたプロジェクト', `${u.releasedCount} / ${u.projectCount}`)}
         {stat('リリースまでの時間（平均）', u.avgReleaseHours === null ? '—' : `${u.avgReleaseHours.toFixed(1)} 時間`)}
         {stat('いちばん時間がかかっているステップ', u.slowestStep ?? '—')}
+        {stat('使い続けられたアプリ', String(u.continuedCount))}
       </div>
       <div className="under-header overflow-clip rounded-xl border border-line bg-white"> {/* B-098 スクロールの枠にすると見出しが止まらない */}
         <table data-testid="usage-table">
@@ -450,8 +470,11 @@ function GithubForm({ g, hasProxy, status, onDone }: { g: GithubSettingView; has
   );
 }
 
+// SC-15 利用者リスト（FR-03・FR-134〜FR-138。B-002）
+type UserAction = { kind: 'edit' | 'password' | 'disable' | 'enable' | 'transfer' | 'totp'; u: UserView; name?: string; role?: Role; toUserId?: number };
+const smallBtn = 'rounded-full border border-line bg-white px-3 py-1 text-[13px] text-sub hover:bg-bg whitespace-nowrap';
 function Users() {
-  const { fail } = useApp();
+  const { fail, me } = useApp();
   const [list, setList] = useState<UserView[]>([]);
   const [loginId, setLoginId] = useState('');
   const [name, setName] = useState('');
@@ -459,7 +482,8 @@ function Users() {
   const [tried, setTried] = useState(false);
   const [created, setCreated] = useState<UserCreated | null>(null);
   const [asking, setAsking] = useState(false); // BR-33 パスワードを入れ直してから登録する
-  const [resetting, setResetting] = useState<UserView | null>(null); // FR-134 2 段階認証を初期化する人（B-152）
+  const [editing, setEditing] = useState<UserAction | null>(null); // 「修正」「プロジェクトの付け替え」のダイアログ（B-002）
+  const [confirm, setConfirm] = useState<UserAction | null>(null); // パスワードの確認のダイアログに渡す操作
   const load = useCallback(() => { api.get<UserView[]>('/admin/users').then(setList, fail); }, [fail]);
   useEffect(load, [load]);
   const errs = { loginId: /^[A-Za-z0-9_.@-]{3,64}$/.test(loginId) ? '' : '半角英数字と _ - . @ で 3〜64 文字にしてください', name: name.trim() && name.trim().length <= 50 ? '' : '氏名を入れてください' };
@@ -474,17 +498,51 @@ function Users() {
     setLoginId(''); setName(''); setRole('member'); setTried(false);
     load();
   }
+  // BR-33 パスワードを入れ直した後に送る
+  async function send(a: UserAction, password: string) {
+    if (a.kind === 'totp') setList(await api.post<UserView[]>(`/admin/users/${a.u.id}/totp-reset`, { password }));
+    else if (a.kind === 'edit') setList(await api.patch<UserView[]>(`/admin/users/${a.u.id}`, { name: a.name, role: a.role, password }));
+    else if (a.kind === 'disable' || a.kind === 'enable') setList(await api.patch<UserView[]>(`/admin/users/${a.u.id}`, { disabled: a.kind === 'disable', password }));
+    else if (a.kind === 'transfer') setList(await api.post<UserView[]>(`/admin/users/${a.u.id}/transfer`, { toUserId: a.toUserId, password }));
+    else { setCreated(await api.post<UserCreated>(`/admin/users/${a.u.id}/password-reset`, { password })); load(); }
+    setConfirm(null);
+  }
+  const who = (u: UserView) => `${u.name}（${u.loginId}）`;
+  const confirmText: Record<UserAction['kind'], (u: UserView) => string> = {
+    totp: (u) => `${who(u)}の 2 段階認証を初期化します。この人のログインは切れ、次のログインで認証アプリに登録し直してもらいます。`,
+    edit: (u) => `${who(u)}の氏名と役割を保存します。役割を変えると、この人のログインは切れます。`,
+    password: (u) => `${who(u)}のパスワードを再発行します。前のパスワードは使えなくなり、この人のログインは切れます。`,
+    disable: (u) => `${who(u)}を無効にします。この人のログインは切れ、ログインできなくなります。`,
+    enable: (u) => `${who(u)}を有効に戻します。`,
+    transfer: (u) => `${u.name}が作ったプロジェクト ${u.projects} 件を、選んだ人に付け替えます。`,
+  };
+  // 出さないボタンの場所も空けておく（SC-14 と同じ。B-002）
+  const op = (show: boolean, label: string, onClick: () => void) => (
+    <button type="button" className={`${smallBtn} ${show ? '' : 'invisible'}`} onClick={onClick} disabled={!show} tabIndex={show ? 0 : -1}>{label}</button>
+  );
+  const editName = editing?.name ?? '';
+  const editErr = editing?.kind === 'edit' && !(editName.trim() && editName.trim().length <= 50) ? '氏名を入れてください' : '';
+  const targets = editing ? list.filter((u) => u.id !== editing.u.id && u.status !== '無効') : [];
 
   return (
     <div>
       <div className="mb-4 under-header overflow-clip rounded-xl border border-line bg-white"> {/* B-098 */}
         <table data-testid="users">
-          <thead><tr><th>ログイン ID</th><th>氏名</th><th>役割</th><th>登録した日</th><th>状態</th><th>2 段階認証</th><th>操作</th></tr></thead>
-          <tbody>{list.map((u) => (
-            <tr key={u.id} data-login={u.loginId}><td>{u.loginId}</td><td>{u.name}</td><td>{u.role === 'admin' ? '管理者' : '業務担当者'}</td><td>{u.createdOn}</td><td>{u.status}</td>
-              <td>{u.totp ? '登録済み' : '未登録'}</td>
-              <td>{u.totp && <button type="button" className="rounded-full border border-line bg-white px-3 py-1 text-[13px] text-sub hover:bg-bg" onClick={() => setResetting(u)}>2 段階認証の初期化</button>}</td></tr>
-          ))}</tbody>
+          <thead><tr><th>ログイン ID</th><th>氏名</th><th>役割</th><th>登録した日</th><th>状態</th><th>2 段階認証</th><th className="text-right">作ったプロジェクト</th><th>操作</th></tr></thead>
+          <tbody>{list.map((u) => {
+            const off = u.status === '無効';
+            return (
+              <tr key={u.id} data-login={u.loginId} className={off ? 'text-faint' : ''}><td>{u.loginId}</td><td>{u.name}</td><td>{u.role === 'admin' ? '管理者' : '業務担当者'}</td><td>{u.createdOn}</td><td>{u.status}</td>
+                <td>{u.totp ? '登録済み' : '未登録'}</td><td className="text-right">{u.projects}</td>
+                <td><div className="flex flex-wrap gap-1.5">
+                  {op(true, '修正', () => setEditing({ kind: 'edit', u, name: u.name, role: u.role }))}
+                  {op(true, 'パスワードの再発行', () => setConfirm({ kind: 'password', u }))}
+                  {op(u.totp, '2 段階認証の初期化', () => setConfirm({ kind: 'totp', u }))}
+                  {op(u.projects > 0, 'プロジェクトの付け替え', () => setEditing({ kind: 'transfer', u }))}
+                  {op(u.id !== me.id, off ? '有効に戻す' : '無効にする', () => setConfirm({ kind: off ? 'enable' : 'disable', u }))}
+                </div></td></tr>
+            );
+          })}</tbody>
         </table>
       </div>
       <Card>
@@ -505,9 +563,34 @@ function Users() {
         </div>
       </Card>
       {asking && <PasswordDialog onCancel={() => setAsking(false)} onSubmit={add} />}
-      {resetting && (
-        <PasswordDialog onCancel={() => setResetting(null)} onSubmit={async (password) => { setList(await api.post<UserView[]>(`/admin/users/${resetting.id}/totp-reset`, { password })); setResetting(null); }}>
-          <p className="mt-0">{resetting.name}（{resetting.loginId}）の 2 段階認証を初期化します。この人のログインは切れ、次のログインで認証アプリに登録し直してもらいます。</p>
+      {editing?.kind === 'edit' && (
+        <Dialog title="利用者を直す" actions={<><Button variant="gray" onClick={() => setEditing(null)}>キャンセル</Button><Button onClick={() => { setConfirm({ ...editing, name: editName.trim() }); setEditing(null); }} disabled={!!editErr}>保存する</Button></>}>
+          <div className="mb-4"><span className="mb-1 block font-bold">ログイン ID</span>{editing.u.loginId}</div>
+          <label className="mb-4 block"><span className="mb-1 block font-bold">氏名<Req /></span>
+            <input type="text" name="editName" className="w-full" value={editName} onChange={(e) => setEditing({ ...editing, name: e.target.value })} aria-invalid={!!editErr} />
+            {editErr && <span className="text-[13px] text-error">{editErr}</span>}</label>
+          <div><span className="mb-1 block font-bold">役割<Req /></span>
+            <div className="flex h-10 items-center gap-4">
+              {([['member', '業務担当者'], ['admin', '管理者']] as [Role, string][]).map(([k, l]) => (
+                <label key={k} className="flex cursor-pointer items-center gap-1.5"><input type="radio" name="editRole" className="accent-primary" checked={editing.role === k} disabled={editing.u.id === me.id} onChange={() => setEditing({ ...editing, role: k })} />{l}</label>
+              ))}
+            </div>
+            {editing.u.id === me.id && <span className="text-[13px] text-sub">自分の役割は変えられません</span>}</div>
+        </Dialog>
+      )}
+      {editing?.kind === 'transfer' && (
+        <Dialog title="プロジェクトの付け替え" actions={<><Button variant="gray" onClick={() => setEditing(null)}>キャンセル</Button><Button onClick={() => { setConfirm(editing); setEditing(null); }} disabled={!editing.toUserId}>付け替える</Button></>}>
+          <p className="mt-0">{confirmText.transfer(editing.u)}</p>
+          <label className="block"><span className="mb-1 block font-bold">付け替え先<Req /></span>
+            <select name="transferTo" className="w-full" value={editing.toUserId ?? ''} onChange={(e) => setEditing({ ...editing, toUserId: Number(e.target.value) || undefined })}>
+              <option value="">選んでください</option>
+              {targets.map((u) => <option key={u.id} value={u.id}>{who(u)}</option>)}
+            </select></label>
+        </Dialog>
+      )}
+      {confirm && (
+        <PasswordDialog onCancel={() => setConfirm(null)} onSubmit={(password) => send(confirm, password)}>
+          <p className="mt-0">{confirmText[confirm.kind](confirm.u)}</p>
         </PasswordDialog>
       )}
       {created && (

@@ -23,6 +23,7 @@ const QBANK = [
   { category: '業務の流れ', text: '保管場所を移したとき、記録を残しますか？', options: ['残す', '残さない', '10→100 のバックログ'] },
   { category: '使う人と場面', text: 'このアプリを使う人は何人くらいですか？', options: ['1〜2 人', '3〜10 人', '10 人より多い'] },
 ];
+const refined = (q: QuestionDraft, direction: string | undefined): QuestionDraft => (direction ? { ...q, text: `（${direction.slice(0, 20)}）${q.text}` } : q);
 
 // delayMs: テストで処理中のモーダルを確かめるため、1 回の待ちを長くする（B-031）
 const wait = () => new Promise((r) => setTimeout(r, fakeOptions.delayMs || fakeDelayMs()));
@@ -157,7 +158,8 @@ export const fake: AiRunner = {
     switch (task.kind) {
       // B-177 置いたファイルごとの分析結果（本物の AI はファイルを読んで要約する）
       case 'estimate': return { unknowns: fakeOptions.unknowns, files: [...ws.list(p.id, 'docs/アプリ原案'), ...ws.list(p.id, 'data/業務データ')].map((name) => ({ name, summary: `${name} は、${p.appName}の業務の資料と読み取りました。` })) };
-      case 'questions': return { questions: Array.from({ length: task.count }, (_, i) => QBANK[i % QBANK.length]) };
+      // B-004 質問の更新では、作り直したと分かるように、質問の趣旨を頭に付ける
+      case 'questions': return { questions: Array.from({ length: task.count }, (_, i) => refined(QBANK[i % QBANK.length], task.direction)) };
       case 'planningDocs': {
         ws.write(p.id, `docs/プロトタイプ_企画書（${p.appName}）.md`, `# プロトタイプ_企画書（${p.appName}）\n\n## 1. 目的\n\n${p.appName}で業務を楽にする。\n\n## 7. 初版の範囲\n\n${task.answers.map((a) => `- ${a.q}: ${a.a}`).join('\n')}\n`);
         ws.write(p.id, 'docs/プロトタイプ_インタビュー記録.md', `# プロトタイプ_インタビュー記録\n\n| 質問 | 答え |\n|---|---|\n${task.answers.map((a) => `| ${a.q} | ${a.a} |`).join('\n')}\n`);
@@ -175,6 +177,7 @@ export const fake: AiRunner = {
         return {};
       }
       case 'specsQuestions':
+        if (task.direction) return { questions: Array.from({ length: task.count ?? 0 }, (_, i) => refined(QBANK[i % QBANK.length], task.direction)) };
         // B-183 本物の AI は、言っても「未決」やフェーズに当たる選択肢を入れることがあるので、偽の AI も入れて、捨てられることを確かめる（AC-254）
         return { questions: QBANK.slice(0, Math.min(fakeOptions.specsQuestions, 10)).map((q) => ({ ...q, options: [...q.options, '未決のまま進める', '10→100 のバックログに回す'] })).map((q) => (fakeOptions.dropCategory ? { text: q.text, options: q.options } : { ...q, category: '業務ルール' })) as QuestionDraft[] };
       case 'specs': {

@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS users (
   must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0, 1)),
   created_on TEXT NOT NULL,
   totp_secret TEXT, -- B-152 2 段階認証の鍵（Base32）
-  totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1))
+  totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1)),
+  disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)) -- B-002 無効の利用者（消さずにログインだけ止める）
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
@@ -407,6 +408,7 @@ if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some((
 if (!(db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).some((x) => x.name === 'totp_ok')) db.exec('ALTER TABLE sessions ADD COLUMN totp_ok INTEGER NOT NULL DEFAULT 0 CHECK (totp_ok IN (0, 1))');
 if (!(db.prepare('PRAGMA table_info(github_settings)').all() as { name: string }[]).some((x) => x.name === 'use_proxy')) db.exec('ALTER TABLE github_settings ADD COLUMN use_proxy INTEGER NOT NULL DEFAULT 0 CHECK (use_proxy IN (0, 1))');
 if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'app_features')) db.exec("ALTER TABLE projects ADD COLUMN app_features TEXT NOT NULL DEFAULT '[]'"); // B-181
+if (!(db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some((x) => x.name === 'disabled')) db.exec('ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1))'); // B-002
 if (!(db.prepare('PRAGMA table_info(questions)').all() as { name: string }[]).some((x) => x.name === 'phase')) db.exec("ALTER TABLE questions ADD COLUMN phase TEXT CHECK (phase IN ('1→10', '10→100'))"); // B-183
 // B-181 1. に段階「汎用的な機能」（2）を足し、B-182 6. に段階「プロトタイプで確認」（1）を足した。前のデータベースの 1. の 2〜3 と 6. の 1〜6 を 1 つ上げる（履歴の戻す状態も）。
 // B-183 4. で文書を作る前に質問があるプロジェクトは、段階「要件・設計に関するインタビュー」（1）にする。1 回だけ
@@ -428,7 +430,7 @@ db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(publ
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
 const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice', 'appFeatures']);
-const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled', 'useProxy', 'totpEnabled', 'totpOk']);
+const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled', 'useProxy', 'totpEnabled', 'totpOk', 'disabled']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 

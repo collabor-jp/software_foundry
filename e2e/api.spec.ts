@@ -2339,3 +2339,257 @@ test('AC-261 infra/ のシェルのスクリプトは、git の属性で改行�
   const attrs = execFileSync('git', ['check-attr', 'eol', '--', ...files], { encoding: 'utf8' }).trim().split('\n');
   for (const line of attrs) expect(line).toMatch(/: eol: lf$/);
 });
+
+// ===== B-002 利用者の管理（FR-135〜FR-138・BR-46） =====
+const loginFails = async (loginId: string, password = PASSWORD) => {
+  const ctx = await request.newContext({ baseURL: BASE });
+  const r = await ctx.post('api/auth/login', { data: { loginId, password } });
+  return [r.status(), (await r.json()).error];
+};
+const userRow = async (admin: APIRequestContext, id: number) => (await json<UserView[]>(await admin.get('api/admin/users'))).find((x) => x.id === id);
+
+test('AC-266 管理者がパスワードを入れ直して氏名と役割を直すと一覧が変わり、その人のログインが切れ、次のログインから管理者として使える', async () => {
+  const u = await newMember();
+  const admin = await login('yamamoto');
+  const user = await login(u.loginId);
+  const list = await json<UserView[]>(await admin.patch(`api/admin/users/${u.id}`, { data: { name: '直した 氏名', role: 'admin', password: PASSWORD } }));
+  expect(list.find((x) => x.id === u.id)).toMatchObject({ name: '直した 氏名', role: 'admin' });
+  expect((await user.get('api/projects')).status()).toBe(401); // ログインが切れた
+  const again = await login(u.loginId);
+  expect((await json<Me>(await again.get('api/auth/me'))).role).toBe('admin');
+  expect((await again.get('api/admin/usage')).status()).toBe(200);
+  // 氏名が空なら 400 で、何も変わらない
+  expect((await admin.patch(`api/admin/users/${u.id}`, { data: { name: ' ', password: PASSWORD } })).status()).toBe(400);
+  expect((await userRow(admin, u.id))?.name).toBe('直した 氏名');
+});
+
+test('AC-267 パスワードを再発行すると仮のパスワードが 1 回だけ出て「仮のパスワード」になり、ログインが切れる。前のパスワードは使えず、仮のパスワードではコードの後に変更を求められる', async () => {
+  const u = await newMember();
+  const admin = await login('yamamoto');
+  const user = await login(u.loginId);
+  const c = await json<UserCreated>(await admin.post(`api/admin/users/${u.id}/password-reset`, { data: { password: PASSWORD } }));
+  expect(c.temporaryPassword.length).toBeGreaterThan(10);
+  expect(c.user.status).toBe('仮のパスワード');
+  expect((await user.get('api/projects')).status()).toBe(401);
+  expect(await loginFails(u.loginId)).toEqual([401, 'ログイン ID かパスワードが違います']);
+  const ctx = await request.newContext({ baseURL: BASE });
+  const me = await signIn(ctx, u.loginId, c.temporaryPassword); // 2 段階認証の登録は残る（コードだけ聞かれる）
+  expect(me.mustChangePassword).toBe(true);
+  expect((await ctx.get('api/projects')).status()).toBe(403); // MSG-E04 パスワードを変えるまで使えない
+  expect((await userRow(admin, u.id))?.totp).toBe(true);
+});
+
+test('AC-268 作ったプロジェクトのない業務担当者を無効にすると「無効」になり、ログインが切れ、正しいパスワードでもログインできない。有効に戻すとまたログインできる', async () => {
+  const u = await newMember();
+  const admin = await login('yamamoto');
+  const user = await login(u.loginId);
+  const list = await json<UserView[]>(await admin.patch(`api/admin/users/${u.id}`, { data: { disabled: true, password: PASSWORD } }));
+  expect(list.find((x) => x.id === u.id)?.status).toBe('無効');
+  expect((await user.get('api/projects')).status()).toBe(401);
+  expect(await loginFails(u.loginId)).toEqual([401, 'ログイン ID かパスワードが違います']); // MSG-E01（BR-46）
+  expect((await json<UserView[]>(await admin.patch(`api/admin/users/${u.id}`, { data: { disabled: false, password: PASSWORD } }))).find((x) => x.id === u.id)?.status).toBe('使用中');
+  const again = await login(u.loginId);
+  expect((await again.get('api/projects')).status()).toBe(200);
+});
+
+test('AC-269 業務担当者 A のプロジェクトを B に付け替えると、B は開いて変えられ、A が開くと 404 になり、履歴に付け替えが残る', async () => {
+  const a = await newMember();
+  const b = await newMember();
+  const admin = await login('yamamoto');
+  const apiA = await login(a.loginId);
+  const id = (await json<ProjectView>(await apiA.post('api/projects'), 201)).id;
+  expect((await userRow(admin, a.id))?.projects).toBe(1);
+  const list = await json<UserView[]>(await admin.post(`api/admin/users/${a.id}/transfer`, { data: { toUserId: b.id, password: PASSWORD } }));
+  expect([list.find((x) => x.id === a.id)?.projects, list.find((x) => x.id === b.id)?.projects]).toEqual([0, 1]);
+  const apiB = await login(b.loginId);
+  await json(await apiB.patch(`api/projects/${id}`, { data: { appName: '付け替えたアプリ' } }));
+  expect((await apiA.get(`api/projects/${id}`)).status()).toBe(404);
+  const hist = await json<HistoryView[]>(await apiB.get(`api/projects/${id}/history`));
+  expect(hist.map((h) => h.text)).toContain('作った人を二段 認証から二段 認証に付け替えました');
+});
+
+test('AC-270 自分の役割を変える・自分を無効にする・作ったプロジェクトのある利用者を無効にする・AI の処理中の付け替えは 422（MSG-E58）。業務担当者は 403、パスワードなしは 422（MSG-E48）', async () => {
+  const admin = await login('yamamoto');
+  const me = await json<Me>(await admin.get('api/auth/me'));
+  const reason = async (res: Awaited<ReturnType<APIRequestContext['patch']>>) => { const b = await res.json(); return [res.status(), b.error, b.details?.[0]]; };
+  const E58 = 'この利用者には、この操作はできません。';
+  expect(await reason(await admin.patch(`api/admin/users/${me.id}`, { data: { role: 'member', password: PASSWORD } }))).toEqual([422, E58, '自分の役割は変えられません']);
+  expect(await reason(await admin.patch(`api/admin/users/${me.id}`, { data: { disabled: true, password: PASSWORD } }))).toEqual([422, E58, '自分は無効にできません']);
+  expect((await userRow(admin, me.id))).toMatchObject({ role: 'admin', status: '使用中' });
+  // 作ったプロジェクトのある利用者は無効にできない
+  const owner = await newMember();
+  const apiO = await login(owner.loginId);
+  const pid = (await json<ProjectView>(await apiO.post('api/projects'), 201)).id;
+  expect(await reason(await admin.patch(`api/admin/users/${owner.id}`, { data: { disabled: true, password: PASSWORD } }))).toEqual([422, E58, '作ったプロジェクトがあります。先に「プロジェクトの付け替え」をしてください']);
+  // AI の処理が動いているあいだは付け替えられない（BR-19）
+  const to = await newMember();
+  await json(await apiO.patch(`api/projects/${pid}`, { data: { folder: `app_t${pid}`, appName: '付け替えのアプリ' } }));
+  await json(await upload(apiO, pid, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
+  await toCheckStage(apiO, pid);
+  await json(await apiO.post('api/test/fake', { data: { delayMs: 400 } }));
+  try {
+    const job = await apiO.post(`api/projects/${pid}/check`);
+    expect(await reason(await admin.post(`api/admin/users/${owner.id}/transfer`, { data: { toUserId: to.id, password: PASSWORD } }))).toEqual([422, E58, 'AI の処理が動いているプロジェクトがあります。終わってから付け替えてください']);
+    await waitJob(apiO, job);
+  } finally {
+    await json(await apiO.post('api/test/fake', { data: { delayMs: 0 } }));
+  }
+  expect((await userRow(admin, owner.id))?.projects).toBe(1);
+  // 付け替え先が自分自身・無効の利用者なら断る
+  expect(await reason(await admin.post(`api/admin/users/${owner.id}/transfer`, { data: { toUserId: owner.id, password: PASSWORD } }))).toEqual([422, E58, '付け替え先を選び直してください']);
+  // 業務担当者は 403、パスワードなしは 422（MSG-E48）
+  expect((await apiO.patch(`api/admin/users/${to.id}`, { data: { name: 'x', password: PASSWORD } })).status()).toBe(403);
+  expect((await apiO.post(`api/admin/users/${to.id}/password-reset`, { data: { password: PASSWORD } })).status()).toBe(403);
+  expect((await apiO.post(`api/admin/users/${owner.id}/transfer`, { data: { toUserId: to.id, password: PASSWORD } })).status()).toBe(403);
+  const noPw = await admin.patch(`api/admin/users/${to.id}`, { data: { name: 'x' } });
+  expect([noPw.status(), (await noPw.json()).error]).toEqual([422, 'パスワードが違います。ログインのパスワードを入れてください']);
+  expect((await admin.post(`api/admin/users/${to.id}/password-reset`, { data: {} })).status()).toBe(422);
+  expect((await userRow(admin, to.id))?.name).toBe('二段 認証');
+});
+
+// ===== B-004 質問の趣旨の方向づけ（FR-139・BR-47） =====
+type Call = { kind: string; prompt: string };
+const fakeCalls = async (api: APIRequestContext) => (await (await api.get('api/test/fake/calls')).json()) as Call[];
+
+test('AC-271 2. の段階「質問を確かめて更新する」で「質問を更新」すると、同じ数の質問に置き換わり、偽の AI に方向づけの文が届き、履歴に残る', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'std' } }));
+  const before = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
+  await api.delete('api/test/fake/calls');
+  const job = await done(api, await api.post(`api/projects/${id}/interview/questions/refine`, { data: { text: '承認の流れを詳しく聞いてほしい' } }));
+  expect(job.status).toBe('done');
+  const after = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
+  expect(after.total).toBe(before.total);
+  expect(after.questions.every((q) => q.text.startsWith('（承認の流れを詳しく聞いてほしい）'))).toBe(true);
+  const call = (await fakeCalls(api)).find((c) => c.kind === 'questions');
+  expect(call?.prompt).toContain('承認の流れを詳しく聞いてほしい');
+  expect(call?.prompt).toContain('これは質問の更新');
+  const hist = await json<HistoryView[]>(await api.get(`api/projects/${id}/history`));
+  expect(hist.map((h) => h.text)).toContain('質問の趣旨に沿って質問を更新しました（承認の流れを詳しく聞いてほしい）');
+  expect((await project(api, id)).stage).toBe(1); // 段階は変わらない
+});
+
+test('AC-272 4. の段階「要件・設計に関するインタビュー内容の分析」で質問を作った後に「質問を更新」すると、同じ数の質問に置き換わる', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 4);
+  await json(await api.post('api/test/fake', { data: { specsQuestions: 3 } }));
+  try {
+    await done(api, await api.post(`api/projects/${id}/specs`));
+    expect((await json<InterviewView>(await api.get(`api/projects/${id}/specs/questions`))).total).toBe(3);
+    await done(api, await api.post(`api/projects/${id}/specs/questions/refine`, { data: { text: '権限の分け方を聞いてほしい' } }));
+    const after = await json<InterviewView>(await api.get(`api/projects/${id}/specs/questions`));
+    expect(after.total).toBe(3);
+    expect(after.questions.every((q) => q.text.startsWith('（権限の分け方を聞いてほしい）'))).toBe(true);
+  } finally {
+    await json(await api.post('api/test/fake', { data: { specsQuestions: 0 } }));
+  }
+});
+
+test('AC-273 答え始めた後の方向づけは 422 で質問は変わらない。空の文と 1,001 文字の文は 400', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 2);
+  await done(api, await api.post(`api/projects/${id}/interview/density`, { data: { density: 'min' } }));
+  const url = `api/projects/${id}/interview/questions/refine`;
+  expect((await api.post(url, { data: { text: '   ' } })).status()).toBe(400);
+  expect((await api.post(url, { data: { text: 'あ'.repeat(1001) } })).status()).toBe(400);
+  await json(await api.post(`api/projects/${id}/interview/start`));
+  const iv = await json<InterviewView>(await api.get(`api/projects/${id}/interview`));
+  await json(await api.post(`api/projects/${id}/interview/answers`, { data: { questionId: iv.questions[0].id, choices: [iv.questions[0].options[0]], free: '' } }));
+  expect((await api.post(url, { data: { text: '別の向き' } })).status()).toBe(422);
+  expect((await json<InterviewView>(await api.get(`api/projects/${id}/interview`))).questions.map((q) => q.text)).toEqual(iv.questions.map((q) => q.text));
+  // 4. は「インタビューを始める」の後は 422
+  const id4 = await driveTo(api, 4);
+  await json(await api.post('api/test/fake', { data: { specsQuestions: 2 } }));
+  try {
+    await done(api, await api.post(`api/projects/${id4}/specs`));
+    await json(await api.post(`api/projects/${id4}/specs/start`));
+    expect((await api.post(`api/projects/${id4}/specs/questions/refine`, { data: { text: '別の向き' } })).status()).toBe(422);
+  } finally {
+    await json(await api.post('api/test/fake', { data: { specsQuestions: 0 } }));
+  }
+});
+
+// ===== B-009 利用状況の期間と CSV（FR-05・FR-140・BR-48） =====
+const dayOf = (msAgo: number) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date(Date.now() - msAgo));
+
+test('AC-274 初版の後に 6. からもリリースしたプロジェクトがあると「使い続けられたアプリ」に数え、初版だけのプロジェクトは数えない', async () => {
+  test.setTimeout(240_000);
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 6);
+  const u1 = await json<UsageView>(await admin.get('api/admin/usage'));
+  expect(u1.rows.find((r) => r.projectId === id)).toMatchObject({ laterReleases: 0, firstReleasedOn: dayOf(0) });
+  const imp = await improve(api, id, 'B-001');
+  await json(await api.post(`api/projects/${id}/improvements/${imp}/next`, { data: { next: 'review' } }));
+  await reviewAndTest(api, id, 0, 'release');
+  await release(api, id);
+  const u2 = await json<UsageView>(await admin.get('api/admin/usage'));
+  expect(u2.continuedCount).toBe(u1.continuedCount + 1);
+  expect(u2.rows.find((r) => r.projectId === id)?.laterReleases).toBe(1);
+});
+
+test('AC-275 期間を入れると、その期間に始めたステップの時間だけで数え直し、期間にステップの時間がないプロジェクトは出ない。空にするとすべての期間に戻る', async () => {
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const old = await driveTo(api, 1);
+  const now = await driveTo(api, 1);
+  await json(await api.post('api/test/shift-step', { data: { projectId: old, minutes: 40 * 24 * 60 } })); // 40 日前に始めたことにする
+  const day = dayOf(40 * 86_400_000);
+  const u = await json<UsageView>(await admin.get(`api/admin/usage?from=${day}&to=${day}`));
+  expect([u.from, u.to]).toEqual([day, day]);
+  expect(u.rows.map((r) => r.projectId)).toContain(old);
+  expect(u.rows.map((r) => r.projectId)).not.toContain(now);
+  expect(u.rows.find((r) => r.projectId === old)?.cells[0].inProgress).toBe(true);
+  expect(u.projectCount).toBe(u.rows.length);
+  const all = await json<UsageView>(await admin.get('api/admin/usage?from=&to='));
+  expect([all.from, all.to]).toEqual([null, null]);
+  expect(all.rows.map((r) => r.projectId)).toEqual(expect.arrayContaining([old, now]));
+  // 始めの日だけでも絞れる（今日から）
+  const today = await json<UsageView>(await admin.get(`api/admin/usage?from=${dayOf(0)}`));
+  expect(today.rows.map((r) => r.projectId)).toContain(now);
+  expect(today.rows.map((r) => r.projectId)).not.toContain(old);
+});
+
+test('AC-276 「CSV に書き出す」の CSV は BOM 付きの UTF-8 で、1 行目が列の名前、2 行目からが画面の表と同じ行と値', async () => {
+  const admin = await login('yamamoto');
+  const res = await admin.get('api/admin/usage.csv');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('text/csv');
+  expect(res.headers()['content-disposition']).toBe(`attachment; filename="usage-${dayOf(0).replace(/-/g, '')}.csv"`);
+  const buf = await res.body();
+  expect([...buf.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  const lines = buf.toString('utf8').slice(1).split('\r\n').filter(Boolean);
+  expect(lines[0]).toBe('アプリ名,プロジェクト名,業務担当者,1. 初期設定・情報入力,2. 企画インタビュー,3. プロトタイピング,4. 要件定義・設計,5. アプリ作成,6. アプリ改善,初版をリリースした日,6. からのリリースの回数');
+  const u = await json<UsageView>(await admin.get('api/admin/usage'));
+  expect(lines.length - 1).toBe(u.rows.length);
+  const r = u.rows[0];
+  const cells = r.cells.map((c) => (c.inProgress ? '進行中' : c.hours === null ? '' : c.hours.toFixed(1)));
+  expect(lines[1].split(',')).toEqual([r.appName, r.projectName, r.ownerName, ...cells, r.firstReleasedOn ?? '', String(r.laterReleases)]);
+  expect((await (await login('sato')).get('api/admin/usage.csv')).status()).toBe(403);
+});
+
+test('AC-277 始めの日が終わりの日より後なら、利用状況と CSV の API は 400', async () => {
+  const admin = await login('yamamoto');
+  for (const url of ['api/admin/usage', 'api/admin/usage.csv']) {
+    const r = await admin.get(`${url}?from=2026-12-20&to=2026-12-01`);
+    expect([r.status(), (await r.json()).details]).toEqual([400, ['始めの日は終わりの日より前にしてください']]);
+  }
+  expect((await admin.get('api/admin/usage?from=2026/12/01')).status()).toBe(400);
+});
+
+// ===== B-145 生成 AI を使う作ったアプリの決まり（BR-49） =====
+test('AC-278 4. の要件定義書・設計書の作成とアプリの作成の AI への指示に、生成 AI を使うアプリは接続の情報を入れる画面を持ち、app/data/ に保存し、テストでは AI の応答を偽にする決まりが入る', async () => {
+  const api = await login('sato');
+  await api.delete('api/test/fake/calls');
+  const id = await driveTo(api, 5);
+  const rule = ['接続の情報（接続先・API キー・モデルなど）を入れる画面をアプリに作る', '入れた情報は app/data/ に保存し', 'AI の応答を偽のものに差し替え、本物の AI サービスを呼ばない'];
+  const specs = (await fakeCalls(api)).find((c) => c.kind === 'specs');
+  for (const t of rule) expect(specs?.prompt).toContain(t);
+  await done(api, await api.post(`api/projects/${id}/plan`));
+  await json(await api.post(`api/projects/${id}/plan/approve`));
+  await api.delete('api/test/fake/calls');
+  await done(api, await api.post(`api/projects/${id}/build`));
+  const build = (await fakeCalls(api)).find((c) => c.kind === 'build');
+  for (const t of rule) expect(build?.prompt).toContain(t);
+});

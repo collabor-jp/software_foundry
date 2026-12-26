@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Button, Foot, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocReview } from './DocReview';
-import { QaLog, QuestionCard, type Answer } from './Questions';
+import { QaLog, QuestionCard, RefineBox, type Answer } from './Questions';
 
 // SC-06 4. 要件定義・設計
 export function Step4({ p, reload }: StepProps) {
@@ -81,6 +81,7 @@ export function Step4({ p, reload }: StepProps) {
               <tr key={q.id}><td className="text-right">{q.no}</td><td><span className="rounded-full bg-bg px-2 py-0.5 text-[12px] font-bold text-sub">{q.category}</span></td><td>{q.text}</td></tr>
             ))}</tbody>
           </table>
+          <RefineBox url={`/projects/${p.id}/specs/questions/refine`} disabled={busy || p.readOnly} onDone={async () => { await load(); await reload(); }} />
           <Foot><Button nav ai disabled={busy || p.readOnly} onClick={start}>インタビューを始める</Button></Foot>
         </div>
       );
