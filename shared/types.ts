@@ -23,6 +23,7 @@ export interface Project {
   reviewAck: boolean; testAck: boolean; // リリースの段階で、レビュー・テストの状況を確かめた（デプロイする前。BR-42。B-138）
   updatedAt: string; archivedAt: string | null; introSeen: Step[];
   autoMode: boolean; autoInputs: AutoInputs | null; autoStatus: AutoStatus | null; autoReason: string | null; // 自動モード（FR-113・FR-114。B-058）
+  appFeatures: AppFeature[]; // B-181 作るアプリの汎用的な機能（FR-130）
   aiModel: string | null; // 作った人がヘッダで選んだモデル。空なら使う接続のモデル（FR-128。B-174）。ProjectView では、いま使うモデル（使う接続がなければ空）
 }
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
@@ -30,7 +31,9 @@ export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done'
 export interface AutoInputs { density: Density; } // 事前設定（B-097）
 export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; analysis: string | null; note: string | null; } // analysis: チェックで AI が作った要約。note: 業務担当者の補足説明（FR-129。B-177）
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
-export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
+export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; phase: SpecPhase | null; } // phase は 4. の実施するフェーズ（B-183）
+export type SpecPhase = '1→10' | '10→100';
+export type AppFeature = 'login' | 'totp' | 'users' | 'roles' | 'audit' | 'csv'; // B-181
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
 export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
 export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; }
@@ -67,7 +70,7 @@ export interface ProjectView extends Project {
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
 export interface InterviewView { density: Density | null; densityCounts: Record<Density, number>; questions: QuestionView[]; answered: number; total: number; left: number; }
-export interface ReviewItemView extends ReviewItem { full: string; }
+export interface ReviewItemView extends ReviewItem { full: string; group: number; } // group は 4. の段階（ファイル）の番号。5. は 0（B-184）
 export interface ProposalView extends Proposal { title: string; }
 export interface JobView extends Job {}
 export interface JobRef { jobId: number; }
@@ -89,7 +92,6 @@ export interface GithubSettingView { enabled: boolean; org: string | null; hasTo
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; models?: string[]; model?: string; } // models: 接続できたときに取ったモデルの ID の一覧（Anthropic は Models API、Microsoft Foundry はデプロイ名の一覧。B-087・B-109・B-170）。model: 確かめたモデル（Microsoft Foundry はデプロイ。B-170・B-172）
-export interface FixNeedsLayout { needsLayout: true; suggested: number[]; }
 
 // ===== 画面から送る型（〇〇Input） =====
 export interface LoginInput { loginId: string; password: string; }
@@ -97,10 +99,11 @@ export interface PasswordInput { currentPassword: string; newPassword: string; }
 export interface ProjectNameInput { folder: string; appName: string; auto?: { mode: boolean; inputs: AutoInputs | null }; } // auto: 実行モードと事前設定（B-058・B-097）
 export interface StageInput { next: 'fix' | 'review' | 'test' | 'release'; } // fix: 5. の段階「動作確認」から「修正」へ（B-135）
 export interface DensityInput { density: Density | null; }
-export interface AnswerInput { questionId: number; choices: string[]; free: string; } // choices は QuestionView.choices から選んだもの（BR-28）
+export interface AnswerInput { questionId: number; choices: string[]; free: string; phase?: SpecPhase; } // choices は QuestionView.choices から選んだもの（BR-28）。phase は 4. で必須（B-183）
 export interface DesignSystemInput { designSystem: DesignSystem | null; } // PUT /design-system は null で戻る（B-131）
 export interface RepoFile { path: string; size: number; } // プロジェクトのリポジトリ（作業場所の HEAD）のファイル（FR-124。B-130）
-export interface FixInput { text: string; layout?: string; }
+export interface FixInput { text: string; }
+export interface AppFeaturesInput { features: AppFeature[]; } // B-181
 export interface FullTextInput { full: string; }
 export interface CheckInput { checked: boolean; }
 export interface ReviewPositionInput { index: number; } // 4. のいまの内容（0〜4。B-054・B-102）

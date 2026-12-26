@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import type { AiSettingView, AiTestResult, ProjectView, UserCreated } from '../shared/types';
-import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, aiByName, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR } from './helpers';
+import { appPort, BASE, PASSWORD, SAMPLE_AI, saveAi, aiByName, login, deploy, done, driveTo, improve, json, loginPage, makeXlsx, project, publicNameOf, reviewAndTest, upload, uniq, toCheckStage, toLastStage1, type Target, makePrototype, TEST_DIR, pickImprovement } from './helpers';
 // 生成 AI の接続の一覧の行を、接続名の完全一致で選ぶ（接続先の列にも「Anthropic」と出るため。B-170）
 const aiRow = (page: Page, name: string) => page.getByTestId('ai-row').filter({ has: page.getByTestId('ai-name').getByText(name, { exact: true }) });
 
@@ -109,16 +109,17 @@ test.describe('1. 初期設定・情報入力', () => {
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッタに出さない（B-042）
+    await subNext(page); // 段階「汎用的な機能」（B-181）
     await subNext(page);
     await expect(advanceBtn(page)).toBeEnabled();
-    await subPrev(page);
-    await subPrev(page);
+    for (let i = 0; i < 3; i++) await subPrev(page);
     await page.locator('input[name=appName]').fill('備品管理アプリ 2');
     await page.locator('input[name=appName]').blur();
     await subNext(page);
     await expect(subNextBtn(page)).toBeDisabled();
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
+    await subNext(page);
     await subNext(page);
     await expect(advanceBtn(page)).toBeEnabled();
   });
@@ -162,13 +163,35 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(next).toBeEnabled(); // チェック済みは外さない
   });
 
+  test('AC-249 段階「汎用的な機能」に 6 つのカード。二段階認証を選ぶとログイン画面も選ばれ、開き直しても残り、ログイン画面を外すと二段階認証も外れる', async ({ page }) => {
+    const { api, id } = await openAt(page, 1);
+    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await modalGone(page);
+    await subNext(page);
+    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('汎用的な機能');
+    const box = page.getByTestId('app-features');
+    await expect(box.getByRole('checkbox')).toHaveCount(6);
+    await expect(box.locator('label')).toHaveText([/^ログイン画面ID とパスワード/, /^二段階認証（Google Authenticator）/, /^利用者の管理/, /^役割による権限/, /^操作の記録/, /^CSV の書き出し/]);
+    for (const c of await box.getByRole('checkbox').all()) await expect(c).not.toBeChecked(); // はじめはどれも選ばない
+    await box.getByRole('checkbox', { name: /二段階認証/ }).click(); // 保存してから印が付く
+    await expect(box.getByRole('checkbox', { name: /^ログイン画面/ })).toBeChecked();
+    await expect(box.locator('label', { hasText: '二段階認証' })).toHaveCSS('border-color', 'rgb(41, 135, 55)'); // 選んだカードは #298737 の枠
+    await page.reload();
+    await expect(box.getByRole('checkbox', { name: /二段階認証/ })).toBeChecked();
+    await expect(box.getByRole('checkbox', { name: /^ログイン画面/ })).toBeChecked();
+    await box.getByRole('checkbox', { name: /^ログイン画面/ }).click();
+    await expect(box.getByRole('checkbox', { name: /二段階認証/ })).not.toBeChecked();
+    expect((await project(api, id)).appFeatures).toEqual([]);
+    await expect(subNextBtn(page)).toBeEnabled(); // 選ばなくても進める
+  });
+
   test('AC-31 新しいプロジェクトは 1. 初期設定・情報入力の段階「プロジェクト名・アプリ名」が開き、名前が空', async ({ page }) => {
     await loginPage(page, 'sato');
     await page.getByRole('button', { name: '＋ 新しいプロジェクト' }).click();
     await expect(page.locator('input[name=folder]')).toHaveValue('');
     await expect(page.locator('input[name=appName]')).toHaveValue('');
     await expect(page.getByLabel('フェーズとステップ').locator('[aria-current=step]')).toContainText('初期設定・情報入力');
-    await expect(page.getByTestId('stepper').locator('li')).toHaveText([/プロジェクト名・アプリ名/, /アプリ原案・業務データ/, /実行モード/]);
+    await expect(page.getByTestId('stepper').locator('li')).toHaveText([/プロジェクト名・アプリ名/, /アプリ原案・業務データ/, /汎用的な機能/, /実行モード/]); // B-181
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('プロジェクト名・アプリ名');
     // 段階「アプリ原案・業務データ」まで「内容をチェックする ✓」を、最後の段階まで「次のステップへ進む →」を出さない（BR-05）
     await expect(page.getByRole('button', { name: '内容をチェックする ✓' })).toHaveCount(0);
@@ -212,7 +235,7 @@ test('AC-107 新しいプロジェクトで 1. の説明が出て、閉じると
   await expect(intro).toContainText('0→1 プロトタイピング');
   await expect(intro).toContainText('1. 初期設定・情報入力を始めます');
   await expect(intro).toContainText('次のステップへ進むには: 「内容をチェックする ✓」が完了し、実行モードを選択したら');
-  await expect(intro.locator('ol li')).toHaveCount(3); // 段階ごとに 1 行（手動で進めるときは 3 つ。FR-21・B-097）
+  await expect(intro.locator('ol li')).toHaveCount(4); // 段階ごとに 1 行（手動で進めるときは 4 つ。FR-21・B-097・B-181）
   await introStart(page).click();
   await expect(intro).toHaveCount(0);
   await page.reload();
@@ -247,6 +270,9 @@ test('AC-109 1. でチェックを済ませて「実行モード」に進むと 
   await openAt(page, 1);
   await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
   await modalGone(page);
+  await expect(confetti).toHaveCount(0);
+  await subNext(page); // 段階「汎用的な機能」ではまだ進めない（B-181）
+  await expect(page.getByTestId('app-features')).toBeVisible();
   await expect(confetti).toHaveCount(0);
   await subNext(page);
   await expect(confetti).toHaveAttribute('data-spots', '1');
@@ -854,7 +880,7 @@ test.describe('3. プロトタイピング', () => {
     }
   });
 
-  test('AC-45・AC-46・AC-47 空なら押せない。直すと版が上がる。画面構成の候補。デザインシステムを変えても直した内容は残る', async ({ page }) => {
+  test('AC-45・AC-47 空なら押せない。直すと版が上がる。画面構成の型は選ばない。デザインシステムを変えても直した内容は残る', async ({ page }) => {
     const { api, id } = await openAt(page, 3);
     await makePrototype(api, id);
     await page.reload();
@@ -866,17 +892,12 @@ test.describe('3. プロトタイピング', () => {
     await expect.poll(async () => (await project(api, id)).protoVersion, { timeout: 20_000 }).toBe(2);
     await modalGone(page);
     await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッタに出さない（B-042）
+    // B-180 画面の並べ方の言葉があっても、画面構成の型を選ばせずに直す
     await page.getByPlaceholder('例: 返却予定日を過ぎた行を赤くする').fill('一覧をカレンダで見たい');
     await fix.click();
-    const layouts = page.getByTestId('layouts');
-    await expect(layouts.getByRole('button').filter({ hasText: /AI の/ })).toHaveCount(3);
-    await expect(layouts.getByText('AI のおすすめ')).toHaveCount(1);
-    await expect(notice(page)).toBeEmpty(); // 成功の知らせはフッタに出さない（B-042）
-    await page.getByRole('button', { name: 'やめる' }).click();
-    await expect(layouts).toHaveCount(0);
-    await fix.click();
-    await page.getByTestId('layouts').getByRole('button', { name: /AI のおすすめ/ }).click();
     await expect.poll(async () => (await project(api, id)).protoVersion, { timeout: 20_000 }).toBe(3);
+    await modalGone(page);
+    await expect(page.getByText('画面構成を選んでください')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '← デザインシステムを選び直す' })).toHaveCount(0); // 3. では選び直さない（B-131。画面からは B-134）
     await done(api, await api.post(`api/projects/${id}/prototype/design-system`, { data: { designSystem: 'material' } }));
     await expect.poll(async () => (await project(api, id)).protoVersion, { timeout: 20_000 }).toBe(4);
@@ -930,42 +951,65 @@ test('AC-104 確認のダイアログは、いまの版のプロトタイプを�
 });
 
 test.describe('4. 要件定義・設計', () => {
-  test('AC-211・AC-212 足りない業務の判断は最初の段階で聞き、最後の質問のボタンは「要件定義書・設計書の作成」。文書ができると「業務ルール」に進む', async ({ page }) => {
+  test('AC-211・AC-212・AC-254 分析で質問の表を出し、「インタビューを始める」で 1 問ずつ聞く。実施するフェーズを選び、最後の質問のボタンは「要件定義書・設計書の作成」。文書ができると「要件定義書」に進む', async ({ page }) => {
     const api = await as(page, 'sato');
     await json(await api.post('api/test/fake', { data: { specsQuestions: 2 } }));
     try {
       const id = await driveTo(api, 4);
       await page.goto(`projects/${id}`);
       const current = page.getByTestId('stepper').locator('[aria-current=step]');
-      await expect(page.getByTestId('stepper').locator('li')).toHaveText([/足りない業務の判断$/, /業務ルール$/, /機能要件$/, /受け入れ条件$/, /テスト項目$/, /未決事項・【推測】$/]);
-      await expect(current).toContainText('足りない業務の判断');
-      await expect(page.getByTestId('guide')).toContainText('不足している情報について、インタビュー形式で 1 問ずつ回答していただきます');
-      await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
+      await expect(page.getByTestId('stepper').locator('li')).toHaveText([/要件・設計に関するインタビュー内容の分析$/, /要件・設計に関するインタビュー$/, /要件定義書$/, /データモデル設計書$/, /テスト項目$/]);
+      await expect(current).toContainText('要件・設計に関するインタビュー内容の分析');
+      await page.getByRole('button', { name: 'インタビュー内容の分析' }).click();
       await modalGone(page);
+      // AC-212 質問の一覧の表と「インタビューを始める」
+      const list = page.getByTestId('question-list');
+      await expect(list.locator('thead th')).toHaveText(['番号', 'カテゴリ', '質問']);
+      await expect(list.locator('tbody tr')).toHaveCount(2);
+      await expect(page.getByTestId('question')).toHaveCount(0);
+      await page.getByRole('button', { name: 'インタビューを始める' }).click();
       const q = page.getByTestId('question');
       await expect(q).toBeVisible();
-      await expect(current).toContainText('足りない業務の判断'); // AC-212 答えているあいだは最初の段階
+      await expect(current).toHaveText(/要件・設計に関するインタビュー$/);
+      await expect(page.getByTestId('guide')).toContainText('不足している情報について、インタビュー形式で 1 問ずつ回答していただきます');
+      // AC-254 ② は 5 行の欄、①〜③ の下に「実施するフェーズ」（はじめは 1→10）。未決とフェーズに当たる選択肢は ① に出ない
+      await expect(q.getByLabel('自由記述')).toHaveAttribute('rows', '5');
+      await expect(q.getByRole('radio', { name: '1→10（初版で作る）' })).toBeChecked();
+      await expect(q.getByRole('button', { name: /10→100|未決のまま/ })).toHaveCount(0);
       const bar = page.getByTestId('action-bar');
       // AC-211 最後より前の質問は「次へ」、最後の質問は「要件定義書・設計書の作成」
       await q.getByRole('button').first().click();
+      await q.getByRole('radio', { name: '10→100（初版の後の改善で作る）' }).check();
       await expect(bar.getByRole('button', { name: '要件定義書・設計書の作成' })).toHaveCount(0);
       await bar.getByRole('button', { name: '次へ', exact: true }).click();
+      await expect(q.getByRole('radio', { name: '1→10（初版で作る）' })).toBeChecked();
+      // 答えた質問の表に実施するフェーズが出る
+      await page.getByRole('button', { name: /答えた質問（1 件）/ }).click();
+      await expect(page.locator('table').filter({ hasText: '実施するフェーズ' }).locator('tbody td').last()).toHaveText('10→100');
       await q.getByRole('button').first().click();
       await expect(bar.getByRole('button', { name: '次へ', exact: true })).toHaveCount(0);
       await bar.getByRole('button', { name: '要件定義書・設計書の作成' }).click();
       await modalGone(page);
-      await expect(page.getByTestId('doc-body')).toContainText('| BR-01 |');
-      await expect(current).toContainText('業務ルール'); // AC-212 文書ができると 2 つ目の段階
-      await expect(page.getByTestId('guide')).toContainText('業務ルールを確認します');
+      await expect(current).toHaveText(/要件定義書$/); // AC-212 文書ができると 3 つ目の段階
+      await expect(page.getByTestId('guide')).toContainText('要件定義書を、タブで見出しごとに切り替えて確認します');
     } finally {
       await json(await api.post('api/test/fake', { data: { specsQuestions: 0 } }));
     }
   });
 
-  test('AC-75・AC-116・AC-50・AC-51・AC-52 全文と Markdown の表示・直接編集と生成AIで編集とキャンセル・次へ・最後は進むボタン・保存は履歴に・提案の反映しない', async ({ page }) => {
+  test('AC-75・AC-116・AC-50・AC-51・AC-52 全文と Markdown の表示・見出しのタブ・直接編集と生成AIで編集とキャンセル・次へ・最後は進むボタン・保存は履歴に・提案の反映しない', async ({ page }) => {
     const { api, id } = await openAt(page, 4);
-    await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
+    await page.getByRole('button', { name: 'インタビュー内容の分析' }).click(); // 質問がないので、そのまま文書を作る（B-183）
     await modalGone(page);
+    // AC-50 段階「要件定義書」に見出しごとのタブ。押すとその見出しの全文に切り替わる（B-184）
+    await expect(page.getByRole('heading', { name: '要件定義書', exact: true })).toBeVisible();
+    await expect(page.getByText('1 / 3')).toBeVisible();
+    const tabs = page.getByTestId('doc-tabs').getByRole('tab');
+    await expect(tabs).toHaveText(['背景と課題', '目的', '成功の指標', '想定ユーザと利用場面', '業務ルール', '機能要件', '受け入れ条件', '未決事項']);
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('doc-body')).toContainText('## 1.1. 背景と課題');
+    await page.getByRole('tab', { name: '業務ルール' }).click();
+    await expect(page.getByRole('tab', { name: '業務ルール' })).toHaveAttribute('aria-selected', 'true');
     // AC-75 サマリのタブはなく、左に全文、右に整形した表示が並ぶ（B-072）
     await expect(page.getByRole('tablist', { name: '表示' })).toHaveCount(0);
     await expect(page.getByText('サマリ', { exact: true })).toHaveCount(0);
@@ -1013,11 +1057,15 @@ test.describe('4. 要件定義・設計', () => {
     const hist = await (await api.get(`api/projects/${id}/history`)).json() as { text: string }[];
     expect(hist[0].text).toBe('業務ルールを直しました（直接編集）');
     await expect(page.getByLabel('全文')).toHaveCount(0); // 保存すると読む形に戻る
-    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '次へ' }).click();
-    await expect(page.getByRole('heading', { name: 'テスト項目' })).toBeVisible(); // B-102 4 つ目はテスト項目
     await page.getByRole('button', { name: '次へ' }).click();
-    await expect(page.getByRole('heading', { name: '未決事項・【推測】' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'データモデル設計書' })).toBeVisible();
+    await expect(tabs).toHaveText(['データの全体像', '備品', '貸し出し']);
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true'); // 移った段階では 1 つ目のタブ
+    await page.getByRole('button', { name: '次へ' }).click();
+    await expect(page.getByRole('heading', { name: 'テスト項目', exact: true })).toBeVisible(); // B-102 最後はテスト項目
+    await expect(page.getByTestId('doc-body')).toContainText('| ST-1 | 画面が開く |');
     await expect(page.getByRole('button', { name: '次へ' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /アーキテクチャ/ })).toHaveCount(0);
     await expect(advanceBtn(page)).toBeEnabled();
     await direct.click();
     await expect(advanceBtn(page)).toBeDisabled();
@@ -1416,12 +1464,31 @@ test.describe('6. アプリ改善', () => {
   });
 
 
-  test('AC-64・AC-65 取り組むと計画、計画の修正で回数、進めると動作確認', async ({ page }) => {
-    await openAt(page, 6);
+  test('AC-64・AC-65・AC-251 取り組むとプロトタイプで確認、直すと版が上がり、次へで計画、計画の修正で回数、進めると動作確認', async ({ page, context }) => {
+    const { api, id } = await openAt(page, 6);
+    const before = (await project(api, id)).protoVersion;
     await page.getByTestId('backlog').getByRole('row', { name: /B-001/ }).getByRole('button', { name: 'これに取り組む' }).click();
-    await modalGone(page);
-    await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('計画を承認する');
+    // AC-64 AI の処理をせずに段階「プロトタイプで確認」へ（B-182）
+    const stepNow = page.getByTestId('stepper').locator('[aria-current=step]');
+    await expect(stepNow).toContainText('プロトタイプで確認');
+    await expect(page.getByTestId('job-modal')).toHaveCount(0);
     await expect(page.getByTestId('backlog')).toHaveCount(0);
+    // AC-251 直したいことの欄には項目の文が入っている。直すと版が上がり、履歴に残る
+    const box = page.getByTestId('proto-confirm');
+    const imp = (await project(api, id)).currentImprovement!;
+    await expect(box.getByPlaceholder('例: 返却予定日を過ぎた行を赤くする')).toHaveValue(imp.text);
+    await expect(box.getByPlaceholder('例: 返却予定日を過ぎた行を赤くする')).toHaveAttribute('rows', '5');
+    await box.getByRole('button', { name: 'プロトタイプの修正' }).click();
+    await modalGone(page);
+    await expect.poll(async () => (await project(api, id)).protoVersion, { timeout: 20_000 }).toBe(before + 1);
+    expect((await json<{ text: string }[]>(await api.get(`api/projects/${id}/history`)))[0].text).toBe(`プロトタイプの版 ${before + 1}（${imp.text}）`);
+    await expect(stepNow).toContainText('プロトタイプで確認'); // 直しても段階は変わらない
+    const [tab] = await Promise.all([context.waitForEvent('page'), box.getByRole('button', { name: 'プロトタイプを開く ↗' }).click()]);
+    await expect.poll(() => tab.url()).toContain(`/preview/${id}/prototype/`);
+    await tab.close();
+    await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
+    await modalGone(page);
+    await expect(stepNow).toContainText('計画を承認する');
     // 6. の計画も、サマリのタブはなく、全文と Markdown の表示を並べる（FR-20。B-072）
     await expect(page.getByTestId('doc-body')).toBeVisible();
     await expect(page.getByTestId('doc-view')).toBeVisible();
@@ -1438,8 +1505,7 @@ test.describe('6. アプリ改善', () => {
 
   test('AC-13・AC-66・AC-204 動作確認で ✓ を付けて修正へ。修正で直すと ✓ が外れ、✓ を外すと選んだ段階が外れる。次の修正に取り組むとリリース待ちに出る', async ({ page, context }) => {
     const { api, id } = await openAt(page, 6);
-    await done(api, await api.post(`api/projects/${id}/improvements`, { data: { backlogNo: 'B-001' } }));
-    const imp = (await project(api, id)).currentImprovement;
+    const imp = await pickImprovement(api, id, 'B-001');
     await done(api, await api.post(`api/projects/${id}/improvements/${imp?.id}/approve`));
     await page.reload();
     const stepNow = page.getByTestId('stepper').locator('[aria-current=step]');
@@ -1562,8 +1628,8 @@ test('AC-114・AC-115 要件定義書・設計書の作成は、作るファイ�
   await page.removeLocatorHandler(jobOk(page));
   await json(await api.post('api/test/fake', { data: { delayMs: 1200 } }));
   try {
-    await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
-    const dialog = page.getByRole('dialog', { name: '要件定義書・設計書の作成' });
+    await page.getByRole('button', { name: 'インタビュー内容の分析' }).click(); // 質問がないので、続けて文書を作る（B-183）
+    const dialog = page.getByRole('dialog', { name: 'インタビュー内容の分析' }); // 押したボタンの名前（B-183）
     const modal = page.getByTestId('job-modal');
     await expect(dialog).toBeVisible();
     // AC-114 AI が「編集しています: docs/PRD.md」のあいだは、その行が ▶ になる
@@ -1575,7 +1641,7 @@ test('AC-114・AC-115 要件定義書・設計書の作成は、作るファイ�
       'docs/security.md（セキュリティ設計）', 'docs/backlog.md（バックログ）'];
     await expect(modal.getByRole('listitem')).toHaveText(['✓要件定義書・設計書に足りない業務の判断の洗い出し', '✓企画書・プロトタイプ・業務データ・インタビュー記録の読み取り', ...files.map((f) => `✓${f}`)]);
     // AC-115 タイトルは「…しています」で終わらず、行にタイトルと同じ文が出ない
-    await expect(dialog.getByText('要件定義書・設計書の作成', { exact: true })).toHaveCount(1);
+    await expect(dialog.getByText('インタビュー内容の分析', { exact: true })).toHaveCount(1);
     await expect(dialog).not.toContainText(/AI が|しています$/);
     await jobOk(page).click();
   } finally {
@@ -1591,7 +1657,7 @@ test('AC-179 書き終えたファイルの行は順番によらず ✓ にな�
   const modal = page.getByTestId('job-modal');
   const line = (t: string) => modal.getByRole('listitem').filter({ hasText: t });
   try {
-    await page.getByRole('button', { name: '要件定義書・設計書を作る' }).click();
+    await page.getByRole('button', { name: 'インタビュー内容の分析' }).click(); // 質問がないので、続けて文書を作る（B-183）
     // AI は docs/implementation.md を docs/coding-conventions.md・docs/security.md の後に書く。書き終えた行から ✓ になり、飛ばした行はまだのまま
     await expect(line('docs/security.md（セキュリティ設計）')).toContainText('✓', { timeout: 60_000 });
     await expect(line('docs/implementation.md（技術スタックと実装方針）')).not.toContainText('✓');

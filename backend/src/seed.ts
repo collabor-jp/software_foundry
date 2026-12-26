@@ -12,6 +12,7 @@ import { readSheets } from './files.js';
 import { nowIso } from './dates.js';
 import * as ws from './workspace.js';
 import { fake } from './ai/fake.js';
+import { rebuildSpecTabs } from './store.js';
 import type { AiTask } from './ai/types.js';
 
 // BR-29 サンプル（偽の AI で作った架空のプロジェクトと利用者）は、AWS の環境に入れない。最初の管理者は npm run create-admin（FR-102）
@@ -56,7 +57,7 @@ for (const sp of seed.projects) {
   const at = () => nowIso(new Date(clock));
   const id = insert('projects', { folder: sp.folder, appName: sp.appName, ownerId: userIds.get(sp.owner), startedAt: at(), updatedAt: at() });
   const p = () => find<Project>('projects', { id })[0];
-  const ai = (task: AiTask) => fake.run(setting, '', { id, folder: sp.folder, appName: sp.appName, designSystem: p().designSystem, protoVersion: p().protoVersion, aiModel: null, notes: [] }, task, '', { enter: async () => undefined, activity: async () => undefined, add: async () => undefined, edited: async () => undefined });
+  const ai = (task: AiTask) => fake.run(setting, '', { id, folder: sp.folder, appName: sp.appName, designSystem: p().designSystem, protoVersion: p().protoVersion, aiModel: null, notes: [], features: [] }, task, '', { enter: async () => undefined, activity: async () => undefined, add: async () => undefined, edited: async () => undefined });
   const record = (text: string) => {
     const pr = p();
     const sha = ws.commit(id, text);
@@ -121,10 +122,9 @@ for (const sp of seed.projects) {
   }
   nextStep(4);
 
-  const specs = await ai({ kind: 'specs', answers: [] });
-  (specs.items ?? []).forEach((it, idx) => insert('review_items', { projectId: id, kind: 'specs', idx, title: it.title, path: `${it.path}#${it.heading}` }));
-  update('projects', { id }, { stage: (specs.items ?? []).length - 1 });
-  record('要件定義書・設計書を作り、5 つの内容を確かめました');
+  await ai({ kind: 'specs', answers: [] });
+  update('projects', { id }, { stage: rebuildSpecTabs(id) - 1 }); // B-184 最後の段階「テスト項目」
+  record('要件定義書・設計書を作り、要件定義書・データモデル設計書・テスト項目を確かめました');
   nextStep(5);
 
   const plan = await ai({ kind: 'plan' });

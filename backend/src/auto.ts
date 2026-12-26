@@ -56,7 +56,8 @@ function move(owner: User, id: number): Move {
       if (p.stage < 3) { store.toPrototypeFix(owner, id); return 'again'; } // 動作確認の段階も進める（B-131）
       return advance(); // FR-47 の確認のダイアログは出さない
     case 4:
-      { const n = data.count('review_items', { projectId: id, kind: 'specs' }); if (n) { store.setSpecsPosition(owner, id, n - 1); return advance(); } } // 内容を最後まで進める（B-102 で 5 つ）
+      { const n = store.specStages(owner, id); if (n) { store.setSpecsPosition(owner, id, n - 1); return advance(); } } // 段階を最後（テスト項目）まで進める（B-184）
+      if (p.stage === 0 && data.count('questions', { projectId: id, scene: 'specs' })) { store.startSpecsInterview(owner, id); return 'again'; } // 「インタビューを始める」も押す（B-183）
       if (unanswered('specs')) return 'wait';
       store.generateSpecs(owner, id);
       return 'job';

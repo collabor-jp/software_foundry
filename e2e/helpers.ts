@@ -113,13 +113,13 @@ export type Target = 1 | 2 | 3 | 4 | 5 | 'review' | 'test' | 'release' | 6;
 export async function toCheckStage(api: APIRequestContext, id: number): Promise<void> {
   await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 1 } }));
 }
-// 1. のチェックの後、最後の段階「実行モード」に移る（手動で進めるとき。B-076・B-082）
+// 1. のチェックの後、最後の段階「実行モード」に移る（手動で進めるとき。B-076・B-082。B-181 で「汎用的な機能」の後の 3）
 export async function toLastStage1(api: APIRequestContext, id: number): Promise<void> {
-  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 2 } }));
+  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
 }
 
 // API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
-// smoke: 4. の内容「テスト項目」（4 つ目）の全文を、この文に直してから進める（BR-38。B-102）
+// smoke: 4. の段階「テスト項目」（スモークテストの節）の全文を、この文に直してから進める（BR-38。B-102・B-184）
 export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string; smoke?: string } = {}): Promise<number> {
   const id = await drive(api, target, opts);
   await json(await api.post(`api/projects/${id}/intro`));
@@ -153,9 +153,10 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 4) return id;
   await done(api, await api.post(`api/projects/${id}/specs`));
-  if (opts.smoke) await json(await api.put(`api/projects/${id}/reviews/specs/3`, { data: { full: opts.smoke } }));
-  const items = await json<unknown[]>(await api.get(`api/projects/${id}/reviews/specs`));
-  await json(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: items.length - 1 } })); // BR-06 最後の内容まで進む
+  const items = await json<ReviewItemView[]>(await api.get(`api/projects/${id}/reviews/specs`));
+  const last = Math.max(...items.map((x) => x.group));
+  if (opts.smoke) await json(await api.put(`api/projects/${id}/reviews/specs/${items.find((x) => x.group === last)?.idx}`, { data: { full: opts.smoke } }));
+  await json(await api.put(`api/projects/${id}/reviews/specs/current`, { data: { index: last } })); // BR-06 最後の段階「テスト項目」まで進む（B-184）
   await json(await api.post(`api/projects/${id}/advance`));
   if (target === 5) return id;
   await done(api, await api.post(`api/projects/${id}/plan`));
@@ -207,11 +208,17 @@ export async function release(api: APIRequestContext, id: number): Promise<Proje
   return json<ProjectView>(await api.post(`api/projects/${id}/advance`));
 }
 
-// 6. で、バックログの 1 件を選んで作り、確かめて、段階「修正」（次に進む段階を選ぶところ）まで進める（B-144）
-export async function improve(api: APIRequestContext, id: number, no: string) {
-  await done(api, await api.post(`api/projects/${id}/improvements`, { data: { backlogNo: no } }));
+// 6. で、バックログの 1 件を選び、段階「プロトタイプで確認」で「次へ」を押して計画を立てる（B-182）
+export async function pickImprovement(api: APIRequestContext, id: number, no: string) {
+  await json(await api.post(`api/projects/${id}/improvements`, { data: { backlogNo: no } }));
   const imp = (await project(api, id)).currentImprovement;
   if (!imp) throw new Error('no improvement');
+  await done(api, await api.post(`api/projects/${id}/improvements/${imp.id}/plan`));
+  return imp;
+}
+// 6. で、バックログの 1 件を選んで作り、確かめて、段階「修正」（次に進む段階を選ぶところ）まで進める（B-144）
+export async function improve(api: APIRequestContext, id: number, no: string) {
+  const imp = await pickImprovement(api, id, no);
   await done(api, await api.post(`api/projects/${id}/improvements/${imp.id}/approve`));
   await json(await api.post(`api/projects/${id}/preview/opened`));
   await json(await api.put(`api/projects/${id}/improvements/${imp.id}/check`, { data: { checked: true } }));

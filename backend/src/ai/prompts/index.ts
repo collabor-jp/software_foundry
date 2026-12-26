@@ -43,22 +43,26 @@ const FACTORY_RULES = [
   '- git のコミット・push・タグはしない（ソフトウェアファウンドリが履歴に残す）',
 ].join('\n');
 
+// B-182 6. で直したプロトタイプに、作ったアプリを合わせ、アプリの画面と動きを変えたらプロトタイプも合わせる（版の番号は変えない）
+const PROTO_SYNC = '\n- 画面や動きを変えたら、docs/プロトタイプ_画面イメージ/index.html も同じ画面と動きに直す（プロトタイプをアプリに合わせる。B-182）';
+// B-183 画面が「未決事項にする」を付けるので、同じ意味の選択肢は入れない
+const NO_UNDECIDED = '選択肢に「未決事項にする」「その他」と、未決に当たるもの（「未決」を含むもの）は入れない（画面が付ける）。';
 const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   estimate: 'スキル planning-interview の手順 2「足りない情報を洗い出す」をする。分からない項目（資料どうしの食い違いを含む）の数を unknowns で返す。あわせて、置いてあるアプリ原案と業務データのファイルごとに、どのようなものと理解したかを、業務担当者が読んで分かる 1〜3 文の summary にして files で返す（name はファイル名そのまま）。',
-  questions: 'スキル planning-interview の手順 4「聞く」の質問を、聞く順番のとおりに、タスクの count 問まで作る。カテゴリは「業務の流れ」「業務ルール」「初版の範囲」「使う人と場面」。選択肢に「未決事項にする」と「その他」は入れない（画面が付ける）。',
+  questions: 'スキル planning-interview の手順 4「聞く」の質問を、聞く順番のとおりに、タスクの count 問まで作る。カテゴリは「業務の流れ」「業務ルール」「初版の範囲」「使う人と場面」。' + NO_UNDECIDED,
   planningDocs: 'スキル planning-interview の手順 4 のインタビュー記録と、手順 5「企画書の初期版を作る」をする。質問と答えはタスクの answers。',
   prototype: 'スキル create-prototype の手順 1・2・4b をする（企画書が足りなくても止まらず、【推測】で補って企画書の「8. 未決事項」に載せる）。タスクの designSystem を見た目に使い、fix があれば、CLAUDE.md の作業ルールの「プロトタイプを直すとき」のとおりに直す。',
-  specsQuestions: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに流し込むのに足りない業務の判断だけを、10 問までの questions で返す。ファイルは作らない。',
-  specs: `docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers は docs/質疑の記録.md に残す。docs/implementation.md「テストの方針」の最後に、見出し「${SMOKE_HEADING}」と、スモークテストで確かめることの表（列は「番号」「確かめること」。番号は ST-1 から。業務担当者が読んで分かる文で、画面が開くことなど、アプリが動いていることを手早く確かめる項目を 3〜5 つ）を書く（BR-38。B-102）。`,
+  specsQuestions: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに流し込むのに足りない業務の判断だけを、10 問までの questions で返す。ファイルは作らない。' + NO_UNDECIDED + '実施するフェーズ（1→10 の初版で作るか、10→100 の改善で作るか）は業務担当者が質問ごとに別に選ぶので、「1→10」「10→100」「初版に入れる」「バックログに回す」のような選択肢は入れない（B-183）。',
+  specs: `docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers（質問 q・答え a・実施するフェーズ phase）は docs/質疑の記録.md にある（列「実施するフェーズ」も残す）。phase が 1→10 の答えは初版の要件定義書・設計書に入れ、10→100 の答えは初版に入れずに docs/backlog.md の「機能の拡張」に項目として足す（B-183）。docs/PRD.md と docs/design-data-model.md は、見出し（## と ###）ごとに業務担当者がタブで確かめて直すので、見出しの下に本文を書く（B-184）。docs/implementation.md「テストの方針」の最後に、見出し「${SMOKE_HEADING}」と、スモークテストで確かめることの表（列は「番号」「確かめること」。番号は ST-1 から。業務担当者が読んで分かる文で、画面が開くことなど、アプリが動いていることを手早く確かめる項目を 3〜5 つ）を書く（BR-38。B-102）。`,
   proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes で返す。ファイルは直さない。',
   sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full で返す。',
   plan: 'CLAUDE.md の「5. 開発の進め方」の 1→10 のとおりに実装計画を立て、docs/実装計画.md に書く。',
   // B-121 テストとテストケースの一覧は、アプリと一緒にここで作る（テストの段階では作らない）
-  build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件とテスト項目のとおりのテストと、テストケースの一覧も作る（直したら合わせる）。タスクの note があれば、それに合わせて直す。' + APP_RULES,
+  build: 'CLAUDE.md の「5. 開発の進め方」の 1→10 と docs/実装計画.md のとおりに、アプリを作る（直す）。受け入れ条件とテスト項目のとおりのテストと、テストケースの一覧も作る（直したら合わせる）。タスクの note があれば、それに合わせて直す。' + PROTO_SYNC + APP_RULES,
   // B-039 公開中のアプリはソフトウェアファウンドリと同じオリジンで社内の誰でも開くので、ソフトウェアファウンドリの API を呼んでいないかを確かめる（docs/security.md 7.1.）
   review: `コードのレビュー（docs/coding-conventions.md と要件定義書・設計書に合っているか・不具合）と、セキュリティのレビュー（docs/security.md に合っているか・脆弱性）をする（番号は CR-n・SR-n）。作ったアプリが、自分の BASE_PATH の外（ソフトウェアファウンドリの ${BASE_PATH}/api など）を呼んでいないかも、セキュリティの観点で確かめる。ファイルは直さない。`,
-  fix: `タスクの findings を直す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）`,
-  improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。ファイルは直さない。',
+  fix: `タスクの findings を直す。scope が test なら、テストを流し直して通るまで直す（テストのない受け入れ条件は、テストを作る）。\n# テストの決まり\n${TEST_RESULTS}\n${TEST_CASES}（scope が test でテストを足したり直したりしたら、一覧も合わせる）${PROTO_SYNC}`,
+  improvePlan: 'CLAUDE.md の「5. 開発の進め方」の 10→100 の手順 2 の計画を、タスクのバックログの項目（backlogNo・text）について立てる。fix があれば、それに合わせて計画を直す。業務担当者が 6. で docs/プロトタイプ_画面イメージ/index.html を直して確かめていれば（B-182）、その画面と動きにアプリを合わせる計画にする。ファイルは直さない。',
 };
 
 
@@ -77,7 +81,6 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
   estimate: '{"unknowns":7,"files":[{"name":"ファイル名","summary":"どのようなものと理解したかの 1〜3 文"}]}',
   questions: Q,
   specsQuestions: Q,
-  specs: `${ITEMS}（items は「業務ルール」「機能要件」「受け入れ条件」「テスト項目」「未決事項・【推測】」の 5 つ、この順。heading はそのファイルの実際の見出しの行そのまま。「テスト項目」は path が docs/implementation.md で、heading が「${SMOKE_HEADING}」。ほかは path が docs/PRD.md）`,
   plan: `${ITEMS}（items は「作る機能」「作らないもの」「未決事項の扱い」の 3 つ。path は docs/実装計画.md、heading はその実際の見出しの行そのまま）`,
   proposal: '{"changes":[{"where":"場所","before":"直す前","after":"直した後"}],"full":"直した後の節の全文"}',
   sectionFix: '{"full":"直した後の節の全文"}',
@@ -101,6 +104,7 @@ export async function buildPrompt(project: AiProject, task: AiTask): Promise<str
     const buf = ws.readBuffer(project.id, `data/業務データ/${f}`);
     if (buf) parts.push(`# 業務データ ${f}\n${noteOf(project, 'data', f)}${await dataAsText(f, buf).catch(() => '')}`);
   }
+  if (project.features.length) parts.push(`# 作るアプリに入れる汎用的な機能（業務担当者が選んだもの。企画書・プロトタイプ・要件定義書・アプリに入れる。FR-130）\n${project.features.map((f) => `- ${f}`).join('\n')}`);
   parts.push(`# タスク\n${JSON.stringify(task)}`);
   const shape = usesJson(task) ? SHAPE[task.kind] : undefined;
   parts.push(`# 結果の形\n${shape ? `最後に、次の形の JSON を 1 つだけ、コードブロックで返す。キーの名前と型を変えない。\n${shape}` : '最後に {} を返す。'}`);

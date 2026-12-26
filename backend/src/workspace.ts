@@ -322,23 +322,40 @@ export function removeBacklog(projectId: number, no: string): void {
 }
 
 // ===== 文書の節（## 見出しから次の ## まで） =====
-export function readSection(projectId: number, file: string, heading: string): string {
+// 節の始まりと終わり。own なら見出しの行そのものを探し、次の ## か ### の見出しの前まで（B-184 4. の見出しごとのタブ。節が重ならない）。
+// own でなければ、次の ## の見出しの前まで（5. の実装計画）
+function sectionRange(text: string, heading: string, own: boolean): [number, number] {
+  if (!own) {
+    const start = text.indexOf(heading);
+    if (start < 0) return [-1, -1];
+    return [start, text.indexOf('\n## ', start + heading.length)];
+  }
+  const lines = text.split('\n');
+  let pos = 0, start = -1, code = false;
+  for (const l of lines) {
+    if (/^```/.test(l)) code = !code;
+    else if (!code && start < 0 && l.trimEnd() === heading) start = pos;
+    else if (!code && start >= 0 && /^#{2,3} \S/.test(l)) return [start, pos - 1];
+    pos += l.length + 1;
+  }
+  return [start, -1];
+}
+
+export function readSection(projectId: number, file: string, heading: string, own = false): string {
   const text = read(projectId, file);
-  const start = text.indexOf(heading);
+  const [start, end] = sectionRange(text, heading, own);
   if (start < 0) return '';
-  const end = text.indexOf('\n## ', start + heading.length);
   return text.slice(start, end < 0 ? undefined : end).trim();
 }
 
-export function writeSection(projectId: number, file: string, heading: string, body: string): void {
+export function writeSection(projectId: number, file: string, heading: string, body: string, own = false): void {
   const text = read(projectId, file);
-  const start = text.indexOf(heading);
+  const [start, end] = sectionRange(text, heading, own);
   const content = body.startsWith(heading) ? body : `${heading}\n\n${body}`;
   if (start < 0) {
     write(projectId, file, `${text.replace(/\n*$/, '')}\n\n${content}\n`);
     return;
   }
-  const end = text.indexOf('\n## ', start + heading.length);
   write(projectId, file, text.slice(0, start) + content.trim() + '\n' + (end < 0 ? '' : text.slice(end)));
 }
 

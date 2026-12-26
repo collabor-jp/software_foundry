@@ -17,7 +17,7 @@ async function autoProject(api: APIRequestContext, inputs?: Record<string, strin
 // 1. をチェックし、段階「事前設定」まで移って終え、自動モードを始める（B-076）
 async function startAuto(api: APIRequestContext, id: number): Promise<void> {
   await done(api, await api.post(`api/projects/${id}/check`));
-  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
+  await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 4 } }));
   await json(await api.post(`api/projects/${id}/advance`));
 }
 async function untilAuto(api: APIRequestContext, id: number, ...statuses: Status[]): Promise<ProjectView> {
@@ -49,8 +49,8 @@ test.describe('自動モード', () => {
     const p = await project(api, id);
     // 事前設定はチェックでは確かめない（B-076）
     await done(api, await api.post(`api/projects/${id}/check`));
-    const last = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
-    expect(last.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード', '事前設定']);
+    const last = await json<ProjectView>(await api.put(`api/projects/${id}/stage/current`, { data: { index: 4 } }));
+    expect(last.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '汎用的な機能', '実行モード', '事前設定']); // B-181
     expect(last.canAdvance).toBe(true);
     const ng = await api.post(`api/projects/${id}/advance`);
     expect(ng.status()).toBe(422);
@@ -58,11 +58,11 @@ test.describe('自動モード', () => {
     expect((await project(api, id)).step).toBe(1);
     // 手動に戻すと、段階「事前設定」はなくなり、「実行モード」で進める
     const manual = await json<ProjectView>(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: false, inputs: null } } }));
-    expect(manual.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '実行モード']);
-    expect([manual.stage, manual.checked, manual.canAdvance]).toEqual([2, true, true]);
+    expect(manual.stageNames).toEqual(['プロジェクト名・アプリ名', 'アプリ原案・業務データ', '汎用的な機能', '実行モード']);
+    expect([manual.stage, manual.checked, manual.canAdvance]).toEqual([3, true, true]);
     // 自動モードで直した値なら通る
     await json(await api.patch(`api/projects/${id}`, { data: { folder: p.folder, appName: p.appName, auto: { mode: true, inputs: INPUTS } } }));
-    await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 3 } }));
+    await json(await api.put(`api/projects/${id}/stage/current`, { data: { index: 4 } }));
     expect((await json<ProjectView>(await api.post(`api/projects/${id}/advance`))).step).toBe(2);
     await api.post(`api/projects/${id}/auto/stop`);
   });
@@ -79,6 +79,7 @@ test.describe('自動モード', () => {
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await expect(page.getByRole('button', { name: '次へ', exact: true })).toBeEnabled({ timeout: 20_000 });
     await page.getByRole('button', { name: '次へ', exact: true }).click();
+    await page.getByRole('button', { name: '次へ', exact: true }).click(); // 段階「汎用的な機能」は選ばずに進む（B-181）
     await page.getByRole('radio', { name: '自動モード' }).check();
     await expect.poll(async () => (await project(api, id)).autoMode).toBe(true);
     await page.getByRole('button', { name: '次へ', exact: true }).click();
@@ -98,9 +99,9 @@ test.describe('自動モード', () => {
       await q.getByRole('button').first().click();
       await page.getByTestId('action-bar').getByRole('button', { name: '次へ' }).click();
     }
-    // 4. の足りない業務の判断の質問まで自動で進む
+    // 4. の要件・設計に関するインタビューの質問まで自動で進む（「インタビューを始める」も押す。B-183）
     await expect(page.getByTestId('auto-modal')).toBeVisible();
-    await expect(page.getByText('要件定義書・設計書を作るのに足りない業務の判断があります')).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByTestId('phase')).toBeVisible({ timeout: 120_000 });
     await q.getByRole('button').first().click();
     await page.getByTestId('action-bar').getByRole('button', { name: '要件定義書・設計書の作成' }).click(); // 最後の質問（B-146）
     // 5. のリリースの段階で、デプロイして公開した URL が出るまで自動で進む

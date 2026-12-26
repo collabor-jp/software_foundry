@@ -110,10 +110,11 @@ function smokeCases(p: AiProject): string[] {
 async function specsDocs(p: AiProject, progress: Progress): Promise<void> {
   // 書き終えたら知らせ（B-115 その行を ✓ にする）、次のファイルまで少し待つ
   const write = async (f: string, body: string) => { await progress.activity(`編集しています: ${f}`); await wait(); ws.write(p.id, f, body); await progress.edited(f); await wait(); };
-  const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール | 受け入れ条件 |\n|---|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない | 関連：AC-01 |\n| BR-02 | 返却日は、貸出日より前にできない | — |\n| BR-03 | 在庫の数は 0 より少なくならない | — |\n\n## 1.6. 機能要件\n\n| ID | 機能 | 受け入れ条件 |\n|---|---|---|\n| FR-01 | 備品を貸し出す | **AC-01** 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない |\n| FR-02 | 返却を受ける | — |\n| FR-03 | 期限を過ぎた貸し出しを一覧する | **AC-02** 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る |\n| FR-04 | Excel を取り込む | **AC-03** Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
+  const prd = `# PRD（プロダクト要求仕様書）\n\n## 1.1. 背景と課題\n\n${p.appName}の背景。\n\n## 1.2. 目的\n\n${p.appName}で業務を楽にする。\n\n## 1.3. 成功の指標\n\n- 貸し出しの記録にかかる時間を半分にする\n\n## 1.4. 想定ユーザと利用場面\n\n- 総務の担当者が、窓口で備品を貸し出す\n${p.features.length ? `\n## 1.4.1. 汎用的な機能\n\n${p.features.map((f) => `- ${f}`).join('\n')}\n` : ''}\n## 1.5. 業務ルール（ガードレール）\n\n| ID | ルール | 受け入れ条件 |\n|---|---|---|\n| BR-01 | 貸出中の備品は、ほかの人に貸し出せない | 関連：AC-01 |\n| BR-02 | 返却日は、貸出日より前にできない | — |\n| BR-03 | 在庫の数は 0 より少なくならない | — |\n\n## 1.6. 機能要件\n\n| ID | 機能 | 受け入れ条件 |\n|---|---|---|\n| FR-01 | 備品を貸し出す | **AC-01** 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない |\n| FR-02 | 返却を受ける | — |\n| FR-03 | 期限を過ぎた貸し出しを一覧する | **AC-02** 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る |\n| FR-04 | Excel を取り込む | **AC-03** Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない |\n\n## 1.8. 受け入れ条件（完成の条件）\n\n- AC-01 貸出中の備品を選ぶと「貸出中です」と出て、貸し出せない\n- AC-02 返却予定日を過ぎると、期限を過ぎた貸し出しの一覧に出る\n- AC-03 Excel の取り込みで 1 件でも誤りがあれば、何も取り込まない\n\n## 1.10. 未決事項\n\n- 返却予定日の初期値は、貸出日の 14 日後【推測】\n- 備品の廃棄は 10→100 のバックログ\n`;
   await write('CLAUDE.md', `# 1. プロジェクト概要\n\n${p.appName}を作る。\n`);
   await write('docs/PRD.md', prd);
-  for (const f of ['design-features', 'design-architecture', 'design-data-model', 'coding-conventions', 'security']) {
+  await write('docs/design-data-model.md', `# データモデル設計書\n\n## 1. データの全体像\n\n${p.appName}は、備品と貸し出しの 2 つの表を持つ。\n\n## 2. 項目の定義\n\n### 2.1. 備品\n\n| 項目 | 型 |\n|---|---|\n| 備品の番号 | 文字列 |\n\n### 2.2. 貸し出し\n\n| 項目 | 型 |\n|---|---|\n| 貸出日 | 日付 |\n`);
+  for (const f of ['design-features', 'design-architecture', 'coding-conventions', 'security']) {
     await write(`docs/${f}.md`, `# ${f}\n\n${p.appName}の${f}。\n`);
   }
   await write('docs/implementation.md', `# implementation\n\n${p.appName}の implementation。\n\n## 5.5. テストの方針\n\n- テストは Playwright で書く\n\n### スモークテスト\n\n| 番号 | 確かめること |\n|---|---|\n| ST-1 | 画面が開く |\n`);
@@ -163,7 +164,7 @@ export const fake: AiRunner = {
         return {};
       }
       case 'prototype': {
-        const note = task.fix ? `直したこと: ${task.fix}${task.layout ? `（画面構成: ${task.layout}）` : ''}` : '最初の版';
+        const note = task.fix ? `直したこと: ${task.fix}` : '最初の版';
         ws.write(p.id, 'docs/プロトタイプ_画面イメージ/index.html', proto(p, task.designSystem, task.version, note));
         if (task.fix) {
           const plan = `docs/プロトタイプ_企画書（${p.appName}）.md`;
@@ -174,16 +175,11 @@ export const fake: AiRunner = {
         return {};
       }
       case 'specsQuestions':
-        return { questions: QBANK.slice(0, Math.min(fakeOptions.specsQuestions, 10)).map((q) => (fakeOptions.dropCategory ? { text: q.text, options: q.options } : { ...q, category: '業務ルール' })) as QuestionDraft[] };
+        // B-183 本物の AI は、言っても「未決」やフェーズに当たる選択肢を入れることがあるので、偽の AI も入れて、捨てられることを確かめる（AC-254）
+        return { questions: QBANK.slice(0, Math.min(fakeOptions.specsQuestions, 10)).map((q) => ({ ...q, options: [...q.options, '未決のまま進める', '10→100 のバックログに回す'] })).map((q) => (fakeOptions.dropCategory ? { text: q.text, options: q.options } : { ...q, category: '業務ルール' })) as QuestionDraft[] };
       case 'specs': {
         await specsDocs(p, progress);
-        return { items: [
-          { title: '業務ルール', path: 'docs/PRD.md', heading: '## 1.5. 業務ルール（ガードレール）' },
-          { title: '機能要件', path: 'docs/PRD.md', heading: '## 1.6. 機能要件' },
-          { title: '受け入れ条件', path: 'docs/PRD.md', heading: '## 1.8. 受け入れ条件（完成の条件）' },
-          { title: 'テスト項目', path: 'docs/implementation.md', heading: '### スモークテスト' },
-          { title: '未決事項・【推測】', path: 'docs/PRD.md', heading: '## 1.10. 未決事項' },
-        ] };
+        return {}; // B-184 タブはソフトウェアファウンドリがファイルの見出しから作る
       }
       case 'proposal': {
         const after = edit(task.section, task.ask);

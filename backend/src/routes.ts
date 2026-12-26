@@ -76,6 +76,7 @@ api.post('/projects', h((u) => store.createProject(u), { status: 201 }));
 api.get('/projects/:id', h((u, req) => store.getProjectView(u, id(req))));
 api.patch('/projects/:id', h((u, req) => store.updateNames(u, id(req), req.body?.folder, req.body?.appName, req.body?.auto)));
 api.put('/projects/:id/ai-model', h((u, req) => store.setAiModel(u, id(req), req.body?.model ?? null))); // FR-128（B-174）
+api.put('/projects/:id/features', h((u, req) => store.setAppFeatures(u, id(req), req.body?.features))); // FR-130（B-181）
 api.put('/projects/:id/files/:fileId/note', h((u, req) => store.setFileNote(u, id(req), id(req, 'fileId'), req.body?.note))); // FR-129（B-177）
 api.post('/projects/:id/files', (req, res, next) => {
   upload.array('files')(req, res, (err: unknown) => {
@@ -130,13 +131,14 @@ api.post('/projects/:id/interview/planning-docs', h((u, req) => store.makePlanni
 api.put('/projects/:id/design-system', h((u, req) => store.chooseDesignSystem(u, id(req), req.body?.designSystem ?? null))); // B-131
 api.post('/projects/:id/prototype', h((u, req) => store.createPrototype(u, id(req))));
 api.post('/projects/:id/prototype/next', h((u, req) => store.toPrototypeFix(u, id(req))));
-api.post('/projects/:id/prototype/fixes', h((u, req) => store.fixPrototype(u, id(req), req.body?.text, req.body?.layout)));
+api.post('/projects/:id/prototype/fixes', h((u, req) => store.fixPrototype(u, id(req), req.body?.text)));
 api.get('/projects/:id/prototype/check', h((u, req) => store.checkPrototype(u, id(req)))); // FR-43（B-169）
 api.post('/projects/:id/prototype/opened', h((u, req) => store.openPrototype(u, id(req))));
 api.post('/projects/:id/prototype/design-system', h((u, req) => store.changeDesignSystem(u, id(req), req.body?.designSystem)));
 
 // ===== 4. 要件定義・設計と 5. の実装計画 =====
 api.post('/projects/:id/specs', h((u, req) => store.generateSpecs(u, id(req))));
+api.post('/projects/:id/specs/start', h((u, req) => store.startSpecsInterview(u, id(req)))); // FR-51（B-183）
 api.get('/projects/:id/specs/questions', h((u, req) => store.specsInterview(u, id(req))));
 api.post('/projects/:id/specs/answers', h((u, req) => auto.answered(id(req), store.answerSpecs(u, id(req), Number(req.body?.questionId), req.body ?? {}))));
 const kindOf = (req: Request): ReviewKind => {
@@ -179,6 +181,7 @@ api.get('/projects/:id/backlog', h((u, req) => store.backlogOf(u, id(req))));
 api.post('/projects/:id/backlog', h((u, req) => store.addBacklogItem(u, id(req), req.body?.text), { status: 201 }));
 api.post('/projects/:id/improvements', h((u, req) => store.startImprovement(u, id(req), req.body?.backlogNo)));
 api.post('/projects/:id/improvements/design-system', h((u, req) => store.improveDesignSystem(u, id(req), req.body?.designSystem))); // FR-46（B-134）
+api.post('/projects/:id/improvements/:impId/plan', h((u, req) => store.planImprovement(u, id(req), id(req, 'impId')))); // FR-131（B-182）
 api.put('/projects/:id/improvements/:impId/plan', h((u, req) => store.saveImprovementPlan(u, id(req), id(req, 'impId'), req.body?.full)));
 api.post('/projects/:id/improvements/:impId/plan/fixes', h((u, req) => store.fixImprovementPlan(u, id(req), id(req, 'impId'), req.body?.text)));
 api.post('/projects/:id/improvements/:impId/approve', h((u, req) => store.approveImprovement(u, id(req), id(req, 'impId'))));

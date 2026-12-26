@@ -5,7 +5,7 @@ import { Foot, Button, Check, Dialog, Req, useApp } from '../components/ui';
 import type { StepProps } from '../projects/ProjectFrame';
 import { DocPane, EditButtons, type FixMode } from './FixPanel';
 import { openPreview } from './Step5';
-import { SYSTEMS } from './Step3';
+import { PrototypeFix, SYSTEMS } from './Step3';
 
 // SC-11 6. アプリ改善
 export function Step6({ p, reload }: StepProps) {
@@ -33,7 +33,7 @@ export function Step6({ p, reload }: StepProps) {
   }
   async function pick(no: string) {
     setBusy(true);
-    await run('改善の計画の作成', () => api.post(`/projects/${p.id}/improvements`, { backlogNo: no }));
+    try { await api.post(`/projects/${p.id}/improvements`, { backlogNo: no }); } catch (e) { fail(e); } // B-182 計画は段階「プロトタイプで確認」の「次へ」で立てる
     setBusy(false);
     await reload();
   }
@@ -43,15 +43,16 @@ export function Step6({ p, reload }: StepProps) {
     if (!ds) return;
     setPicking(false);
     setBusy(true);
-    await run('改善の計画の作成', () => api.post(`/projects/${p.id}/improvements/design-system`, { designSystem: ds }));
+    try { await api.post(`/projects/${p.id}/improvements/design-system`, { designSystem: ds }); } catch (e) { fail(e); }
     setBusy(false);
     await reload();
   }
   const nowSys = SYSTEMS.find((x) => x.key === p.designSystem);
 
   if (!bl) return null;
-  if (p.stage === 1 && imp) return <PlanStage p={p} reload={reload} />;
-  if ((p.stage === 2 || p.stage === 3) && imp) return <BuiltStage p={p} reload={reload} />; // B-144 段階「動作確認」「修正」
+  if (p.stage === 1 && imp) return <ProtoStage p={p} reload={reload} />; // B-182 段階「プロトタイプで確認」
+  if (p.stage === 2 && imp) return <PlanStage p={p} reload={reload} />;
+  if ((p.stage === 3 || p.stage === 4) && imp) return <BuiltStage p={p} reload={reload} />; // B-144 段階「動作確認」「修正」
   return (
     <div>
       {bl.pending.length > 0 && <div className="mb-3 rounded-lg bg-row-selected px-4 py-2 text-[13px]" data-testid="pending">まだリリースしていない修正: {bl.pending.map((i) => `${i.backlogNo} ${i.text}`).join('・')}</div>}
@@ -113,6 +114,28 @@ export function Step6({ p, reload }: StepProps) {
   );
 }
 
+// FR-131 段階「プロトタイプで確認」。使うかどうかは業務担当者が決める（「次へ」はいつでも押せる）。「次へ」で AI が計画を立てる（B-182）
+function ProtoStage({ p, reload }: StepProps) {
+  const { run } = useApp();
+  const imp = p.currentImprovement;
+  const [busy, setBusy] = useState(false);
+  if (!imp) return null;
+  async function plan() {
+    setBusy(true);
+    await run('改善の計画の作成', () => api.post(`/projects/${p.id}/improvements/${imp?.id}/plan`));
+    setBusy(false);
+    await reload();
+  }
+  return (
+    <div data-testid="proto-confirm">
+      <h3 className="mb-1 mt-0 text-[17px]">{imp.backlogNo} {imp.text}</h3>
+      <p className="mb-3 mt-0 text-[13px] text-sub">画面と動きを先にプロトタイプで確認するときは、直したいことを確かめて「プロトタイプの修正」を押します。使わないときは、そのまま「次へ」を押します（「次へ」で、AI が修正の計画を作ります）</p>
+      <PrototypeFix key={imp.id} p={p} reload={reload} initial={imp.text} />
+      <Foot><Button nav ai onClick={plan} disabled={busy || p.readOnly}>次へ</Button></Foot>
+    </div>
+  );
+}
+
 function PlanStage({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const imp = p.currentImprovement;
@@ -164,7 +187,7 @@ function BuiltStage({ p, reload }: StepProps) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   if (!imp) return null;
-  const fixing = p.stage === 3;
+  const fixing = p.stage === 4; // 段階「修正」（B-182 で 1 つずれた）
 
   async function check(v: boolean) {
     try { await api.put(`/projects/${p.id}/improvements/${imp?.id}/check`, { checked: v }); } catch (e) { fail(e); }

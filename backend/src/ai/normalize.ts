@@ -6,6 +6,9 @@ import { usesJson, type AiOutput, type AiTask, type FindingDraft, type QuestionD
 const CATEGORIES = ['業務の流れ', '業務ルール', '初版の範囲', '使う人と場面'];
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
+// B-183 画面が「未決事項にする」を付け、4. は実施するフェーズを別に選ぶので、同じ意味の選択肢は捨てる
+const UNDECIDED_RE = /未決/;
+const PHASE_RE = /1→10|10→100|1 →10|初版に入れる|バックログ/;
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
 export function normalize(task: AiTask, raw: unknown): AiOutput {
@@ -27,7 +30,8 @@ export function normalize(task: AiTask, raw: unknown): AiOutput {
       if (!text) return null;
       let category = str(q.category);
       if (!category) { category = task.kind === 'specsQuestions' ? '業務ルール' : CATEGORIES[0]; filled++; }
-      return { category, text, options: strs(q.options ?? q.choices).slice(0, 6) };
+      const options = strs(q.options ?? q.choices).filter((o) => !UNDECIDED_RE.test(o) && !(task.kind === 'specsQuestions' && PHASE_RE.test(o)));
+      return { category, text, options: options.slice(0, 6) };
     }).filter((q): q is QuestionDraft => !!q);
     notes.push(`questions ${out.questions.length} 件（捨てた ${src.length - out.questions.length}・category を補った ${filled}）`);
   }
@@ -71,7 +75,6 @@ const REQUIRED: Partial<Record<AiTask['kind'], [keyof AiOutput, boolean][]>> = {
   estimate: [['unknowns', false]],
   questions: [['questions', true]],
   specsQuestions: [['questions', false]],
-  specs: [['items', true]],
   plan: [['items', true]],
   proposal: [['changes', true], ['full', true]],
   sectionFix: [['full', true]],

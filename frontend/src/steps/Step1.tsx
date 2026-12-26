@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AutoInputs, Density, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
+import type { AppFeature, AutoInputs, Density, FileKind, ProjectFileView, ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Foot, Button, Req, useApp } from '../components/ui';
 import { CheckButton, type StepProps } from '../projects/ProjectFrame';
@@ -9,7 +9,7 @@ const APP_HINT = '\\ / : * ? " < > | は含められません';
 const FOLDER_ERR = '英字で始まる 3〜30 文字の半角英数字と _・- にしてください（空白・日本語は使えません）';
 const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
 
-// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 実行モード →（自動モードのときだけ）事前設定（B-072・B-076・B-082・B-097）
+// SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 汎用的な機能 → 実行モード →（自動モードのときだけ）事前設定（B-072・B-076・B-082・B-097・B-181）
 export function Step1({ p, reload }: StepProps) {
   const { fail, run } = useApp();
   const [busy, setBusy] = useState(false);
@@ -104,13 +104,57 @@ export function Step1({ p, reload }: StepProps) {
         )}
         </>
       )}
-      {p.stage >= 2 && <AutoMode p={p} reload={reload} part={p.stage === 2 ? 'mode' : 'inputs'} />}
+      {p.stage === 2 && <Features p={p} reload={reload} />}
+      {p.stage >= 3 && <AutoMode p={p} reload={reload} part={p.stage === 3 ? 'mode' : 'inputs'} />}
       {/* B-085 「内容をチェックする ✓」は「前へ」「次へ」と同じ帯の左端に置く（段階「アプリ原案・業務データ」だけ。B-125） */}
       <Foot left={p.stage === 1 && <CheckButton p={p} reload={reload} />}>
         {p.stage > 0 && <Button nav variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
         {/* BR-05 チェックが済むまで先へ進めない（判定はバックエンド。B-076・B-082） */}
         {p.stage < p.stageNames.length - 1 && <Button nav disabled={busy || p.readOnly || (p.stage === 1 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
       </Foot>
+    </div>
+  );
+}
+
+// FR-130 作るアプリの汎用的な機能。名前と説明は画面の定数で、データにはキーを持つ（B-181）。
+// ログイン画面が要る機能を選ぶとログイン画面も選び、ログイン画面を外すとそれらも外して送る（選び方の手助け。断るかどうかの判定はバックエンド。BR-44）
+const FEATURES: { key: AppFeature; name: string; desc: string; needsLogin?: boolean }[] = [
+  { key: 'login', name: 'ログイン画面', desc: 'ID とパスワードでログインしてから使います' },
+  { key: 'totp', needsLogin: true, name: '二段階認証（Google Authenticator）', desc: 'ログインのときに、スマホの Google Authenticator の 6 桁のコードも入れます（ログイン画面が要ります）' },
+  { key: 'users', needsLogin: true, name: '利用者の管理', desc: '管理者が、アプリを使う人を登録します（ログイン画面が要ります）' },
+  { key: 'roles', needsLogin: true, name: '役割による権限', desc: '管理者と一般の利用者で、できる操作を分けます（ログイン画面が要ります）' },
+  { key: 'audit', name: '操作の記録', desc: '誰が・いつ・何をしたかを記録し、一覧で見られるようにします' },
+  { key: 'csv', name: 'CSV の書き出し', desc: '一覧の内容を CSV ファイルに書き出します' },
+];
+function Features({ p, reload }: StepProps) {
+  const { fail } = useApp();
+  const [busy, setBusy] = useState(false);
+  async function toggle(key: AppFeature, on: boolean) {
+    setBusy(true);
+    try {
+      const needs = FEATURES.find((f) => f.key === key)?.needsLogin;
+      const next = on ? [...p.appFeatures, key, ...(needs ? ['login' as const] : [])]
+        : p.appFeatures.filter((k) => k !== key && !(key === 'login' && FEATURES.find((f) => f.key === k)?.needsLogin));
+      await api.put<ProjectView>(`/projects/${p.id}/features`, { features: [...new Set(next)] });
+      await reload();
+    } catch (e) { fail(e); }
+    setBusy(false);
+  }
+  return (
+    <div data-testid="app-features">
+      <h3 className="mb-1 mt-0 text-[15px]">汎用的な機能</h3>
+      <p className="mb-2.5 mt-0 text-[12px] text-sub">作るアプリに入れる機能を選びます（選ばなくてもかまいません）。選んだ機能は、企画書・プロトタイプ・要件定義書・アプリに入ります</p>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2">
+        {FEATURES.map((f) => {
+          const on = p.appFeatures.includes(f.key);
+          return (
+            <label key={f.key} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 ${on ? 'border-primary bg-[#F3FAF4]' : 'border-line bg-white'}`}>
+              <input type="checkbox" className="mt-[3px] accent-primary" checked={on} disabled={busy || p.readOnly} onChange={(e) => void toggle(f.key, e.target.checked)} />
+              <span><span className="block text-[14px] font-bold">{f.name}</span><span className="block text-[12px] leading-normal text-sub">{f.desc}</span></span>
+            </label>
+          );
+        })}
+      </div>
     </div>
   );
 }

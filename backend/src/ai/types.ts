@@ -5,15 +5,15 @@ import type { AiSetting, AiTestResult, DesignSystem, FileKind, JobLine, Proposal
 // B-170 useProxy: 接続ごとにプロキシを通すか。models: Microsoft Foundry でデプロイの一覧を取れないときに使うデプロイ名（入れたものか保存してあるもの）
 export type AiConn = Pick<AiSetting, 'provider' | 'endpoint' | 'model' | 'apiVersion' | 'useProxy'> & { apiFormat?: AiSetting['apiFormat'] } & { models?: string[] | null };
 
-export interface AiProject { id: number; folder: string; appName: string; designSystem: DesignSystem | null; protoVersion: number; aiModel: string | null; notes: { kind: FileKind; fileName: string; note: string }[]; } // aiModel: プロジェクトで選んだモデル（FR-128。B-174）。notes: ファイルごとの補足説明（FR-129。B-177）
+export interface AiProject { id: number; folder: string; appName: string; designSystem: DesignSystem | null; protoVersion: number; aiModel: string | null; notes: { kind: FileKind; fileName: string; note: string }[]; features: string[]; } // features: 作るアプリの汎用的な機能（FR-130。B-181）。aiModel: プロジェクトで選んだモデル（FR-128。B-174）。notes: ファイルごとの補足説明（FR-129。B-177）
 
 export type AiTask =
   | { kind: 'estimate' }
   | { kind: 'questions'; count: number }
   | { kind: 'planningDocs'; answers: { q: string; a: string }[] }
-  | { kind: 'prototype'; designSystem: DesignSystem; version: number; fix?: string; layout?: string }
+  | { kind: 'prototype'; designSystem: DesignSystem; version: number; fix?: string }
   | { kind: 'specsQuestions' }
-  | { kind: 'specs'; answers: { q: string; a: string }[] }
+  | { kind: 'specs'; answers: { q: string; a: string; phase: '1→10' | '10→100' }[] } // phase: 実施するフェーズ（B-183）
   | { kind: 'proposal'; title: string; section: string; ask: string }
   | { kind: 'sectionFix'; title: string; section: string; ask: string }
   | { kind: 'plan' }
@@ -39,7 +39,7 @@ export interface AiOutput {
 
 // AI の最後の文から JSON を取り出す（最後のコードブロック。なければ最後の { 〜 }）。読めなければ理由を付けて止める
 // ファイルを作るだけで、結果の JSON を使わない処理。テストの結果の修正は流したテストの JUnit XML で（BR-37）、レビューの指摘の修正は続けて行うもう一度のレビューで決める（BR-41）
-const NO_JSON = new Set<AiTask['kind']>(['planningDocs', 'prototype', 'build', 'fix']);
+const NO_JSON = new Set<AiTask['kind']>(['planningDocs', 'prototype', 'specs', 'build', 'fix']); // B-184 specs のタブはソフトウェアファウンドリが見出しから作る
 export const usesJson = (task: AiTask) => !NO_JSON.has(task.kind);
 
 export function lastJson(text: string): unknown {

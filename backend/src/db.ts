@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS projects (
   auto_inputs TEXT,
   auto_status TEXT CHECK (auto_status IN ('running', 'waiting', 'stopping', 'stopped', 'done')),
   auto_reason TEXT,
-  ai_model TEXT -- B-174 作った人が選んだモデル（空なら使う接続のモデル）
+  ai_model TEXT, -- B-174 作った人が選んだモデル（空なら使う接続のモデル）
+  app_features TEXT NOT NULL DEFAULT '[]' -- B-181 作るアプリの汎用的な機能
 );
 CREATE UNIQUE INDEX IF NOT EXISTS projects_folder ON projects(folder) WHERE folder <> '';
 CREATE TABLE IF NOT EXISTS project_files (
@@ -102,6 +103,7 @@ CREATE TABLE IF NOT EXISTS questions (
   options TEXT NOT NULL,
   answer TEXT,
   answered_at TEXT,
+  phase TEXT CHECK (phase IN ('1→10', '10→100')), -- B-183 4. の実施するフェーズ
   UNIQUE (project_id, scene, no)
 );
 CREATE TABLE IF NOT EXISTS history (
@@ -394,10 +396,28 @@ if ((db.pragma('user_version', { simple: true }) as number) < 2) {
     db.pragma('user_version = 2');
   })();
 }
+if (!(db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).some((x) => x.name === 'app_features')) db.exec("ALTER TABLE projects ADD COLUMN app_features TEXT NOT NULL DEFAULT '[]'"); // B-181
+if (!(db.prepare('PRAGMA table_info(questions)').all() as { name: string }[]).some((x) => x.name === 'phase')) db.exec("ALTER TABLE questions ADD COLUMN phase TEXT CHECK (phase IN ('1→10', '10→100'))"); // B-183
+// B-181 1. に段階「汎用的な機能」（2）を足し、B-182 6. に段階「プロトタイプで確認」（1）を足した。前のデータベースの 1. の 2〜3 と 6. の 1〜6 を 1 つ上げる（履歴の戻す状態も）。
+// B-183 4. で文書を作る前に質問があるプロジェクトは、段階「要件・設計に関するインタビュー」（1）にする。1 回だけ
+if ((db.pragma('user_version', { simple: true }) as number) < 3) {
+  db.transaction(() => {
+    const shifted = (step?: number, stage?: number) => (step === 1 && (stage ?? 0) >= 2) || (step === 6 && (stage ?? 0) >= 1);
+    db.exec(`UPDATE projects SET stage = stage + 1 WHERE (step = 1 AND stage >= 2) OR (step = 6 AND stage >= 1);
+      UPDATE history SET stage = stage + 1 WHERE (step = 1 AND stage >= 2) OR (step = 6 AND stage >= 1);
+      UPDATE projects SET stage = 1 WHERE step = 4 AND id IN (SELECT project_id FROM questions WHERE scene = 'specs') AND id NOT IN (SELECT project_id FROM review_items WHERE kind = 'specs')`);
+    const up = db.prepare('UPDATE history SET snapshot = ? WHERE id = ?');
+    for (const r of db.prepare('SELECT id, snapshot FROM history').all() as { id: number; snapshot: string }[]) {
+      const s = JSON.parse(r.snapshot) as { step?: number; stage?: number };
+      if (shifted(s.step, s.stage)) up.run(JSON.stringify({ ...s, stage: (s.stage ?? 0) + 1 }), r.id);
+    }
+    db.pragma('user_version = 3');
+  })();
+}
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS projects_public_name ON projects(public_name) WHERE public_name IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS projects_public_path ON projects(public_path) WHERE public_path IS NOT NULL");
 
 // JSON の文字列で持つ列と真偽の列は、ここで型に直し、ほかの層に文字列のまま渡さない
-const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice']);
+const JSON_KEYS = new Set(['columns', 'options', 'points', 'lines', 'changes', 'snapshot', 'result', 'introSeen', 'autoInputs', 'models', 'reviewChoice', 'appFeatures']);
 const BOOL_KEYS = new Set(['mustChangePassword', 'checked', 'previewOpened', 'reviewSkipped', 'reviewAck', 'testAck', 'opened', 'acceptanceAck', 'isAcceptance', 'autoMode', 'active', 'listed', 'enabled', 'useProxy']);
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
