@@ -26,6 +26,7 @@
 - **B-192** hook のリンターを Windows で流すときの引数の扱い：`.claude/hooks/lib.mjs` の `bin()` は、Windows では `.cmd` を `shell: true` で動かすので、`&`・`^`・`%` を含むファイル名がシェルに解釈される（セキュリティのレビューで確信度 6。リポジトリに書ける人しか起こせない）。パッケージの JS を `node` で直接動かす形にする（データの形の変更なし） — 未着手
 - **B-188** AI の処理でプロンプトキャッシュが効いたかを記録する：いまは処理の終わりのログ（`backend/src/ai/anthropic.ts`）に `turns` と秒数しか出さず、キャッシュが効いたかを本番の環境で確かめられない。結果（`result`）の `usage` の `cache_read_input_tokens`・`cache_creation_input_tokens`・`input_tokens` をログに出す（中身は出さない。BR-24）。Microsoft Foundry の「Anthropic の形」で社内のゲートウェイが `cache_control` を受け付けるかも、これで確かめる（2026-12-26 のプロンプトキャッシュの点検で見つけた。SDK の CLI は `system` の最後と最後のメッセージに `cache_control` を付け、中継もそのまま送っている）（データの形の変更：なし） — 未着手
 - **B-189** Microsoft Foundry の「Azure OpenAI の形」で、キャッシュから読んだトークン数を CLI に返す：`backend/src/ai/aoai.ts` の `fromChat` が、chat.completions の答えの `usage.prompt_tokens_details.cached_tokens` を Messages API の形の `usage.cache_read_input_tokens` に移していないので、Azure の自動のキャッシュが効いたかが見えない（`input_tokens` からはその分を引く）。B-188 のログと合わせて確かめる。直すところ：`docs/design-architecture.md`「Microsoft Foundry の形の変換」（2026-12-26 のプロンプトキャッシュの点検で見つけた）（データの形の変更：なし） — 未着手
+- **B-193** システム管理と設定を 1 つにまとめる：ヘッダの「システム管理」（利用状況・コンソール）と「設定」（生成AIプロバイダ・プロキシ・GitHub・利用者リスト）を、「システム管理」の 1 つにまとめ、6 つのタブ（案：利用状況 → 利用者リスト → 生成AIプロバイダ → プロキシ → GitHub → コンソール）にする。どちらも管理者だけが開く、ソフトウェアファウンドリ全体のもので、メニューを 1 つにして迷わないようにするため。B-028 で「いつも見るものと導入のときに入れるものを目的で選べるように」分けたのを戻すことになる。直すところ：FR-15・AC-94、FR-09 で自動で開く先、URL（`/admin`・`/settings`）、`docs/design-features.md` の SC-13〜SC-16・SC-22・SC-23、`Main.dc.html`（2026-12-27 の利用者の依頼）（データの形の変更：なし） — 未着手
 
 ## 要件の確認
 
