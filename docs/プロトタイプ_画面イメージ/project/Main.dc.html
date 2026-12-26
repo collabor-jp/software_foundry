@@ -463,24 +463,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{openProto}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 18px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">プロトタイプを開く ↗</button>
 </div>
 </div>
-<sc-if value="{{pickLayout}}" hint-placeholder-val="{{ false }}">
-<div style="margin-top:14px;border:1px solid #C6E5C9;background:#F3FAF4;border-radius:12px;padding:16px">
-<div style="font-weight:bold">画面の要素が変わります。画面構成を選んでください</div>
-<div style="font-size:12px;color:#464D53;margin-bottom:10px">「デザイン指示20選」から、AI が直したいことに合う型を勧めています</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px">
-<sc-for list="{{layoutChoices}}" as="l" hint-placeholder-count="3">
-<button onClick="{{l.pick}}" style="text-align:left;background:#FFFFFF;border:1px solid {{l.border}};border-radius:8px;padding:8px 10px;cursor:pointer;min-height:48px">
-<div style="font-size:11px;color:#237B31;font-weight:bold">{{l.tag}}</div>
-<div style="font-size:13px;font-weight:bold;color:#08121A">{{l.no}} {{l.name}}</div>
-</button>
-</sc-for>
-</div>
-<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-<button onClick="{{toggleAllLayouts}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:6px 14px;cursor:pointer;font-size:13px;font-weight:bold;min-height:36px">{{allLayoutsLabel}}</button>
-<button onClick="{{cancelLayout}}" style="background:none;color:#464D53;border:none;padding:6px 10px;cursor:pointer;font-size:13px;font-weight:bold;min-height:36px">やめる</button>
-</div>
-</div>
-</sc-if>
 </sc-if>
 </sc-if>
 
@@ -1370,7 +1352,6 @@ const INTROS = [
 ];
 const PHASES = [{label:'0→1', title:'プロトタイピング'},{label:'1→10', title:'初版を作る'},{label:'10→100', title:'改善を続ける'}];
 const DS = [{name:'Human Interface Guidelines', by:'Apple', url:'https://developer.apple.com/design/human-interface-guidelines/', desc:'iPhone や Mac のアプリの見た目の決まり。余白を広く取ったすっきりした画面で、中身が目立ちます。'},{name:'Material Design', by:'Google', url:'https://m3.material.io/', desc:'Android や Google のサービスの見た目の決まり。色とカードの影で区切り、押せるところが分かりやすい画面になります。'},{name:'Design System', by:'デジタル庁', url:'https://design.digital.go.jp/', desc:'行政のサービス向けの見た目の決まり。文字の読みやすさと、誰でも使えること（アクセシビリティ）を重んじた、落ち着いた画面になります。'},{name:'Spindle', by:'CyberAgent', url:'https://spindle.ameba.design/', desc:'Ameba のサービスの見た目の決まり。日本語の文字になじむ、やわらかく整った画面になります。'}];
-const LAYOUTS = ['結論＋3つの根拠','比較表','Before / After','ステップ型','分岐フロー','ガントチャート','スイムレーン','2軸マトリクス','折れ線グラフ','横棒ランキング','階層ツリー','課題→対策型','ダッシュボード','検索＋テーブル','カンバン','ステップフォーム','一覧＋詳細','カレンダ','承認ワークフロー','ステータス表示'];
 const QBANK = [
   {cat:'業務の流れ', q:'貸し出しの期限を過ぎたとき、誰に知らせますか？', opts:['借りた人','総務課の担当者','両方']},
   {cat:'初版の範囲', q:'備品の「廃棄」を初版に入れますか？', opts:['初版に入れる','10→100 のバックログ','作らない']},
@@ -1449,7 +1430,6 @@ const SUBDESC = [['プロジェクト名とアプリ名を入力します。入�
   ['要件定義書・設計書を作成するために不足している情報について、インタビュー形式で 1 問ずつ回答していただきます。最後の質問に回答した後で「要件定義書・設計書の作成」を押すと、AI がアプリ開発に必要な要件定義書・設計書を作成します（質問が不要な場合は「要件定義書・設計書を作る」を押すと、AI が要件定義書・設計書を作成し、内容の確認に進みます）。'].concat(DOCS.map((d, i) => d.title + 'を確認します。業務に合わない箇所があれば「直接編集」か「生成AIで編集」で修正します。' + (i < DOCS.length - 1 ? '「次へ」を押して次の内容へ進みます。' : '確認が完了したら、次のステップへ進めます。'))),
   ['AI が実装計画を作成しています。作成が完了したら、作成する機能・作成しないもの・未決事項の扱いを順に確認します。修正したい箇所があれば「直接編集」か「生成AIで編集」で修正します。最後の「未決事項の扱い」で「この実装計画で作る」を押します。','「アプリの作成」を押すと、AI が承認された実装計画から初版のアプリを作成します。作成が完了したら、動作確認に進みます。','「プレビューを開く ↗」を押して別のタブでアプリを開き、実際に操作して動作を確認します。問題がなければ「アプリの動作を確かめた」にチェックを付けて（プレビューを開くとチェックを付けられるようになります）、「次へ」を押します。','動作に問題があれば、修正したい内容を入力して「アプリの修正」を押します。修正した後は、もう一度「プレビューを開く ↗」で動作を確認してチェックを付け、「次へ」を押してレビューに進みます。','レビューの対象を確認し（現在はすべてを対象にレビューします）、「レビューを始める」を押します。レビューの指摘ごとの対処を確認し、変更したいものだけ変更してから「修正する」を押します。初版では、レビューとテストは省略できません。','タブ「トレーサビリティ」で要件・受け入れ条件・テストケースのつながりを、ほかのタブでテストケースを確認してから「テストの実行」を押します（テストケースは 4. 要件定義・設計の受け入れ条件とテスト項目から作成します）。結果の表で対処を確認し、変更したいものだけ変更して「修正する」を押します。合格しなかった受け入れ条件は「修正」から変更できません。','レビューとテストの状況を確認して 2 つの ✓ を付け、デプロイの情報を確認して「デプロイする」を押します。公開した URL を開いて動作を確認したら ✓ を付け、「次のステップへ進む →」を押してリリースします。','確認が完了しました。ほかのタブも続けて確認できます。「次のステップへ進む →」を押してリリースし、10→100 の改善に進みます。'],
   ['バックログから取り組む項目を 1 件選択します。新しい要望は「＋ バックログの追加」で追加します。','計画の全文と整形した表示を確認します。修正したい箇所があれば「直接編集」か「生成AIで編集」で修正します。問題がなければ「この計画で進める」を押します。','「プレビューを開く ↗」で動作を確認して ✓ を付けます（プレビューを開くと付けられるようになります）。✓ を付けたら「次へ」を押します。','動作に問題があれば、修正したい内容を入力して「アプリの修正」を押します。修正した後は、もう一度「プレビューを開く ↗」で動作を確認して ✓ を付けます。✓ を付けると、次に進む段階（レビューとテスト・次の修正に取り組む）を選択できます。','レビューの対象を確認し（現在はすべてを対象にレビューします）、「レビューを始める」を押します。レビューの指摘ごとの対処を確認し、変更したいものだけ変更してから「修正する」を押します。','タブ「トレーサビリティ」で要件・受け入れ条件・テストケースのつながりを、ほかのタブでテストケースを確認してから「テストの実行」を押します（テストケースは 4. 要件定義・設計の受け入れ条件とテスト項目から作成します）。結果の表で対処を確認し、変更したいものだけ変更して「修正する」を押します。合格しなかった受け入れ条件は「修正」から変更できません。','レビューとテストの状況を確認して 2 つの ✓ を付け、デプロイの情報を確認して「デプロイする」を押します。公開した URL を開いて動作を確認したら ✓ を付け、「次のステップへ進む →」を押してリリースします。','確認が完了しました。ほかのタブも続けて確認できます。「次のステップへ進む →」を押してリリースし、次の改善に移ります。']];
-const LAYOUT_RE = /一覧|画面|並べ|表|グラフ|入力|カレンダ|タブ|まとめ|配置|レイアウト|ボタン/;
 // B-139 コンソールの行の例（tab は ソフトウェアファウンドリ（factory）か、プロジェクトの ID）
 const CONSOLE_LINES = [
   {tab:'factory', at:'10:00:01.120', kind:'info', text:'listening on 127.0.0.1:3001'},
@@ -1496,7 +1476,7 @@ class Component extends DCLogic {
     const t = () => Object.assign({}, tests);
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', confirmPwText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
-      pickLayout:false, allLayouts:false, task:null, adminTab:'usage', settingsTab:'ai',
+      task:null, adminTab:'usage', settingsTab:'ai',
       wiz:null, aiActive:1, aiConns:[{id:1, name:'Anthropic（本番）', provider:'anthropic', model:'claude-opus-5-5', useProxy:false, ok:true, status:'接続できました（2026-12-15 10:00）'}, {id:2, name:'社内ゲートウェイ', provider:'foundry', model:'claude-opus-5', useProxy:true, ok:false, status:'未確認'}],
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
@@ -1574,7 +1554,7 @@ class Component extends DCLogic {
           ok:'削除', cancel:'キャンセル', danger:true, pw:true,
           run: () => { this.setState({projects: this.state.projects.filter(x => x.id !== p.id)}); this.say('「' + p.name + '」を削除しました'); }}}),
         open: () => p.archived ? (this.setState({projects: st.projects.map(x => x.id === p.id ? Object.assign({}, x, {archived:false}) : x)}), this.say('「' + p.name + '」を通常のプロジェクトに戻しました'))
-          : this.setState({view:'project', pid:p.id, ivLogOpen:null, fullOpen:false, chatOpen:false, pickLayout:false, historyOpen:false}) };
+          : this.setState({view:'project', pid:p.id, ivLogOpen:null, fullOpen:false, chatOpen:false, historyOpen:false}) };
     });
 
     const vs = P.cur;
@@ -1622,15 +1602,12 @@ class Component extends DCLogic {
     const pickDensity = (i) => this.run('質問の作成', ['アプリ原案と業務データを読み直しています','足りない項目を密度「' + DENS[i].label + '」の範囲に絞っています','似た項目を 1 問にまとめています','質問の一覧ができました'],
       () => this.upd(p => { p.density = i; p.questions = QBANK.slice(0, DENS[i].n).map(q => Object.assign({}, q)); p.iv = 'list'; return this.addHist(p, '密度を「' + DENS[i].label + '」にした'); }));
 
-    const suggested = [16, 13, 14];
-    const applyFix = (layoutIdx) => {
-      const lname = layoutIdx == null ? '—' : String(layoutIdx + 1).padStart(2,'0') + ' ' + LAYOUTS[layoutIdx];
+    // B-180 画面構成（デザイン指示20選）の型を選ぶ仕組みはなくした
+    const applyFix = () => {
       const txt = P.fixDraft;
-      this.setState({pickLayout:false, allLayouts:false});
-      this.run('プロトタイプの修正', ['直したいことを読んでいます', layoutIdx == null ? '画面の要素はそのままで直します' : '画面構成「' + LAYOUTS[layoutIdx] + '」で組み直しています', 'プロトタイプを直しています', '企画書の「4. 業務」に書き足しています', '同じ URL に反映しています'],
-        () => this.upd(p => { p.protoVer = p.protoVer + 1; p.fixDraft = ''; return this.addHist(p, 'プロトタイプを直した（版 ' + p.protoVer + '）: ' + txt + (layoutIdx == null ? '' : '・画面構成 ' + lname)); }));
+      this.run('プロトタイプの修正', ['直したいことを読んでいます', 'プロトタイプを直しています', '企画書の「4. 業務」に書き足しています', '同じ URL に反映しています'],
+        () => this.upd(p => { p.protoVer = p.protoVer + 1; p.fixDraft = ''; return this.addHist(p, 'プロトタイプを直した（版 ' + p.protoVer + '）: ' + txt); }));
     };
-    const layoutIdxs = st.allLayouts ? LAYOUTS.map((n, i) => i) : suggested;
 
     const di = P.docIdx;
     const triageRows = (P.triage || TRIAGE.map(t => t.ai));
@@ -1717,7 +1694,7 @@ class Component extends DCLogic {
         p.cur = cur + 1;
         if (p.cur === 4 && p.build !== 'done') { p.build = 'drafting'; p.buildLog = []; p.stage = 'build'; }
         return p;
-      }, {fullOpen:false, pickLayout:false, footErr:false, planTab:'sum', intro: cur < 5 ? 'auto' : null});
+      }, {fullOpen:false, footErr:false, planTab:'sum', intro: cur < 5 ? 'auto' : null});
       if (cur === 3) this.run('実装計画の作成', DRAFT_LOG, () => this.upd(p => { p.build = 'plan'; return p; }));
       if (cur === 4 || cur === 5) this.say(cur === 4 ? 'リリースしました。ここからは 10→100 で改善を続けます' : 'リリースしました。次の改善を選べます');
     };
@@ -1876,11 +1853,7 @@ class Component extends DCLogic {
       openProto: () => this.say('プロトタイプを別のタブで開きました（画面イメージでは開きません）'),
       setFixDraft: (e) => { const v = e.target.value; this.upd(p => { p.fixDraft = v; return p; }); },
       fixEmpty: !P.fixDraft.trim(),
-      sendFix: () => { if (LAYOUT_RE.test(P.fixDraft)) this.setState({pickLayout:true, allLayouts:false}); else applyFix(null); },
-      pickLayout: st.pickLayout,
-      layoutChoices: layoutIdxs.map(i => ({no:String(i + 1).padStart(2,'0'), name:LAYOUTS[i], tag: suggested.indexOf(i) === 0 ? 'AI のおすすめ' : (suggested.indexOf(i) > 0 ? 'AI の候補' : '　'), border: suggested.indexOf(i) === 0 ? '#298737' : '#D8D9DA', pick: () => applyFix(i)})),
-      allLayoutsLabel: st.allLayouts ? 'おすすめだけに戻す' : 'ほかの型も見る（20 種）', toggleAllLayouts: () => this.setState({allLayouts: !st.allLayouts}),
-      cancelLayout: () => this.setState({pickLayout:false, allLayouts:false}),
+      sendFix: () => applyFix(),
       docCard: P.docEdits[di] || DOCS[di], docIdxLabel: (di + 1) + ' / ' + DOCS.length, docIsFirst: di === 0, docIsLast: di === DOCS.length - 1, docNotLast: di !== DOCS.length - 1,
       docNextDisabled: !!st.docEditing || di === DOCS.length - 1, docPrevOff: di === 0 || !!st.docEditing, docLastOff: !!blockMsg || !!st.docEditing,
       docEditing: !!st.docEditing, docNotEditing: !st.docEditing, editDocDirect: () => this.setState({docEditing:true, docFixMode:'direct'}), editDocAi: () => this.setState({docEditing:true, docFixMode:'ai'}),
