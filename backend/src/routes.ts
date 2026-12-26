@@ -111,7 +111,7 @@ const sendFile = (res: Response, f: { name: string; body: Buffer }, attachment: 
   res.send(f.body);
 };
 api.get('/projects/:id/repo/files', h((u, req) => store.repoFileList(u, id(req))));
-api.get('/projects/:id/repo/file', h((u, req, res) => { sendFile(res, store.repoFileContent(u, id(req), req.query.path), req.query.download === '1'); }));
+api.get('/projects/:id/repo/file', h((u, req, res) => { sendFile(res, store.repoFileContent(u, id(req), req.query.path), false); })); // B-175 1 つずつのダウンロードはなくした（中身を画面に出すだけ）
 api.get('/projects/:id/repo/archive', h((u, req, res) => { sendFile(res, store.repoArchive(u, id(req)), true, 'application/zip'); }));
 api.get('/projects/:id/history', h((u, req) => store.historyList(u, id(req))));
 api.post('/projects/:id/history/:historyId/restore', h((u, req) => store.restore(u, id(req), id(req, 'historyId'), req.body?.password)));

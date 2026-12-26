@@ -1726,11 +1726,27 @@ test('AC-190 「ファイル」タブで、リポジトリのファイルの一�
   await page.getByRole('tab', { name: 'ファイル' }).click();
   const files = page.getByTestId('repo-files');
   await expect(files.getByTestId('repo-file-body')).toHaveText('左の一覧からファイルを選んでください');
-  await files.getByRole('cell', { name: 'docs/プロトタイプ_インタビュー記録.md', exact: true }).click();
+  // B-175 フォルダの木。はじめはすべてのフォルダを閉じていて、最上位だけが出る。フォルダが先
+  const tree = files.getByRole('tree', { name: 'ファイル' });
+  const item = (name: string) => tree.getByRole('treeitem').filter({ hasText: new RegExp(`^.{0,4}${name}`) });
+  const docs = tree.getByRole('treeitem', { name: 'docs', exact: true });
+  await expect(docs).toHaveAttribute('aria-expanded', 'false');
+  await expect(item('プロトタイプ_インタビュー記録.md')).toHaveCount(0);
+  const names = await tree.getByRole('treeitem').allInnerTexts();
+  expect(names.findIndex((t) => t.includes('docs'))).toBeLessThan(names.findIndex((t) => t.includes('CLAUDE.md')));
+  await docs.click();
+  await expect(docs).toHaveAttribute('aria-expanded', 'true');
+  await item('プロトタイプ_インタビュー記録.md').click();
   await expect(files.getByTestId('repo-file-body')).toContainText('# プロトタイプ_インタビュー記録');
+  await expect(item('プロトタイプ_インタビュー記録.md')).toHaveAttribute('aria-selected', 'true');
+  await docs.click();
+  await expect(item('プロトタイプ_インタビュー記録.md')).toHaveCount(0); // もう一度押すと閉じる
+  await expect(files.getByRole('link', { name: 'ダウンロード', exact: true })).toHaveCount(0); // 1 つずつのダウンロードはない
   await expect(files.getByRole('link', { name: 'すべてをダウンロード（zip）' })).toHaveAttribute('href', /\/repo\/archive$/);
-  await files.getByRole('cell', { name: 'data/業務データ/貸出記録.xlsx', exact: true }).click();
-  await expect(files.getByTestId('repo-file-body')).toHaveText('ここでは中身を表示できません。ダウンロードして開いてください');
+  await tree.getByRole('treeitem', { name: 'data', exact: true }).click();
+  await tree.getByRole('treeitem', { name: '業務データ', exact: true }).click();
+  await item('貸出記録.xlsx').click();
+  await expect(files.getByTestId('repo-file-body')).toHaveText('ここでは中身を表示できません。「すべてをダウンロード（zip）」で落として開いてください');
 });
 
 test('AC-137 デプロイする前は「まだデプロイしていません」、デプロイした後は作ったアプリが起動したときの行が時刻とともに出る', async ({ page }) => {

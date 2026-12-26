@@ -1303,7 +1303,7 @@ test('AC-190 リポジトリのファイルの一覧・中身・zip は作った
   expect(body.status()).toBe(200);
   expect(body.headers()['content-type']).toContain('application/octet-stream'); // AI が作った HTML をソフトウェアファウンドリのオリジンで開かせない
   expect(await body.text()).toContain('# プロトタイプ_インタビュー記録');
-  expect((await sato.get(`${url}&download=1`)).headers()['content-disposition']).toContain('attachment');
+  expect((await sato.get(`${url}&download=1`)).headers()['content-disposition']).toContain('inline'); // B-175 1 つずつのダウンロードはなくした
   const zip = await sato.get(`api/projects/${id}/repo/archive`);
   expect(zip.status()).toBe(200);
   expect((await zip.body()).subarray(0, 2).toString()).toBe('PK');
