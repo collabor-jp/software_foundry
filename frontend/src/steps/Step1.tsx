@@ -83,13 +83,22 @@ export function Step1({ p, reload }: StepProps) {
         <h3 className="mb-2 text-[15px]">アップロード済みファイル</h3>
         {files.length === 0 ? <p className="text-faint">ファイルはありません</p> : (
           <table data-testid="files-table">
-            <thead><tr><th className="w-28">種別</th><th>ファイル</th><th>シート</th><th>列の名前</th><th className="w-24 text-right">行の数</th></tr></thead>
+            <thead><tr><th className="w-24">種別</th><th>ファイル</th><th>シート</th><th>列の名前</th><th className="w-20 text-right">行の数</th><th className="w-[24%]">分析結果</th><th className="w-[22%]">補足説明</th></tr></thead>
             <tbody>{/* B-048 ファイルとシートの ID が同じ一覧のキーで重ならないよう、頭に f・s を付ける */}
-              {files.flatMap((f) => f.kind === 'draft'
-                ? [<tr key={`f${f.id}`}><td>アプリ原案</td><td>{f.fileName}</td><td>—</td><td>—</td><td className="text-right">—</td></tr>]
-                : f.sheets.map((s) => (
-                  <tr key={`s${s.id}`}><td>業務データ</td><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td></tr>
-                )))}
+              {files.flatMap((f) => {
+                // FR-129 分析結果と補足説明は、ファイルごとに 1 つ（シートが複数あるときは行をまとめる。B-177）
+                const rows = f.kind === 'draft' ? [null] : f.sheets.length ? f.sheets : [null];
+                const span = rows.length;
+                const fileCells = (
+                  <>
+                    <td rowSpan={span} className={`text-[13px] ${f.analysis ? '' : 'text-faint'}`} data-testid="file-analysis">{f.analysis ?? '—'}</td>
+                    <td rowSpan={span}><FileNote p={p} fileId={f.id} fileName={f.fileName} note={f.note} reload={reload} /></td>
+                  </>
+                );
+                return rows.map((s, i) => s === null
+                  ? <tr key={`f${f.id}`}><td>{f.kind === 'draft' ? 'アプリ原案' : '業務データ'}</td><td>{f.fileName}</td><td>—</td><td>—</td><td className="text-right">—</td>{fileCells}</tr>
+                  : <tr key={`s${s.id}`}><td>業務データ</td><td>{f.fileName}</td><td>{s.sheet}</td><td>{s.columns.join('・')}</td><td className="text-right">{s.rowCount.toLocaleString()}</td>{i === 0 && fileCells}</tr>);
+              })}
             </tbody>
           </table>
         )}
@@ -144,6 +153,28 @@ function AutoMode({ p, reload, part }: StepProps & { part: 'mode' | 'inputs' }) 
           </label>
         </div>
     </div>
+  );
+}
+
+// FR-129 補足説明。欄を離れると保存する（変えていなければ送らない）。チェック済みは外さない（B-177）
+const NOTE_MAX = 1000;
+function FileNote({ p, fileId, fileName, note, reload }: StepProps & { fileId: number; fileName: string; note: string | null }) {
+  const { fail } = useApp();
+  const [text, setText] = useState(note ?? '');
+  const tooLong = text.length > NOTE_MAX;
+  async function save() {
+    if (tooLong || text.trim() === (note ?? '')) return;
+    try {
+      await api.put<ProjectFileView[]>(`/projects/${p.id}/files/${fileId}/note`, { note: text });
+      await reload();
+    } catch (e) { fail(e); }
+  }
+  return (
+    <>
+      <textarea rows={2} aria-label={`${fileName}の補足説明`} className="text-[13px]" value={text} disabled={p.readOnly} placeholder="例: 2025 年度の実績です" aria-invalid={tooLong}
+        onChange={(e) => setText(e.target.value)} onBlur={() => void save()} />
+      {tooLong && <span className="text-[12px] text-error">1,000 文字までにしてください</span>}
+    </>
   );
 }
 

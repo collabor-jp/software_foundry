@@ -426,14 +426,40 @@ export async function addFiles(user: User, id: number, kind: FileKind, files: Up
   for (const r of read) ws.write(id, `${folder}/${r.name}`, r.file.buffer);
   data.tx(() => {
     for (const r of read) {
+      // FR-129 置き直すと分析結果は消し、補足説明は残す（B-177）
+      const note = data.findOne<ProjectFile>('project_files', { projectId: id, kind, fileName: r.name })?.note ?? null;
       data.remove('project_files', { projectId: id, kind, fileName: r.name });
-      const fid = data.insert('project_files', { projectId: id, kind, fileName: r.name, size: r.file.size, uploadedAt: nowIso() });
+      const fid = data.insert('project_files', { projectId: id, kind, fileName: r.name, size: r.file.size, uploadedAt: nowIso(), analysis: null, note });
       for (const s of r.sheets) data.insert('data_sheets', { fileId: fid, sheet: s.sheet, columns: s.columns, rowCount: s.rowCount });
     }
     patch(p, { checked: false });
   });
   record(id, `${kind === 'draft' ? 'アプリ原案' : '業務データ'}を置きました（${read.map((r) => r.name).join('・')}）`);
   return getProjectView(user, id).files;
+}
+
+// FR-129 補足説明を保存する。1. にいるあいだ作った人だけ。チェック済みは外さない（もう一度チェックしなくてよい。B-177）
+const NOTE_MAX = 1000;
+export function setFileNote(user: User, id: number, fileId: number, note: unknown): ProjectFileView[] {
+  const p = own(user, id);
+  const f = data.findOne<ProjectFile>('project_files', { id: fileId, projectId: id });
+  if (!f) throw notFound(MSG.E06);
+  if (typeof note !== 'string') throw bad(MSG.E10, ['補足説明は文字で送ってください']);
+  const text = note.trim();
+  if (text.length > NOTE_MAX) throw bad(MSG.E10, [`${NOTE_MAX.toLocaleString()} 文字までにしてください`]);
+  at(p, 1); // BR-01
+  data.update('project_files', { id: f.id }, { note: text || null });
+  return getProjectView(user, id).files;
+}
+// FR-129 チェックで AI が返したファイルごとの要約を、置いたファイルに入れ直す（返さなかったファイルは空。B-177）
+const ANALYSIS_MAX = 500;
+function saveAnalysis(id: number, files: { name: string; summary: string }[] | undefined): void {
+  data.tx(() => {
+    for (const f of data.find<ProjectFile>('project_files', { projectId: id })) {
+      const summary = files?.find((x) => x.name === f.fileName)?.summary ?? null;
+      data.update('project_files', { id: f.id }, { analysis: summary ? summary.slice(0, ANALYSIS_MAX) : null });
+    }
+  });
 }
 
 // FR-24 内容をチェックする
@@ -450,6 +476,7 @@ export function check(user: User, id: number): number {
     run: async (progress) => {
       const out = await runAi(aiProject(p), { kind: 'estimate' }, progress, CHECK_LINE);
       ws.write(id, '.factory/estimate.json', JSON.stringify({ unknowns: out.unknowns }));
+      saveAnalysis(id, out.files);
       // FR-127 GitHub を使わないときは、リポジトリを作らない（作業場所の git だけ。B-167）
       const repoUrl = p.repoUrl ?? (ws.githubEnabled() ? await ws.createRemote(id, p.folder) : null);
       patch(p, { checked: true, repoUrl });

@@ -27,7 +27,7 @@ export interface Project {
 export interface ReviewChoice { kinds: ReviewTarget[]; range: ReviewRange; } // B-101 6. で選んだレビューの対象と範囲
 export type AutoStatus = 'running' | 'waiting' | 'stopping' | 'stopped' | 'done';
 export interface AutoInputs { density: Density; } // 事前設定（B-097）
-export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; }
+export interface ProjectFile { id: number; projectId: number; kind: FileKind; fileName: string; size: number; uploadedAt: string; analysis: string | null; note: string | null; } // analysis: チェックで AI が作った要約。note: 業務担当者の補足説明（FR-129。B-177）
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; }
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }

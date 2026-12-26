@@ -135,11 +135,31 @@ test.describe('1. 初期設定・情報入力', () => {
     await page.goto(`projects/${id}`);
     const rows = page.getByTestId('files-table').locator('tbody tr');
     await expect(rows).toHaveCount(4);
-    await expect(rows.nth(0).locator('td')).toHaveText(['アプリ原案', 'アプリ原案_備品管理.md', '—', '—', '—']);
+    await expect(rows.nth(0).locator('td:nth-child(-n+6)')).toHaveText(['アプリ原案', 'アプリ原案_備品管理.md', '—', '—', '—', '—']); // 6 列目は分析結果（チェックの前は「—」。B-177）
     await expect(rows.nth(1).locator('td').first()).toHaveText('業務データ');
     await expect(page.getByText('ファイルはありません')).toHaveCount(0);
     // 置き場の中にはファイル名を並べない（一覧は表だけ）
     await expect(page.getByTestId('drop-draft')).not.toContainText('アプリ原案_備品管理.md');
+  });
+
+  test('AC-247・AC-248 チェックすると表にファイルごとの分析結果が出て、補足説明を書いて欄を離れると、開き直しても残り「次へ」は押せたまま', async ({ page }) => {
+    const api = await as(page, 'sato');
+    const id = await driveTo(api, 1);
+    await page.goto(`projects/${id}`);
+    const table = page.getByTestId('files-table');
+    await expect(table.getByTestId('file-analysis')).toHaveText(['—', '—', '—']); // チェックの前（ファイルごとに 1 つ。シートが複数でもまとめる）
+    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await modalGone(page);
+    await expect(table.getByTestId('file-analysis').first()).toContainText('アプリ原案_備品管理.md');
+    const next = page.getByTestId('action-bar').getByRole('button', { name: '次へ', exact: true });
+    await expect(next).toBeEnabled();
+    const note = table.getByLabel('備品台帳.csvの補足説明');
+    await note.fill('2025 年度末の時点のデータです');
+    await page.getByRole('heading', { name: 'アップロード済みファイル' }).click(); // 欄を離れる
+    await expect.poll(async () => (await project(api, id)).files.find((f) => f.fileName === '備品台帳.csv')?.note).toBe('2025 年度末の時点のデータです');
+    await page.reload();
+    await expect(table.getByLabel('備品台帳.csvの補足説明')).toHaveValue('2025 年度末の時点のデータです');
+    await expect(next).toBeEnabled(); // チェック済みは外さない
   });
 
   test('AC-31 新しいプロジェクトは 1. 初期設定・情報入力の段階「プロジェクト名・アプリ名」が開き、名前が空', async ({ page }) => {

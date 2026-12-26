@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AiSetting, AiTestResult, DesignSystem, JobLine, ProposalChange, ReviewRange, ReviewTarget } from '../../../shared/types.js';
+import type { AiSetting, AiTestResult, DesignSystem, FileKind, JobLine, ProposalChange, ReviewRange, ReviewTarget } from '../../../shared/types.js';
 
 // 接続先だけ（ソフトウェアファウンドリの設定とプロジェクトの接続で共通。BR-38。B-076）
 // B-170 useProxy: 接続ごとにプロキシを通すか。models: Microsoft Foundry でデプロイの一覧を取れないときに使うデプロイ名（入れたものか保存してあるもの）
@@ -28,6 +28,7 @@ export interface FindingDraft { code: string; text: string; why: string; isAccep
 
 export interface AiOutput {
   unknowns?: number;
+  files?: { name: string; summary: string }[]; // estimate のファイルごとの分析結果（FR-129。B-177）
   questions?: QuestionDraft[];
   items?: ReviewItemDraft[];
   changes?: ProposalChange[];

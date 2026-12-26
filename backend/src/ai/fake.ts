@@ -154,7 +154,8 @@ export const fake: AiRunner = {
       return {};
     }
     switch (task.kind) {
-      case 'estimate': return { unknowns: fakeOptions.unknowns };
+      // B-177 置いたファイルごとの分析結果（本物の AI はファイルを読んで要約する）
+      case 'estimate': return { unknowns: fakeOptions.unknowns, files: [...ws.list(p.id, 'docs/アプリ原案'), ...ws.list(p.id, 'data/業務データ')].map((name) => ({ name, summary: `${name} は、${p.appName}の業務の資料と読み取りました。` })) };
       case 'questions': return { questions: Array.from({ length: task.count }, (_, i) => QBANK[i % QBANK.length]) };
       case 'planningDocs': {
         ws.write(p.id, `docs/プロトタイプ_企画書（${p.appName}）.md`, `# プロトタイプ_企画書（${p.appName}）\n\n## 1. 目的\n\n${p.appName}で業務を楽にする。\n\n## 7. 初版の範囲\n\n${task.answers.map((a) => `- ${a.q}: ${a.a}`).join('\n')}\n`);

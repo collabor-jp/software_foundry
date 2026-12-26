@@ -13,6 +13,12 @@ export function normalize(task: AiTask, raw: unknown): AiOutput {
   const notes: string[] = [];
   const out: AiOutput = {};
   if (r.unknowns !== undefined) out.unknowns = Math.max(0, Math.round(Number(r.unknowns)) || 0);
+  // B-177 ファイルごとの分析結果。名前か要約が空のものは捨てる（なくても失敗にしない）
+  if (r.files !== undefined) {
+    const src = list(r.files);
+    out.files = src.map((f) => ({ name: str(f.name), summary: str(f.summary) })).filter((f) => f.name && f.summary);
+    notes.push(`files ${out.files.length} 件（捨てた ${src.length - out.files.length}）`);
+  }
   if (r.questions !== undefined) {
     const src = list(r.questions);
     let filled = 0;

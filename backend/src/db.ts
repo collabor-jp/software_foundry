@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS project_files (
   file_name TEXT NOT NULL,
   size INTEGER NOT NULL CHECK (size BETWEEN 1 AND 20971520),
   uploaded_at TEXT NOT NULL,
+  analysis TEXT, -- B-177 チェックで AI が作った要約
+  note TEXT, -- B-177 業務担当者の補足説明
   UNIQUE (project_id, kind, file_name)
 );
 CREATE TABLE IF NOT EXISTS data_sheets (

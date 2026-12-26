@@ -2,6 +2,7 @@ import { BASE_PATH } from '../../config.js';
 import * as ws from '../../workspace.js';
 import { dataAsText, draftAsText } from '../../files.js';
 import { usesJson, type AiProject, type AiTask } from '../types.js';
+import type { FileKind } from '../../../../shared/types.js';
 
 // BR-38 テスト項目。4. で docs/implementation.md「テストの方針」に書かせ、業務担当者が 4. で直す。アプリの作成でこのとおりにテストを作る（B-102・B-121）
 const SMOKE_HEADING = '### スモークテスト';
@@ -43,7 +44,7 @@ const FACTORY_RULES = [
 ].join('\n');
 
 const INSTRUCTIONS: Record<AiTask['kind'], string> = {
-  estimate: 'スキル planning-interview の手順 2「足りない情報を洗い出す」をする。分からない項目（資料どうしの食い違いを含む）の数を unknowns で返す。',
+  estimate: 'スキル planning-interview の手順 2「足りない情報を洗い出す」をする。分からない項目（資料どうしの食い違いを含む）の数を unknowns で返す。あわせて、置いてあるアプリ原案と業務データのファイルごとに、どのようなものと理解したかを、業務担当者が読んで分かる 1〜3 文の summary にして files で返す（name はファイル名そのまま）。',
   questions: 'スキル planning-interview の手順 4「聞く」の質問を、聞く順番のとおりに、タスクの count 問まで作る。カテゴリは「業務の流れ」「業務ルール」「初版の範囲」「使う人と場面」。選択肢に「未決事項にする」と「その他」は入れない（画面が付ける）。',
   planningDocs: 'スキル planning-interview の手順 4 のインタビュー記録と、手順 5「企画書の初期版を作る」をする。質問と答えはタスクの answers。',
   prototype: 'スキル create-prototype の手順 1・2・4b をする（企画書が足りなくても止まらず、【推測】で補って企画書の「8. 未決事項」に載せる）。タスクの designSystem を見た目に使い、fix があれば、CLAUDE.md の作業ルールの「プロトタイプを直すとき」のとおりに直す。',
@@ -73,7 +74,7 @@ const Q = '{"questions":[{"category":"業務の流れ|業務ルール|初版の�
 const ITEMS = '{"items":[{"title":"見出し","path":"docs/PRD.md","heading":"## 1.5. 業務ルール（ガードレール）"}]}';
 const FINDINGS = '{"findings":[{"code":"CR-1","text":"指摘","why":"理由","isAcceptance":false}]}';
 const SHAPE: Partial<Record<AiTask['kind'], string>> = {
-  estimate: '{"unknowns":7}',
+  estimate: '{"unknowns":7,"files":[{"name":"ファイル名","summary":"どのようなものと理解したかの 1〜3 文"}]}',
   questions: Q,
   specsQuestions: Q,
   specs: `${ITEMS}（items は「業務ルール」「機能要件」「受け入れ条件」「テスト項目」「未決事項・【推測】」の 5 つ、この順。heading はそのファイルの実際の見出しの行そのまま。「テスト項目」は path が docs/implementation.md で、heading が「${SMOKE_HEADING}」。ほかは path が docs/PRD.md）`,
@@ -84,16 +85,21 @@ const SHAPE: Partial<Record<AiTask['kind'], string>> = {
   improvePlan: '{"planFull":"計画の全文（Markdown）"}',
 };
 
+// FR-129 業務担当者がそのファイルに書いた補足説明（B-177）
+const noteOf = (project: AiProject, kind: FileKind, f: string) => {
+  const n = project.notes.find((x) => x.kind === kind && x.fileName === f)?.note;
+  return n ? `## 業務担当者の補足説明\n${n}\n\n## 中身\n` : '';
+};
 // 業務データとアプリ原案の中身も、そのまま渡す（BR-24。システム管理で設定した AI サービスにだけ送る）
 export async function buildPrompt(project: AiProject, task: AiTask): Promise<string> {
   const parts = [FACTORY_RULES, `# 指示\n${task.kind === 'review' && task.kinds ? REVIEW_SUMMARY : INSTRUCTIONS[task.kind]}${task.kind === 'review' && task.previous ? RE_REVIEW : ''}`, `# プロジェクト\nプロジェクト名: ${project.folder}\nアプリ名: ${project.appName}`];
   for (const f of ws.list(project.id, 'docs/アプリ原案')) {
     const buf = ws.readBuffer(project.id, `docs/アプリ原案/${f}`);
-    if (buf) parts.push(`# アプリ原案 ${f}\n${await draftAsText(f, buf).catch(() => '')}`);
+    if (buf) parts.push(`# アプリ原案 ${f}\n${noteOf(project, 'draft', f)}${await draftAsText(f, buf).catch(() => '')}`);
   }
   for (const f of ws.list(project.id, 'data/業務データ')) {
     const buf = ws.readBuffer(project.id, `data/業務データ/${f}`);
-    if (buf) parts.push(`# 業務データ ${f}\n${await dataAsText(f, buf).catch(() => '')}`);
+    if (buf) parts.push(`# 業務データ ${f}\n${noteOf(project, 'data', f)}${await dataAsText(f, buf).catch(() => '')}`);
   }
   parts.push(`# タスク\n${JSON.stringify(task)}`);
   const shape = usesJson(task) ? SHAPE[task.kind] : undefined;
