@@ -86,6 +86,8 @@ erDiagram
 | 役割 | `role` | 文字列 | 必須 | `member`（業務担当者）・`admin`（管理者） | member |
 | パスワードのハッシュ | `passwordHash` | 文字列 | 必須 | scrypt。API では返さない | — |
 | 仮のパスワード | `mustChangePassword` | 真偽 | 必須 | 1 のあいだは変更しないと先に進めない | 0 |
+| 2 段階認証の鍵 | `totpSecret` | 文字列 | 任意 | Base32（20 バイトの乱数）。登録の画面を開いたときに作り、初期化で消す。API では登録の画面のほかに返さない（BR-45。B-152） | — |
+| 2 段階認証の登録 | `totpEnabled` | 真偽 | 必須 | 既定 0。鍵で作ったコードを確かめたときに 1。0 のあいだは、ログインのたびに登録の画面を出す（B-152） | 1 |
 | 登録した日 | `createdOn` | 日付 | 必須 | — | 2026-12-01 |
 
 ### セッション（sessions）
@@ -95,6 +97,7 @@ erDiagram
 | トークン | `token` | 文字列 | 必須 | 主キー。乱数 32 バイトの 16 進 | — |
 | 利用者 ID | `userId` | 整数 | 必須 | 外部キー → users | 1 |
 | 期限 | `expiresAt` | 日時 | 必須 | 作った時から 8 時間【推測】（PRD 1.10.） | 2026-12-17T18:00:00+09:00 |
+| 2 段階認証を確かめた | `totpOk` | 真偽 | 必須 | 既定 0。コードを確かめたときに 1。0 のあいだは、2 段階認証とログアウトのほかの API を断る（BR-45。B-152）。B-152 より前のセッションも 0 になり、コードを入れ直させる | 1 |
 
 ### プロジェクト（projects）
 
@@ -365,6 +368,7 @@ B-167。プロジェクトのファイルと履歴を置く GitHub の Organizat
 | 使う | `enabled` | 真偽 | 必須 | 偽なら、GitHub にリポジトリを作らず、push もリポジトリの名前の変更もしない | true |
 | Organization | `org` | 文字列 | 任意 | 使うとき必須。英数字と `-`（先頭は英数字）。39 文字まで。使わないときも残す | example-corp |
 | トークンの置き場 | `secretRef` | 文字列 | 任意 | 使うとき必須。Secrets Manager の名前（`factory/github`）。トークンの値はデータベースに持たない | factory/github |
+| プロキシを通す | `useProxy` | 真偽 | 必須 | 既定 0。真で、タブ「プロキシ」のプロキシがあれば、GitHub の API と push をそのプロキシに通す（B-163） | false |
 | 保存した人・日時 | `updatedBy`・`updatedAt` | 整数・日時 | 必須 | 外部キー → users。トークンを読み直すかの目印にも使う | 2・2026-12-23T09:00:00+09:00 |
 
 GitHub を使わないあいだに作ったプロジェクトは、`projects.repoUrl` を持たない。使うに切り替えた後、次に履歴を残すときにリポジトリを作り、`repoUrl` を入れて、それまでの履歴をすべて push する。
@@ -383,13 +387,16 @@ CREATE TABLE users (
   role TEXT NOT NULL CHECK (role IN ('member', 'admin')),
   password_hash TEXT NOT NULL,
   must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0, 1)),
-  created_on TEXT NOT NULL
+  created_on TEXT NOT NULL,
+  totp_secret TEXT, -- B-152
+  totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1))
 );
 
 CREATE TABLE sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
-  expires_at TEXT NOT NULL
+  expires_at TEXT NOT NULL,
+  totp_ok INTEGER NOT NULL DEFAULT 0 CHECK (totp_ok IN (0, 1)) -- B-152
 );
 
 CREATE TABLE projects (
@@ -667,7 +674,8 @@ export interface AiSetting { id: number; name: string; provider: AiProvider; act
 
 // ===== 画面に返す型（名称と計算で求める値を足したもの。〇〇View） =====
 export type Phase = '0→1' | '1→10' | '10→100';
-export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; } // aiReady: ソフトウェアファウンドリの設定の接続を確かめてある（BR-26。管理者のログインで SC-14 を開く。B-082）
+export interface Me { id: number; name: string; role: Role; mustChangePassword: boolean; aiReady: boolean; totp: 'setup' | 'verify' | null; } // aiReady: ソフトウェアファウンドリの設定の接続を確かめてある（BR-26。管理者のログインで SC-14 を開く。B-082）。totp: 2 段階認証の登録（setup）かコード（verify）がまだ。済んでいれば null（BR-45。B-152）
+export interface TotpSetup { qr: string; secret: string; } // B-152 qr: QR コードの画像（data URL）。secret: 手で入れる鍵（Base32）
 export interface ProjectCard { id: number; folder: string; appName: string; phase: Phase; phaseLabel: string; step: Step; stepName: string; stepsDone: boolean[]; note: string; startedAt: string; updatedAt: string; archived: boolean; refs: ProjectRefs; }
 export interface ProjectRefs { repoName: string | null; appUrl: string | null; appDataName: string | null; } // アーカイブ・削除のダイアログに出す名前。repoName: GitHub のリポジトリ名（作った後）、appUrl: 公開中のアプリの URL（デプロイの後）、appDataName: 作ったアプリのデータのフォルダの名前（B-075）
 export interface ProjectFileView extends ProjectFile { sheets: DataSheet[]; }
@@ -703,7 +711,7 @@ export interface UsageView { releasedCount: number; projectCount: number; avgRel
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
-export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; }
+export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; totp: boolean; } // totp: 2 段階認証を登録済み（B-152）
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: 接続できたときに Models API で取ったモデルの ID（B-087・B-109）
 

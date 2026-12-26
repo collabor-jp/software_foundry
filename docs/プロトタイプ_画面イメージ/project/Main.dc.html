@@ -1040,7 +1040,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <!-- B-162 設定「プロキシ」（SC-22）。プロキシ（HTTP の CONNECT）を通すかは、接続ごとにウィザードで選ぶ（B-170） -->
 <sc-if value="{{adminProxy}}" hint-placeholder-val="{{ false }}">
-<p style="margin:0 0 16px;color:#464D53">ソフトウェアファウンドリのサーバから AI サービスにつなぐときに通すプロキシを入れます。プロキシを通すかどうかは、「生成AIプロバイダ」の接続ごとに選びます。</p>
+<p style="margin:0 0 16px;color:#464D53">ソフトウェアファウンドリのサーバから AI サービスと GitHub につなぐときに通すプロキシを入れます。プロキシを通すかどうかは、「生成AIプロバイダ」の接続ごとと、「GitHub」で選びます。</p>
 <section style="max-width:720px;box-sizing:border-box;background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px">
 <h2 style="margin:0;font-size:16px">プロキシ</h2>
 <!-- B-165 ホストとポート番号を分け、認証を使うときだけユーザ ID とパスワードを入れる -->
@@ -1063,6 +1063,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold"><input type="checkbox" defaultChecked="true">GitHub のリポジトリを使う</label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">Organization <input defaultValue="example-corp" placeholder="example-corp" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
 <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:bold">トークン <input type="password" defaultValue="" placeholder="●●●●●●●●（保存済み）" autocomplete="off" style="padding:8px 10px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-weight:normal"></label>
+<!-- B-163 タブ「プロキシ」でプロキシを保存してあるときだけ。GitHub の API と push をそのプロキシに通す -->
+<label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:bold"><input type="checkbox">プロキシを通す</label>
 <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;border-top:1px solid #EBECED;padding-top:16px">
 <span role="status" style="font-size:12px;font-weight:bold;color:{{githubStatusFg}};flex-grow:1">{{githubStatus}}</span>
 <button onClick="{{testGithub}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:6px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px">接続を確かめる</button>

@@ -18,6 +18,7 @@
 | AI サービス（Anthropic・Microsoft Foundry） | `@anthropic-ai/claude-agent-sdk` | Claude Code と同じエージェントの仕組みを API から使える。Microsoft Foundry の Claude にも、環境変数を切り替えるだけでつなげる（手順書が AOAI の環境で Claude Code を使うやり方と同じ。B-062） |
 | 文書の表示 | `marked`（フロントエンド） | 4.・5.・6. で、AI が作った Markdown の全文を、見出し・箇条書き・表を整形して全文の横に出す（B-072）。中の HTML は文字のまま出し、リンクは http・https だけにする設定で使い、HTML を安全にするライブラリは足さない |
 | GitHub | `@octokit/rest` と git コマンド | リポジトリを作る（API）、コミット・push・前の状態に戻す（git） |
+| 2 段階認証の QR コード | `qrcode`（バックエンド。型は `@types/qrcode`） | 認証アプリに登録する `otpauth://` の URI を、画像（data URL）にして画面に渡せる。コードの確かめ（RFC 6238）は `node:crypto` で書き、ライブラリを足さない（2026-12-23 の利用者の判断。B-152） |
 | AWS | `@aws-sdk/client-s3`・`@aws-sdk/client-ecr`・`@aws-sdk/client-secrets-manager` | バックアップ、作ったアプリのイメージを ECR に push するためのログインのトークン（B-039）、API キーを持つ |
 | AI の作業の隔離 | Docker（サーバに入れる。npm のライブラリではない） | AI が動かすコマンドを、プロジェクトの作業場所だけが見えるコンテナに閉じ込める |
 | ソフトウェアファウンドリを動かす（AWS の環境） | Docker Compose（`compose.yaml`・`infra/factory.Dockerfile`） | サーバに Node.js・依存関係・画面のビルド・systemd の設定を用意せずに、ソフトウェアファウンドリを起動し、止まったら起動し直せる（B-027）。開発は `npm run dev` のまま |
@@ -188,6 +189,9 @@ software_foundry/
 - 社内の環境へのデプロイの手順（AC-215・AC-216・AC-223）は `e2e/deploy-remote.spec.ts` で、`infra/deploy-remote.sh` を一時のフォルダ（環境変数 `FACTORY_DIR`）と、`docker`・`curl` の偽物（呼ばれた引数を記録する）で流して確かめる（B-153。AWS と本物の Docker は使わない）
 - イメージを作る手順のパスの確かめ（AC-224）は `e2e/build-images.spec.ts` で、`infra/build-images.sh` を `aws` の偽物（呼ばれたら記録して失敗する）で流し、誤ったパスでは `aws` を呼ばずに止まることを確かめる（B-156）
 - 形式の誤った入力データ（.exe・21 MB のファイル・読めない Excel）は、テストの中でサンプルから作る（`e2e/helpers.ts`）
+- 2 段階認証（B-152）: テストのログイン（`e2e/helpers.ts` の `login`・`loginPage`）は、パスワードの後に、鍵から RFC 6238 のコードを作って入れる。登録していない利用者は、登録の画面（`GET /api/auth/totp/setup`）の鍵で登録する。登録済みの利用者の鍵は、同じテストの中で覚えたものを使い、なければ、偽の AI のときだけある `GET /api/test/totp-secret` で取る（テストのサンプルデータの利用者は、テストの初めには登録していない）
+- GitHub の API（AC-262〜AC-264。B-163・B-166）は、テストの中で起動する GitHub の API のモック（`GITHUB_API_URL`。トークンを見て `GET /orgs/:org`・`GET /repos/:owner/:repo` に答え、届いた問い合わせを記録する）と、CONNECT を受けるテストのプロキシで確かめる
+- Windows の PC（B-160）: テストの中のコマンドは `npx` を通さず、`node` で `tsx` を動かす（Windows では `npx` が `npx.cmd` で、`execFileSync('npx', …)` が `ENOENT` になるため）。`playwright.config.ts` は、`NO_PROXY` に `localhost`・`127.0.0.1` を足し（`HTTP_PROXY` があると起動の確認がプロキシに行くため）、`HTTPS_PROXY`（なければ `HTTP_PROXY`）があれば、ブラウザにそのプロキシを渡す（画面が読む Google Fonts に届かず、ページの読み込みが終わらないため。`localhost` はプロキシに通さない）。Google Chrome が入っていなければ、Playwright の Chromium（`npx playwright install chromium`）で流す。Docker（Docker Desktop）は要る
 
 受け入れ条件とテストの対応は、手で書かずに、テストの名前から作る（B-106）。
 
@@ -205,7 +209,8 @@ software_foundry/
 - AC-217 手で確かめる（`infra/README.md` の「7.5.」。ターゲットグループから EC2 を一時的に外してデプロイし、ジョブが失敗することを見る）
 - AC-218 手で確かめる（main 以外のブランチを「Run workflow」で流してジョブが飛ばされること、docs だけを push してジョブが動かないことを見る）
 - AC-225 手で確かめる（`infra/README.md` の「7.5.」。`Source=s3` の仕組みを作り、PC で `infra/deploy.ps1` を流して、入れ替わってログインできることを見る）
-- AC-226 手で確かめる（main 以外のブランチ・コミットしていない変更・push していないコミット・ビルドの最中で `infra/deploy.ps1` を流して断られること、ハッシュを違う値にしてビルドを始めて失敗することを見る）
+- AC-226 手で確かめる（main 以外のブランチ・コミットしていない変更・push していないコミット・ビルドの最中・AWS にログインしていない（`aws sso logout` の後。B-161）ときに `infra/deploy.ps1` を流して断られること、ハッシュを違う値にしてビルドを始めて失敗することを見る）
+- AC-260 手で確かめる（Windows の PC で、`HTTP_PROXY`・`HTTPS_PROXY` を入れたまま `npx playwright test e2e/api.spec.ts` を流し、止まらずに進むことを見る。Google Chrome のない PC では Chromium で流れることを見る。B-160）
 - AC-220 手で確かめる（`infra/README.md` の「7.0.」で社内の環境のスタックを作り、出力の値で「7.2.A」か「7.2.B」に進めること、流し直して何も増えないことを見る）
 - AC-221 手で確かめる（そのスタックを消し、共有の ALB のルールと ALB のセキュリティグループの送信のルールが、ソフトウェアファウンドリの分だけ外れたことを見る）
 - AC-219 手で確かめる（バックエンドに型の誤りを入れたブランチで `infra/build-images.sh` を流し、イメージができないことを見る）

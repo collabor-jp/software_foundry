@@ -79,6 +79,9 @@ flowchart LR
   - テストのモック（AC-131）: 環境変数 `AI_UPSTREAM_URL` があれば、中継はそこへ送る（Messages API のモック。Microsoft Foundry は同じ URL の下の chat.completions のモック。B-159）。`INFRA_MODE=aws` では起動しない（BR-29）
   - プロキシ（B-162。`ai/proxy.ts`）: 設定のタブ「プロキシ」で保存したプロキシがあり、その接続の「プロキシを通す」が付いていれば（接続ごと。B-170）、「接続を確かめる」・Models API・中継の AI サービスへの問い合わせを、プロキシへの HTTP の CONNECT で開いた通り道の上で送る（宛先が `https://` なら、その上で TLS をつなぐので、プロキシは中身を読めない）。認証を使うとき（ユーザ ID があるとき。B-165）は、CONNECT に見出し `Proxy-Authorization`（Basic）を付ける。CONNECT が 200 でなければ「プロキシが（状態コード）を返しました」で失敗にする。Node.js の `fetch` はライブラリ（undici）を足さないとプロキシを使えないので、`node:http` と `node:tls` で送り、答えは `fetch` と同じ `Response` の形で返す（呼ぶ側を変えない）。パスワードは保存した日時が変わったときだけ Secrets Manager から読み直す。プロキシを通さない接続と、GitHub・AWS（B-163）は直接つなぐ
   - GitHub（B-167。`workspace.ts`）: 設定のタブ「GitHub」で使うにしたときだけ、リポジトリを作り、push し、削除のときに名前を変える。使わないときは、作業場所の git にコミットするだけにする（履歴・ファイル・履歴から戻すは作業場所の git で動く）。使うに切り替えた後は、リポジトリのないプロジェクトに、次に履歴を残すときにリポジトリを作って、すべての履歴を push する（同じプロジェクトで 2 つ作らないように、作っている間は待たせる）。トークンは push の宛先にも `.git/config` にも書かず、push のときだけ、git の環境変数（`GIT_CONFIG_COUNT`・`GIT_CONFIG_KEY_0=http.extraHeader`・`GIT_CONFIG_VALUE_0`）で見出し `Authorization` として渡す（引数に出さないので、ログにも出ない。隔離のコンテナに入る作業場所にトークンが残らない。BR-29・B-157）。トークンは保存した日時が変わったときだけ Secrets Manager から読み直す。`INFRA_MODE=local` では、GitHub の代わりに `data/remotes/` の bare のリポジトリを同じ規則で使う
+  - GitHub へのプロキシ（B-163）: タブ「GitHub」の「プロキシを通す」が付いていて、タブ「プロキシ」のプロキシがあれば、GitHub の API（`@octokit/rest`）は、オプションの `request.fetch` に、AI と同じ CONNECT の通り道を開く fetch（`ai/proxy.ts`）を渡して送り、git の push は、環境変数の git の設定（`http.https://github.com/.proxy`。認証を使うときは URL にユーザ ID とパスワードを入れる）で、そのプロキシを経由させる（トークンと同じく引数に出さないので、ログにも出ない）。git の操作はソフトウェアファウンドリのコンテナで動き、隔離のコンテナの中では GitHub につながない
+  - GitHub の状態（B-166）: GitHub を使う設定なら、起動したときと、GitHub・プロキシの設定を保存したときに、トークンを Secrets Manager から読み、Organization を読めるかを確かめて、結果をメモリに持つ（`GET /api/admin/github` の `problem`）。接続できなければ、理由をログに誤りとして出す。「内容のチェック」は、AI の作業の前に、GitHub に接続でき、同じ名前のリポジトリがないことを確かめる（`workspace.ts` の `preflightGithub`）
+  - テストのモック（AC-262〜AC-264）: 環境変数 `GITHUB_API_URL` があれば、GitHub の API をそこへ送る（GitHub の API のモック）。`INFRA_MODE=local` でも、接続の確かめ・状態の確かめ・「内容のチェック」の前の確かめは、そのモックに送る（リポジトリを作るのと push は、いまのとおり `data/remotes/`）。`INFRA_MODE=aws` では起動しない（BR-29）
   - 後片付け: バックエンドを起動したときに、残っている `factory-ai-` のコンテナをすべて止める
 - 作ったアプリのテスト（AI の処理の後にソフトウェアファウンドリが流すもの）は、プロジェクトの作業場所だけを入れた Docker のコンテナの中で動かす。コンテナからは、データベース・秘密の情報・ほかのプロジェクトに届かない
 - プレビュー（B-026）: 「プレビューを開く ↗」で、作ったアプリを、プロジェクトごとの Docker のコンテナ `{CONTAINER_PREFIX}-preview-p{id}` で起動する（動いていればそのまま）
@@ -96,7 +99,7 @@ flowchart LR
   - テストケースごとの結果（BR-37。B-103）: 流すたびに、テストケースの一覧（`docs/テストケース.json`）の行・XML にあって一覧にないケース・PRD にあって一覧にも XML にもない `AC-NN` の結果を、`test_results` にいまのテストの回（`testRound`）として入れ直す（fix の流し直しでは同じ回を消して入れ直す）。突き合わせは番号（`AC-1` と `AC-01` は同じ）で行う。一覧にあって XML にないケースは、スモークテストも「テストなし」の指摘にする
   - トレーサビリティマトリクス（B-103）: 作業場所の `docs/PRD.md` の表の行（`|` で始まる行）のうち、`**AC-NN**` を含む行を、その受け入れ条件を置いた要件の行（ID は 1 列目）とし、`関連：AC-NN`（`関連:` も可）を含む行を関連の要件の行とする。受け入れ条件の文は、`**AC-NN**` の後ろから、次の `**AC-` か行の `|` までを取る（表にない受け入れ条件は、`- AC-NN 文` の箇条書きから取る）。状態は、いまのテストの回の `test_results`（回がなければ、テストケースがあれば「未実施」、なければ「テストなし」）。AI は使わない
   - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバをバックエンドの中で起動する（テストを Docker なしで速く流すため）
-- 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL` がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
+- 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL`・`GITHUB_API_URL`（B-166）がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
 - AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: ['project']` で呼び、作業場所（`/work`）の CLAUDE.md・`.claude/skills/`・`.claude/settings.json` だけを読ませる（B-064）。コンテナに入れるのは作業場所だけなので、サーバの利用者の設定とソフトウェアファウンドリ自身の CLAUDE.md・スキルは見えない（B-063）。道具には `Skill` を足す
 - スターターキット（FR-111。B-064）: `backend/starter-kit/` に、手順書のスターターキット（0→1 の `CLAUDE.md`・`.claude/skills/`・`docs/requirements-design-template.md`）を置く。中身は、ソフトウェアファウンドリの 0→1 で使ったものを写したもので、変えずに置く（リポジトリを複製すれば手順書のやり方で続けられるようにするため）
   - AI の処理の前（`ai/provider.ts` の `runAi`）に、作業場所に足りないファイルだけを写し（上書きしない）、`CLAUDE.md` に残っている `{アプリ名}` をアプリ名にする。最初の AI の処理は「内容をチェックする」（アプリ名が決まっていて、リポジトリができる）なので、そこで履歴に入る。前からあるプロジェクトにも、次の AI の処理で足りないファイルが足される
@@ -236,6 +239,7 @@ sequenceDiagram
 
 - パスは `/factory/api/...`（`BASE_PATH` の下。この表では `BASE_PATH` を省いて `/api/...` と書く。B-056）。本文は JSON（UTF-8）。キーは camelCase、日付は `YYYY-MM-DD`、日時は `YYYY-MM-DDTHH:mm:ss+09:00` の文字列
 - ログインは HttpOnly・Secure・SameSite=Lax・Path=`/factory` のクッキー（セッション）で保つ。`/api/auth/login` と `/api/health` のほかは、ログインしていないと 401
+- 2 段階認証（BR-45。B-152）: パスワードが合うとセッションを作り、2 段階認証のコードを確かめるまでは、そのセッションで `/api/auth/me`・`/api/auth/totp/setup`・`/api/auth/totp`・`/api/auth/logout` のほかを 401（MSG-E56）で断る（`auth.ts` の `requireLogin`）。コードは RFC 6238（HMAC-SHA1・30 秒・6 桁。前後 1 つの時間の窓まで）を `node:crypto` で確かめ、QR コードの画像は `qrcode` で作る（B-152）。鍵は 20 バイトの乱数を Base32 にしたもの
 - 元に戻せない操作と権限・設定の操作（BR-33）は、リクエストの本文の `password` に、ログインしている人のパスワードを入れる（`ReauthInput`）。ないか誤っていれば 422（MSG-E48）。誤りはログインの失敗と同じに数える（B-056）
 - すべての応答に `X-Frame-Options: DENY` と、CSP の `frame-ancestors 'none'` を付ける（B-056）
 - エラーの本文は `{ "error": "メッセージ", "details": [...] }`（`details` は入力やファイルの形式の誤りを複数返すときだけ）
@@ -261,6 +265,8 @@ sequenceDiagram
 | 2 | `POST /api/auth/logout` | ログアウト | — | 204 | — |
 | 3 | `GET /api/auth/me` | ログインしている人 | — | 200 `Me` | 401 |
 | 4 | `POST /api/auth/password` | パスワードの変更 | `PasswordInput` | 204 | 400・401 |
+| 112 | `GET /api/auth/totp/setup` | 2 段階認証の登録の QR コードと鍵（登録していないときだけ。登録するまでは同じ鍵。BR-45。B-152） | — | 200 `TotpSetup` | 401・422（登録済み） |
+| 113 | `POST /api/auth/totp` | 2 段階認証のコードを確かめる（登録していなければ登録する。BR-45。B-152） | `{ code: string }` | 200 `Me` | 400・401（MSG-E55・MSG-E08） |
 | 5 | `GET /api/projects` | 自分のプロジェクトの一覧。`?archived=1` でアーカイブしたものも含める（B-003・B-051） | — | 200 `ProjectCard[]` | 401 |
 | 6 | `POST /api/projects` | 新しいプロジェクト | — | 201 `ProjectView` | 401 |
 | 7 | `GET /api/projects/:id` | プロジェクトを開く（管理者は読むだけ）。アーカイブしたものは開けない（BR-27） | — | 200 `ProjectView` | 404 |
@@ -350,11 +356,12 @@ sequenceDiagram
 | 106 | `DELETE /api/admin/ai-settings/:id` | 接続と API キーの置き場を消す（使っている接続は 422。BR-26・FR-08。B-170） | `ReauthInput`（BR-33） | 200 `AiSettingView[]` | 403・404・422（パスワード・使用中） |
 | 98 | `GET /api/admin/proxy` | プロキシの設定（保存していなければ `null`。パスワードは入力済みかどうかだけ。B-162） | — | 200 `ProxySettingView \| null` | 403 |
 | 99 | `PUT /api/admin/proxy` | プロキシの設定を保存（ホストが空なら、設定とパスワードを消す。`useAuth` が偽なら、ユーザ ID とパスワードを消す。B-165。プロキシを通す接続を「未確認」に戻す。BR-26・FR-126。B-162・B-170） | `ProxySettingInput`（`password` を含む。BR-33） | 200 `ProxySettingView \| null` | 400・403・422（パスワード） |
-| 100 | `GET /api/admin/github` | GitHub の設定（まだ保存していなければ、使う・`.env` の Organization。トークンは入力済みかどうかだけ。B-167） | — | 200 `GithubSettingView` | 403 |
+| 100 | `GET /api/admin/github` | GitHub の設定（まだ保存していなければ、使う・`.env` の Organization。トークンは入力済みかどうかだけ。B-167）と、GitHub の状態（`problem`: 接続できない理由か `null`。B-166） | — | 200 `GithubSettingView` | 403 |
 | 101 | `PUT /api/admin/github` | GitHub の設定を保存（使わないにしても Organization とトークンは残す。FR-127） | `GithubSettingInput`（`password` を含む。BR-33） | 200 `GithubSettingView` | 400・403・422（パスワード） |
-| 102 | `POST /api/admin/github/test` | 入れた（空なら保存した）トークンで Organization を読めるかを確かめる。保存はしない（`INFRA_MODE=local` では、いつも接続できたとする） | `GithubSettingInput`（`password` を含む。BR-33） | 200 `{ ok: boolean; message: string }` | 400・403・422（パスワード） |
+| 102 | `POST /api/admin/github/test` | 入れた（空なら保存した）トークンで Organization を読めるかを、入れた `useProxy` のとおりに確かめる（B-163）。保存はしない（`INFRA_MODE=local` では、`GITHUB_API_URL` がなければ、いつも接続できたとする） | `GithubSettingInput`（`password` を含む。BR-33） | 200 `{ ok: boolean; message: string }` | 400・403・422（パスワード） |
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
+| 114 | `POST /api/admin/users/:id/totp-reset` | 利用者の 2 段階認証を初期化し、その利用者のログインを切る（FR-134。B-152） | `ReauthInput`（BR-33） | 200 `UserView[]` | 403・404・422（パスワード） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の要件・設計に関するインタビュー（質問と答えと実施するフェーズ） | — | 200 `InterviewView` | 404 |
 | 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10）。行にプロジェクトの ID・アプリ名・プロジェクト名を付ける（B-139・B-140） | — | 200 `ConsoleLine[]` | 403 |
 
