@@ -98,7 +98,7 @@ flowchart LR
   - テストの段階の結果（BR-37。B-040）: テストを流す処理（testRun）と、テストの結果を直す処理（fix の `scope: test`）では、AI が終えた後に `app/test-results/` を空にしてから流し、作ったアプリが出した JUnit XML（`app/test-results/*.xml`）を読む。`<testcase>` の `name` の中の最初の番号（`AC-NN`・`ST-N`。番号のないケースは `T-n`）を指摘の番号にし（`AC-1` と `AC-01` は同じ条件とし、作業場所の PRD の書き方にそろえる。同じ番号のケースが複数あれば、1 つでも通らなければ通らない）、`<failure>`・`<error>` のあるものを通らなかったものとする（内容はケースの名前、理由は失敗のメッセージの 1 行目）。`<skipped>` のあるもの（飛ばしたテスト）も通らなかったものとし、理由は「テストが飛ばされました」にする（B-071）。作業場所の `docs/PRD.md` にある `AC-NN` のうち、XML にケースのないものは、「テストがありません」の通らない受け入れ条件にする。XML は正規表現で読み、ライブラリは足さない。`npm test` が流れないか XML が 1 つもないときは、「作ったアプリのテストを流せませんでした（理由）」で処理を失敗にする（MSG-E31）。fix では、流した結果で、指摘の番号が通らなかったもの（テストがないものを含む）を「修正できず」、ほかを「修正済み」にする。流した結果で、修正の前の指摘になかった受け入れ条件が通らない（テストがないものを含む）ときは、「修正できず」の指摘として足す（B-070）。通らない受け入れ条件は、この回の「修正できず」の受け入れ条件の指摘を数える（BR-13）
   - テストケースごとの結果（BR-37。B-103）: 流すたびに、テストケースの一覧（`docs/テストケース.json`）の行・XML にあって一覧にないケース・PRD にあって一覧にも XML にもない `AC-NN` の結果を、`test_results` にいまのテストの回（`testRound`）として入れ直す（fix の流し直しでは同じ回を消して入れ直す）。突き合わせは番号（`AC-1` と `AC-01` は同じ）で行う。一覧にあって XML にないケースは、スモークテストも「テストなし」の指摘にする
   - トレーサビリティマトリクス（B-103）: 作業場所の `docs/PRD.md` の表の行（`|` で始まる行）のうち、`**AC-NN**` を含む行を、その受け入れ条件を置いた要件の行（ID は 1 列目）とし、`関連：AC-NN`（`関連:` も可）を含む行を関連の要件の行とする。受け入れ条件の文は、`**AC-NN**` の後ろから、次の `**AC-` か行の `|` までを取る（表にない受け入れ条件は、`- AC-NN 文` の箇条書きから取る）。状態は、いまのテストの回の `test_results`（回がなければ、テストケースがあれば「未実施」、なければ「テストなし」）。AI は使わない
-  - 偽の AI（`AI_PROVIDER=fake`）のときは、Docker の代わりに、`app/` をそのまま配る小さなサーバをバックエンドの中で起動する（テストを Docker なしで速く流すため）
+  - 偽の AI（`AI_PROVIDER=fake`）のときも、本物と同じ Docker のコンテナで起動する（テストに `factory-sandbox` のイメージとネットワークが要る。Docker の代わりの仕組みでは、コンテナでだけ起きる起動の失敗を見落としたため。B-040・B-049）
 - 起動の確かめ（BR-29）: バックエンドは、起動するときに `AI_PROVIDER`（`real`・`fake`）と `INFRA_MODE`（`local`・`aws`）が決まった値か、`fake` と `aws` の組み合わせでないか、`aws` で `AI_UPSTREAM_URL`・`GITHUB_API_URL`（B-166）がないかを確かめ、外れていれば理由をログに出して起動しない。`npm run seed` は `INFRA_MODE=aws` では何も入れずに止まる。AWS の環境の最初の管理者は `npm run create-admin`（FR-102）で作る
 - AI に読ませるもの（BR-29）: Claude Agent SDK は `settingSources: ['project']` で呼び、作業場所（`/work`）の CLAUDE.md・`.claude/skills/`・`.claude/settings.json` だけを読ませる（B-064）。コンテナに入れるのは作業場所だけなので、サーバの利用者の設定とソフトウェアファウンドリ自身の CLAUDE.md・スキルは見えない（B-063）。道具には `Skill` を足す
 - スターターキット（FR-111。B-064）: `backend/starter-kit/` に、手順書のスターターキット（0→1 の `CLAUDE.md`・`.claude/skills/`・`docs/requirements-design-template.md`）を置く。中身は、ソフトウェアファウンドリの 0→1 で使ったものを写したもので、変えずに置く（リポジトリを複製すれば手順書のやり方で続けられるようにするため）
@@ -294,6 +294,7 @@ sequenceDiagram
 | 94 | `GET /api/projects/:id/repo/archive` | リポジトリのファイルをまとめた zip（`git archive --format=zip HEAD`。ファイル名は `プロジェクト名.zip`。B-130） | — | 200 zip | 404 |
 | 16 | `GET /api/projects/:id/interview` | 密度・質問・答え | — | 200 `InterviewView` | 404 |
 | 17 | `POST /api/projects/:id/interview/density` | 密度を選ぶ・選び直す | `DensityInput` | 202 `JobRef` | 403・409・422 |
+| 115 | `POST /api/projects/:id/interview/questions/refine` | 「質問の趣旨」に沿って、同じ数の質問を作り直す（処理の種類は `questions`。方向づけの文を AI に渡す。FR-139・BR-47。B-004） | `RefineInput` | 202 `JobRef` | 400・403・409・422 |
 | 18 | `POST /api/projects/:id/interview/start` | 質問を開始する | — | 200 `InterviewView` | 403・422 |
 | 19 | `POST /api/projects/:id/interview/answers` | 答える（選択肢は複数でもよい。BR-28。すべてに答える前は、答えた質問の答え直しを受け付ける。BR-30。最後に答えても企画書は作らない。B-129） | `AnswerInput` | 200 `InterviewView` | 400・403・422 |
 | 88 | `POST /api/projects/:id/interview/finish` | すべての質問に答えた後に、段階「プロトタイプ企画書の作成」に進む（B-129） | — | 200 `ProjectView` | 403・422 |
@@ -308,6 +309,7 @@ sequenceDiagram
 | 63 | `POST /api/projects/:id/prototype/opened` | 3. で、いまの版のプロトタイプを開いたことを記録する（FR-47。B-042） | — | 200 `ProjectView` | 403・422 |
 | 64 | `POST /api/projects/:id/intro` | いまのステップのはじめの説明を見せたと記録する（BR-31。履歴に残さず、最終更新も変えない。B-044） | — | 200 `ProjectView` | 403 |
 | 24 | `POST /api/projects/:id/specs` | 段階「要件・設計に関するインタビュー内容の分析」の「インタビュー内容の分析」（質問を作る。聞くことがなければ、そのまま要件定義書・設計書を作る。B-183） | — | 202 `JobRef` | 403・409・422 |
+| 116 | `POST /api/projects/:id/specs/questions/refine` | 4. の質問を、「質問の趣旨」に沿って同じ数で作り直す（処理の種類は `specsQuestions`。FR-139・BR-47。B-004） | `RefineInput` | 202 `JobRef` | 400・403・409・422 |
 | 111 | `POST /api/projects/:id/specs/start` | 「インタビューを始める」で、段階「要件・設計に関するインタビュー」に進む（質問を作った後だけ。B-183） | — | 200 `ProjectView` | 403・422 |
 | 25 | `POST /api/projects/:id/specs/answers` | 4. の要件・設計に関するインタビューに答える（2. と同じ答え方に、実施するフェーズ `phase` を足す。BR-28・BR-30。B-183） | `AnswerInput` | 200 `InterviewView` か 202 `JobRef` | 400・403・422 |
 | 26 | `GET /api/projects/:id/reviews/:kind` | 4. の内容・5. の実装計画（`kind` は `specs`・`plan`） | — | 200 `ReviewItemView[]` | 404 |
@@ -346,7 +348,8 @@ sequenceDiagram
 | 49 | `POST /api/projects/:id/improvements/:impId/approve` | この計画で進める（作る） | — | 202 `JobRef` | 403・409・422 |
 | 50 | `PUT /api/projects/:id/improvements/:impId/check` | プレビューで動きを確かめた | `CheckInput` | 200 `ImprovementView` | 403・422 |
 | 51 | `POST /api/projects/:id/improvements/:impId/next` | 選んだ段階へ進む | `ImprovementNextInput` | 200 `ProjectView` | 400・403・422 |
-| 52 | `GET /api/admin/usage` | 利用状況 | — | 200 `UsageView` | 403 |
+| 52 | `GET /api/admin/usage?from=YYYY-MM-DD&to=YYYY-MM-DD` | 利用状況（`from`・`to` は任意。入れた期間で数える。FR-140・BR-48。B-009） | — | 200 `UsageView` | 400・403 |
+| 117 | `GET /api/admin/usage.csv?from=&to=` | 利用状況の表を CSV で書き出す（UTF-8・BOM 付き。`Content-Disposition: attachment; filename="usage-YYYYMMDD.csv"`。FR-140。B-009） | — | 200 `text/csv` | 400・403 |
 | 53 | `GET /api/admin/ai-settings` | 生成 AI の接続の一覧（保存した接続すべて。作った順。B-109・B-170） | — | 200 `AiSettingView[]` | 403 |
 | 54 | `POST /api/admin/ai-settings` | 接続を作る（`provider` は `foundry`・`anthropic`。入力を確かめ、同じ情報で接続を確かめ、接続できたときだけ保存して接続できたと記録する。接続できなければ 422（MSG-E41 と理由）。まだ使う接続がなければ、使う接続にする。BR-26・B-028・B-109・B-170） | `AiSettingInput`（`provider`・`name`・`password` を含む。BR-33） | 201 `AiSettingView` | 400（入力・接続先・接続名）・403・422（パスワード・接続できない） |
 | 104 | `PUT /api/admin/ai-settings/:id` | 接続を直す（接続先は変えない。API キーが空なら保存してあるものを使う。ほかは 54 と同じ。B-170） | `AiSettingInput`（`name`・`password` を含む。BR-33） | 200 `AiSettingView` | 400・403・404・422（パスワード・接続できない） |
@@ -362,6 +365,9 @@ sequenceDiagram
 | 56 | `GET /api/admin/users` | 利用者の一覧 | — | 200 `UserView[]` | 403 |
 | 57 | `POST /api/admin/users` | 利用者を登録 | `UserInput`（`password` を含む。BR-33） | 201 `UserCreated` | 400・403・422（パスワードを含む） |
 | 114 | `POST /api/admin/users/:id/totp-reset` | 利用者の 2 段階認証を初期化し、その利用者のログインを切る（FR-134。B-152） | `ReauthInput`（BR-33） | 200 `UserView[]` | 403・404・422（パスワード） |
+| 118 | `PATCH /api/admin/users/:id` | 利用者の氏名・役割を直す、無効にする・有効に戻す（送った項目だけ変える）。役割を変える・無効にすると、その利用者のログインを切る（FR-135・FR-137・BR-46。B-002） | `UserUpdateInput`（BR-33） | 200 `UserView[]` | 400・403・404・422（パスワード・MSG-E58） |
+| 119 | `POST /api/admin/users/:id/password-reset` | 仮のパスワードを発行し直し、その利用者のログインを切る（FR-136。B-002） | `ReauthInput`（BR-33） | 200 `UserCreated` | 403・404・422（パスワード） |
+| 120 | `POST /api/admin/users/:id/transfer` | その利用者が作ったプロジェクトを、まとめて付け替え先が作ったものにし、それぞれの履歴に残す（FR-138・BR-46。B-002） | `TransferInput`（BR-33） | 200 `UserView[]` | 400・403・404・422（パスワード・MSG-E58） |
 | 58 | `GET /api/projects/:id/specs/questions` | 4. の要件・設計に関するインタビュー（質問と答えと実施するフェーズ） | — | 200 `InterviewView` | 404 |
 | 59 | `GET /api/admin/console?after=番号` | バックエンドの処理の記録のうち、番号より後の行（管理者。FR-10）。行にプロジェクトの ID・アプリ名・プロジェクト名を付ける（B-139・B-140） | — | 200 `ConsoleLine[]` | 403 |
 
@@ -422,8 +428,8 @@ AI の処理の進み具合（成功）:
 | 処理 | 要る項目 |
 |---|---|
 | estimate（内容をチェックする） | `unknowns`。ファイルごとの分析結果 `files`（`[{ name, summary }]`。`name` は置いたファイル名。置いたファイルにない名前と、空の `summary` は捨てる。なくても失敗にしない。B-177） |
-| questions（企画インタビューの質問） | `questions`（1 問以上） |
-| specsQuestions（要件・設計に関するインタビュー内容の分析） | `questions`（0 問でもよい） |
+| questions（企画インタビューの質問） | `questions`（1 問以上）。方向づけ（`direction`。FR-139）を渡したときは、いまの質問と同じ数（多ければ後ろを捨て、少なければ失敗にする。B-004） |
+| specsQuestions（要件・設計に関するインタビュー内容の分析） | `questions`（0 問でもよい）。方向づけ（`direction`）を渡したときは、いまの質問と同じ数（questions と同じ扱い。B-004） |
 | specs（要件定義書・設計書） | なし（`{}`）。作業場所の `docs/PRD.md`・`docs/design-data-model.md`・`docs/implementation.md` の `### スモークテスト` を作っていなければ（見出しがなければ）、「AI が（ファイル）を作りませんでした」で処理を失敗にする（B-169・B-184） |
 | plan（実装計画） | `items`（1 つ以上） |
 | proposal（修正内容の提案） | `changes`・`full` |

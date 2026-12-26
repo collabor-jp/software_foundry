@@ -28,7 +28,7 @@ erDiagram
 
 | データ | テーブル名 | 型名 | 区分 | アプリからの操作 | サンプルの件数 |
 |---|---|---|---|---|---|
-| 利用者 | `users` | `User` | マスタ | 読む・追加（管理者）・更新（パスワード） | 3 |
+| 利用者 | `users` | `User` | マスタ | 読む・追加（管理者）・更新（パスワード。管理者は氏名・役割・無効。B-002）。消さない | 3 |
 | セッション | `sessions` | — | トランザクション | 追加・削除 | 0 |
 | プロジェクト | `projects` | `Project` | トランザクション | 読む・追加・更新・削除（BR-32） | 4 |
 | プロジェクトのファイル | `project_files` | `ProjectFile` | トランザクション | 読む・追加 | 6 |
@@ -88,6 +88,7 @@ erDiagram
 | 仮のパスワード | `mustChangePassword` | 真偽 | 必須 | 1 のあいだは変更しないと先に進めない | 0 |
 | 2 段階認証の鍵 | `totpSecret` | 文字列 | 任意 | Base32（20 バイトの乱数）。登録の画面を開いたときに作り、初期化で消す。API では登録の画面のほかに返さない（BR-45。B-152） | — |
 | 2 段階認証の登録 | `totpEnabled` | 真偽 | 必須 | 既定 0。鍵で作ったコードを確かめたときに 1。0 のあいだは、ログインのたびに登録の画面を出す（B-152） | 1 |
+| 無効 | `disabled` | 真偽 | 必須 | 既定 0。1 のあいだはログインできない（MSG-E01）。利用者は消さずに無効にする（BR-46。B-002） | 0 |
 | 登録した日 | `createdOn` | 日付 | 必須 | — | 2026-12-01 |
 
 ### セッション（sessions）
@@ -224,7 +225,7 @@ erDiagram
 |---|---|---|---|---|---|
 | 処理 ID | `id` | 整数 | 必須 | 主キー | 12 |
 | プロジェクト ID | `projectId` | 整数 | 必須 | 外部キー → projects | 1 |
-| 種類 | `kind` | 文字列 | 必須 | `check`・`questions`・`proposal`・`prototype`・`specs`・`plan`・`build`・`previewFix`・`review`・`test`・`testRun`・`fix`・`release`・`improvePlan`・`improveBuild` | build |
+| 種類 | `kind` | 文字列 | 必須 | `check`・`questions`・`planningDocs`・`proposal`・`prototype`・`specsQuestions`・`specs`・`plan`・`planFix`・`build`・`previewFix`・`review`・`test`・`testRun`・`fix`・`release`・`improvePlan`・`improveBuild`（B-049） | build |
 | 題 | `title` | 文字列 | 必須 | 処理中のモーダルのタイトル（体言止め。B-053） | アプリの作成 |
 | 状態 | `status` | 文字列 | 必須 | `running`・`done`・`failed`。1 プロジェクトで `running` は 1 つだけ（BR-19） | running |
 | 進み具合 | `percent` | 整数 | 必須 | 0〜100。いままでに出した % の最大（経過時間 ÷ 見込み時間を行の進み具合で補正したもの。出し方は docs/design-features.md の処理中のモーダル）。終わるまでは 99 まで（FR-101。B-116） | 50 |
@@ -389,7 +390,8 @@ CREATE TABLE users (
   must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0, 1)),
   created_on TEXT NOT NULL,
   totp_secret TEXT, -- B-152
-  totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1))
+  totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1)),
+  disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)) -- B-002
 );
 
 CREATE TABLE sessions (
@@ -641,7 +643,7 @@ export type AiFormat = 'openai' | 'anthropic'; // B-170 Microsoft Foundry の接
 export type ImprovementStatus = 'plan' | 'built' | 'pending' | 'released';
 export type ImprovementNext = 'review' | 'another';
 
-export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; }
+export interface User { id: number; loginId: string; name: string; role: Role; mustChangePassword: boolean; createdOn: string; disabled: boolean; } // disabled: B-002
 export interface Project {
   id: number; folder: string; appName: string; ownerId: number; startedAt: string;
   step: Step; stage: number; checked: boolean; density: Density | null; designSystem: DesignSystem | null;
@@ -706,12 +708,12 @@ export interface FindingView extends Finding { editable: boolean; categoryName: 
 export interface BacklogItem { no: string; text: string; }
 export interface BacklogView { items: BacklogItem[]; pending: Improvement[]; }
 export interface UsageCell { hours: number | null; inProgress: boolean; slow: boolean; }
-export interface UsageRow { projectId: number; appName: string; ownerName: string; cells: UsageCell[]; }
-export interface UsageView { releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; rows: UsageRow[]; }
+export interface UsageRow { projectId: number; appName: string; projectName: string; ownerName: string; cells: UsageCell[]; firstReleasedOn: string | null; laterReleases: number; } // firstReleasedOn・laterReleases: 初版をリリースした日・6. からのリリースの回数（期間で切らない。CSV に出す。B-009）
+export interface UsageView { from: string | null; to: string | null; releasedCount: number; projectCount: number; avgReleaseHours: number | null; slowestStep: string | null; continuedCount: number; rows: UsageRow[]; } // from・to: 数えた期間（B-009）
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
-export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中'; totp: boolean; } // totp: 2 段階認証を登録済み（B-152）
+export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中' | '無効'; totp: boolean; projects: number; } // totp: 2 段階認証を登録済み（B-152）。projects: 作ったプロジェクトの数（B-002）
 export interface UserCreated { user: UserView; temporaryPassword: string; }
 export interface AiTestResult { ok: boolean; message: string; models?: string[]; } // models: 接続できたときに Models API で取ったモデルの ID（B-087・B-109）
 
@@ -743,6 +745,9 @@ export interface ImprovementInput { backlogNo: string; }
 export interface ImprovementNextInput { next: string; }
 // BR-33 元に戻せない操作と、権限・設定の操作は、ログインしている人のパスワードを入れ直す（B-056）
 export interface ReauthInput { password: string; }
+export interface UserUpdateInput extends ReauthInput { name?: string; role?: Role; disabled?: boolean; } // 送った項目だけ変える（B-002）
+export interface TransferInput extends ReauthInput { toUserId: number; } // B-002
+export interface RefineInput { text: string; } // 質問の趣旨（1,000 文字まで。B-004）
 export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; apiFormat?: AiFormat; deployments?: string; useProxy?: boolean; } // B-170 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-159）
 export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; } // B-162 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-165）。proxyPassword が空なら保存したものを使う
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }
@@ -766,7 +771,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 2. 読めるか: Excel はシートごとに 1 行目を列の名前、2 行目からを行として数える。CSV は UTF-8（BOM 付きでもよい）か Shift_JIS として読む。読めなければ 400（MSG-E13）。アプリ原案は、AI に渡す文字を取り出せるか（.docx・.pdf）を確かめる
 3. 名前の重複: 同じ種類で同じファイル名なら置き換える（前のファイルは履歴から戻せる）
 
-書き出し: ソフトウェアファウンドリの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）の 2 つ。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
+書き出し: ソフトウェアファウンドリの書き出しは、プロジェクトのリポジトリ（GitHub）と、作ったアプリのイメージ（ECR の `factory-apps`。B-039）と、利用状況の CSV（管理者。B-009）の 3 つ。利用状況の CSV は UTF-8（BOM 付き。Excel で開いて文字化けさせないため）・改行は CRLF・値に `,`・`"`・改行があれば `"` で囲み、`"` は `""` にする。1 行目は列の名前（アプリ名・プロジェクト名・業務担当者・1. 初期設定・情報入力〜6. アプリ改善・初版をリリースした日・6. からのリリースの回数）で、2 行目からが画面の表と同じ行・同じ値（時間は小数 1 けた、進行中は「進行中」、まだは空）。値が `=`・`+`・`-`・`@` で始まるときは、前に `'` を付ける（Excel に式として読ませないため）。リポジトリには、直すたびにコミットして push する。業務担当者は、リポジトリを複製すればローカルで続けられる。
 
 プロジェクトの削除（BR-32。B-051）: アーカイブしたプロジェクトを削除するときは、(1) プレビューを止め、(2) リポジトリがあれば名前を `プロジェクト名-deleted-YYYYMMDDHHmmss`（削除した日時。日本時間）に変え（`INFRA_MODE=local` では `data/workspaces/` の下のリモートのフォルダの名前を変える）、(3) 1 つのトランザクションで、そのプロジェクトを参照する行（`project_files`・`data_sheets`・`questions`・`history`・`step_times`・`review_items`・`proposals`・`jobs`・`job_events`・`findings`・`test_results`・`releases`・`improvements`）と `projects` の行を消し、(4) 作業場所のフォルダを消す。(2) に失敗したら、何も消さずに断る。公開中のアプリがあれば（B-039）、(1) の前に、作ったアプリのデータのフォルダ `data/apps/{publicName}/` の名前を `{publicName}-deleted-YYYYMMDDHHmmss` に変え（失敗したら何も消さずに断る）、コンテナとリバースプロキシの振り分けを消す。ECR のイメージと、名前を変えたデータのフォルダは消さない。
 
@@ -776,7 +781,7 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 - 社内の環境へのデプロイ（B-153）では、ソフトウェアファウンドリを入れ替える前に、同じ `backup()` で `data/backup/pre-deploy-YYYYMMDD-HHMMSS.db` を作る（S3 には送らない。EBS のスナップショットで守る）。`data/backup/` の 30 日より古いファイルは、毎日のバックアップのときに消える
 - 戻すときは、ソフトウェアファウンドリを止めて、S3 のバックアップを `data/app.db` に置き換えてから起動する。プロジェクトのファイルは GitHub にあるので、作業場所は起動のときにリポジトリから複製し直す
 - 公開中のアプリのデータ（`data/apps/{publicName}/`。作ったアプリが SQLite などのファイルで持つ）は、データベースのバックアップに入れず、EC2 の EBS のスナップショットを毎日取って守る（Amazon Data Lifecycle Manager。7 日分【推測】）。戻すときは、スナップショットから作ったボリュームのそのフォルダを写し、そのアプリをデプロイし直す（B-039）
-- 業務担当者が異動・退職したときは、プロジェクトのリポジトリを引き継ぐ（企画書 6.）。ソフトウェアファウンドリの中で作った人を変える機能は作らない（B-002 の利用者の管理で扱う）
+- 業務担当者が異動・退職したときは、プロジェクトのリポジトリを引き継ぐ（企画書 6.）。異動・退職でリポジトリを引き継がずにソフトウェアファウンドリで続けるときは、管理者が利用者リストで作ったプロジェクトを付け替え、前の人を無効にする（FR-138・BR-46。B-002）
 - 採らなかった方法: プロジェクトのファイルをデータベースに入れる … 引き継ぎとローカルでの開発に GitHub を使う（企画書 6.）ので、ファイルは 1 か所（リポジトリ）にする
 
 ### 日付の扱い
@@ -801,11 +806,13 @@ export interface ConsoleLine { no: number; at: string; kind: ConsoleKind; text: 
 | 前の回の結果（`reviewPrevious`） | もう一度のレビューの後に、前の回の指摘の数・直ったもの・残ったもの・修正しないものと、新しく見つかった指摘の数・いまの回（いまのレビューの何回目か）（BR-41。B-101・B-133） | SC-08 |
 | 読むだけ（`readOnly`） | 開いた人が作った人でなく、管理者のとき | SC-02 |
 | 次の版の番号（`nextVersion`） | 初めては v1.0.0。それ以降は、最後の版の 2 けた目を 1 つ上げ、3 けた目を 0 にする（BR-16） | SC-10 |
-| ステップの時間（`hours`） | プロジェクト・ステップごとの `endedAt − startedAt` の合計（時間、小数 1 けた）。`endedAt` が空の行があれば進行中 | SC-13 |
+| ステップの時間（`hours`） | プロジェクト・ステップごとの `endedAt − startedAt` の合計（時間、小数 1 けた）。`endedAt` が空の行があれば進行中。期間（`from`・`to`）を入れたときは、`startedAt` の日付がその期間の行だけを数え、そういう行のないプロジェクトは表に出さない（BR-48。B-009） | SC-13 |
 | 2 時間以上（`slow`） | ステップの時間 ≥ 2.0 | SC-13 |
-| 初版をリリースしたプロジェクト（`releasedCount`） | `releases` に `releasedAt` のある行があるプロジェクトの数 | SC-13 |
-| リリースまでの時間（平均）（`avgReleaseHours`） | 初版をリリースしたプロジェクトの、ステップ 1.〜5. の時間の合計の平均 | SC-13 |
-| いちばん時間がかかっているステップ（`slowestStep`） | 全プロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
+| 初版をリリースしたプロジェクト（`releasedCount`） | `releases` に `releasedAt` のある行があるプロジェクトの数。期間を入れたときは、いちばん早い `releasedAt`（初版）の日付がその期間のもの。分母の `projectCount` は表の行の数 | SC-13 |
+| 使い続けられたアプリ（`continuedCount`） | `releasedAt` のある行が 2 つ以上ある（初版の後に 6. からもリリースした）プロジェクトの数。期間を入れたときは、2 つ目からの `releasedAt` の日付のどれかがその期間のもの（PRD 1.2. の成功の指標。BR-48。B-009） | SC-13 |
+| 初版をリリースした日（`firstReleasedOn`）・6. からのリリースの回数（`laterReleases`） | いちばん早い `releasedAt` の日付と、`releasedAt` のある行の数 − 1（期間で切らない。B-009） | SC-13（CSV） |
+| リリースまでの時間（平均）（`avgReleaseHours`） | 初版をリリースしたプロジェクト（期間を入れたときは、その期間に初版をリリースしたもの）の、ステップ 1.〜5. の時間の合計（期間で切らない）の平均 | SC-13 |
+| いちばん時間がかかっているステップ（`slowestStep`） | 表のプロジェクトのステップごとの時間の合計がいちばん大きいステップ | SC-13 |
 | 確かめる文（`checkLabel`） | 前にデプロイした版（`imageTag` があり `releasedAt` がある行）がなければ「公開した URL を開いて確かめた」、あれば「開いて、前の版のデータが残っていることを確かめた」 | SC-10 |
 | 公開した URL（`url`） | `PROXY_CONTAINER` があれば（AWS の環境・Compose のテスト）`{publicPath}/`、なければ（`npm run dev`）`http://localhost:{APP_PORT_BASE + プロジェクト ID}{publicPath}/` | SC-10 |
 | 公開する URL の名前（デプロイの前） | `publicName` があればそれ。なければプロジェクト名を英小文字にし、`_` を `-` にしたもの。それが英小文字で始まる 3〜30 文字の英小文字・数字・`-` でないか、`app-数字` の形か、ほかのプロジェクトの `publicName` と重なるときは `app-{プロジェクト ID}`（BR-34。B-097） | SC-10 |

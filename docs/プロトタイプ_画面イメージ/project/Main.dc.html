@@ -357,6 +357,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </tbody>
 </table>
 </div>
+<!-- B-004 質問の趣旨を文で方向づけて、同じ数の質問に作り直す（4. の分析の後の質問の表にも同じものを置く） -->
+<h3 style="font-size:14px;margin:16px 0 4px">質問の趣旨</h3>
+<textarea rows="3" value="{{P.qDirDraft}}" onChange="{{setQDir}}" aria-label="質問の趣旨" placeholder="例: 承認の流れを詳しく聞いてほしい。画面の色は聞かなくてよい" style="display:block;width:100%;padding:10px 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;resize:vertical;background:#FFFFFF;box-sizing:border-box"></textarea>
+<div style="display:flex;justify-content:flex-end;margin-top:8px"><button onClick="{{refineQs}}" disabled="{{qDirOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap;opacity:{{qDirOpacity}}">質問を更新</button></div>
 </sc-if>
 <sc-if value="{{ivAsking}}" hint-placeholder-val="{{ false }}">
 <div style="border:1px solid #C6E5C9;background:#F3FAF4;border-radius:12px;padding:12px 16px">
@@ -956,10 +960,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </div>
 <sc-if value="{{adminUsage}}" hint-placeholder-val="{{ true }}">
 <p style="margin:0 0 16px;color:#464D53">フェーズとステップごとの、始めから終わりまでの時間です。どこで止まっているかを見ます。</p>
+<!-- B-009 期間で数え直し、いまの期間の表を CSV に書き出す -->
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px">
+<span style="font-size:14px;font-weight:bold">期間</span>
+<input type="date" aria-label="始めの日" value="{{usageFrom}}" onChange="{{setUsageFrom}}" style="height:40px;padding:0 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;background:#FFFFFF;box-sizing:border-box">
+<span>〜</span>
+<input type="date" aria-label="終わりの日" value="{{usageTo}}" onChange="{{setUsageTo}}" style="height:40px;padding:0 12px;border:1px solid #B5B8BA;border-radius:8px;font-size:14px;font-family:inherit;background:#FFFFFF;box-sizing:border-box">
+<button onClick="{{sumUsage}}" disabled="{{usageOff}}" style="background:#298737;color:#FFFFFF;border:none;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap;opacity:{{usageOpacity}}">集計する</button>
+<button onClick="{{csvUsage}}" disabled="{{usageOff}}" style="margin-left:auto;background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap;opacity:{{usageOpacity}}">CSV に書き出す</button>
+<sc-if value="{{usageErr}}" hint-placeholder-val="{{ false }}"><div style="flex-basis:100%;color:#D91C0B;font-size:13px">始めの日は終わりの日より前にしてください</div></sc-if>
+</div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:20px">
 <div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:16px"><div style="font-size:12px;color:#464D53">初版をリリースしたプロジェクト</div><div style="font-size:26px;font-weight:bold">{{releasedCount}} / {{projectCount}}</div></div>
 <div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:16px"><div style="font-size:12px;color:#464D53">リリースまでの時間（平均）</div><div style="font-size:26px;font-weight:bold">{{avgRelease}}</div></div>
 <div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:16px"><div style="font-size:12px;color:#464D53">いちばん時間がかかっているステップ</div><div style="font-size:20px;font-weight:bold">{{slowest}}</div></div>
+<div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px;padding:16px"><div style="font-size:12px;color:#464D53">使い続けられたアプリ</div><div style="font-size:26px;font-weight:bold">{{continuedCount}}</div></div>
 </div>
 <div style="background:#FFFFFF;border:1px solid #D8D9DA;border-radius:12px">
 <table class="t">
@@ -1522,7 +1537,7 @@ function mdBlocks(t){
     return {text: plain(l), size: '13px', weight: 'normal', indent: '0', margin: '4px 0'};
   }).filter(Boolean);
 }
-function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', docEdits:[null,null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:0, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:0, build:'none', buildLog:[], review:'cases', tests:{}, limited:true, triage:null,
+function mk(o){ return Object.assign({s1Sub:0, auto:false, docFixDraft:'', qDirDraft:'', docEdits:[null,null,null,null,null], checked:false, protoSub:0, protoVer:0, dsApplied:0, impChecked:false, impPvOpened:false, pendingFixes:[], impFixDraft:'', impPlanFull:'', planEdits:[], planFixDraft:'', impFixes:0, dest:-1, stage:'build', rv:'start', rvTriage:null, planIdx:0, pvOpened:false, pvFixDraft:'', iv:'density', density:-1, questions:[], qi:0, ivDir:'', answers:[], fixes:[], fixDraft:'', ds:0, build:'none', buildLog:[], review:'cases', tests:{}, limited:true, triage:null,
   rel:{tab:'aws', built:{aws:false}, checked:{aws:false}, opened:{aws:false}}, backlog:[], imp:null, impId:'', loop:false, released:false, version:'', history:[], drafts:[], docIdx:0, hasData:false}, o); }
 
 class Component extends DCLogic {
@@ -1532,7 +1547,7 @@ class Component extends DCLogic {
     const t = () => Object.assign({}, tests);
     this.state = {
       view:'projects', pid:'p1', planTab:'sum', logOpen:true, footErr:false, confirm:null, confirmOpened:false, confirmChecked:false, diff:null, docTab:'sum', ivLogOpen:null, navOpen:true, historyOpen:false, mgmtTab:'general', jobOpen:1, showArchived:false, intro:null, confirmText:'', confirmPwText:'', fullOpen:false, chatOpen:false, toast:'', seq:20,
-      task:null, adminTab:'usage', settingsTab:'ai',
+      task:null, adminTab:'usage', settingsTab:'ai', usageFrom:'', usageTo:'',
       wiz:null, aiActive:1, aiConns:[{id:1, name:'Anthropic（本番）', provider:'anthropic', model:'claude-opus-5-5', useProxy:false, ok:true, status:'接続できました（2026-12-15 10:00）'}, {id:2, name:'社内ゲートウェイ', provider:'foundry', model:'claude-opus-5', useProxy:true, ok:false, status:'未確認'}],
       chat:[{me:false, text:'分からないことがあれば聞いてください。'}],
       projects:[
@@ -1901,6 +1916,10 @@ class Component extends DCLogic {
       densities: DENS.map((d, i) => ({label:d.label, count:d.n, desc:d.desc, on: P.density === i ? 'true' : 'false',
         border: '#D8D9DA', chipBorder: P.density === i ? '2px solid #298737' : '1px solid #B5B8BA',
         bg: P.density === i ? '#298737' : '#FFFFFF', fg: P.density === i ? '#FFFFFF' : '#08121A', pick: () => pickDensity(i)})),
+      setQDir: (e) => { const v = e.target.value; this.upd(p => { p.qDirDraft = v; return p; }); },
+      qDirOff: (P.qDirDraft || '').trim() ? null : 'true', qDirOpacity: (P.qDirDraft || '').trim() ? 1 : 0.4,
+      refineQs: () => { const t = (P.qDirDraft || '').trim(); if (!t) return; this.run('質問の更新', ['いまの質問と質問の趣旨を読んでいます','同じ数の質問を作り直しています'],
+        () => { this.upd(p => { p.qDirDraft = ''; return this.addHist(p, '質問の趣旨に沿って質問を更新した（' + t + '）'); }); this.say('質問を更新しました（画面イメージでは質問を作り直しません）'); }); },
       qListView: QS.map((q, i) => ({no:i + 1, q:q.q, cat:q.cat, catBg: q.added ? '#237B31' : '#E7F5E9', catFg: q.added ? '#FFFFFF' : '#237B31'})),
       startInterview: () => this.upd(p => { p.iv = 'asking'; p.qi = 0; return this.addHist(p, '質問を開始した'); }),
       qNo: Math.min(P.qi + 1, QS.length), qTotal: QS.length, qAnswered: P.answers.length, qPct: Math.round(P.answers.length / QS.length * 100), qLeft: QS.length - P.answers.length, qCanBack: P.qi > 0, answerBack, qText: Q.q, qCat: Q.cat,
@@ -2214,6 +2233,12 @@ class Component extends DCLogic {
             this.setState({wiz:null, aiConns: conns, aiActive: st.aiActive || conns[0].id}); this.say('接続を保存しました（画面イメージでは保存しません）'); }};
       })(),
       projectCount: st.projects.length, releasedCount: rel.length, avgRelease: avg, slowest: (slowI + 1) + '. ' + STEPS[slowI].name,
+      continuedCount: rel.filter(p => p.cur === 6).length, usageFrom: st.usageFrom, usageTo: st.usageTo,
+      setUsageFrom: (e) => this.setState({usageFrom: e.target.value}), setUsageTo: (e) => this.setState({usageTo: e.target.value}),
+      usageErr: !!(st.usageFrom && st.usageTo && st.usageFrom > st.usageTo),
+      usageOff: st.usageFrom && st.usageTo && st.usageFrom > st.usageTo ? 'true' : null, usageOpacity: st.usageFrom && st.usageTo && st.usageFrom > st.usageTo ? 0.4 : 1,
+      sumUsage: () => this.say('期間で集計しました（画面イメージでは数え直しません）'),
+      csvUsage: () => this.say('usage-20261226.csv を書き出しました（画面イメージではダウンロードしません）'),
       adminRows
     };
   }
