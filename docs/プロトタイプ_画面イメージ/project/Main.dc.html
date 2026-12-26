@@ -130,7 +130,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </ol>
 </div>
 </sc-for>
-</div>
 </sc-if>
 <sc-if value="{{navClosed}}" hint-placeholder-val="{{ false }}">
 <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
@@ -511,6 +510,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px"><button onClick="{{cancelDocFix}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">キャンセル</button><button onClick="{{sendDocFix}}" disabled="{{docFixOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">修正内容を提案</button></div>
 </div>
 </sc-if>
+</div>
 </sc-if>
 
 <!-- 5. アプリ作成 -->
@@ -552,6 +552,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px"><button onClick="{{cancelPlanFix}}" style="background:#EBECED;color:#464D53;border:none;border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">キャンセル</button><button onClick="{{sendPlanFix}}" disabled="{{planFixOff}}" style="background:#FFFFFF;border:2px solid #298737;color:#237B31;border-radius:999px;padding:8px 20px;cursor:pointer;font-size:14px;font-weight:bold;min-height:40px;white-space:nowrap">計画の修正</button></div>
 </div>
 </sc-if>
+</div>
 </sc-if>
 <!-- B-135 段階「アプリ作成」。「この実装計画で作る」の後、ここで「アプリの作成」を押して作る -->
 <sc-if value="{{buildReady}}" hint-placeholder-val="{{ false }}">
@@ -886,7 +887,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-if value="{{docNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{docNext}}" disabled="{{docNextDisabled}}" style="background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;box-sizing:border-box;height:40px">次へ</button></sc-if>
 <sc-if value="{{docIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{completeStep}}" disabled="{{docLastOff}}" style="background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;box-sizing:border-box;height:40px">次のステップへ進む →</button></sc-if>
 </div>
-</div>
 </sc-if>
 <sc-if value="{{s5}}" hint-placeholder-val="{{ false }}"><sc-if value="{{showBuild}}" hint-placeholder-val="{{ false }}"><sc-if value="{{buildPlan}}" hint-placeholder-val="{{ false }}">
 <div style="flex-grow:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
@@ -894,7 +894,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <button onClick="{{planPrev}}" disabled="{{planPrevOff}}" style="background:#EBECED;color:#464D53;border:3px double #686E73;border-radius:999px;padding:0 13px;cursor:pointer;font-size:14px;font-weight:bold;box-sizing:border-box;height:40px">前へ</button>
 <sc-if value="{{planNotLast}}" hint-placeholder-val="{{ true }}"><button onClick="{{planNext}}" disabled="{{planNextDisabled}}" style="background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;box-sizing:border-box;height:40px">次へ</button></sc-if>
 <sc-if value="{{planIsLast}}" hint-placeholder-val="{{ false }}"><button onClick="{{approvePlan}}" disabled="{{planEditing}}" style="background:#298737;color:#FFFFFF;border:3px double #0F5C1F;border-radius:999px;padding:0 17px;cursor:pointer;font-size:14px;font-weight:bold;box-sizing:border-box;height:40px">この実装計画で作る</button></sc-if>
-</div>
 </div>
 </sc-if></sc-if></sc-if>
 <!-- B-135 動作確認の「次へ」は修正へ、修正の「次へ」はレビューへ -->
