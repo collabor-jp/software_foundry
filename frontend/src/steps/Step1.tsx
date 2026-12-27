@@ -3,11 +3,14 @@ import type { AppFeature, AutoInputs, Density, FileKind, ProjectFileView, Projec
 import { api } from '../api';
 import { Foot, Button, Req, useApp } from '../components/ui';
 import { CheckButton, type StepProps } from '../projects/ProjectFrame';
+import { AppAiCard } from '../projects/AppAiCard';
+import { NextButton } from './NextButton';
 
 const FOLDER_HINT = '英字で始まる 3〜30 文字の半角英数字と _・- のみ（空白・日本語は利用不可）';
 const APP_HINT = '\\ / : * ? " < > | は含められません';
 const FOLDER_ERR = '英字で始まる 3〜30 文字の半角英数字と _・- にしてください（空白・日本語は使えません）';
 const APP_ERR = 'アプリ名に \\ / : * ? " < > | は使えません';
+const AI_NOTE = '作ったアプリの中で使う生成 AI の接続を入れます。プレビューと公開中のアプリに渡します。ソフトウェアファウンドリが使う接続とは別です。保存すると「次へ」を押せます';
 
 // SC-03 1. 初期設定・情報入力。段階はプロジェクト名・アプリ名 → アプリ原案・業務データ → 汎用的な機能 → 実行モード →（自動モードのときだけ）事前設定（B-072・B-076・B-082・B-097・B-181）
 export function Step1({ p, reload }: StepProps) {
@@ -56,6 +59,8 @@ export function Step1({ p, reload }: StepProps) {
 
   // 種別ごと（アプリ原案が先）に置いた順。p.files は置いた順
   const files = [...p.files.filter((f) => f.kind === 'draft'), ...p.files.filter((f) => f.kind === 'data')];
+  // B-194 「生成 AI の利用」を選んでいて、作ったアプリの生成 AI の接続をまだ保存していない
+  const aiMissing = p.appFeatures.includes('ai') && !p.appAiSaved;
   return (
     <div>
       {p.stage === 0 && (
@@ -110,7 +115,7 @@ export function Step1({ p, reload }: StepProps) {
       <Foot left={p.stage === 1 && <CheckButton p={p} reload={reload} />}>
         {p.stage > 0 && <Button nav variant="gray" disabled={busy || p.readOnly} onClick={() => move(p.stage - 1)}>前へ</Button>}
         {/* BR-05 チェックが済むまで先へ進めない（判定はバックエンド。B-076・B-082） */}
-        {p.stage < p.stageNames.length - 1 && <Button nav disabled={busy || p.readOnly || (p.stage === 1 && !p.checked)} onClick={() => move(p.stage + 1)}>次へ</Button>}
+        {p.stage < p.stageNames.length - 1 && <NextButton to={p.stage + 1} disabled={busy || p.readOnly || (p.stage === 1 && !p.checked) || (p.stage === 2 && aiMissing)} onMove={move} />}
       </Foot>
     </div>
   );
@@ -125,6 +130,8 @@ const FEATURES: { key: AppFeature; name: string; desc: string; needsLogin?: bool
   { key: 'roles', needsLogin: true, name: '役割による権限', desc: '管理者と一般の利用者で、できる操作を分けます（ログイン画面が要ります）' },
   { key: 'audit', name: '操作の記録', desc: '誰が・いつ・何をしたかを記録し、一覧で見られるようにします' },
   { key: 'csv', name: 'CSV の書き出し', desc: '一覧の内容を CSV ファイルに書き出します' },
+  // B-194 選んだら、その場で作ったアプリの生成 AI の接続を入れる（FR-141）
+  { key: 'ai', name: '生成 AI の利用', desc: 'アプリの中で生成 AI を使います。使う接続をこの場で入れます' },
 ];
 function Features({ p, reload }: StepProps) {
   const { fail } = useApp();
@@ -155,6 +162,8 @@ function Features({ p, reload }: StepProps) {
           );
         })}
       </div>
+      {/* B-194 保存するまで「次へ」を押せない（BR-05。判定はバックエンド） */}
+      {p.appFeatures.includes('ai') && <AppAiCard project={p} note={AI_NOTE} onSaved={reload} />}
     </div>
   );
 }

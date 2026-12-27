@@ -81,6 +81,9 @@ api.get('/projects/:id', h((u, req) => store.getProjectView(u, id(req))));
 api.patch('/projects/:id', h((u, req) => store.updateNames(u, id(req), req.body?.folder, req.body?.appName, req.body?.auto)));
 api.put('/projects/:id/ai-model', h((u, req) => store.setAiModel(u, id(req), req.body?.model ?? null))); // FR-128（B-174）
 api.put('/projects/:id/features', h((u, req) => store.setAppFeatures(u, id(req), req.body?.features))); // FR-130（B-181）
+// FR-141 作ったアプリの生成 AI の接続（B-194）
+api.get('/projects/:id/app-ai', h((user, req) => store.getAppAi(user, id(req))));
+api.put('/projects/:id/app-ai', h((user, req) => store.setAppAi(user, id(req), req.body)));
 api.put('/projects/:id/files/:fileId/note', h((u, req) => store.setFileNote(u, id(req), id(req, 'fileId'), req.body?.note))); // FR-129（B-177）
 api.post('/projects/:id/files', (req, res, next) => {
   upload.array('files')(req, res, (err: unknown) => {

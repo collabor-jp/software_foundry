@@ -109,6 +109,8 @@ function relayHost(): string {
   return execFileSync('docker', ['network', 'inspect', 'factory-sandbox', '-f', '{{range .IPAM.Config}}{{.Gateway}} {{end}}'], { encoding: 'utf8' }).trim().split(/\s+/)[0];
 }
 
+// B-194 作ったアプリの生成 AI の API キー（AC-286）
+const APP_KEY = 'app-key-b194-sandbox';
 // 処理のあいだに AI のコンテナの環境変数を読む（API キーが入っていないことを確かめる）
 async function containerEnv(projectId: number, until: Promise<unknown>): Promise<string> {
   let env = '';
@@ -159,6 +161,19 @@ test.describe('Messages API のモック', () => {
     for (const s of viaRelay) expect(s.apiKey).toBe(KEY);
     // 結果の JSON がソフトウェアファウンドリに届いた
     expect(JSON.parse(fs.readFileSync(path.join(DIR, 'workspaces', `p${id}`, '.factory/estimate.json'), 'utf8')).unknowns).toBe(3);
+  });
+
+  test('AC-286 作ったアプリの生成 AI の API キーを、AI の作業の隔離のコンテナに渡さない', async () => {
+    const api = await loginAt('sato');
+    const id = await driveTo(api, 1, { appAi: { provider: 'anthropic', apiKey: APP_KEY, model: 'claude-sonnet-5-5' } });
+    const job = waitJob(api, await api.post(`api/projects/${id}/check`));
+    const env = await containerEnv(id, job);
+    const finished = await job;
+    expect(finished.status, finished.error ?? '').toBe('done');
+    expect(env).toContain('ANTHROPIC_BASE_URL=');
+    expect(env).not.toContain(APP_KEY);
+    expect(env).not.toContain('APP_AI_');
+    expect(toolResults(mock.seen)).not.toContain(APP_KEY);
   });
 
   test('AC-234 ソフトウェアファウンドリを root で動かす Linux の Docker でも、AI が作業場所に書け、.git/ には書けず、git は読める', async () => {

@@ -35,6 +35,8 @@ const advanceBtn = (page: Page) => page.getByRole('button', { name: '次のス�
 // 1. の段階を「前へ」「次へ」で移る（B-072）
 const subNext = (page: Page) => page.getByRole('button', { name: '次へ', exact: true }).click();
 const subPrev = (page: Page) => page.getByRole('button', { name: '前へ', exact: true }).click();
+// B-194 汎用的な機能のカードの数（「生成 AI の利用」を足した）
+const FEATURE_COUNT = 7;
 const subNextBtn = (page: Page) => page.getByRole('button', { name: '次へ', exact: true });
 const notice = (page: Page) => page.getByTestId('notice');
 // FR-101 処理中のモーダルは終わっても「OK」を押すまで閉じない。AC-89 のほかのテストでは、出たら押して閉じる
@@ -163,15 +165,15 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(next).toBeEnabled(); // チェック済みは外さない
   });
 
-  test('AC-249 段階「汎用的な機能」に 6 つのカード。二段階認証を選ぶとログイン画面も選ばれ、開き直しても残り、ログイン画面を外すと二段階認証も外れる', async ({ page }) => {
+  test('AC-249 段階「汎用的な機能」に 7 つのカード。二段階認証を選ぶとログイン画面も選ばれ、開き直しても残り、ログイン画面を外すと二段階認証も外れる', async ({ page }) => {
     const { api, id } = await openAt(page, 1);
     await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
     await modalGone(page);
     await subNext(page);
     await expect(page.getByTestId('stepper').locator('[aria-current=step]')).toContainText('汎用的な機能');
     const box = page.getByTestId('app-features');
-    await expect(box.getByRole('checkbox')).toHaveCount(6);
-    await expect(box.locator('label')).toHaveText([/^ログイン画面ID とパスワード/, /^二段階認証（Google Authenticator）/, /^利用者の管理/, /^役割による権限/, /^操作の記録/, /^CSV の書き出し/]);
+    await expect(box.getByRole('checkbox')).toHaveCount(FEATURE_COUNT);
+    await expect(box.locator('label')).toHaveText([/^ログイン画面ID とパスワード/u, /^二段階認証（Google Authenticator）/u, /^利用者の管理/u, /^役割による権限/u, /^操作の記録/u, /^CSV の書き出し/u, /^生成 AI の利用/u]);
     for (const c of await box.getByRole('checkbox').all()) await expect(c).not.toBeChecked(); // はじめはどれも選ばない
     await box.getByRole('checkbox', { name: /二段階認証/ }).click(); // 保存してから印が付く
     await expect(box.getByRole('checkbox', { name: /^ログイン画面/ })).toBeChecked();
@@ -183,6 +185,28 @@ test.describe('1. 初期設定・情報入力', () => {
     await expect(box.getByRole('checkbox', { name: /二段階認証/ })).not.toBeChecked();
     expect((await project(api, id)).appFeatures).toEqual([]);
     await expect(subNextBtn(page)).toBeEnabled(); // 選ばなくても進める
+  });
+
+  test('AC-288 「生成 AI の利用」を選ぶと、カードの下に作ったアプリの生成 AI の接続の欄が出て、保存するまで「次へ」を押せない', async ({ page }) => {
+    const { api, id } = await openAt(page, 1);
+    await page.getByRole('button', { name: '内容をチェックする ✓' }).click();
+    await modalGone(page);
+    await subNext(page);
+    const card = page.getByTestId('app-ai');
+    await expect(card).toHaveCount(0);
+    await page.getByTestId('app-features').getByRole('checkbox', { name: /^生成 AI の利用/u }).click();
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId('app-ai-state')).toHaveText('まだ入れていません');
+    await expect(subNextBtn(page)).toBeDisabled();
+    await card.getByLabel('API キー').fill('ui-app-key');
+    await card.getByLabel('モデル').fill('claude-sonnet-5-5');
+    await card.getByRole('button', { name: '保存する' }).click();
+    await expect(card.getByTestId('app-ai-state')).toHaveText('保存しました。');
+    await expect(card.getByLabel('API キー')).toHaveValue('');
+    await expect(card.getByLabel('API キー')).toHaveAttribute('placeholder', '●●●●●●●●（保存済み）');
+    await expect(subNextBtn(page)).toBeEnabled();
+    const after = await project(api, id);
+    expect(after.appAiSaved).toBe(true);
   });
 
   test('AC-31 新しいプロジェクトは 1. 初期設定・情報入力の段階「プロジェクト名・アプリ名」が開き、名前が空', async ({ page }) => {

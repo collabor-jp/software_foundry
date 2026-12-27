@@ -2,12 +2,14 @@ import { useState } from 'react';
 import type { ProjectView } from '../../../shared/types';
 import { api } from '../api';
 import { Button, ConfirmTable, Dialog, Tabs, useApp } from '../components/ui';
+import { AppAiCard } from './AppAiCard';
 import { AppLogs } from './AppLogs';
 import { History } from './History';
 import { Jobs } from './Jobs';
 import { RepoFiles } from './RepoFiles';
 
 const WORD = 'アーカイブ';
+const AI_NOTE = '作ったアプリの中で使う生成 AI の接続です。プレビューと公開中のアプリに渡します。ソフトウェアファウンドリが使う接続とは別です。';
 
 // SC-17 プロジェクトの管理（「一般」はアーカイブ。B-082。「一般」「履歴」「処理の履歴」「公開中のアプリのログ」「ファイル」のタブ。B-003・B-047・B-060・B-130）
 type ManageTab = 'general' | 'history' | 'jobs' | 'logs' | 'files';
@@ -47,6 +49,8 @@ export function Manage({ p, onClose, onRestored, reload, tab: first }: { p: Proj
               <dt className="text-sub">アプリ名</dt><dd className="m-0">{name}</dd>
               <dt className="text-sub">作った人</dt><dd className="m-0">{p.ownerName}</dd>
             </dl>
+            {/* B-194 「生成 AI の利用」を選んだプロジェクトだけ。どのステップでも入れ直せる（FR-141） */}
+            {p.appFeatures.includes('ai') && <div className="mb-5"><AppAiCard project={p} note={AI_NOTE} onSaved={reload} /></div>}
             <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#F2B8B2] px-5 py-4">
               <div className="min-w-[320px] flex-1">
                 <div className="text-[15px] font-bold">アーカイブ</div>

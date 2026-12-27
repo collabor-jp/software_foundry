@@ -9,6 +9,7 @@ import { conflict } from './errors.js';
 import { log, logError, run } from './log.js';
 import { MSG } from './messages.js';
 import * as ws from './workspace.js';
+import { appAiEnv, envArgs } from './appAi.js';
 
 // ===== プロトタイプ（/factory/preview/:id/prototype/）。作った人と管理者だけが開ける =====
 export function servePreview(req: Request, res: Response): void {
@@ -46,7 +47,8 @@ interface Running { port: number; lastUsed: number; }
 const running = new Map<number, Running>();
 const starting = new Map<number, Promise<number>>();
 
-const docker = (args: string[]) => run('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+// env: docker run の -e 名前 で渡す値（引数に値を書かない。B-194）
+const docker = (args: string[], env?: Record<string, string>): string => run('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: env && { ...process.env, ...env } }).trim();
 const nameOf = (projectId: number) => `${CONTAINER_PREFIX}-preview-p${projectId}`;
 
 // 起動できなかったときの誤り。log はコンテナのログの最後（AI に渡して直させる。FR-64）
@@ -61,10 +63,12 @@ const runner = {
     ws.shareWithSandbox(path.join(ws.dir(projectId), 'app')); // B-168
     const name = nameOf(projectId);
     try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
+    // B-194 作ったアプリの生成 AI の接続
+    const env = await appAiEnv(projectId);
     // 作業場所の app/ だけを入れる。メモリ 512MB・CPU 1 つまで。ホストの 127.0.0.1 の空いた番号にだけ公開する（docs/security.md 7.4.）
     docker(['run', '-d', '--name', name, '--memory', '512m', '--cpus', '1', '--network', 'factory-sandbox',
-      '-p', '127.0.0.1::3000', '-e', 'PORT=3000', '-e', `BASE_PATH=${pathOf(projectId)}`, '-v', `${path.join(ws.dir(projectId), 'app')}:/work`, '-w', '/work', SANDBOX_IMAGE,
-      'sh', '-c', '(npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npm start']);
+      '-p', '127.0.0.1::3000', '-e', 'PORT=3000', '-e', `BASE_PATH=${pathOf(projectId)}`, ...envArgs(env), '-v', `${path.join(ws.dir(projectId), 'app')}:/work`, '-w', '/work', SANDBOX_IMAGE,
+      'sh', '-c', '(npm ci --no-audit --no-fund || npm install --no-audit --no-fund) && npm start'], env);
     const port = Number(/:(\d+)\s*$/m.exec(docker(['port', name, '3000']))?.[1]);
     const until = Date.now() + START_TIMEOUT_MS;
     while (Date.now() < until) {

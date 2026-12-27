@@ -171,10 +171,18 @@ export async function toLastStage1(api: APIRequestContext, id: number): Promise<
 
 // API でプロジェクトを目的のステップ・段階まで進める。着いたステップのはじめの説明は見せたことにする（画面のテストを説明のダイアログで止めないため。BR-31）
 // smoke: 4. の段階「テスト項目」（スモークテストの節）の全文を、この文に直してから進める（BR-38。B-102・B-184）
-export async function driveTo(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string; smoke?: string } = {}): Promise<number> {
+// appAi: 1. で汎用的な機能の「生成 AI の利用」を選び、作ったアプリの生成 AI の接続をこの値で保存する（FR-141。B-194）
+interface DriveOpts { failing?: number; folder?: string; smoke?: string; appAi?: Record<string, string> }
+export async function driveTo(api: APIRequestContext, target: Target, opts: DriveOpts = {}): Promise<number> {
   const id = await drive(api, target, opts);
   await json(await api.post(`api/projects/${id}/intro`));
   return id;
+}
+
+// B-194 汎用的な機能で「生成 AI の利用」を選び、作ったアプリの生成 AI の接続を保存する（FR-141）
+async function chooseAppAi(api: APIRequestContext, id: number, appAi: unknown): Promise<void> {
+  await json(await api.put(`api/projects/${id}/features`, { data: { features: ['ai'] } }));
+  await json(await api.put(`api/projects/${id}/app-ai`, { data: appAi }));
 }
 
 async function drive(api: APIRequestContext, target: Target, opts: { failing?: number; folder?: string; smoke?: string }): Promise<number> {
@@ -183,6 +191,9 @@ async function drive(api: APIRequestContext, target: Target, opts: { failing?: n
   await json(await api.patch(`api/projects/${id}`, { data: { folder: opts.folder ?? `app_p${id}`, appName: '備品管理アプリ' } })); // 公開する URL の名前は app-p{ID} になる（BR-34。B-097）
   await json(await upload(api, id, 'draft', [sample('アプリ原案_備品管理.md')]), 201);
   await json(await upload(api, id, 'data', [sample('備品台帳.csv'), sample('貸出記録.xlsx')]), 201);
+  if ('appAi' in opts) {
+    await chooseAppAi(api, id, opts.appAi);
+  }
   await toCheckStage(api, id);
   if (target === 1) return id; // 1. は、チェックする段階「アプリ原案・業務データ」で返す（BR-05。B-076）
   await done(api, await api.post(`api/projects/${id}/check`));

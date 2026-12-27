@@ -251,6 +251,16 @@ CREATE TABLE IF NOT EXISTS ai_settings (
   verify_error TEXT,
   CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
 );
+CREATE TABLE IF NOT EXISTS app_ai_settings (
+  id INTEGER PRIMARY KEY, -- B-194 作ったアプリが使う生成 AI の接続（FR-141）。API キーの値は Secrets Manager
+  project_id INTEGER NOT NULL UNIQUE REFERENCES projects(id),
+  provider TEXT NOT NULL CHECK (provider IN ('anthropic', 'foundry')),
+  endpoint TEXT,
+  model TEXT NOT NULL,
+  secret_ref TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK (provider <> 'foundry' OR endpoint LIKE 'https://%')
+);
 `;
 db.exec(SCHEMA);
 // B-082 プロジェクトごとの生成 AI の接続（B-076）をなくす。プロジェクトの接続の API キーは、起動したときに消す（dropProjectAiSecrets）。
@@ -436,7 +446,7 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 
 type Row = Record<string, unknown>;
 export type Table = 'users' | 'sessions' | 'projects' | 'project_files' | 'data_sheets' | 'questions' | 'history' | 'step_times'
-  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'test_results' | 'releases' | 'improvements' | 'ai_settings' | 'proxy_settings' | 'github_settings';
+  | 'review_items' | 'proposals' | 'jobs' | 'job_events' | 'findings' | 'test_results' | 'releases' | 'improvements' | 'ai_settings' | 'proxy_settings' | 'github_settings' | 'app_ai_settings';
 
 function fromDb<T>(row: Row | undefined): T | undefined {
   if (!row) return undefined;
@@ -551,6 +561,8 @@ export function deleteProjectRows(projectId: number): void {
       'DELETE FROM history WHERE project_id = ?',
       'DELETE FROM questions WHERE project_id = ?',
       'DELETE FROM project_files WHERE project_id = ?', // data_sheets は ON DELETE CASCADE で消える
+      // B-194 API キーは呼ぶ側で消す
+      'DELETE FROM app_ai_settings WHERE project_id = ?',
       'DELETE FROM projects WHERE id = ?',
     ]) db.prepare(sql).run(projectId);
   });

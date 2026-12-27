@@ -16,8 +16,8 @@ const TEST_RESULTS = [
 const TEST_CASES = '- テストケースの一覧を docs/テストケース.json に、`[{"code":"AC-01","kind":"acceptance","text":"確かめること"},{"code":"ST-1","kind":"smoke","text":"確かめること"}]` の形で書く（テストのコードのテストケースと 1 対 1 にする。kind は受け入れテストが acceptance、スモークテストが smoke。text は業務担当者が読んで分かる文で、何を確かめるか）';
 
 // 作ったアプリの決まり（B-026）。プレビューは app/ だけを入れたコンテナで `npm ci && npm start` を動かし、テストは `npm test` で流す
-// BR-49 生成 AI を使う作ったアプリは、接続の情報を自分で入れさせ、ソフトウェアファウンドリの API キーを使わない（B-145）
-const AI_APP_RULE = '生成 AI を使う機能があるときは、AI を使う前に、接続の情報（接続先・API キー・モデルなど）を入れる画面をアプリに作る。入れた情報は app/data/ に保存し（ソースや設定のファイルに書かない）、画面には伏せ字で出し、ログに出さない。ログインがあるアプリでは管理者の役割の人だけが入れられるようにする（役割がなければログインした人）。まだ入れていなければ、AI を使う画面に、入れる画面への案内を出す。テスト（受け入れテスト・スモークテスト）では AI の応答を偽のものに差し替え、本物の AI サービスを呼ばない（BR-49。B-145）';
+// BR-49 汎用的な機能で「生成 AI の利用」を選んだプロジェクトの作ったアプリは、作った人がソフトウェアファウンドリで入れた接続を環境変数から読む（B-145・B-194）
+const AI_APP_RULE = 'アプリの中の生成 AI の機能は、接続の情報を環境変数 APP_AI_PROVIDER（anthropic か foundry）・APP_AI_ENDPOINT（foundry のときの URL）・APP_AI_API_KEY・APP_AI_MODEL から読む（作った人がソフトウェアファウンドリで入れ、プレビューと公開中のアプリに渡す）。接続の情報を入れる画面は作らない。環境変数がないときは、AI を使う画面に「生成 AI の接続が設定されていません。管理者に連絡してください」を出す。API キーはログと画面に出さない。テスト（受け入れテスト・スモークテスト）では AI の応答を偽のものに差し替え、本物の AI サービスを呼ばない（BR-49。B-194）';
 const APP_RULES = [
   '\n# 作ったアプリの決まり（守らないとプレビューが起動しない）',
   '- アプリのファイルは、すべて app/ の下に置く（app/package.json を必ず作る。app/package-lock.json は手で書かず、npm install で作る）',
@@ -30,7 +30,6 @@ const APP_RULES = [
   TEST_CASES,
   '- 動かしているあいだに書くデータは app/data/ に置く。初めに入れる業務データは、app/ の下に写して使う（app/ の外は読めない）',
   '- node_modules と app/data/ は履歴に入れない（.gitignore に書いてある）',
-  `- ${AI_APP_RULE}`,
   '- ログ（console.log など）に、業務データの中身（行の値・氏名・社員番号など）とパスワードを出さない。出すのは件数・操作の名前・誤りの種類だけにする（公開中のアプリのログは CloudWatch Logs に残り、画面でも見られるため。BR-24。B-067）',
 ].join('\n');
 
@@ -58,7 +57,7 @@ const INSTRUCTIONS: Record<AiTask['kind'], string> = {
   planningDocs: 'スキル planning-interview の手順 4 のインタビュー記録と、手順 5「企画書の初期版を作る」をする。質問と答えはタスクの answers。',
   prototype: 'スキル create-prototype の手順 1・2・4b をする（企画書が足りなくても止まらず、【推測】で補って企画書の「8. 未決事項」に載せる）。タスクの designSystem を見た目に使い、fix があれば、CLAUDE.md の作業ルールの「プロトタイプを直すとき」のとおりに直す。',
   specsQuestions: 'docs/requirements-design-template.md の「テンプレートの使い方」のとおりに流し込むのに足りない業務の判断だけを、10 問までの questions で返す。ファイルは作らない。' + NO_UNDECIDED + '実施するフェーズ（1→10 の初版で作るか、10→100 の改善で作るか）は業務担当者が質問ごとに別に選ぶので、「1→10」「10→100」「初版に入れる」「バックログに回す」のような選択肢は入れない（B-183）。',
-  specs: `docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers（質問 q・答え a・実施するフェーズ phase）は docs/質疑の記録.md にある（列「実施するフェーズ」も残す）。phase が 1→10 の答えは初版の要件定義書・設計書に入れ、10→100 の答えは初版に入れずに docs/backlog.md の「機能の拡張」に項目として足す（B-183）。作るアプリの決まりとして、要件定義書（業務ルール）・設計書・docs/security.md に次を書く: ${AI_APP_RULE}。docs/PRD.md と docs/design-data-model.md は、見出し（## と ###）ごとに業務担当者がタブで確かめて直すので、見出しの下に本文を書く（B-184）。docs/implementation.md「テストの方針」の最後に、見出し「${SMOKE_HEADING}」と、スモークテストで確かめることの表（列は「番号」「確かめること」。番号は ST-1 から。業務担当者が読んで分かる文で、画面が開くことなど、アプリが動いていることを手早く確かめる項目を 3〜5 つ）を書く（BR-38。B-102）。`,
+  specs: `docs/requirements-design-template.md の「テンプレートの使い方」のとおりに、CLAUDE.md（0→1 の CLAUDE.md は CLAUDE.md.01 に名前を変えて残す）と docs/ のドキュメントを作る。タスクの answers（質問 q・答え a・実施するフェーズ phase）は docs/質疑の記録.md にある（列「実施するフェーズ」も残す）。phase が 1→10 の答えは初版の要件定義書・設計書に入れ、10→100 の答えは初版に入れずに docs/backlog.md の「機能の拡張」に項目として足す（B-183）。タスクの前に「作ったアプリの生成 AI の接続」があれば、作るアプリの決まりとして、要件定義書（業務ルール）・設計書・docs/security.md にそれを書く。docs/PRD.md と docs/design-data-model.md は、見出し（## と ###）ごとに業務担当者がタブで確かめて直すので、見出しの下に本文を書く（B-184）。docs/implementation.md「テストの方針」の最後に、見出し「${SMOKE_HEADING}」と、スモークテストで確かめることの表（列は「番号」「確かめること」。番号は ST-1 から。業務担当者が読んで分かる文で、画面が開くことなど、アプリが動いていることを手早く確かめる項目を 3〜5 つ）を書く（BR-38。B-102）。`,
   proposal: '指定の節を、業務担当者の頼みに合わせて直す箇所を、場所・Before・After の changes で返す。ファイルは直さない。',
   sectionFix: '指定の節を、業務担当者の頼みに合わせて直した全文を full で返す。',
   plan: 'CLAUDE.md の「5. 開発の進め方」の 1→10 のとおりに実装計画を立て、docs/実装計画.md に書く。',
@@ -110,6 +109,9 @@ export async function buildPrompt(project: AiProject, task: AiTask): Promise<str
     if (buf) parts.push(`# 業務データ ${f}\n${noteOf(project, 'data', f)}${await dataAsText(f, buf).catch(() => '')}`);
   }
   if (project.features.length) parts.push(`# 作るアプリに入れる汎用的な機能（業務担当者が選んだもの。企画書・プロトタイプ・要件定義書・アプリに入れる。FR-130）\n${project.features.map((f) => `- ${f}`).join('\n')}`);
+  if (project.usesAi) {
+    parts.push(`# 作ったアプリの生成 AI の接続（業務担当者が汎用的な機能で「生成 AI の利用」を選んだ。FR-141・BR-49）\n${AI_APP_RULE}`);
+  }
   parts.push(`# タスク\n${JSON.stringify(task)}`);
   const shape = usesJson(task) ? SHAPE[task.kind] : undefined;
   parts.push(`# 結果の形\n${shape ? `最後に、次の形の JSON を 1 つだけ、コードブロックで返す。キーの名前と型を変えない。\n${shape}` : '最後に {} を返す。'}`);

@@ -4,6 +4,7 @@ import type {
   AppLogView, ProjectFileView, ProjectView, Proposal, Question, QuestionView, Release, ReleaseView, ReviewItem, ReviewItemView,
   ConsoleLine, RepoFile, ReviewChoice, ReviewKind, ReviewInput, ReviewRange, ReviewTarget, Role, Step, ReleaseInput, StepIntro, StepTime, TestCaseKind, TestCaseView, TestResult, TestResultView, TraceRow, TransferInput, UsageRow, UsageView, User, UserCreated, UserInput, UserUpdateInput, UserView, AiSetting, FileKind, AppFeature, SpecPhase,
 } from '../../shared/types.js';
+import { appAiSaved, appAiView, dropAppAiSecret, usesAppAi } from './appAi.js';
 import { BASE_PATH, GITHUB_ORG, MAX_SPEC_QUESTIONS, SLOW_HOURS, UNDECIDED } from './config.js';
 import * as data from './db.js';
 import { display, hoursBetween, nowIso, today } from './dates.js';
@@ -21,6 +22,7 @@ import { putSecret, getSecret, deleteSecret } from './aws.js';
 import { forgetProxyPassword, savedProxy } from './ai/proxy.js';
 import { hashPassword, requireReauth, resetTotp, temporaryPassword } from './auth.js';
 import type { AiProject } from './ai/types.js';
+import { saveAppAiAndRestart } from './appAiSave.js';
 
 // ===== 名前と固定の文 =====
 export const STEP_NAMES = ['初期設定・情報入力', '企画インタビュー', 'プロトタイピング', '要件定義・設計', 'アプリ作成', 'アプリ改善'];
@@ -76,7 +78,7 @@ const INTROS: Omit<StepIntro, 'title'>[] = [
     done: 'リリースすると、次の 1 件を選択できます' },
 ];
 // FR-130 作るアプリの汎用的な機能（名前は AI への指示に使う。画面の名前と説明は frontend の定数。B-181）
-const APP_FEATURES: Record<AppFeature, string> = { login: 'ログイン画面（ID とパスワードでログインしてから使う）', totp: '二段階認証（ログインのときに、スマホの Google Authenticator の 6 桁のコード（TOTP）も入れる）', users: '利用者の管理（管理者が、アプリを使う人を登録する）', roles: '役割による権限（管理者と一般の利用者で、できる操作を分ける）', audit: '操作の記録（誰が・いつ・何をしたかを記録し、一覧で見られるようにする）', csv: 'CSV の書き出し（一覧の内容を CSV ファイルに書き出す）' };
+const APP_FEATURES: Record<AppFeature, string> = { login: 'ログイン画面（ID とパスワードでログインしてから使う）', totp: '二段階認証（ログインのときに、スマホの Google Authenticator の 6 桁のコード（TOTP）も入れる）', users: '利用者の管理（管理者が、アプリを使う人を登録する）', roles: '役割による権限（管理者と一般の利用者で、できる操作を分ける）', audit: '操作の記録（誰が・いつ・何をしたかを記録し、一覧で見られるようにする）', csv: 'CSV の書き出し（一覧の内容を CSV ファイルに書き出す）', ai: '生成 AI の利用（アプリの中で生成 AI を使う。接続は作った人がソフトウェアファウンドリで入れる。B-194）' };
 const NEED_LOGIN: AppFeature[] = ['totp', 'users', 'roles']; // BR-44
 const DS_NAME: Record<DesignSystem, string> = { apple: 'Human Interface Guidelines', material: 'Material Design', digital: 'デジタル庁 Design System', spindle: 'Spindle' };
 const FOLDER_RE = /^[A-Za-z][A-Za-z0-9_-]{2,29}$/; // BR-03（B-097）
@@ -86,7 +88,8 @@ const PUBLIC_NAME_RE = /^[a-z][a-z0-9-]{2,29}$/; // BR-34
 export const phaseOf = (step: number): Phase => (step <= 3 ? '0→1' : step <= 5 ? '1→10' : '10→100');
 const aiProject = (p: Project): AiProject => ({ id: p.id, folder: p.folder, appName: p.appName, designSystem: p.designSystem, protoVersion: p.protoVersion, aiModel: p.aiModel,
   notes: data.find<ProjectFile>('project_files', { projectId: p.id }).filter((f) => f.note).map((f) => ({ kind: f.kind, fileName: f.fileName, note: f.note as string })),
-  features: p.step >= 2 ? (p.appFeatures ?? []).map((k) => APP_FEATURES[k]) : [] }); // FR-130 2. から渡す
+  // FR-130 2. から渡す。B-194 BR-49
+  features: p.step >= 2 ? (p.appFeatures ?? []).map((key) => APP_FEATURES[key]) : [], usesAi: p.step >= 2 && usesAppAi(p) });
 const userName = (id: number) => data.findOne<User>('users', { id })?.name ?? '';
 
 // ===== 開く・権限（BR-02） =====
@@ -230,7 +233,14 @@ function checkErrors(p: Project): string[] {
 }
 
 // FR-113 自動モードの事前設定の誤り（B-058・B-097）
+// BR-05 「生成 AI の利用」を選んでいて、作ったアプリの生成 AI の接続をまだ保存していない（B-194）
+const appAiMissing = (project: Project): boolean => usesAppAi(project) && !appAiSaved(project.id);
+const APP_AI_MISSING = '作ったアプリの生成 AI の接続を保存してください';
 function autoErrors(p: Project): string[] {
+  // B-194 次のステップへ進むときにも確かめる
+  if (appAiMissing(p)) {
+    return [APP_AI_MISSING];
+  }
   if (!p.autoMode) return [];
   if (!p.autoInputs || !['min', 'std', 'full'].includes(p.autoInputs.density)) return ['密度を選んでください'];
   return [];
@@ -293,6 +303,8 @@ export function projectView(user: User, p: Project): ProjectView {
     pendingCount: data.count('improvements', { projectId: p.id, status: 'pending' }), checkError: p.step === 1 ? [...checkErrors(p), ...autoErrors(p)] : [], aiReady: aiReady(),
     intro: { title: `${p.step}. ${STEP_NAMES[p.step - 1]}を始めます`, ...INTROS[p.step - 1] },
     showIntro: p.ownerId === user.id && !p.introSeen.includes(p.step), // BR-31 読むだけで開いたときは自動で出さない
+    // B-194
+    appAiSaved: appAiSaved(p.id),
     ...modelView(p),
   };
 }
@@ -388,6 +400,8 @@ export async function deleteProject(user: User, id: number, password: unknown): 
       throw upstream(MSG.E47, [e instanceof Error ? e.message : String(e)]);
     }
   }
+  // B-194
+  await dropAppAiSecret(id);
   data.deleteProjectRows(id);
   ws.removeDir(id);
   log(`プロジェクトを削除しました project=${id}`);
@@ -491,6 +505,19 @@ export function setAppFeatures(user: User, id: number, features: unknown): Proje
   if (!fs.includes('login') && fs.some((k) => NEED_LOGIN.includes(k))) throw rule(MSG.E10, ['二段階認証・利用者の管理・役割による権限は、ログイン画面と一緒に選んでください']); // BR-44
   patch(p, { appFeatures: fs });
   return getProjectView(user, id);
+}
+// FR-141 作ったアプリの生成 AI の接続。見るのは作った人と管理者（BR-02）。API キーは入力済みかどうかだけ（BR-20。B-194）
+export function getAppAi(user: User, id: number): ReturnType<typeof appAiView> {
+  return appAiView(getProject(user, id, false).id);
+}
+// 入れるのは作った人だけ。「生成 AI の利用」を選んだプロジェクトだけ。どのステップでも入れ直せる。
+// 保存し直したら、動いているプレビューを止め（次に開くと新しい接続で起動する）、公開中のアプリを新しい接続で動かし直す（B-194）
+export function setAppAi(user: User, id: number, input: unknown): ReturnType<typeof saveAppAiAndRestart> {
+  const project = own(user, id);
+  if (!usesAppAi(project)) {
+    throw rule(MSG.E10, ['汎用的な機能で「生成 AI の利用」を選んでから入れてください']);
+  }
+  return saveAppAiAndRestart(project, input);
 }
 // FR-129 チェックで AI が返したファイルごとの要約を、置いたファイルに入れ直す（返さなかったファイルは空。B-177）
 const ANALYSIS_MAX = 500;
@@ -1077,6 +1104,7 @@ export function saveFull(user: User, id: number, kind: ReviewKind, idx: number, 
   return reviewItems(user, id, kind)[idx];
 }
 // BR-05 1. の「前へ」「次へ」で、いまの段階を記録する（B-072）
+const FEATURES_STAGE = 2;
 export function setStep1Position(user: User, id: number, index: unknown): ProjectView {
   const p = own(user, id);
   at(p, 1);
@@ -1084,6 +1112,10 @@ export function setStep1Position(user: User, id: number, index: unknown): Projec
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index > last) throw bad(MSG.E10, [`index は 0〜${last} の整数です`]);
   // BR-05 段階「アプリ原案・業務データ」から先はチェックが済んでから。戻るのはいつでもできる（B-076・B-082）
   if (index > p.stage && index >= 2 && !p.checked) throw rule(MSG.E52, ['「内容をチェックする ✓」を済ませてください']);
+  // B-194 「生成 AI の利用」を選んでいれば、段階「汎用的な機能」から先は接続を保存してから
+  if (index > p.stage && index > FEATURES_STAGE && appAiMissing(p)) {
+    throw rule(MSG.E52, [APP_AI_MISSING]);
+  }
   patch(p, { stage: index });
   return getProjectView(user, id);
 }

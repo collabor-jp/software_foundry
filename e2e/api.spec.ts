@@ -2579,18 +2579,152 @@ test('AC-277 始めの日が終わりの日より後なら、利用状況と CSV
   expect((await admin.get('api/admin/usage?from=2026/12/01')).status()).toBe(400);
 });
 
-// ===== B-145 生成 AI を使う作ったアプリの決まり（BR-49） =====
-test('AC-278 4. の要件定義書・設計書の作成とアプリの作成の AI への指示に、生成 AI を使うアプリは接続の情報を入れる画面を持ち、app/data/ に保存し、テストでは AI の応答を偽にする決まりが入る', async () => {
-  const api = await login('sato');
+// ===== B-145・B-194 生成 AI を使う作ったアプリの決まり（BR-49）と、作ったアプリの生成 AI の接続（FR-141） =====
+const APP_KEY = 'app-key-b194-do-not-leak';
+const APP_AI = { provider: 'anthropic', apiKey: APP_KEY, model: 'claude-sonnet-5-5' };
+const APP_AI_SECOND = { provider: 'foundry', endpoint: 'https://gw.example.com/proxyanthropic', apiKey: 'second-key', model: 'claude-haiku-5-5' };
+const APP_AI_ENV = [`APP_AI_API_KEY=${APP_KEY}`, 'APP_AI_ENDPOINT=', 'APP_AI_MODEL=claude-sonnet-5-5', 'APP_AI_PROVIDER=anthropic'];
+const APP_AI_RULE = ['環境変数 APP_AI_PROVIDER', 'APP_AI_API_KEY', '接続の情報を入れる画面は作らない', 'AI の応答を偽のものに差し替え、本物の AI サービスを呼ばない'];
+const BUILD_STEP = 5;
+const MODE_STAGE = 3;
+const DOCKER_TEST_MS = 300_000;
+const previewName = (id: number): string => `${TEST_NAMES.CONTAINER_PREFIX}-preview-p${id}`;
+const appName = (id: number): string => `${TEST_NAMES.CONTAINER_PREFIX}-app-p${id}`;
+// コンテナの環境変数のうち APP_AI_ で始まるもの（テストからだけ読む）。コンテナがなければ null
+function appAiEnvOf(name: string): string[] | null {
+  let out = '';
+  try {
+    out = execFileSync('docker', ['inspect', '-f', '{{json .Config.Env}}', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
+  const env = JSON.parse(out) as string[];
+  return env.filter((line) => line.startsWith('APP_AI_')).toSorted();
+}
+// 4. の要件定義書・設計書の作成と、5. のアプリの作成で、偽の AI に届いた指示
+async function specsAndBuildPrompts(api: APIRequestContext, appAi?: Record<string, string>): Promise<string> {
   await api.delete('api/test/fake/calls');
-  const id = await driveTo(api, 5);
-  const rule = ['接続の情報（接続先・API キー・モデルなど）を入れる画面をアプリに作る', '入れた情報は app/data/ に保存し', 'AI の応答を偽のものに差し替え、本物の AI サービスを呼ばない'];
-  const specs = (await fakeCalls(api)).find((c) => c.kind === 'specs');
-  for (const t of rule) expect(specs?.prompt).toContain(t);
+  const id = await driveTo(api, BUILD_STEP, appAi ? { appAi } : {});
   await done(api, await api.post(`api/projects/${id}/plan`));
   await json(await api.post(`api/projects/${id}/plan/approve`));
-  await api.delete('api/test/fake/calls');
   await done(api, await api.post(`api/projects/${id}/build`));
-  const build = (await fakeCalls(api)).find((c) => c.kind === 'build');
-  for (const t of rule) expect(build?.prompt).toContain(t);
+  const calls = await fakeCalls(api);
+  return calls.filter((call) => call.kind === 'specs' || call.kind === 'build').map((call) => call.prompt).join('\n');
+}
+async function buildToCheck(api: APIRequestContext, id: number): Promise<void> {
+  await done(api, await api.post(`api/projects/${id}/plan`));
+  await json(await api.post(`api/projects/${id}/plan/approve`));
+  await done(api, await api.post(`api/projects/${id}/build`));
+  await json(await api.post(`api/projects/${id}/preview/opened`));
+}
+async function textOf(res: Awaited<ReturnType<APIRequestContext['get']>>): Promise<string> {
+  const text = await res.text();
+  return text;
+}
+
+test('AC-278 「生成 AI の利用」を選んだプロジェクトでは、4. の要件定義書・設計書の作成とアプリの作成の AI への指示に、接続を環境変数 APP_AI_* から読み、接続の画面を作らず、テストでは AI の応答を偽にする決まりが入り、選んでいないプロジェクトには入らない', async () => {
+  test.setTimeout(DOCKER_TEST_MS);
+  const api = await login('sato');
+  const used = await specsAndBuildPrompts(api, APP_AI);
+  for (const rule of APP_AI_RULE) {
+    expect(used).toContain(rule);
+  }
+  expect(used).not.toContain(APP_KEY);
+  const plain = await specsAndBuildPrompts(api);
+  for (const rule of APP_AI_RULE) {
+    expect(plain).not.toContain(rule);
+  }
 });
+
+test('AC-284 作ったアプリの生成 AI の接続は、作った人が保存でき、取り直しても API キーを返さない。管理者は 403、ほかの業務担当者は 404、「生成 AI の利用」を選んでいなければ 422', async () => {
+  const sato = await login('sato');
+  const admin = await login('yamamoto');
+  const tanaka = await login('tanaka');
+  const id = await driveTo(sato, 1);
+  const url = `api/projects/${id}/app-ai`;
+  const notChosen = await sato.put(url, { data: APP_AI });
+  expect(notChosen.status()).toBe(422);
+  await json(await sato.put(`api/projects/${id}/features`, { data: { features: ['ai'] } }));
+  const byAdmin = await admin.put(url, { data: APP_AI });
+  expect(byAdmin.status()).toBe(403);
+  const byOther = await tanaka.put(url, { data: APP_AI });
+  expect(byOther.status()).toBe(404);
+  const noKey = await sato.put(url, { data: { ...APP_AI, apiKey: '' } });
+  expect(noKey.status()).toBe(400);
+  const badEndpoint = await sato.put(url, { data: { ...APP_AI_SECOND, endpoint: 'http://gw.example.com' } });
+  expect(badEndpoint.status()).toBe(400);
+  const saved = await sato.put(url, { data: APP_AI });
+  expect(saved.status()).toBe(200);
+  expect(await textOf(saved)).not.toContain(APP_KEY);
+  expect(await saved.json()).toMatchObject({ provider: 'anthropic', model: 'claude-sonnet-5-5', hasKey: true });
+  const mine = await textOf(await sato.get(url));
+  expect(mine).toContain('claude-sonnet-5-5');
+  expect(mine).not.toContain(APP_KEY);
+  // 管理者は読むだけで見られる（BR-02）
+  const readOnly = await textOf(await admin.get(url));
+  expect(readOnly).toContain('claude-sonnet-5-5');
+  expect(readOnly).not.toContain(APP_KEY);
+  expect(await textOf(await sato.get(`api/projects/${id}`))).not.toContain(APP_KEY);
+  const otherRead = await tanaka.get(url);
+  expect(otherRead.status()).toBe(404);
+  // API キーが空なら保存したものを使う
+  const keep = await json<{ model: string; hasKey: boolean }>(await sato.put(url, { data: { ...APP_AI, apiKey: '', model: 'claude-haiku-5-5' } }));
+  expect(keep).toMatchObject({ model: 'claude-haiku-5-5', hasKey: true });
+});
+
+test('AC-288 「生成 AI の利用」を選んでいる間、接続を保存するまで段階「汎用的な機能」から先へ進めず（422）、保存した後は進める', async () => {
+  const api = await login('sato');
+  const id = await driveTo(api, 1);
+  const stage = `api/projects/${id}/stage/current`;
+  await done(api, await api.post(`api/projects/${id}/check`));
+  await json(await api.put(stage, { data: { index: 2 } }));
+  await json(await api.put(`api/projects/${id}/features`, { data: { features: ['ai'] } }));
+  const blocked = await api.put(stage, { data: { index: MODE_STAGE } });
+  expect(blocked.status()).toBe(422);
+  const body = await blocked.json();
+  expect(body.details).toEqual(['作ったアプリの生成 AI の接続を保存してください']);
+  const before = await project(api, id);
+  expect(before.appAiSaved).toBe(false);
+  await json(await api.put(`api/projects/${id}/app-ai`, { data: APP_AI }));
+  const moved = await json<ProjectView>(await api.put(stage, { data: { index: MODE_STAGE } }));
+  expect(moved).toMatchObject({ stage: MODE_STAGE, appAiSaved: true });
+});
+
+test('AC-285 AC-287 接続を保存したプロジェクトのプレビューと公開中のアプリのコンテナに APP_AI_* を渡し、保存していなければ渡さない。保存し直すとプレビューを止め、次に開くと新しい接続で起動する', async () => {
+  test.setTimeout(DOCKER_TEST_MS);
+  const api = await login('sato');
+  const plain = await driveTo(api, BUILD_STEP);
+  await buildToCheck(api, plain);
+  expect(appAiEnvOf(previewName(plain))).toEqual([]);
+  const id = await driveTo(api, BUILD_STEP, { appAi: APP_AI });
+  await buildToCheck(api, id);
+  expect(appAiEnvOf(previewName(id))).toEqual(APP_AI_ENV);
+  // AC-287 保存し直すと止め、次に開くと新しい接続で起動する
+  await json(await api.put(`api/projects/${id}/app-ai`, { data: APP_AI_SECOND }));
+  expect(appAiEnvOf(previewName(id))).toBeNull();
+  await json(await api.post(`api/projects/${id}/preview/opened`));
+  expect(appAiEnvOf(previewName(id))).toEqual(['APP_AI_API_KEY=second-key', `APP_AI_ENDPOINT=${APP_AI_SECOND.endpoint}`, 'APP_AI_MODEL=claude-haiku-5-5', 'APP_AI_PROVIDER=foundry']);
+  const pub = await driveTo(api, 'release', { appAi: APP_AI });
+  await deploy(api, pub);
+  expect(appAiEnvOf(appName(pub))).toEqual(APP_AI_ENV);
+});
+
+test('AC-286 作ったアプリの API キーを、作ったアプリのテストのコンテナに渡さず、ソフトウェアファウンドリのログ（コンソール）に出さない', async () => {
+  test.setTimeout(DOCKER_TEST_MS);
+  const api = await login('sato');
+  const admin = await login('yamamoto');
+  const id = await driveTo(api, 'release', { appAi: APP_AI });
+  await json(await api.put(`api/projects/${id}/app-ai`, { data: { ...APP_AI, model: 'claude-haiku-5-5' } }));
+  await deploy(api, id);
+  const lines = await json<{ text: string }[]>(await admin.get('api/admin/console'));
+  const consoleText = JSON.stringify(lines);
+  expect(consoleText).toContain(`作ったアプリの生成 AI の接続を保存しました project=${id}`);
+  expect(consoleText).not.toContain(APP_KEY);
+  // 作ったアプリのテストのコンテナの起動（docker run の引数）に、APP_AI_* の -e がない（環境変数は -e でしか渡らない）
+  const testRuns = lines.map((line) => line.text).filter((text) => text.includes('docker run --rm') && text.includes(`/p${id}:/work`) && text.includes('npm test'));
+  expect(testRuns.length).toBeGreaterThan(0);
+  for (const text of testRuns) {
+    expect(text).not.toContain('APP_AI_');
+  }
+});
+

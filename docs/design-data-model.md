@@ -383,7 +383,8 @@ B-194。汎用的な機能で「生成 AI の利用」（`appFeatures` の `ai`�
 
 | 列名 | キー | 型 | 必須 | 制約 | 例 |
 |---|---|---|---|---|---|
-| プロジェクト | `projectId` | 整数 | 必須 | 主キー。外部キー → projects | 3 |
+| ID | `id` | 整数 | 必須 | 主キー | 1 |
+| プロジェクト | `projectId` | 整数 | 必須 | 一意。外部キー → projects | 3 |
 | 接続先 | `provider` | 文字列 | 必須 | `anthropic`・`foundry`（Microsoft Foundry の Anthropic の形） | anthropic |
 | エンドポイント | `endpoint` | 文字列 | 任意 | `foundry` のとき必須。`https://` で始まる URL | https://gw.example.com/proxyanthropic |
 | モデル | `model` | 文字列 | 必須 | 100 文字まで。Microsoft Foundry はデプロイ名 | claude-sonnet-5-5 |
@@ -608,7 +609,8 @@ CREATE TABLE releases (
 );
 
 CREATE TABLE app_ai_settings (
-  project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL UNIQUE REFERENCES projects(id),
   provider TEXT NOT NULL CHECK (provider IN ('anthropic', 'foundry')),
   endpoint TEXT,
   model TEXT NOT NULL,
@@ -715,6 +717,7 @@ export interface ProjectView extends Project {
   reviewPrevious: { round: number; total: number; fixed: number; left: number; skipped: number; added: number } | null; reviewLeft: Finding[]; // reviewPrevious: もう一度のレビューの前の回の結果（round: いまのレビューの何回目か。added: 新しく見つかった指摘。B-133）。reviewLeft: 残したまま「次へ」を押したレビューの指摘（BR-41。B-101）
   stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（B-135。B-144 で 5. と 6. の番号はそろったが、1.〜4. と分けるために残す）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
+  appAiSaved: boolean; // 作ったアプリの生成 AI の接続を保存した（FR-141。B-194）
 }
 export interface StepIntro { title: string; summary: string; flow: { name: string; text: string }[]; done: string; } // 文は docs/design-features.md の SC-02
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
@@ -737,7 +740,7 @@ export interface UsageView { from: string | null; to: string | null; releasedCou
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
 export type AppAiProvider = 'anthropic' | 'foundry'; // B-194
-export interface AppAiSetting { projectId: number; provider: AppAiProvider; endpoint: string | null; model: string; updatedAt: string; } // B-194 作ったアプリの生成 AI の接続（API キーの値は持たない）
+export interface AppAiSetting { id: number; projectId: number; provider: AppAiProvider; endpoint: string | null; model: string; secretRef: string; updatedAt: string; } // B-194 作ったアプリの生成 AI の接続（API キーの値は持たない）
 export interface AppAiSettingView { provider: AppAiProvider | null; endpoint: string | null; model: string | null; hasKey: boolean; updatedAt: string | null; } // B-194 API キーの値は返さない
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中' | '無効'; totp: boolean; projects: number; } // totp: 2 段階認証を登録済み（B-152）。projects: 作ったプロジェクトの数（B-002）

@@ -26,9 +26,9 @@
 - **B-192** hook のリンターを Windows で流すときの引数の扱い：`.claude/hooks/lib.mjs` の `bin()` は、Windows では `.cmd` を `shell: true` で動かすので、`&`・`^`・`%` を含むファイル名がシェルに解釈される（セキュリティのレビューで確信度 6。リポジトリに書ける人しか起こせない）。パッケージの JS を `node` で直接動かす形にする（データの形の変更なし） — 未着手
 - **B-188** AI の処理でプロンプトキャッシュが効いたかを記録する：いまは処理の終わりのログ（`backend/src/ai/anthropic.ts`）に `turns` と秒数しか出さず、キャッシュが効いたかを本番の環境で確かめられない。結果（`result`）の `usage` の `cache_read_input_tokens`・`cache_creation_input_tokens`・`input_tokens` をログに出す（中身は出さない。BR-24）。Microsoft Foundry の「Anthropic の形」で社内のゲートウェイが `cache_control` を受け付けるかも、これで確かめる（2026-12-26 のプロンプトキャッシュの点検で見つけた。SDK の CLI は `system` の最後と最後のメッセージに `cache_control` を付け、中継もそのまま送っている）（データの形の変更：なし） — 未着手
 - **B-189** Microsoft Foundry の「Azure OpenAI の形」で、キャッシュから読んだトークン数を CLI に返す：`backend/src/ai/aoai.ts` の `fromChat` が、chat.completions の答えの `usage.prompt_tokens_details.cached_tokens` を Messages API の形の `usage.cache_read_input_tokens` に移していないので、Azure の自動のキャッシュが効いたかが見えない（`input_tokens` からはその分を引く）。B-188 のログと合わせて確かめる。直すところ：`docs/design-architecture.md`「Microsoft Foundry の形の変換」（2026-12-26 のプロンプトキャッシュの点検で見つけた）（データの形の変更：なし） — 未着手
-- **B-194** 作ったアプリが使う生成 AI の接続を、プロジェクトごとに入れられるようにする：部門ごとに生成 AI の契約が違うため、1. の汎用的な機能で「生成 AI の利用」を選んだプロジェクトでは、作った人がその場で接続（接続先・エンドポイント・API キー・モデル）を入れ、プロジェクトの管理「一般」で入れ直せる。プレビューと公開中のアプリに環境変数 `APP_AI_*` で渡し、作ったアプリには接続の画面を作らせない（BR-49 を直す）。ソフトウェアファウンドリ自身が使う接続（BR-26）とは別のもの（2026-12-27 の利用者の依頼）（データの形の変更：あり。テーブル `app_ai_settings`） — 着手中
 - **B-195** プロジェクトの管理「一般」に GitHub のリポジトリを出す：そのプロジェクトのリポジトリ名と URL を出し、GitHub で開けるようにする（設定はしない。Organization とトークンは全体で 1 組のまま）。GitHub を使っていないとき・`INFRA_MODE=local` のときの出し方を、着手するときに決める（2026-12-27 の利用者の依頼）（データの形の変更：なし） — 未着手
 - **B-197** 作ったアプリの生成 AI の接続に、Microsoft Foundry の Azure OpenAI の形（GPT など）も選べるようにする：B-194 では Anthropic の形だけにした（B-194 で見つけた）（データの形の変更：あり。`app_ai_settings.provider` に値を足す） — 未着手
+- **B-198** 作ったアプリの生成 AI の接続を、プレビューの起動の途中に保存し直すと、古い接続のまま起動することがある：`stopPreview` は起動し終えたものだけを止めるため。あわせて、保存し直したときに公開中のアプリを動かし直すことのテストを足す（B-194 のレビューで見つけた）（データの形の変更：なし） — 未着手
 
 ## 要件の確認
 

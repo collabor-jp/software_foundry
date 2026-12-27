@@ -33,7 +33,8 @@ export interface ProjectFile { id: number; projectId: number; kind: FileKind; fi
 export interface DataSheet { id: number; fileId: number; sheet: string; columns: string[]; rowCount: number; }
 export interface Question { id: number; projectId: number; scene: 'interview' | 'specs'; no: number; category: string; text: string; options: string[]; answer: string | null; answeredAt: string | null; phase: SpecPhase | null; } // phase は 4. の実施するフェーズ（B-183）
 export type SpecPhase = '1→10' | '10→100';
-export type AppFeature = 'login' | 'totp' | 'users' | 'roles' | 'audit' | 'csv'; // B-181
+// B-181。ai: 生成 AI の利用（B-194）
+export type AppFeature = 'login' | 'totp' | 'users' | 'roles' | 'audit' | 'csv' | 'ai';
 export interface HistoryEntry { id: number; projectId: number; at: string; step: Step; stage: number; text: string; commitSha: string; }
 export interface StepTime { id: number; projectId: number; step: Step; improvementId: number | null; startedAt: string; endedAt: string | null; }
 export interface ReviewItem { id: number; projectId: number; kind: ReviewKind; idx: number; title: string; path: string; }
@@ -67,6 +68,8 @@ export interface ProjectView extends Project {
   stageKey: 'review' | 'test' | 'release' | null; // 段階の画面（B-135。B-144 で 5. と 6. の番号はそろったが、1.〜4. と分けるために残す）
   intro: StepIntro; showIntro: boolean; // intro: いまのステップのはじめの説明。showIntro: 自動で出す（作った人で、まだ見せていない。BR-31。B-044）
   aiModels: string[]; // ヘッダの「モデル」の選択肢（使う接続のモデルの一覧。接続がなければ空。FR-128。B-174）
+// 作ったアプリの生成 AI の接続を保存した（FR-141。B-194）
+  appAiSaved: boolean;
 }
 export interface HistoryView extends HistoryEntry { phase: Phase; stepName: string; isLatest: boolean; }
 export interface QuestionView extends Question { choices: string[]; } // choices は options の最後に「未決事項にする」を足したもの
@@ -88,6 +91,12 @@ export interface UsageView { from: string | null; to: string | null; releasedCou
 export interface AiSettingView extends AiSetting { hasKey: boolean; } // API キーの値は返さない
 export interface ProxySetting { host: string; port: number; username: string | null; updatedBy: number; updatedAt: string; } // B-162。プロキシを通すかは接続ごとの useProxy（B-170）
 export interface ProxySettingView extends ProxySetting { hasPassword: boolean; } // パスワードの値は返さない
+// B-194
+export type AppAiProvider = 'anthropic' | 'foundry';
+// B-194 作ったアプリの生成 AI の接続（API キーの値は持たない）
+export interface AppAiSetting { id: number; projectId: number; provider: AppAiProvider; endpoint: string | null; model: string; secretRef: string; updatedAt: string; }
+// B-194 API キーの値は返さない
+export interface AppAiSettingView { provider: AppAiProvider | null; endpoint: string | null; model: string | null; hasKey: boolean; updatedAt: string | null; }
 // B-167 GitHub の設定。まだ保存していなければ updatedAt が null（使う・.env の Organization）。トークンの値は返さない
 export interface GithubSettingView { enabled: boolean; org: string | null; hasToken: boolean; useProxy: boolean; updatedBy: number | null; updatedAt: string | null; problem: string | null; } // B-163 useProxy。B-166 problem: GitHub に接続できない理由（できれば null）
 export interface UserView { id: number; loginId: string; name: string; role: Role; createdOn: string; status: '仮のパスワード' | '使用中' | '無効'; totp: boolean; projects: number; } // totp: 2 段階認証を登録済み（B-152）。projects: 作ったプロジェクトの数（B-002）
@@ -128,6 +137,8 @@ export interface TransferInput extends ReauthInput { toUserId: number; } // B-00
 export interface RefineInput { text: string; } // 質問の趣旨（1,000 文字まで。B-004）
 // B-162 host が空なら消す。useAuth が偽なら ID とパスワードを消す（B-165）。proxyPassword が空なら保存したものを使う
 export interface ProxySettingInput extends ReauthInput { host?: string; port?: number | string; useAuth?: boolean; username?: string; proxyPassword?: string; }
+// B-194 apiKey が空なら保存したものを使う
+export interface AppAiSettingInput { provider?: AppAiProvider; endpoint?: string; apiKey?: string; model?: string; }
 export interface GithubSettingInput extends ReauthInput { enabled?: boolean; org?: string; token?: string; useProxy?: boolean; } // B-167・B-163
 export interface AiSettingInput extends ReauthInput { provider?: AiProvider; id?: number; name?: string; endpoint?: string; apiKey?: string; model?: string; apiVersion?: string; apiFormat?: AiFormat; deployments?: string; useProxy?: boolean; } // B-170 provider: 作るときと作る前の確かめで必須（直すときは保存したもの）。id: 直す前の確かめで、空の API キーに保存したものを使う。name: 保存で必須。apiVersion・deployments（コンマ区切り）は Microsoft Foundry だけ（B-159）
 export interface UserInput extends ReauthInput { loginId: string; name: string; role: Role; }

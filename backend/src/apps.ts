@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AppLogView, Project } from '../../shared/types.js';
 import { APP_BASE_IMAGE, APP_PORT_BASE, APP_REPOSITORY, APPS_DIR, AWS_REGION, BUILDS_DIR, CONTAINER_PREFIX, INFRA_MODE, PROXY_CONTAINER, PROXY_DIR } from './config.js';
+import { appAiEnv, envArgs } from './appAi.js';
 import { ecrLogin } from './aws.js';
 import { nowIso } from './dates.js';
 import { log, logError, run, runAsync } from './log.js';
@@ -19,7 +20,8 @@ const nameOf = (projectId: number) => `${CONTAINER_PREFIX}-app-p${projectId}`;
 export const portOf = (projectId: number) => APP_PORT_BASE + projectId;
 const dataDir = (publicName: string) => path.join(APPS_DIR, publicName);
 const confFile = (projectId: number) => path.join(PROXY_DIR, `p${projectId}.conf`);
-const docker = (args: string[], input?: string) => run('docker', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], input }).trim();
+// env: docker run の -e 名前 で渡す値（引数に値を書かない。B-194）
+const docker = (args: string[], input?: string, env?: Record<string, string>): string => run('docker', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], input, env: env && { ...process.env, ...env } }).trim();
 // B-119 時間のかかるもの（イメージの作成・push）は、待つあいだもほかの要求に答えるように非同期で流す
 const dockerAsync = async (args: string[], input?: string) => (await runAsync('docker', args, { input })).trim();
 type Published = Project & { publicName: string; publicPath: string };
@@ -85,32 +87,37 @@ async function pushImage(image: string): Promise<void> {
   }
 }
 
-function runArgs(p: Published, image: string): string[] {
+// env: 作ったアプリの生成 AI の接続（名前だけを引数にし、値は docker のプロセスの環境から渡す。B-194）
+function runArgs(published: Published, image: string, env: Record<string, string>): string[] {
   // AWS の環境では、ログを CloudWatch Logs に送る。画面では docker logs（dual logging）で読む（FR-112。B-060）
   const logging = INFRA_MODE === 'aws'
-    ? ['--log-driver', 'awslogs', '--log-opt', `awslogs-region=${AWS_REGION}`, '--log-opt', 'awslogs-group=factory-apps', '--log-opt', 'awslogs-create-group=true', '--log-opt', `awslogs-stream=${nameOf(p.id)}`]
+    ? ['--log-driver', 'awslogs', '--log-opt', `awslogs-region=${AWS_REGION}`, '--log-opt', 'awslogs-group=factory-apps', '--log-opt', 'awslogs-create-group=true', '--log-opt', `awslogs-stream=${nameOf(published.id)}`]
     : [];
   // 作ったアプリのデータは版をまたいで残す（作ったアプリの決まり「書くデータは app/data/ に置く」）。ホストの 127.0.0.1 にだけ公開する
-  return ['run', '-d', '--name', nameOf(p.id), '--restart', 'unless-stopped', '--memory', '512m', '--cpus', '1', '--network', 'factory-sandbox', ...logging,
-    '-p', `127.0.0.1:${portOf(p.id)}:3000`, '-e', 'PORT=3000', '-e', `BASE_PATH=${p.publicPath}`, '-v', `${dataDir(p.publicName)}:/app/data`, image];
+  return ['run', '-d', '--name', nameOf(published.id), '--restart', 'unless-stopped', '--memory', '512m', '--cpus', '1', '--network', 'factory-sandbox', ...logging,
+    '-p', `127.0.0.1:${portOf(published.id)}:3000`, '-e', 'PORT=3000', '-e', `BASE_PATH=${published.publicPath}`, ...envArgs(env), '-v', `${dataDir(published.publicName)}:/app/data`, image];
 }
 
 async function swap(p: Published, image: string): Promise<void> {
   const name = nameOf(p.id);
+  // B-194 作ったアプリの生成 AI の接続
+  const env = await appAiEnv(p.id);
   let before = '';
   try { before = docker(['inspect', '-f', '{{.Config.Image}}', name]); } catch { /* まだ公開していない */ }
   try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
   fs.mkdirSync(dataDir(p.publicName), { recursive: true });
   // コンテナの中は node の利用者（1000）で動くので、データのフォルダに書けるようにする（開発のパソコンでは変えられなくてもよい）
   try { fs.chownSync(dataDir(p.publicName), 1000, 1000); } catch { /* root でないとき */ }
-  docker(runArgs(p, image));
+  docker(runArgs(p, image, env), undefined, env);
   const tail = await waitStarted(p.id);
   if (tail === null) return;
   log(`公開するアプリが起動しませんでした project=${p.id}\n${tail}`, 'error');
   try { docker(['rm', '-f', name]); } catch { /* なければよい */ }
   // 前の版を動かし直す
   try {
-    if (before) docker(runArgs(p, before));
+    if (before) {
+      docker(runArgs(p, before, env), undefined, env);
+    }
   } catch (e) { logError(`前の版に戻せませんでした project=${p.id}`, e); }
   throw new Error('作ったアプリが起動しませんでした（ログはシステム管理のコンソールにあります）');
 }
@@ -202,6 +209,21 @@ async function reloadProxy(): Promise<void> {
       if (Date.now() > until) throw new Error('新しいワーカが立ち上がりません（振り分けの設定の誤りなど）');
     }
   } catch (e) { logError('リバースプロキシに振り分けを読み直させる', e); }
+}
+
+// B-194 作ったアプリの生成 AI の接続を変えたら、いまの版のイメージのまま、新しい接続で動かし直す（公開していなければ何もしない）
+export async function rerunApp(project: Project): Promise<void> {
+  const { publicName, publicPath } = project;
+  let image = '';
+  try {
+    image = docker(['inspect', '-f', '{{.Config.Image}}', nameOf(project.id)]);
+  } catch {
+    return;
+  }
+  if (publicName && publicPath) {
+    await swap({ ...project, publicName, publicPath }, image);
+    log(`公開中のアプリを新しい接続で動かし直しました project=${project.id}`);
+  }
 }
 
 // ===== アーカイブ・削除（BR-27・BR-32） =====
